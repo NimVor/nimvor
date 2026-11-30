@@ -71,7 +71,7 @@ final class LivePatchTest extends HttpTestCase
         self::assertStringContainsString('livepatch', $audit);
         self::assertStringNotContainsString('abcd1234efgh5678ijkl', $audit, 'the token is not in the audit log');
         foreach (['agent_jobs', 'audit_logs'] as $t) {
-            self::assertSame(0, (int) $this->db->scalar("SELECT COUNT(*) FROM {$t} WHERE CAST(" . ($t === 'agent_jobs' ? 'label' : 'details') . " AS TEXT) LIKE '%abcd1234efgh5678ijkl%'"), $t);
+            self::assertStringNotContainsString('abcd1234efgh5678ijkl', (string) json_encode($this->db->fetchAll("SELECT * FROM {$t}")), $t . ' never holds the token');
         }
     }
 
@@ -79,9 +79,9 @@ final class LivePatchTest extends HttpTestCase
     {
         $this->login('cust');
         self::assertContains($this->post('/server/livepatch', ['provider' => 'livepatch', 'token' => 'abcd1234efgh5678'])->status(), [302, 403]);
-        self::assertSame([], $this->calls('server.livepatch_enable'));
-        self::assertSame([], $this->calls('server.livepatch_update'));
+        self::assertSame(0, $this->calls('server.livepatch_enable'));
+        self::assertSame(0, $this->calls('server.livepatch_update'));
         $this->post('/server/livepatch/update', []);
-        self::assertSame([], $this->calls('server.livepatch_update'));
+        self::assertSame(0, $this->calls('server.livepatch_update'));
     }
 }
