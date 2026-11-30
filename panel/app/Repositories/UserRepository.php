@@ -145,6 +145,20 @@ final class UserRepository
         $this->db->run('UPDATE users SET ui_theme = ?, ui_mode = ?, ui_accent = ? WHERE id = ?', [$theme, $mode, $accent, $id]);
     }
 
+    /** @return array<string, mixed> the code editor's settings (defaults filled in) */
+    public function editorPreferences(int $id): array
+    {
+        return \NimVor\Services\EditorPreferences::fromJson((string) ($this->db->scalar('SELECT editor_prefs FROM users WHERE id = ?', [$id]) ?? ''));
+    }
+
+    /** @param array<string, mixed> $prefs checked and stored as the user's own */
+    public function setEditorPreferences(int $id, array $prefs): array
+    {
+        $clean = \NimVor\Services\EditorPreferences::normalize($prefs);
+        $this->db->run('UPDATE users SET editor_prefs = ? WHERE id = ?', [json_encode($clean, JSON_THROW_ON_ERROR), $id]);
+        return $clean;
+    }
+
     public function updatePassword(int $id, string $hash): void
     {
         $now = gmdate('c');
