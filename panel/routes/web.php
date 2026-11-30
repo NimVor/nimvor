@@ -129,6 +129,7 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/env/window', [SiteEnvController::class, 'modal'], ['name' => 'sites.env.window', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/env', [SiteEnvController::class, 'update'], ['name' => 'sites.env.update', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/nginx', [SitesController::class, 'nginxUpdate'], ['name' => 'sites.nginx.update', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/php/profile', [SitesController::class, 'phpProfile'], ['name' => 'sites.php.profile', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/php', [SitesController::class, 'phpUpdate'], ['name' => 'sites.php.update', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/php-config/check', [SitesController::class, 'phpConfigCheck'], ['name' => 'sites.php.config.check', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/php-config/reset', [SitesController::class, 'phpConfigReset'], ['name' => 'sites.php.config.reset', 'permission' => P::WEBSITES_MANAGE]);
@@ -152,6 +153,8 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/security-headers', [SslController::class, 'securityHeaders'], ['name' => 'sites.security_headers', 'permission' => P::SSL_MANAGE]);
     $r->get('/sites/{id}/files', [FilesController::class, 'show'], ['name' => 'sites.files', 'permission' => P::FILES_MANAGE]);
     $r->get('/sites/{id}/files/edit', [FilesController::class, 'edit'], ['name' => 'sites.files.edit', 'permission' => P::FILES_MANAGE]);
+    $r->get('/sites/{id}/files/php-info', [FilesController::class, 'phpInfo'], ['name' => 'sites.files.phpinfo', 'permission' => P::FILES_MANAGE]);
+    $r->post('/files/editor-prefs', [FilesController::class, 'savePreferences'], ['name' => 'files.editor.prefs', 'permission' => P::FILES_MANAGE]);
     $r->post('/sites/{id}/files/api', [FilesController::class, 'api'], ['name' => 'sites.files.api', 'permission' => P::FILES_MANAGE]);
     $r->post('/sites/{id}/files/upload', [FilesController::class, 'upload'], ['name' => 'sites.files.upload', 'permission' => P::FILES_MANAGE]);
     $r->get('/sites/{id}/files/download', [FilesController::class, 'download'], ['name' => 'sites.files.download', 'permission' => P::FILES_MANAGE]);
@@ -587,6 +590,8 @@ return static function (Router $r): void {
     $r->post('/server/root-password', [SystemController::class, 'rootPassword'], ['name' => 'server.root_password', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/timezone', [SystemController::class, 'timezone'], ['name' => 'server.timezone', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/graphical', [SystemController::class, 'graphical'], ['name' => 'server.graphical', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/livepatch', [SystemController::class, 'livepatchEnable'], ['name' => 'server.livepatch', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/livepatch/update', [SystemController::class, 'livepatchUpdate'], ['name' => 'server.livepatch.update', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/reboot', [SystemController::class, 'reboot'], ['name' => 'server.reboot', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/reboot/cancel', [SystemController::class, 'cancelReboot'], ['name' => 'server.reboot_cancel', 'permission' => P::SERVER_MANAGE]);
     // Top bar: load, restart every service, NimVor updates.
@@ -661,6 +666,19 @@ return static function (Router $r): void {
     $r->post('/security/modsec/rollback/{id}', [\NimVor\Http\Controllers\ModSecurityController::class, 'rollback'], ['name' => 'security.modsec.rollback', 'permission' => P::SECURITY_MANAGE]);
     $r->post('/security/modsec/sites/{id}', [\NimVor\Http\Controllers\ModSecurityController::class, 'saveSite'], ['name' => 'security.modsec.site', 'permission' => P::SECURITY_MANAGE]);
     $r->get('/sites/{id}/firewall', [\NimVor\Http\Controllers\ModSecurityController::class, 'site'], ['name' => 'sites.firewall', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/sites/{id}/resources', [\NimVor\Http\Controllers\SiteResourcesController::class, 'show'], ['name' => 'sites.resources', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/sites/{id}/resources/series', [\NimVor\Http\Controllers\SiteResourcesController::class, 'series'], ['name' => 'sites.resources.series', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources', [\NimVor\Http\Controllers\SiteResourcesController::class, 'ranking'], ['name' => 'resources', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/accounts', [\NimVor\Http\Controllers\SiteResourcesController::class, 'accounts'], ['name' => 'resources.accounts', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/accounts/{id}', [\NimVor\Http\Controllers\SiteResourcesController::class, 'account'], ['name' => 'resources.account', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/accounts/{id}/series', [\NimVor\Http\Controllers\SiteResourcesController::class, 'accountSeries'], ['name' => 'resources.account.series', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/live', [\NimVor\Http\Controllers\SiteResourcesController::class, 'live'], ['name' => 'resources.live', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/live/data', [\NimVor\Http\Controllers\SiteResourcesController::class, 'liveData'], ['name' => 'resources.live.data', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/faults', [\NimVor\Http\Controllers\SiteResourcesController::class, 'faults'], ['name' => 'resources.faults', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/settings', [\NimVor\Http\Controllers\SiteResourcesController::class, 'settings'], ['name' => 'resources.settings', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/resources/fpm-status', [\NimVor\Http\Controllers\SiteResourcesController::class, 'fpmStatus'], ['name' => 'resources.fpm', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/resources/timing', [\NimVor\Http\Controllers\SiteResourcesController::class, 'timing'], ['name' => 'resources.timing', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/resources/db-stats', [\NimVor\Http\Controllers\SiteResourcesController::class, 'dbStats'], ['name' => 'resources.dbstats', 'permission' => P::SERVER_MANAGE]);
     $r->get('/sites/{id}/traffic', [\NimVor\Http\Controllers\SiteTrafficController::class, 'show'], ['name' => 'sites.traffic', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/traffic/limit', [\NimVor\Http\Controllers\SiteTrafficController::class, 'saveLimit'], ['name' => 'sites.traffic.limit', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/traffic/limit/remove', [\NimVor\Http\Controllers\SiteTrafficController::class, 'removeLimit'], ['name' => 'sites.traffic.limit.remove', 'permission' => P::WEBSITES_MANAGE]);
@@ -823,6 +841,9 @@ return static function (Router $r): void {
     $r->add('DELETE', '/api/v1/database-users/{id}', [DatabasesApiController::class, 'deleteUser'], ['name' => 'api.dbusers.delete', 'permission' => P::DATABASES_MANAGE]);
     $r->post('/api/v1/database-users/{id}/password', [DatabasesApiController::class, 'resetPassword'], ['name' => 'api.dbusers.password', 'permission' => P::DATABASES_MANAGE]);
     $r->post('/api/v1/database-users/{id}/hosts', [DatabasesApiController::class, 'addHost'], ['name' => 'api.dbusers.host', 'permission' => P::DATABASES_MANAGE]);
+    $r->get('/api/v1/websites/{id}/resources', [\NimVor\Http\Controllers\Api\ResourcesApiController::class, 'site'], ['name' => 'api.resources.site', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/api/v1/resources/ranking', [\NimVor\Http\Controllers\Api\ResourcesApiController::class, 'ranking'], ['name' => 'api.resources.ranking', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/api/v1/resources/accounts', [\NimVor\Http\Controllers\Api\ResourcesApiController::class, 'accounts'], ['name' => 'api.resources.accounts', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/api/v1/websites/{id}/traffic-limits', [ProtectionApiController::class, 'listLimits'], ['name' => 'api.limits', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/api/v1/websites/{id}/traffic-limits', [ProtectionApiController::class, 'saveLimit'], ['name' => 'api.limits.save', 'permission' => P::WEBSITES_MANAGE]);
     $r->add('PUT', '/api/v1/websites/{id}/traffic-limits/status', [ProtectionApiController::class, 'setLimitStatus'], ['name' => 'api.limits.status', 'permission' => P::WEBSITES_MANAGE]);

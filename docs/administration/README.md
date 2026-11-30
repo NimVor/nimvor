@@ -81,6 +81,77 @@ never built from the request's host name. Two-factor sign-in is still
 required afterwards. Without email, reset passwords with
 `bin/nimvor user:password`.
 
+### Code editor
+
+Opening a file from the File Manager opens the code editor (`/sites/{id}/files/edit`):
+CodeMirror 6, loaded only on that page, with its languages split into chunks that load when a
+file of that type is opened. **Why CodeMirror and not Monaco:** the panel's Content-Security-Policy
+(`script-src 'self'`, `style-src 'self'`, no CDN) and its offline, vendored assets; Monaco needs web
+workers, a loader and a bundle several times larger, and the project already ships CodeMirror 6 for the
+PostgreSQL SQL editor. The editor is mounted in a shadow root so its styles apply without loosening the
+policy. The built files are committed (`panel/public/assets/vendor/code-editor/`); rebuild with
+`scripts/build-code-editor.sh` (needs Node.js, never needed on a server).
+
+* **Languages:** PHP (with HTML), HTML, CSS/SCSS/LESS, JavaScript, TypeScript, JSON, XML, YAML, SQL,
+  Markdown, Bash, Python, Go, INI, Apache configuration, NGINX configuration, plain text. Detected from
+  the file name (`.htaccess`, `.env`, `nginx.conf` …) and changeable from the status bar.
+* **Editing:** line numbers, indentation (Tab/Shift+Tab, size and tabs/spaces), bracket matching and
+  closing, code folding, multiple cursors (Ctrl+Alt+↑/↓, Alt+click, Ctrl+D), find and replace (case, whole
+  word, regular expression), go to line, comment toggling, word wrap, a minimap, sticky scroll (the
+  enclosing class or function headers), light/dark/follow-the-panel theme, font and size, read-only mode,
+  and completion with hover documentation for PHP. **PHP completion is basic, not IntelliSense:** keywords,
+  about sixty common built-in functions with their signatures, variables and class names of the open
+  file, from a local table; it does not know the project's other classes.
+* **Tabs and tree:** several files open at once, an unsaved marker on the tab, close/close others/close
+  all, a lazily loaded file tree (new file, new folder, rename, delete to the website's trash, refresh,
+  drag a file onto an editor to open it), breadcrumbs, recent files and folders (kept in the browser),
+  **Quick open** (Ctrl+P, searched on the server by name; `name:12` jumps to a line), a **command palette**
+  (Ctrl+Shift+P), a split editor (right or below, optional synchronised scrolling) and Save all.
+* **Saving is safe:** a save is refused when the file changed since it was opened (modified time), and
+  the dialog offers *Reload from disk* (your version stays in its own tab), *Compare changes* and *Save my
+  version anyway*. Writes are atomic and keep the file's permissions and the account as owner. Before a
+  file is overwritten its previous content is kept as a **version** (see History). A file changed on the
+  server while open is noticed when the window gets the focus again. Leaving or closing with unsaved
+  changes asks first. Optional: auto-save 1.5 s after typing stops, format on save.
+* **PHP tools** (PHP websites): *Syntax check* runs `php -l` of **the website's own PHP version** (the CLI
+  of the same minor version as its PHP-FPM pool; the status bar names both) on the text in the editor,
+  sent on standard input, as the website's own account (never root) in its resource slice, without `php.ini`
+  and with a 10 s limit. It never runs the code and no path from the browser reaches a command line. The
+  setting *PHP syntax check before saving* is *check and ask when it fails* (default), *check and show
+  problems, never block* or *off*. *PHP information* shows the version, the pool's process manager and the
+  enabled extensions; PHP settings stay under *Website → PHP & settings*.
+* **Format:** JSON is reformatted; for every other language only whitespace is tidied (trailing spaces, one
+  final newline), as one undoable step. **No PHP code formatter is provided:** PHP-CS-Fixer and PHPCBF are
+  not installed by NimVor and are not on the agent's allowlist; installing one globally is a server-wide
+  decision this feature does not make. Formatting a selection is not offered.
+* **Search in files** (Ctrl+Shift+F): the current file, open files (including unsaved text), the folder of
+  the open file, the document root, the whole website or a folder you type; plain text or regular
+  expression, case, whole words, file filters (`.php, *.js`) and left-out folders (default `vendor,
+  node_modules, cache, .git`). Results are grouped by file with the matching lines; click one to open it at
+  that line. The agent searches (`files.grep`) with bounded work: at most 50,000 files, 2 MB per file, 1,000
+  matches and 20 s; binary files and symbolic links are skipped and expressions run in linear time (Go RE2).
+  **Replace in files** first previews the files and lines, then replaces only the ticked files
+  (`files.replace`), keeping each file's previous version, its permissions and ownership, and skipping a
+  file that changed while it ran.
+* **File history:** a version is kept before each overwrite from the editor, a replace in files or a restore,
+  in `.nimvor-history` in the website's folder (outside the document root, owned by the account, mode 0600,
+  invisible to the File Manager). Per file the newest *N* versions are kept (default 10) for *D* days
+  (default 7) - *Settings → General*, "Code editor" items - and the newest is always kept. The History dialog compares any version
+  with the editor (side by side, changes marked), downloads it or restores it (the current content is kept
+  as a version first, so a restore can be undone). A renamed file starts with a new history.
+* **Preview** opens the saved file on the website's own hostname and HTTPS in a new tab (files under the
+  document root only); nothing is run by the editor. **Terminal** opens the existing website terminal in a
+  new tab, with its usual authorisation and isolation; the editor does not embed a shell of its own.
+* **Settings** (theme, font, size, tab size, spaces, wrap, minimap, sticky scroll, line numbers, folding,
+  auto-save, format on save, PHP check) are stored per user (`users.editor_prefs`), checked and bounded on
+  the server.
+
+Security: every operation goes through the File Manager API, which resolves the website from the URL (a
+customer reaches only their own websites) and passes only known fields to the agent, which confines every path
+to the website folder (`os.Root`: no traversal, no symbolic-link escape), refuses `.nimvor-` names and
+limits sizes (2 MB to open, 2 MB to check). The history retention and the PHP version of a syntax check are
+set by the panel, never taken from the browser. File contents are only ever put in the page as text.
+
 ## Email
 
 *Settings → Email* configures SMTP (TLS on 465 or STARTTLS on 587, with
@@ -740,8 +811,35 @@ not. The plan usage shown to accounts then comes from the quota.
 The agent does not hold `CAP_SYS_ADMIN`, which quotas need. `setquota`,
 `repquota`, `quotaon`, `quotacheck` and `mount` (remount only) run as root
 in a short-lived systemd unit started by PID 1 whose capability bounding
-set is only `CAP_SYS_ADMIN` (plus `CAP_DAC_READ_SEARCH` for `quotacheck`),
+set is only `CAP_SYS_ADMIN` (plus `CAP_DAC_READ_SEARCH` and `CAP_LINUX_IMMUTABLE` for `quotacheck`, which must rewrite the quota file the kernel keeps immutable while quotas are on),
 with `NoNewPrivileges`. No other command can be started that way.
+
+### Live kernel patching
+
+A kernel update installed by `apt`/`dnf` only takes effect after a restart, so Ubuntu leaves
+`/run/reboot-required` and the dashboard says a restart is needed. A **live patching** service applies the same
+security fixes to the *running* kernel without one. *Server → Server settings → Live kernel patching* shows which
+service is in charge and whether it covers the running kernel (`server.livepatch`, read-only):
+
+* **KernelCare (TuxCare)** - detected through `kcarectl --info` (`kpatch-state: patch is applied` for the
+  running kernel). NimVor does **not** install it (that is TuxCare's installer and a paid licence; the agent never
+  pipes a script from the internet into a shell). Once it is installed, an administrator registers the key
+  here (`kcarectl --register`, then `--update`) and can fetch patches now.
+* **Canonical Livepatch (Ubuntu)** - detected through `canonical-livepatch status`. On Ubuntu with snapd an
+  administrator can install it (`snap install canonical-livepatch`) and enable it with an Ubuntu Pro token (free for
+  personal use on up to five machines) - a job; the token is never logged, audited or kept.
+* **kpatch (Red Hat family)** - reported only (`kpatch list`); patch modules come from the distribution.
+
+A service counts as covering the kernel only when its patches are for the running kernel (the version in
+`uname -r`). When it covers it **and** only kernel packages ask for the restart (`linux-image*`, `linux-base`,
+`linux-modules*`, `kernel*`), the dashboard's *System updates* tile and the Server page say a restart is
+**optional**. If any other package (libc, systemd ...) asks for it, or the patches are not for this kernel, the
+restart is still shown as needed. The new kernel is used after the next restart either way.
+
+Privilege: these commands run as root in a transient unit, like a package transaction, and only in these exact
+shapes: `snap install canonical-livepatch`, `canonical-livepatch status|enable <token>`,
+`kcarectl --info|--update|--uname|--register <key>`, `kpatch list`. A token or key must be letters, digits, `-` and
+`_` (8-128 characters), so it can never be read as an option.
 
 ## Resource limits (CPU, memory)
 
@@ -1758,7 +1856,26 @@ tabs (permission: manage PHP).
   website sets itself (memory limit, upload size, …) stay per website.
 - **PHP-FPM:** server-wide settings (emergency restart, process control
   timeout, `process.max`, log level) in `nimvor-global.conf` in the pool
-  folder.
+  folder. **Profiles** (Small, Standard, High) fill these in from what the
+  server has: the agent reports the memory and CPU cores, the website pools of
+  the version and the average resident memory of its running workers (`php.fpm_get`
+  → `detected`; a worker is assumed to use 50 MB when none is running). The
+  ceiling on all PHP processes (`process.max`) is the share of memory the
+  profile lets PHP use (15 %, 35 %, 55 %) divided by one worker's size, between 8
+  and 2000, so a traffic spike cannot push the server into swap. The page shows
+  what was detected, the recommended profile (Small under 2 GB, High from 16 GB),
+  which profile is in use and **Customized** once a value differs. Applying a
+  profile works the values out again on the server and uses the same validated
+  `php.fpm_set`.
+  **Per website** (administrators; *Website → PHP & settings → Process profile*):
+  Low traffic (`ondemand`), Balanced (`dynamic`, with a few idle processes
+  ready) and High traffic (`static`, at most six processes per core). The number
+  of processes is the website's fair share of the version's `process.max` (or
+  35 % of memory when none is set) over the website pools of that version, held
+  to 80 % of the account's plan memory limit where it has one, divided by a
+  worker's size, never fewer than 2. Applying changes only the process-manager
+  fields through the normal validated website update (pool checked, put back on
+  failure); a website shows **Customized** once its fields no longer match.
 
 Every change is checked with `php-fpm -t` (PHP's warnings count as errors)
 and applied with a reload; a change that fails is undone. Each website's
@@ -1771,9 +1888,8 @@ Website → *PHP & settings* → *Advanced PHP-FPM*; the defaults are unchanged.
 *Website → Files* opens a full-screen file manager: a folder tree, a
 sortable list with multi-select (Ctrl/Shift-click, checkboxes), a context
 menu, keyboard shortcuts (Delete, F2, Enter, Backspace, Ctrl+A),
-drag-and-drop uploads of files and folders, a full-page editor (line
-numbers, Ctrl+S, conflict detection when the file changed meanwhile),
-permissions, copy/move, and zip/tar.gz compress and extract. Everything is
+drag-and-drop uploads of files and folders, a full-page code editor
+(see below), permissions, copy/move, and zip/tar.gz compress and extract. Everything is
 confined to the website's folder by the agent; extraction skips links,
 device files and entries that would leave the target folder, drops set-id
 bits, is limited to 50,000 entries and 8 GiB, and keeps existing files
@@ -2181,8 +2297,9 @@ NimVor does not open the database server to the network.
 *Settings* lists a fixed set of options: connections and timeouts, the
 largest packet, thread cache, host name lookups, InnoDB buffer pool, redo
 log size and flush at commit, temporary and heap table sizes, open tables
-cache, slow query log and time, and the default character set and
-collation. Values are checked (types, ranges, a collation that belongs
+cache, InnoDB I/O capacity (and its maximum), read and write threads and
+statistics on metadata queries, slow query log and time, and the default
+character set and collation. Values are checked (types, ranges, a collation that belongs
 to the character set) and written to NimVor's own option file
 (`zz-nimvor.cnf` in `/etc/mysql/mariadb.conf.d`, `/etc/mysql/mysql.conf.d`
 or `/etc/my.cnf.d`, read after the distribution's files). Then the server
@@ -2192,6 +2309,52 @@ applied at once with `SET GLOBAL` (if the server refuses one, the file and
 the values applied before it are restored); the others take effect at the
 next restart. An empty field removes NimVor's value, so the server's own
 applies again.
+
+**Performance profiles.** *Small* (about 2–4 GB of memory), *Standard* (about
+8 GB) and *High performance* (16 GB or more) fill the form with starting values
+calculated from this server's detected memory (`MemTotal`) and its open files
+limit. The InnoDB buffer pool is kept in a range per profile and never above
+55 % of the memory or the memory minus 1.5 GB (the reserve for the system,
+PHP-FPM, Nginx, Redis and mail): *Small* 25 % within 512 MB–1 GB, *Standard*
+35 % within 2–4 GB, *High performance* 40 % at 16 GB growing to 55 % at 64 GB and
+more. The redo log is 256 MB, 512 MB, 1 GB (2 GB from 32 GB), at most half the
+pool. Maximum connections (100/200/400) are limited to one per 16 MB of memory,
+temporary and heap tables (32/64/128 MB) to 1/64 of the memory, the thread cache
+(16/32/64) to the connections, and the open tables cache (1000/2000/4000) to
+what the open files limit allows. I/O capacity is 400/800, 1000/2000 and
+2000/4000, I/O threads 4, 8 and 16, and *statistics on metadata* is off. The
+profile that fits the memory is marked *Recommended here*; one meant for more
+memory than the server has shows a warning. A profile never saves anything: it
+only fills the form. The page shows which profile is selected, marks every field
+that differs from it as *customized*, and shows the profile's value and the value
+in use next to each field. It does not touch the listening address, character set,
+logging or how safely commits are written.
+
+**Workload check.** Shows the server's version, detected memory and uptime, and
+keeps two kinds of numbers apart: *cumulative counters* (peak connections,
+buffer-pool read miss ratio = `Innodb_buffer_pool_reads` ÷
+`Innodb_buffer_pool_read_requests`, slow queries, temporary tables written to
+disk) count from the last start and reset when MariaDB restarts; *snapshots*
+(`Threads_running`, `Threads_connected`) are the moment the page was loaded. The
+miss ratio is a cache miss ratio, not disk utilisation. Until the server has run
+for 24 hours the page says it is too early to judge and recommends no change.
+
+**Saving safely.** The form is never trusted: the agent accepts only the
+settings it lists, checks every value (numbers and ranges, sizes written as
+`512M` or `512 MB`, on/off, listed choices) and compares with the file it wrote
+itself. An empty field keeps the saved value; *Reset to the server's own value*
+(or choosing the server's value in a list) is the explicit way back. Also
+checked: the maximum I/O capacity is not below the I/O capacity, the buffer
+pool is at most 85 % of the memory, and the open tables cache fits the open files
+limit (`(open_files_limit - 10 - max_connections) / 2`, MariaDB's own rule).
+Settings that need a restart are marked *needs restart* and listed as you edit;
+risky values (commits flushed less often than every commit, a buffer pool above
+60 % of the memory, fewer connections than now, skipping host name lookups, a
+restart) are explained and confirmed before saving. Nothing is applied before
+the new option file passes the server's own check, and a failed restart brings
+the previous file back (below).
+Agent action `db.server_status` also returns `ram_bytes` and `profiles`
+(`agent/internal/dbmgr/profiles.go`, `limits.go`); the advice is `DbTuningAdvisor`.
 
 *Restart* first checks the option files (it is refused while they have an
 error), restarts the service and waits up to 90 seconds for the server to

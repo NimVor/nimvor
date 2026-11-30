@@ -96,8 +96,43 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
             <div class="me-auto">A restart is scheduled for <?= e(substr((string) $settings['scheduled_reboot'], 0, 16)) ?> UTC.</div>
             <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.reboot_cancel')) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary">Cancel restart</button></form><?php endif; ?>
         </div>
+    <?php elseif (!empty($settings['reboot_required']) && !empty($settings['reboot_kernel_only']) && !empty($livepatch['covered'])): ?>
+        <?php $lpName = ''; foreach ((array) ($livepatch['providers'] ?? []) as $lpp) { if (($lpp['id'] ?? '') === ($livepatch['provider'] ?? '')) { $lpName = (string) $lpp['label']; } } ?>
+        <div class="alert alert-success small"><i class="bi bi-shield-check me-1"></i>A new kernel is installed (<?= e(implode(', ', (array) $settings['reboot_required_by'])) ?>) and <?= e($lpName) ?> is applying its security fixes to the running kernel, so a restart is optional. The new kernel is used after the next restart.</div>
     <?php elseif (!empty($settings['reboot_required'])): ?>
-        <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>A restart is required to finish installing updates<?= !empty($settings['reboot_required_by']) ? ' (' . e(implode(', ', (array) $settings['reboot_required_by'])) . ')' : '' ?>.</div>
+        <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>A restart is required to finish installing updates<?= !empty($settings['reboot_required_by']) ? ' (' . e(implode(', ', (array) $settings['reboot_required_by'])) . ')' : '' ?>.<?= !empty($settings['reboot_kernel_only']) ? ' Only the kernel asks for it: live kernel patching (below) closes its security holes without a restart.' : '' ?></div>
+    <?php endif; ?>
+    <?php if (!empty($livepatch['providers'])): ?>
+    <div class="card mb-3" id="livepatch">
+        <div class="card-header"><i class="bi bi-shield-check me-1"></i>Live kernel patching<?= !empty($livepatch['covered']) ? ' <span class="badge text-bg-success">active</span>' : ' <span class="badge text-bg-secondary">not active</span>' ?></div>
+        <div class="card-body">
+            <p class="small text-body-secondary">A kernel update installed on disk only takes effect after a restart. A live patching service applies the same security fixes to the <em>running</em> kernel (<span class="font-monospace"><?= e((string) ($livepatch['running_kernel'] ?? '')) ?></span>) without one. NimVor uses it to tell you a restart is optional; it never installs a patching tool of its own.</p>
+            <div class="list-group list-group-flush">
+            <?php foreach ((array) $livepatch['providers'] as $lp): if (!$lp['installed'] && empty($lp['set_up_hint']) && empty($lp['can_set_up'])) { continue; } ?>
+                <div class="list-group-item px-0">
+                    <div class="d-flex justify-content-between flex-wrap gap-1">
+                        <div class="fw-semibold"><?= e((string) $lp['label']) ?></div>
+                        <div class="small"><?php if (!$lp['installed']): ?><span class="nim-muted">not installed</span><?php elseif ($lp['active']): ?><span class="text-success">covers this kernel</span><?php else: ?><span class="text-warning-emphasis"><?= e((string) ($lp['state'] !== '' ? $lp['state'] : 'not active')) ?></span><?php endif; ?></div>
+                    </div>
+                    <?php if ($lp['installed'] && $lp['state'] !== '' && $lp['active']): ?><div class="small text-body-secondary"><?= e((string) $lp['state']) ?><?= $lp['kernel'] !== '' ? ' · patches for ' . e((string) $lp['kernel']) : '' ?></div><?php endif; ?>
+                    <?php if (!empty($lp['detail'])): ?><div class="small text-body-secondary"><?= e((string) $lp['detail']) ?></div><?php endif; ?>
+                    <?php if (!empty($lp['set_up_hint']) && !$lp['installed']): ?><div class="small text-body-secondary"><?= e((string) $lp['set_up_hint']) ?></div><?php endif; ?>
+                    <?php if ($canManage && !empty($lp['can_set_up']) && in_array($lp['id'], ['livepatch', 'kernelcare'], true) && !$lp['active']): ?>
+                    <form class="row g-2 mt-1" method="post" action="<?= e($this->url('server.livepatch')) ?>" data-nim-busy autocomplete="off">
+                        <?= $this->csrfField() ?><input type="hidden" name="provider" value="<?= e((string) $lp['id']) ?>">
+                        <div class="col-md-8"><input class="form-control form-control-sm font-monospace" type="password" name="token" required minlength="8" maxlength="128" placeholder="<?= $lp['id'] === 'livepatch' ? 'Ubuntu Pro token' : 'KernelCare licence key' ?>" aria-label="<?= $lp['id'] === 'livepatch' ? 'Ubuntu Pro token' : 'KernelCare licence key' ?>" autocomplete="off"></div>
+                        <div class="col-md-4"><button class="btn btn-sm btn-primary w-100"><?= $lp['id'] === 'livepatch' ? ($lp['installed'] ? 'Enable' : 'Install and enable') : 'Register key' ?></button></div>
+                    </form>
+                    <?php endif; ?>
+                    <?php if ($canManage && $lp['id'] === 'kernelcare' && $lp['installed'] && $lp['active']): ?>
+                    <form class="mt-1" method="post" action="<?= e($this->url('server.livepatch.update')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary">Update patches now</button></form>
+                    <?php endif; ?>
+                </div>
+            <?php endforeach; ?>
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0">The token or key is sent to the server once, handed to the service's own client and never stored or logged by NimVor. KernelCare is a paid TuxCare service that you install with their installer; Canonical Livepatch is free for up to five machines with an Ubuntu Pro token.</p>
+        </div>
+    </div>
     <?php endif; ?>
     <div class="nim-panel">
         <div class="nim-dtable table-responsive">

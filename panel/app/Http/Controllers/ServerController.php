@@ -35,11 +35,17 @@ final class ServerController extends Controller
         $settings = null;
         $timezones = [];
         $graphical = null;
+        $livepatch = null;
         try {
             $settings = (array) $this->agent->call('server.settings');
             $timezones = (array) $this->agent->call('server.timezones');
             $graphical = (array) $this->agent->call('server.graphical');
         } catch (AgentException) {
+        }
+        try {
+            $livepatch = (array) json_decode((string) json_encode($this->agent->call('server.livepatch', [], 30)), true);
+        } catch (AgentException) {
+            // An older agent, or the service does not answer: the restart notice stays as it is.
         }
         return $this->render('server/index', [
             'info' => (array) $info,
@@ -48,6 +54,7 @@ final class ServerController extends Controller
             'settings' => $settings,
             'timezones' => $timezones,
             'graphical' => $graphical,
+            'livepatch' => $livepatch,
         ]);
     }
 

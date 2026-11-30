@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -74,6 +75,12 @@ var ServerSettings = []ServerSetting{
 	{Key: "tmp_table_size", Label: "In-memory temporary tables", Help: "Largest temporary table kept in memory, e.g. 64M (together with the heap table size).", Kind: kindSize, Min: 1 << 20, Max: 64 * gib, Dynamic: true, Group: "Memory and storage"},
 	{Key: "max_heap_table_size", Label: "Heap table size", Help: "Largest MEMORY table; also caps in-memory temporary tables.", Kind: kindSize, Min: 1 << 20, Max: 64 * gib, Dynamic: true, Group: "Memory and storage"},
 	{Key: "table_open_cache", Label: "Open tables cache", Help: "Tables kept open for all connections.", Kind: kindInt, Min: 64, Max: 1000000, Dynamic: true, Group: "Memory and storage"},
+	{Key: "innodb_io_capacity", Label: "InnoDB I/O capacity", Help: "Disk operations per second InnoDB assumes for background flushing, e.g. 1000 on SSD. Keep it at or below the maximum below.", Kind: kindInt, Min: 100, Max: 1000000, Dynamic: true, Group: "I/O and statistics"},
+	{Key: "innodb_io_capacity_max", Label: "InnoDB I/O capacity (maximum)", Help: "Upper limit of disk operations per second when InnoDB has to flush faster, e.g. 2000. Not below the I/O capacity.", Kind: kindInt, Min: 100, Max: 1000000, Dynamic: true, Group: "I/O and statistics"},
+	{Key: "innodb_read_io_threads", Label: "InnoDB read threads", Help: "Background threads for reads, e.g. 8. Needs a restart.", Kind: kindInt, Min: 1, Max: 64, Group: "I/O and statistics"},
+	{Key: "innodb_write_io_threads", Label: "InnoDB write threads", Help: "Background threads for writes, e.g. 8. Needs a restart.", Kind: kindInt, Min: 1, Max: 64, Group: "I/O and statistics"},
+	{Key: "innodb_stats_on_metadata", Label: "Refresh statistics on metadata queries", Help: "OFF (recommended): looking at table lists or running SHOW TABLE STATUS does not re-sample every table, which is slow on big servers.", Kind: kindBool, Dynamic: true, Group: "I/O and statistics"},
+	{Key: "userstat", Label: "Per-user statistics", Help: "MariaDB only. Counts what each database user does (query time, rows read, statements): the Resource usage page uses it to show database activity per website. A small cost per statement.", Kind: kindBool, Dynamic: true, Group: "I/O and statistics"},
 	{Key: "slow_query_log", Label: "Slow query log", Help: "Log queries that take longer than the time below (to the server's slow query log file).", Kind: kindBool, Dynamic: true, Group: "Logging"},
 	{Key: "long_query_time", Label: "Slow query time (s)", Help: "Queries slower than this are logged when the slow query log is on, e.g. 2 or 0.5.", Kind: kindFloat, Min: 0, Max: 3600, Dynamic: true, Group: "Logging"},
 	{Key: "character_set_server", Label: "Default character set", Help: "For new databases created without one.", Kind: kindChoice, Choices: []string{"utf8mb4", "utf8mb3", "latin1"}, Dynamic: true, Group: "Character set"},
@@ -90,11 +97,11 @@ func settingByKey(k string) (ServerSetting, bool) {
 }
 
 var (
-	sizeRe      = regexp.MustCompile(`^([0-9]{1,13})([KMGT]?)$`)
+	sizeRe      = regexp.MustCompile(`^([0-9]{1,13})\s*([KMGT]?)B?$`)
 	collationRe = regexp.MustCompile(`^[a-z0-9]+_[a-z0-9_]+$`)
 )
 
-// ParseSize reads "256M", "1g" or "1048576" as bytes.
+// ParseSize reads "256M", "1g", "32 MB" (as the panel shows sizes) or "1048576" as bytes.
 func ParseSize(v string) (int64, bool) {
 	m := sizeRe.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(v)))
 	if m == nil {
@@ -130,7 +137,7 @@ func (s ServerSetting) normalize(v string) (file, sql string, err error) {
 		if !ok || float64(n) < s.Min || float64(n) > s.Max {
 			return bad(fmt.Sprintf("a size from %s to %s, e.g. 256M or 1G", human(int64(s.Min)), human(int64(s.Max))))
 		}
-		return strings.ToUpper(v), strconv.FormatInt(n, 10), nil
+		return compactSize(v), strconv.FormatInt(n, 10), nil
 	case kindBool:
 		switch strings.ToLower(v) {
 		case "1", "on", "true", "yes":
@@ -164,6 +171,20 @@ func (s ServerSetting) normalize(v string) (file, sql string, err error) {
 		return bad("one of " + strings.Join(s.Choices, ", "))
 	}
 	return bad("unsupported")
+}
+
+// compactSize writes a size the way option files read it: "32 MB" and "32m" become "32M".
+func compactSize(v string) string {
+	m := sizeRe.FindStringSubmatch(strings.ToUpper(strings.TrimSpace(v)))
+	if m == nil {
+		return strings.ToUpper(v)
+	}
+	return m[1] + m[2]
+}
+
+func atoiOr(v string) int {
+	n, _ := strconv.Atoi(v)
+	return n
 }
 
 func human(n int64) string {
@@ -321,7 +342,7 @@ var statusNames = []string{"Uptime", "Threads_connected", "Threads_running", "Ma
 	"Innodb_buffer_pool_pages_total", "Innodb_buffer_pool_pages_free", "Innodb_buffer_pool_pages_data", "Innodb_buffer_pool_read_requests", "Innodb_buffer_pool_reads",
 	"Com_select", "Com_insert", "Com_update", "Com_delete", "Table_locks_waited"}
 
-var infoVariables = []string{"version", "version_comment", "datadir", "socket", "port", "bind_address", "skip_networking", "log_error", "slow_query_log_file", "innodb_page_size", "have_ssl"}
+var infoVariables = []string{"open_files_limit", "version", "version_comment", "datadir", "socket", "port", "bind_address", "skip_networking", "log_error", "slow_query_log_file", "innodb_page_size", "have_ssl"}
 
 func registerServer(r *actions.Registry, c Client) {
 	r.Register(actions.Action{Name: "db.server_status", Description: "Database server: version, uptime, status counters, connection details, managed settings (effective and NimVor's) and whether the configuration is valid.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
@@ -349,6 +370,12 @@ func registerServer(r *actions.Registry, c Client) {
 		}
 		out["running"] = true
 		out["variables"] = vars
+		if b, err := os.ReadFile(filepath.Join(c.Env.Cfg.ProcDir, "meminfo")); err == nil {
+			if ram := memTotal(b); ram > 0 {
+				out["ram_bytes"] = ram
+				out["profiles"] = Profiles(ram, atoiOr(vars["open_files_limit"]))
+			}
+		}
 		q := make([]string, len(statusNames))
 		for i, n := range statusNames {
 			q[i] = Quote(n)
@@ -380,6 +407,7 @@ func registerServer(r *actions.Registry, c Client) {
 		return out, nil
 	}})
 
+	registerUserStats(r, c)
 	r.Register(actions.Action{Name: "db.processlist", Description: "Database server: the current connections and what they run (statements cut to 2,000 characters).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		rows, err := c.Query(ctx, "SELECT ID, USER, HOST, COALESCE(DB,''), COMMAND, TIME, COALESCE(STATE,''), REPLACE(REPLACE(COALESCE(LEFT(INFO, 2000),''), '\\t', ' '), '\\n', ' ') FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() ORDER BY TIME DESC;")
 		if err != nil {
@@ -494,13 +522,18 @@ func registerServer(r *actions.Registry, c Client) {
 			if err != nil {
 				return nil, err
 			}
-			if old[k] != file {
-				changed = append(changed, k)
+			if old[k] == file {
+				continue // already saved: nothing to write or apply
 			}
+			changed = append(changed, k)
 			next[k] = file
 			setSQL[k] = sql
 		}
 		sort.Strings(changed)
+		lim := c.limits(ctx)
+		if err := checkConsistency(next, lim); err != nil {
+			return nil, err
+		}
 		// Character set and collation must match (checked by the server).
 		cs, coll := next["character_set_server"], next["collation_server"]
 		if coll != "" {
@@ -595,4 +628,18 @@ func nonNil(s []string) []string {
 		return []string{}
 	}
 	return s
+}
+
+// memTotal reads MemTotal (bytes) from /proc/meminfo; 0 when it is not there.
+func memTotal(b []byte) int64 {
+	for _, line := range strings.Split(string(b), "\n") {
+		if k, rest, ok := strings.Cut(line, ":"); ok && k == "MemTotal" {
+			if f := strings.Fields(rest); len(f) > 0 {
+				if n, err := strconv.ParseInt(f[0], 10, 64); err == nil {
+					return n * 1024
+				}
+			}
+		}
+	}
+	return 0
 }

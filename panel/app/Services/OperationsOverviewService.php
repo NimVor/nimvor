@@ -97,12 +97,22 @@ final class OperationsOverviewService
             throw new AgentException('Updates unavailable');
         }
         $sys = $this->read('server.settings');
+        // A restart that only the kernel asks for can be covered by live patching: look at that service only then.
+        $live = null;
+        if ($sys !== null && !empty($sys['reboot_required']) && !empty($sys['reboot_kernel_only'])) {
+            $lp = $this->read('server.livepatch', 60);
+            if ($lp !== null && !empty($lp['covered'])) {
+                $by = array_values(array_filter((array) ($lp['providers'] ?? []), static fn ($p): bool => is_array($p) && ($p['id'] ?? '') === ($lp['provider'] ?? '')));
+                $live = ['provider' => (string) ($lp['provider'] ?? ''), 'label' => (string) ($by[0]['label'] ?? 'Live patching')];
+            }
+        }
         return [
             'count' => isset($u['count']) ? (int) $u['count'] : null,
             'security' => isset($u['security']) ? (int) $u['security'] : null,
             'index_stale' => !empty($u['index_stale']),
             'index_refreshed' => (string) ($u['index_refreshed'] ?? ''),
             'reboot_required' => $sys === null ? null : !empty($sys['reboot_required']),
+            'live_patch' => $live,
             'reboot_by' => $sys === null ? [] : array_slice(array_map('strval', (array) ($sys['reboot_required_by'] ?? [])), 0, 4),
         ];
     }

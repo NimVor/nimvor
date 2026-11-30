@@ -32,6 +32,8 @@ import (
 // Register adds the website actions.
 func Register(r *actions.Registry, env *host.Env) {
 	m := &Manager{Env: env}
+	// The response-time format file (beside the websites' Nginx files) and its logrotate rule.
+	env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, timingConfPath(env), TimingRotate)
 	if env.Cfg.AllowWriteActions {
 		if n := TightenConfigModes(env); n > 0 {
 			env.Log.Info("site and pool files made unreadable to other accounts", "files", n)
@@ -39,6 +41,8 @@ func Register(r *actions.Registry, env *host.Env) {
 	}
 	r.Register(actions.Action{Name: "sites.apply", Mutating: true, Description: "Create or update a NimVor website (Nginx, PHP-FPM pool, directories, system user).", Handler: m.handleApply})
 	m.registerRepair(r)
+	m.registerFPMStatus(r)
+	m.registerTiming(r)
 	r.Register(actions.Action{Name: "sites.delete", Mutating: true, Description: "Remove a NimVor website's configuration; optionally move its files to the trash.", Handler: m.handleDelete})
 	r.Register(actions.Action{Name: "sites.page_cache_purge", Mutating: true, Description: "Empty a website's Nginx page cache (cached PHP pages).", Handler: m.handlePageCachePurge})
 	r.Register(actions.Action{Name: "sites.inspect", Description: "State of a NimVor website on disk.", Handler: m.handleInspect})
@@ -66,6 +70,8 @@ func (m *Manager) layout(s Spec) Layout {
 		ModSecInclude: modsec.SiteInclude(e, s.Domain),
 		// Password, hotlink and WordPress protection, when it has any.
 		ProtectInclude: webprotect.SiteInclude(e, s.Domain),
+		FPMStatus:      FPMStatusEnabled(e),
+		Timing:         TimingEnabled(e),
 	}
 	if execx.SendmailShim != "" && !strings.ContainsAny(execx.SendmailShim, " \t\n;\"'") {
 		l.Sendmail = execx.SendmailShim + " sendmail -t -i"
@@ -78,6 +84,21 @@ func (m *Manager) layout(s Spec) Layout {
 			l.PoolFile = filepath.Join(AccountFPM{User: s.User, Version: s.PHPVersion}.PoolDir(), name)
 		}
 	}
+	return l
+}
+
+// nginxLayout is layout plus what the Nginx file also depends on and the host decides: whether the Brotli module is
+// loaded, whether Nginx writes "http2 on;" and whether the server has IPv6. Anything that renders a website's Nginx file
+// again to compare it with what is on disk must use this one, or on a host with IPv6 (or a newer Nginx) every file would
+// look as if it had been changed by hand.
+func (m *Manager) nginxLayout(ctx context.Context, s Spec) Layout {
+	e := m.Env
+	l := m.layout(s)
+	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
+		l.BrotliModule = capability.Modules(ctx, e, false)[capability.Brotli.ID].State == capability.Functional
+	}
+	l.HTTP2Direct = e.NginxAtLeast(ctx, 1, 25, 1)
+	l.IPv6 = e.IPv6()
 	return l
 }
 
@@ -166,12 +187,7 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 		rollbackUser()
 		return nil, actions.Failed("The web server account "+e.M.WebUser+" does not exist.", "")
 	}
-	l := m.layout(s)
-	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
-		l.BrotliModule = capability.Modules(ctx, e, false)[capability.Brotli.ID].State == capability.Functional
-	}
-	l.HTTP2Direct = e.NginxAtLeast(ctx, 1, 25, 1)
-	l.IPv6 = e.IPv6()
+	l := m.nginxLayout(ctx, s)
 	if s.Kind == "php" {
 		// The customer's php.ini (see userini.go) is part of the pool.
 		l.Customer = m.customerFor(s, l).Values

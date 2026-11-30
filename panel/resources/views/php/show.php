@@ -5,6 +5,8 @@
 /** @var list<array<string, mixed>> $extensions */
 /** @var array<string, mixed>|null $ini */
 /** @var array<string, mixed>|null $fpm */
+/** @var array<string, mixed>|null $profiles */
+/** @var string|null $profileNow */
 $base = '/php/' . rawurlencode($version);
 $iniValues = (array) ($ini['values'] ?? []);
 $effective = (array) ($ini['effective'] ?? []);
@@ -116,9 +118,38 @@ $fpmSettings = (array) ($fpm['settings'] ?? []);
     </div>
 
 <?php else: ?>
+    <?php if (!empty($profiles) && $profiles['memory_mb'] > 0): $pr = $profiles; $now = (string) ($profileNow ?? 'default'); ?>
+    <div class="card mb-3">
+        <div class="card-header"><i class="bi bi-speedometer2 me-1"></i>Profiles for PHP <?= e($version) ?>
+            <?php if ($now === 'custom'): ?><span class="badge text-bg-warning ms-1">Customized</span><?php elseif ($now === 'default'): ?><span class="badge text-bg-secondary ms-1">PHP-FPM defaults</span><?php else: ?><span class="badge text-bg-success ms-1"><?= e($pr['profiles'][$now]['label']) ?> in use</span><?php endif; ?></div>
+        <div class="card-body">
+            <p class="small text-body-secondary mb-2">Detected on this server: <strong><?= $pr['memory_mb'] > 0 ? e(format_bytes($pr['memory_mb'] * 1048576, 1)) : 'unknown' ?></strong> of memory, <strong><?= (int) $pr['cores'] ?: '?' ?></strong> CPU core<?= (int) $pr['cores'] === 1 ? '' : 's' ?>, <strong><?= (int) $pr['pools'] ?></strong> website pool<?= (int) $pr['pools'] === 1 ? '' : 's' ?> of this version<?php if ($pr['worker_measured']): ?>; a PHP worker uses <strong><?= (int) $pr['worker_mb'] ?> MB</strong> on average (<?= (int) $pr['workers'] ?> running, the largest <?= (int) $pr['largest_worker_mb'] ?> MB)<?php else: ?>; no PHP <?= e($version) ?> worker is running, so a worker is assumed to use <?= (int) $pr['worker_mb'] ?> MB<?php endif; ?>. Recommended: <strong><?= e($pr['profiles'][$pr['recommended']]['label']) ?></strong>.</p>
+            <div class="row g-3">
+            <?php foreach ($pr['profiles'] as $name => $p): $s = $p['settings']; ?>
+                <div class="col-md-4"><form class="card h-100<?= $now === $name ? ' border-success' : '' ?>" method="post" action="<?= e($base . '/fpm') ?>" data-nim-busy>
+                    <?= $this->csrfField() ?><input type="hidden" name="profile" value="<?= e($name) ?>">
+                    <div class="card-body">
+                        <div class="fw-semibold"><?= e($p['label']) ?><?= $name === $pr['recommended'] ? ' <span class="badge text-bg-primary">Recommended</span>' : '' ?></div>
+                        <p class="small text-body-secondary"><?= e($p['for']) ?></p>
+                        <ul class="small mb-0 ps-3">
+                            <li>At most <strong><?= (int) $s['process_max'] ?></strong> PHP processes in all pools together</li>
+                            <li>Emergency restart after <?= (int) $s['emergency_restart_threshold'] ?> failed processes within <?= (int) $s['emergency_restart_interval_seconds'] ?> s</li>
+                            <li><?= (int) $s['process_control_timeout_seconds'] ?> s for processes to stop or reload</li>
+                            <li>Log level <?= e($s['log_level']) ?></li>
+                        </ul>
+                    </div>
+                    <div class="card-footer text-end"><button class="btn btn-sm <?= $now === $name ? 'btn-outline-success' : 'btn-outline-primary' ?>"><?= $now === $name ? 'Apply again' : 'Apply' ?></button></div>
+                </form></div>
+            <?php endforeach; ?>
+            </div>
+            <p class="small text-body-secondary mt-2 mb-0">A profile sets the four values below and the log level; you can still change them yourself afterwards (it then shows as Customized). The ceiling on processes is the share of memory the profile lets PHP use (<?= e(implode(', ', array_map(static fn (array $p): string => $p['label'], $pr['profiles']))) ?>: 15 %, 35 %, 55 %) divided by what one worker uses.</p>
+        </div>
+    </div>
+    <?php endif; ?>
     <div class="row g-3">
         <div class="col-xl-7">
             <form class="card" method="post" action="<?= e($base . '/fpm') ?>" data-nim-busy>
+                <input type="hidden" name="profile" value="custom">
                 <?= $this->csrfField() ?>
                 <div class="card-header"><i class="bi bi-cpu me-1"></i>Server-wide PHP-FPM settings of PHP <?= e($version) ?></div>
                 <div class="card-body">

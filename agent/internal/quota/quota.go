@@ -342,8 +342,18 @@ func Enable(ctx context.Context, e *host.Env, log io.Writer) (map[string]any, er
 	if out, err := run(ctx, e, log, SysAdmin, "mount", "-o", "remount,"+strings.Join(Ext4Options, ","), s.Point); err != nil {
 		return nil, actions.Failed("The file system could not be remounted with quotas; nothing was changed", out)
 	}
+	// A quotacheck that failed earlier leaves aquota.user.new behind, and the next one refuses to start while it exists.
+	stale := filepath.Join(s.Point, "aquota.user.new")
+	if e.Root.Exists(stale) {
+		fmt.Fprintf(log, "Removing %s left by an earlier attempt…\n", stale)
+		clean := e.Changes("quota-stale")
+		clean.Remove(stale)
+		if _, err := clean.Commit(func() error { return nil }); err != nil {
+			fmt.Fprintf(log, "Could not remove it (%v); quotacheck may refuse to start.\n", err)
+		}
+	}
 	fmt.Fprintf(log, "Counting the files of every user on %s (this can take a while)…\n", s.Point)
-	if out, err := run(ctx, e, log, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH"}, "quotacheck", "-u", "-c", "-m", "-F", "vfsv1", s.Point); err != nil {
+	if out, err := run(ctx, e, log, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH", "CAP_LINUX_IMMUTABLE"}, "quotacheck", "-u", "-c", "-m", "-F", "vfsv1", s.Point); err != nil {
 		return nil, actions.Failed("Counting disk usage failed; /etc/fstab was not changed, so quotas stay off after a reboot", out)
 	}
 	if out, err := run(ctx, e, log, SysAdmin, "quotaon", "-u", s.Point); err != nil {

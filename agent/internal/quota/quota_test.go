@@ -121,7 +121,7 @@ func checkCaps(t *testing.T, h *testhost.Host) {
 		caps := h.Runner.Opts[i].Capabilities
 		switch id {
 		case "quotacheck":
-			if !slices.Equal(caps, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH"}) {
+			if !slices.Equal(caps, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH", "CAP_LINUX_IMMUTABLE"}) {
 				t.Errorf("%s: %v", c, caps)
 			}
 		case "setquota", "repquota", "quotaon", "mount":
@@ -282,5 +282,21 @@ func TestUnsupportedFileSystem(t *testing.T) {
 	s, _ := call(t, h, "quota.status", `{}`)
 	if s["state"] != "unsupported" || s["mount_point"] != "/" {
 		t.Fatalf("%v", s)
+	}
+}
+
+// A quotacheck that failed earlier leaves aquota.user.new behind; the next run clears it first.
+func TestEnableExt4RemovesAStaleNewQuotaFile(t *testing.T) {
+	on := false
+	h := newHost(t, "ext4", &on)
+	os.MkdirAll(filepath.Join(h.Base, "sys/module/quota_v2"), 0o755)
+	stale := filepath.Join(h.Base, "aquota.user.new")
+	os.WriteFile(stale, []byte("x"), 0o600)
+	var log strings.Builder
+	if _, err := Enable(context.Background(), h.Env, &log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("the stale file is still there (%v): %s", err, log.String())
 	}
 }

@@ -137,6 +137,7 @@ paths:
               - db.user_drop
               - db.user_lock
               - db.user_password
+              - db.user_stats
               - dbtools.install
               - dbtools.remove
               - dbtools.signon
@@ -181,10 +182,16 @@ paths:
               - files.deleted_trash_purge
               - files.download
               - files.extract
+              - files.grep
+              - files.history_list
+              - files.history_read
+              - files.history_restore
+              - files.lint
               - files.list
               - files.mkdir
               - files.read
               - files.rename
+              - files.replace
               - files.search
               - files.trash_delete
               - files.trash_empty
@@ -481,6 +488,9 @@ paths:
               - server.graphical
               - server.graphical_set
               - server.hostname_references
+              - server.livepatch
+              - server.livepatch_enable
+              - server.livepatch_update
               - server.reboot
               - server.reboot_cancel
               - server.root_password
@@ -498,13 +508,18 @@ paths:
               - sites.bandwidth
               - sites.delete
               - sites.disk_usage
+              - sites.fpm_status
+              - sites.fpm_status_set
               - sites.inspect
               - sites.list
+              - sites.metrics
               - sites.page_cache_purge
               - sites.permissions
               - sites.phpconfig
               - sites.phpconfig_scan
               - sites.probe
+              - sites.timing
+              - sites.timing_set
               - sites.usage
               - ssh.configure
               - ssh.key_add
@@ -746,6 +761,7 @@ x-nimvor-actions:
   db.user_drop: { mutating: true, description: "Drop a database user." }
   db.user_lock: { mutating: true, description: "Lock or unlock a database user (account suspension): a locked user cannot connect; its data and grants are kept." }
   db.user_password: { mutating: true, description: "Change a database user's password." }
+  db.user_stats: { mutating: false, description: "Database server: what each database user did (statements, time the statements ran, CPU time, rows read) from MariaDB's per-user statistics, as cumulative counters. available is false on a server without them (MySQL) and enabled false while the userstat setting is off. Read-only." }
   dbtools.install: { mutating: true, description: "Install phpMyAdmin or Adminer (downloaded from the vendor and checked against its published checksum) into a read-only folder, run it in its own PHP-FPM pool and account, and serve it on the panel's HTTPS address under /dbtools/<tool>/. Validated with nginx -t and php-fpm -t, checked by loading the page, rolled back on failure. Runs as a job." }
   dbtools.remove: { mutating: true, description: "Remove a database tool. When the last one is removed, its PHP-FPM pool and Nginx snippet go too." }
   dbtools.signon: { mutating: true, description: "Prepare a one-click sign-in of an installed database tool to one database: a sign-in account with privileges on that database only (locked again after two hours), and a one-time link token that expires after a minute." }
@@ -790,10 +806,16 @@ x-nimvor-actions:
   files.deleted_trash_purge: { mutating: true, description: "Delete, for good, what was moved to the server's trash when a website or mailbox was removed more than older_than_days days ago (1 to 3650)." }
   files.download: { mutating: false, description: "Read a chunk of a website file (base64)." }
   files.extract: { mutating: true, description: "Extract a .zip, .tar or .tar.gz inside a website (job)." }
+  files.grep: { mutating: false, description: "Search the contents of the text files of a website (plain text or regular expression, case, whole words, file filters, excluded folders); bounded in files, matches and time." }
+  files.history_list: { mutating: false, description: "List the saved earlier versions of a website file (kept before it was overwritten from the editor)." }
+  files.history_read: { mutating: false, description: "Read one saved earlier version of a website file." }
+  files.history_restore: { mutating: true, description: "Restore a saved earlier version of a website file; the current content is kept as a version first." }
+  files.lint: { mutating: false, description: "Check PHP syntax with php -l of the given version, as the website's own account (the code is sent on standard input and never executed)." }
   files.list: { mutating: false, description: "List a folder of a website." }
   files.mkdir: { mutating: true, description: "Create a folder." }
   files.read: { mutating: false, description: "Open a text file of a website." }
   files.rename: { mutating: true, description: "Rename or move a file or folder. With overwrite, an existing destination is replaced (the old one goes to the website's trash)." }
+  files.replace: { mutating: true, description: "Replace text in the files of a website: a preview (apply false) lists the files and lines, apply writes them atomically after keeping each file's previous version." }
   files.search: { mutating: false, description: "Find files by name in a website." }
   files.trash_delete: { mutating: true, description: "Delete trash items permanently." }
   files.trash_empty: { mutating: true, description: "Empty a website's trash, or only what was deleted more than older_than_days days ago." }
@@ -1090,6 +1112,9 @@ x-nimvor-actions:
   server.graphical: { mutating: false, description: "Whether the graphical login screen (GDM, LightDM, SDDM) runs, and the default boot target." }
   server.graphical_set: { mutating: true, description: "Turn the graphical login screen off (boot to the text console, stop the display manager) or on again." }
   server.hostname_references: { mutating: false, description: "Find where a previous host name still appears in the server's managed configuration: /etc/hosts, NimVor's Nginx sites, the mail server (Postfix myhostname) and the hosted DNS zones. Read-only." }
+  server.livepatch: { mutating: false, description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, whether it covers the running kernel, and what can be set up." }
+  server.livepatch_enable: { mutating: true, description: "Switch live kernel patching on (a job): Canonical Livepatch is installed (snap) and enabled with the Ubuntu Pro token; for KernelCare the licence key is registered. The token or key is never logged." }
+  server.livepatch_update: { mutating: true, description: "Fetch and apply the newest KernelCare patches now (they are also applied by KernelCare's own timer)." }
   server.reboot: { mutating: true, description: "Schedule a restart (requires the host name as confirmation)." }
   server.reboot_cancel: { mutating: true, description: "Cancel a scheduled restart." }
   server.root_password: { mutating: true, description: "Set the root password. It is hashed (SHA-512 crypt) in the agent and handed to chpasswd -e as a hash on standard input; it is never logged or returned." }
@@ -1107,13 +1132,18 @@ x-nimvor-actions:
   sites.bandwidth: { mutating: false, description: "Bytes sent by websites per month, read from their access logs from where the last read stopped (read-only)." }
   sites.delete: { mutating: true, description: "Remove a NimVor website's configuration; optionally move its files to the trash." }
   sites.disk_usage: { mutating: false, description: "Start a background job measuring the folders of a website folder (or a folder below it; the top level also counts the domain's mailboxes). Read-only." }
+  sites.fpm_status: { mutating: false, description: "Whether PHP-FPM's status page (workers in use, queue, saturation) is switched on for the websites' pools, and for how many. Read-only." }
+  sites.fpm_status_set: { mutating: true, description: "Switch PHP-FPM's status page on or off for every website pool NimVor wrote (one added line, pm.status_path). Checked with php-fpm -t before a reload; pools changed by hand are left alone; everything is put back if a step fails. No limit is changed." }
   sites.inspect: { mutating: false, description: "State of a NimVor website on disk." }
   sites.list: { mutating: false, description: "NimVor-managed websites present on this server." }
+  sites.metrics: { mutating: false, description: "Resource use of the given websites since the previous call: PHP-FPM workers' CPU time, memory and disk bytes (attributed by pool), requests and status classes from the website's own access log, and the cgroup counters of the websites' limits accounts. Read-only; the first call after an agent start reports no rates. With live=true the answer comes from a separate collector for the live view (calls within two seconds share one sample)." }
   sites.page_cache_purge: { mutating: true, description: "Empty a website's Nginx page cache (cached PHP pages)." }
   sites.permissions: { mutating: true, description: "Check (dry_run) or repair the ownership and permissions of a website's files: the account's owner, its or the web server's group, no world-writable files, no set-ID files, readable by the owner and, in the document root, by the web server (private files such as wp-config.php, .env and keys are left alone). Links are never followed." }
   sites.phpconfig: { mutating: false, description: "A website's php.ini and .user.ini files, what each directive does and the effective PHP settings (read-only)." }
   sites.phpconfig_scan: { mutating: true, description: "Look at a website's php.ini now and apply a change to its PHP-FPM pool when there is one." }
   sites.probe: { mutating: false, description: "Ask each website for its home page on this server (its own address or loopback, with its name in the Host header) and report the status code and time to first byte, or why nothing answered. Redirects are not followed. Read-only." }
+  sites.timing: { mutating: false, description: "Whether the response-time logs (a second, small access log per website with the request time, read by the resource monitor) are switched on, and for how many websites. Read-only." }
+  sites.timing_set: { mutating: true, description: "Switch the response-time logs on or off: one log format file, one logrotate rule and one added access_log line per website's Nginx file. Checked with nginx -t before the reload; files changed by hand are left alone; everything is put back if a step fails. The access logs and their format are not changed." }
   sites.usage: { mutating: false, description: "Disk use of website directories (read-only)." }
   ssh.configure: { mutating: true, description: "Harden the SSH server (validated with sshd -t, auto-reverted unless confirmed)." }
   ssh.key_add: { mutating: true, description: "Add a public key (one line, no options; Ed25519, ECDSA, RSA ≥ 2048 bits) to an administrator's ~/.ssh/authorized_keys." }

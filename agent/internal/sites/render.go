@@ -22,6 +22,10 @@ type Layout struct {
 	IPv6        bool   // add [::] listeners
 	TLSInclude  string // the server-wide TLS snippet's include line
 	Slice       string // the account's slice when it has resource limits
+	// FPMStatus adds pm.status_path to the pool (an administrator's opt-in, see fpmstatus.go).
+	FPMStatus bool
+	// Timing adds a second, small access log with the request time (an administrator's opt-in, see timing.go).
+	Timing bool
 	// ModSecInclude is the website's ModSecurity include (a glob that
 	// matches nothing while ModSecurity is off for it).
 	ModSecInclude string
@@ -131,6 +135,9 @@ func body(b *strings.Builder, s Spec, l Layout) {
 		b.WriteString("    index index.html index.htm;\n")
 	}
 	fmt.Fprintf(b, "    access_log %s;\n    error_log %s warn;\n", filepath.Join(l.LogDir, "access.log"), filepath.Join(l.LogDir, "error.log"))
+	if l.Timing {
+		fmt.Fprintf(b, "    access_log %s %s buffer=32k flush=10s;\n", filepath.Join(l.LogDir, TimingLog), TimingFormat)
+	}
 	fmt.Fprintf(b, "    client_max_body_size %dm;\n", s.ClientMaxBodyMB)
 	b.WriteString(s.Nginx.serverLines())
 	if s.Autoindex && s.Kind != "proxy" {
@@ -225,6 +232,9 @@ func poolHead(s Spec, l Layout) string {
 		fmt.Fprintf(&b, "pm.process_idle_timeout = %ds\n", p.IdleTimeoutSec)
 	}
 	fmt.Fprintf(&b, "pm.max_requests = %d\n", p.MaxRequests)
+	if l.FPMStatus {
+		fmt.Fprintf(&b, "pm.status_path = %s\n", FPMStatusPath)
+	}
 	if p.RequestTimeoutSec > 0 {
 		fmt.Fprintf(&b, "request_terminate_timeout = %ds\n", p.RequestTimeoutSec)
 	}

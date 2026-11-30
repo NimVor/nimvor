@@ -135,6 +135,8 @@ type Settings struct {
 	Reboot       *time.Time `json:"scheduled_reboot,omitempty"`
 	RebootNeeded bool       `json:"reboot_required"`
 	RebootPkgs   []string   `json:"reboot_required_by,omitempty"`
+	// RebootKernelOnly: every package waiting for a restart is a kernel package (so live patching can cover it).
+	RebootKernelOnly bool `json:"reboot_kernel_only"`
 }
 
 func keyValues(b []byte) map[string]string {
@@ -188,6 +190,7 @@ func Read(ctx context.Context, env *host.Env) Settings {
 			s.RebootNeeded = errors.As(err, &exit) && exit.ExitCode() == 1
 		}
 	}
+	s.RebootKernelOnly = s.RebootNeeded && KernelOnly(s.RebootPkgs)
 	return s
 }
 
@@ -319,6 +322,7 @@ func contains(ss []string, v string) bool {
 
 // Register adds package and server-management actions.
 func Register(r *actions.Registry, env *host.Env) {
+	registerLivePatch(r, env)
 	registerGraphical(r, env)
 	registerHostnameRefs(r, env)
 	r.Register(actions.Action{Name: "packages.list", Description: "Installable components and their versions.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {

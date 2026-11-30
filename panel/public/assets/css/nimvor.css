@@ -287,12 +287,6 @@ textarea.form-control.nim-editor { min-height: 65vh; font-size: .82rem; resize: 
     .nim-fm-tool { min-width: 2.2rem; }
 }
 
-.nim-fe { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bs-body-bg); border: 1px solid var(--nim-card-border); border-radius: .5rem; overflow: hidden; }
-.nim-fe-body { flex: 1; min-height: 0; display: flex; }
-.nim-fe-gutter { margin: 0; padding: .75rem .5rem; min-width: 3.5rem; text-align: right; color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); overflow: hidden; user-select: none; font: .85rem/1.5 var(--bs-font-monospace); }
-.nim-fe-text { flex: 1; border: 0; resize: none; padding: .75rem; font: .85rem/1.5 var(--bs-font-monospace); tab-size: 4; background: var(--bs-body-bg); color: var(--bs-body-color); outline: none; white-space: pre; overflow: auto; }
-.nim-fe-text[wrap="soft"] { white-space: pre-wrap; }
-.nim-fe-status { display: flex; align-items: center; padding: .3rem .75rem; border-top: 1px solid var(--nim-card-border); }
 
 /* ---- Redis key browser ---- */
 .nim-rb { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--bs-body-bg); border: 1px solid var(--nim-card-border); border-radius: .5rem; }
@@ -1443,3 +1437,108 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-step-head p { margin: .15rem 0 0; color: var(--bs-secondary-color); font-size: .85rem; }
 .nim-review dt { font-weight: 500; color: var(--bs-secondary-color); padding-top: .25rem; padding-bottom: .25rem; }
 .nim-review dd { padding-top: .25rem; padding-bottom: .25rem; border-bottom: 1px solid var(--bs-border-color-translucent); margin-bottom: 0; font-weight: 500; }
+
+/* Database server settings: a value that differs from the selected profile. */
+.nim-db-custom { border-left: 3px solid var(--bs-info, #0dcaf0); }
+[data-nim-db-profile].active { background: var(--bs-success-bg-subtle, #d1e7dd); color: var(--bs-body-color); border-color: var(--bs-success, #198754); box-shadow: 0 0 0 1px var(--bs-success, #198754) inset; }
+[data-nim-db-profile].active .nim-muted { color: var(--bs-secondary-color); }
+
+/* Website resource charts: series colours (the shared ones are above). */
+:root { --nim-c-err: #d6455d; }
+.s-cpu_seconds { stroke: var(--nim-c-cpu); fill: var(--nim-c-cpu); } .s-read { stroke: var(--nim-c-rx); fill: var(--nim-c-rx); } .s-write { stroke: var(--nim-c-tx); fill: var(--nim-c-tx); } .s-rpm { stroke: var(--nim-c-db); fill: var(--nim-c-db); } .s-bw_out { stroke: var(--nim-c-rx); fill: var(--nim-c-rx); } .s-e4 { stroke: var(--nim-c-swap); fill: var(--nim-c-swap); } .s-e5 { stroke: var(--nim-c-err); fill: var(--nim-c-err); } .s-workers { stroke: var(--nim-c-svc); fill: var(--nim-c-svc); } .s-workers_max { stroke: var(--nim-c-db2); fill: var(--nim-c-db2); } .s-mem_max { stroke: var(--nim-c-swap); fill: var(--nim-c-swap); }
+.nim-chart .line.s-cpu_seconds, .nim-chart .line.s-read, .nim-chart .line.s-write, .nim-chart .line.s-rpm, .nim-chart .line.s-bw_out, .nim-chart .line.s-e4, .nim-chart .line.s-e5, .nim-chart .line.s-workers, .nim-chart .line.s-workers_max, .nim-chart .line.s-mem_max { fill: none; }
+.nim-chart .area.s-cpu_seconds, .nim-chart .area.s-read, .nim-chart .area.s-write, .nim-chart .area.s-rpm, .nim-chart .area.s-bw_out, .nim-chart .area.s-e4, .nim-chart .area.s-e5, .nim-chart .area.s-workers, .nim-chart .area.s-workers_max, .nim-chart .area.s-mem_max { stroke: none; }
+.nim-chart-key.s-cpu_seconds, .nim-chart-key.s-read, .nim-chart-key.s-write, .nim-chart-key.s-rpm, .nim-chart-key.s-bw_out, .nim-chart-key.s-e4, .nim-chart-key.s-e5, .nim-chart-key.s-workers, .nim-chart-key.s-workers_max, .nim-chart-key.s-mem_max { background: currentColor; stroke: none; }
+.nim-chart-key.s-cpu_seconds { color: var(--nim-c-cpu); } .nim-chart-key.s-read { color: var(--nim-c-rx); } .nim-chart-key.s-write { color: var(--nim-c-tx); } .nim-chart-key.s-rpm { color: var(--nim-c-db); } .nim-chart-key.s-bw_out { color: var(--nim-c-rx); } .nim-chart-key.s-e4 { color: var(--nim-c-swap); } .nim-chart-key.s-e5 { color: var(--nim-c-err); } .nim-chart-key.s-workers { color: var(--nim-c-svc); } .nim-chart-key.s-workers_max { color: var(--nim-c-db2); } .nim-chart-key.s-mem_max { color: var(--nim-c-swap); }
+
+/* PHP-FPM status series. */
+.s-fpm_active { stroke: var(--nim-c-svc); fill: var(--nim-c-svc); } .s-fpm_active_max { stroke: var(--nim-c-db2); fill: var(--nim-c-db2); } .s-fpm_queue { stroke: var(--nim-c-err); fill: var(--nim-c-err); }
+.nim-chart .line.s-fpm_active, .nim-chart .line.s-fpm_active_max, .nim-chart .line.s-fpm_queue { fill: none; }
+.nim-chart .area.s-fpm_active, .nim-chart .area.s-fpm_active_max, .nim-chart .area.s-fpm_queue { stroke: none; }
+.nim-chart-key.s-fpm_active, .nim-chart-key.s-fpm_active_max, .nim-chart-key.s-fpm_queue { background: currentColor; stroke: none; }
+.nim-chart-key.s-fpm_active { color: var(--nim-c-svc); } .nim-chart-key.s-fpm_active_max { color: var(--nim-c-db2); } .nim-chart-key.s-fpm_queue { color: var(--nim-c-err); }
+
+/* Response-time series. */
+.s-rt_avg { stroke: var(--nim-c-cpu); fill: var(--nim-c-cpu); } .s-rt_max { stroke: var(--nim-c-swap); fill: var(--nim-c-swap); } .s-rt_slow { stroke: var(--nim-c-err); fill: var(--nim-c-err); }
+.nim-chart .line.s-rt_avg, .nim-chart .line.s-rt_max, .nim-chart .line.s-rt_slow { fill: none; }
+.nim-chart .area.s-rt_avg, .nim-chart .area.s-rt_max, .nim-chart .area.s-rt_slow { stroke: none; }
+.nim-chart-key.s-rt_avg, .nim-chart-key.s-rt_max, .nim-chart-key.s-rt_slow { background: currentColor; stroke: none; }
+.nim-chart-key.s-rt_avg { color: var(--nim-c-cpu); } .nim-chart-key.s-rt_max { color: var(--nim-c-swap); } .nim-chart-key.s-rt_slow { color: var(--nim-c-err); }
+
+/* Limit lines in the website charts: dashed red, no area. */
+.s-cpu_limit, .s-mem_limit { stroke: var(--nim-c-err); fill: var(--nim-c-err); }
+.nim-chart .line.s-cpu_limit, .nim-chart .line.s-mem_limit { fill: none; stroke-dasharray: 5 4; }
+.nim-chart .area.s-cpu_limit, .nim-chart .area.s-mem_limit { stroke: none; }
+.nim-chart-key.s-cpu_limit, .nim-chart-key.s-mem_limit { background: var(--nim-c-err); stroke: none; color: var(--nim-c-err); }
+
+/* Database series. */
+.s-db_qpm { stroke: var(--nim-c-db); fill: var(--nim-c-db); } .s-db_avg_ms { stroke: var(--nim-c-db2); fill: var(--nim-c-db2); }
+.nim-chart .line.s-db_qpm, .nim-chart .line.s-db_avg_ms { fill: none; }
+.nim-chart .area.s-db_qpm, .nim-chart .area.s-db_avg_ms { stroke: none; }
+.nim-chart-key.s-db_qpm, .nim-chart-key.s-db_avg_ms { background: currentColor; stroke: none; }
+.nim-chart-key.s-db_qpm { color: var(--nim-c-db); } .nim-chart-key.s-db_avg_ms { color: var(--nim-c-db2); }
+/* ---- Code editor (File Manager) ---- */
+.nim-ce { flex: 1; min-height: 0; display: flex; background: var(--bs-body-bg); border: 1px solid var(--nim-card-border); border-radius: .5rem; overflow: hidden; position: relative; }
+.nim-ce-side { width: 17rem; min-width: 10rem; max-width: 40vw; display: flex; flex-direction: column; border-right: 1px solid var(--nim-card-border); background: var(--bs-tertiary-bg); position: relative; }
+.nim-ce-sidetabs { display: flex; border-bottom: 1px solid var(--nim-card-border); }
+.nim-ce-sidetabs .btn { flex: 1; border-radius: 0; font-size: .8rem; border: 0; border-bottom: 2px solid transparent; }
+.nim-ce-sidetabs .btn.active { border-bottom-color: var(--nim-accent); font-weight: 600; }
+.nim-ce-sidepane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.nim-ce-sidebar-tools { display: flex; padding: 0 .25rem; }
+.nim-ce-sidebar-tools .btn { padding: .1rem .4rem; color: var(--bs-secondary-color); }
+.nim-ce-tree { flex: 1; overflow: auto; font-size: .82rem; padding-bottom: .5rem; }
+.nim-ce-node { display: flex; align-items: center; gap: .3rem; padding: .08rem .4rem .08rem 0; cursor: pointer; white-space: nowrap; user-select: none; }
+.nim-ce-node:hover { background: var(--bs-secondary-bg); }
+.nim-ce-node.is-active { background: var(--bs-primary-bg-subtle); }
+.nim-ce-node .nim-ce-name { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+.nim-ce-node .nim-ce-acts { display: none; gap: .1rem; }
+.nim-ce-node:hover .nim-ce-acts, .nim-ce-node:focus-within .nim-ce-acts { display: flex; }
+.nim-ce-node .nim-ce-acts button { border: 0; background: none; padding: 0 .2rem; color: var(--bs-secondary-color); font-size: .78rem; }
+.nim-ce-node .nim-ce-acts button:hover { color: var(--bs-body-color); }
+.nim-ce-recent { border-top: 1px solid var(--nim-card-border); padding: .35rem .5rem; max-height: 9rem; overflow: auto; }
+.nim-ce-recent a { display: block; color: var(--bs-body-color); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.nim-ce-recent a:hover { text-decoration: underline; }
+.nim-ce-resize { position: absolute; top: 0; right: -3px; bottom: 0; width: 6px; cursor: col-resize; z-index: 3; }
+.nim-ce-resize:hover, .nim-ce-resize:focus { background: var(--nim-accent); opacity: .4; outline: none; }
+.nim-ce-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nim-ce-tabs { display: flex; overflow-x: auto; border-bottom: 1px solid var(--nim-card-border); background: var(--bs-tertiary-bg); flex-shrink: 0; }
+.nim-ce-tab { display: flex; align-items: center; gap: .35rem; padding: .3rem .5rem .3rem .75rem; font-size: .82rem; cursor: pointer; border-right: 1px solid var(--nim-card-border); white-space: nowrap; max-width: 15rem; }
+.nim-ce-tab.is-active { background: var(--bs-body-bg); font-weight: 600; box-shadow: inset 0 2px 0 var(--nim-accent); }
+.nim-ce-tab .nim-ce-name { overflow: hidden; text-overflow: ellipsis; }
+.nim-ce-tab .nim-ce-dot { width: .5rem; height: .5rem; border-radius: 50%; background: var(--bs-warning); flex-shrink: 0; }
+.nim-ce-tab button { border: 0; background: none; padding: 0 .2rem; color: var(--bs-secondary-color); line-height: 1; }
+.nim-ce-tab button:hover { color: var(--bs-danger); }
+.nim-ce-crumbs { padding: .15rem .75rem; color: var(--bs-secondary-color); border-bottom: 1px solid var(--nim-card-border); flex-shrink: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nim-ce-crumbs a { color: inherit; cursor: pointer; text-decoration: none; }
+.nim-ce-crumbs a:hover { text-decoration: underline; color: var(--bs-body-color); }
+.nim-ce-banner { padding: .4rem .75rem; font-size: .85rem; background: var(--bs-warning-bg-subtle); color: var(--bs-warning-text-emphasis); border-bottom: 1px solid var(--bs-warning-border-subtle); display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.nim-ce-panes { flex: 1; min-height: 0; display: flex; }
+.nim-ce-panes.is-rows { flex-direction: column; }
+.nim-ce-pane { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.nim-ce-pane + .nim-ce-pane { border-left: 1px solid var(--nim-card-border); }
+.nim-ce-panes.is-rows .nim-ce-pane + .nim-ce-pane { border-left: 0; border-top: 1px solid var(--nim-card-border); }
+.nim-ce-pane.is-focus { box-shadow: inset 0 0 0 1px var(--nim-accent); }
+.nim-ce-editor { flex: 1; min-height: 0; }
+.nim-ce-note { position: absolute; inset: 0; background: var(--bs-body-bg); padding: 2rem; overflow: auto; z-index: 2; }
+.nim-ce-problems { max-height: 9rem; overflow: auto; border-top: 1px solid var(--nim-card-border); font-size: .82rem; background: var(--bs-tertiary-bg); }
+.nim-ce-problems .nim-ce-prob { padding: .15rem .75rem; cursor: pointer; display: flex; gap: .5rem; }
+.nim-ce-problems .nim-ce-prob:hover { background: var(--bs-secondary-bg); }
+.nim-ce-status { display: flex; align-items: center; gap: .9rem; padding: .25rem .75rem; border-top: 1px solid var(--nim-card-border); background: var(--bs-tertiary-bg); flex-shrink: 0; flex-wrap: wrap; }
+.nim-ce-statbtn { border: 0; background: none; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.nim-ce-statbtn:hover { text-decoration: underline; }
+.nim-ce-searchform { display: flex; flex-direction: column; gap: .3rem; padding: .5rem; }
+.nim-ce-toggles { display: flex; gap: .75rem; font-size: .78rem; }
+.nim-ce-results { flex: 1; overflow: auto; padding: 0 .25rem .5rem; }
+.nim-ce-rfile { font-weight: 600; padding: .25rem .25rem 0; display: flex; gap: .3rem; align-items: center; cursor: pointer; }
+.nim-ce-rline { padding: .05rem .25rem .05rem 1.25rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--bs-font-monospace); font-size: .76rem; }
+.nim-ce-rline:hover { background: var(--bs-secondary-bg); }
+.nim-ce-rline mark { padding: 0; background: rgba(255, 200, 0, .45); color: inherit; }
+.nim-ce-overlay { position: absolute; inset: 0; background: rgba(0, 0, 0, .25); z-index: 20; display: flex; justify-content: center; align-items: flex-start; padding-top: 4rem; }
+.nim-ce-palette { width: min(36rem, 92%); background: var(--bs-body-bg); border: 1px solid var(--nim-card-border); border-radius: .5rem; box-shadow: 0 10px 30px rgba(0, 0, 0, .25); overflow: hidden; }
+.nim-ce-plist { max-height: 55vh; overflow: auto; }
+.nim-ce-pitem { padding: .35rem .75rem; cursor: pointer; display: flex; gap: .5rem; justify-content: space-between; font-size: .85rem; }
+.nim-ce-pitem.is-sel { background: var(--bs-primary-bg-subtle); }
+.nim-ce-pitem small { color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nim-ce-merge { height: 60vh; }
+.nim-ce-kbd { font-family: var(--bs-font-monospace); font-size: .78rem; background: var(--bs-tertiary-bg); border: 1px solid var(--nim-card-border); border-radius: 4px; padding: 0 .35rem; }
+@media (max-width: 768px) { .nim-ce-side { position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; max-width: 85%; } .nim-ce-side.is-collapsed { display: none; } }

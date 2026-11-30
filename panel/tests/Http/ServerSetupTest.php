@@ -350,4 +350,54 @@ final class ServerSetupTest extends HttpTestCase
             }
         }
     }
+
+    /** @param array<string, mixed> $db */
+    private function monitoringStep(array $db = ['available' => true, 'enabled' => false, 'users' => []]): array
+    {
+        $this->agent->succeed('sites.fpm_status', ['enabled' => false, 'php_sites' => 0, 'with_status' => 0]);
+        $this->agent->succeed('sites.fpm_status_set', ['enabled' => true, 'php_sites' => 0, 'with_status' => 0]);
+        $this->agent->succeed('sites.timing', ['enabled' => false, 'sites' => 0, 'with_log' => 0]);
+        $this->agent->succeed('sites.timing_set', ['enabled' => true, 'sites' => 0, 'with_log' => 0]);
+        $this->agent->succeed('db.user_stats', $db);
+        $this->agent->succeed('db.server_settings', ['changed' => ['userstat'], 'applied' => ['userstat'], 'restart_needed' => []]);
+        $res = $this->service()->run('full', ['hostname' => 'server.example.com', 'only' => ['monitoring']]);
+        return array_column($res, null, 'id')['monitoring'];
+    }
+
+    public function testResourceMonitoringIsSwitchedOnDuringSetup(): void
+    {
+        self::assertContains('monitoring', ServerSetupService::steps('full'));
+        self::assertContains('monitoring', ServerSetupService::steps('web'));
+        self::assertNotContains('monitoring', ServerSetupService::steps('minimal'));
+        self::assertGreaterThan(array_search('services', ServerSetupService::steps('full'), true), array_search('monitoring', ServerSetupService::steps('full'), true), 'after the services are running');
+        $step = $this->monitoringStep();
+        self::assertSame('ok', $step['status'], $step['detail']);
+        self::assertTrue($this->bodies('sites.fpm_status_set')[0]['enabled']);
+        self::assertTrue($this->bodies('sites.timing_set')[0]['enabled']);
+        self::assertEquals(['userstat' => 'ON'], (array) $this->bodies('db.server_settings')[0]['settings']);
+        self::assertStringContainsString('PHP-FPM status', $step['detail']);
+        self::assertStringContainsString('Database activity', $step['detail']);
+    }
+
+    public function testAMonitoringSwitchThatCannotBeTurnedOnIsReportedNotAFailure(): void
+    {
+        // MySQL: no per-user statistics. The other two are still switched on.
+        $step = $this->monitoringStep(['available' => false, 'enabled' => false, 'users' => []]);
+        self::assertSame('skip', $step['status']);
+        self::assertStringContainsString('Database activity: not available', $step['detail']);
+        self::assertStringContainsString('Resource usage → Settings', $step['detail']);
+        self::assertCount(1, $this->bodies('sites.fpm_status_set'));
+        self::assertSame([], $this->bodies('db.server_settings'), 'nothing is written for a server without the setting');
+    }
+
+    public function testASwitchThatIsAlreadyOnIsLeftAlone(): void
+    {
+        $this->agent->succeed('sites.fpm_status', ['enabled' => true, 'php_sites' => 1, 'with_status' => 1]);
+        $this->agent->succeed('sites.timing', ['enabled' => true, 'sites' => 1, 'with_log' => 1]);
+        $this->agent->succeed('db.user_stats', ['available' => true, 'enabled' => true, 'users' => []]);
+        $step = array_column($this->service()->run('full', ['hostname' => 'server.example.com', 'only' => ['monitoring']]), null, 'id')['monitoring'];
+        self::assertSame('ok', $step['status']);
+        self::assertSame([], $this->bodies('sites.fpm_status_set') + $this->bodies('sites.timing_set') + $this->bodies('db.server_settings'));
+        self::assertStringContainsString('already on', $step['detail']);
+    }
 }

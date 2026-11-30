@@ -76,7 +76,7 @@ type Opts struct {
 var PrivilegedCommands = map[string]bool{"setquota": true, "repquota": true, "quotaon": true, "quotacheck": true, "mount": true, "sysctl": true, "nimvor-agent": true, "strace": true, "swapon": true, "swapoff": true}
 
 // PrivilegedCapabilities are the capabilities Opts.Capabilities may name.
-var PrivilegedCapabilities = map[string]bool{"CAP_SYS_ADMIN": true, "CAP_DAC_READ_SEARCH": true, "CAP_SYS_PTRACE": true, "CAP_NET_ADMIN": true}
+var PrivilegedCapabilities = map[string]bool{"CAP_SYS_ADMIN": true, "CAP_DAC_READ_SEARCH": true, "CAP_SYS_PTRACE": true, "CAP_NET_ADMIN": true, "CAP_LINUX_IMMUTABLE": true}
 
 // unconfinedCommands switch to another user themselves, which the agent's own sandbox cannot allow: on
 // Ubuntu 24.04 (systemd 255) a service with NoNewPrivileges=yes never holds CAP_SETUID, not even in a
@@ -85,15 +85,37 @@ var PrivilegedCapabilities = map[string]bool{"CAP_SYS_ADMIN": true, "CAP_DAC_REA
 // as root in a transient unit started by PID 1, without NoNewPrivileges, as "sudo postfix reload" would. Only
 // these exact commands: postfix with one of the arguments below, nothing else.
 func unconfined(id string, args []string) bool {
-	if id != "postfix" || len(args) != 1 {
+	switch id {
+	case "postfix":
+		if len(args) != 1 {
+			return false
+		}
+		switch args[0] {
+		case "check", "reload", "start", "flush":
+			return true
+		}
 		return false
-	}
-	switch args[0] {
-	case "check", "reload", "start", "flush":
-		return true
+	// Live kernel patching (livepatch.go in sysmgr): reading the state of the patch service, installing Canonical's
+	// Livepatch client and giving it or KernelCare its key. They talk to root-only sockets and snapd, so they run as
+	// root like a package transaction. Only these exact shapes; a key or token must look like one.
+	case "snap":
+		return len(args) == 2 && args[0] == "install" && args[1] == "canonical-livepatch"
+	case "canonical-livepatch":
+		return (len(args) == 1 && args[0] == "status") || (len(args) == 2 && args[0] == "enable" && livepatchToken.MatchString(args[1]))
+	case "kcarectl":
+		if len(args) == 1 {
+			return args[0] == "--info" || args[0] == "--update" || args[0] == "--uname"
+		}
+		return len(args) == 2 && args[0] == "--register" && livepatchToken.MatchString(args[1])
+	case "kpatch":
+		return len(args) == 1 && args[0] == "list"
 	}
 	return false
 }
+
+// livepatchToken is what a Livepatch token or a KernelCare key looks like: letters, digits, "-" and "_" only, so it
+// can never be read as an option or carry anything else.
+var livepatchToken = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{7,127}$`)
 
 // SysctlFile is the only file sysctl may load with added capabilities
 // (the security overview's kernel settings).
@@ -159,11 +181,16 @@ var defaultCandidates = map[string][]string{
 	"ip":           {"/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"},
 	// PAM's password checker (web terminal sign-in; password on stdin).
 	"unix_chkpwd": {"/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd"},
-	"mysqld":      {"/usr/sbin/mysqld", "/usr/bin/mysqld", "/usr/libexec/mysqld"},
-	"mariadbd":    {"/usr/sbin/mariadbd", "/usr/bin/mariadbd", "/usr/libexec/mariadbd"},
-	"mysql":       {"/usr/bin/mariadb", "/usr/bin/mysql"},
-	"mysqldump":   {"/usr/bin/mariadb-dump", "/usr/bin/mysqldump"},
-	"mongosh":     {"/usr/bin/mongosh", "/usr/local/bin/mongosh"},
+	// Live kernel patching: KernelCare, Canonical Livepatch (a snap), kpatch.
+	"kcarectl":            {"/usr/bin/kcarectl"},
+	"canonical-livepatch": {"/snap/bin/canonical-livepatch", "/usr/bin/canonical-livepatch"},
+	"snap":                {"/usr/bin/snap"},
+	"kpatch":              {"/usr/sbin/kpatch", "/usr/bin/kpatch"},
+	"mysqld":              {"/usr/sbin/mysqld", "/usr/bin/mysqld", "/usr/libexec/mysqld"},
+	"mariadbd":            {"/usr/sbin/mariadbd", "/usr/bin/mariadbd", "/usr/libexec/mariadbd"},
+	"mysql":               {"/usr/bin/mariadb", "/usr/bin/mysql"},
+	"mysqldump":           {"/usr/bin/mariadb-dump", "/usr/bin/mysqldump"},
+	"mongosh":             {"/usr/bin/mongosh", "/usr/local/bin/mongosh"},
 	// A headless browser that takes the picture of a website's home page (shotmgr). Not Ubuntu's chromium-browser:
 	// that is a shim for a snap, which cannot run in a service's sandbox.
 	"chrome": {"/usr/bin/google-chrome-stable", "/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/lib64/chromium-browser/chromium-browser"},

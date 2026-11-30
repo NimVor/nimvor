@@ -38,6 +38,7 @@ final class SitesController extends Controller
         private readonly \NimVor\Services\DnsService $dns,
         private readonly \NimVor\Services\IpService $ips,
         private readonly \NimVor\Services\PlanService $plans,
+        private readonly \NimVor\Services\ResourceLimitService $accountLimits,
         private readonly \NimVor\Services\AddonConversionService $conversion,
         private readonly \NimVor\Services\FeatureService $features,
         private readonly \NimVor\Services\SiteHealthService $health,
@@ -385,7 +386,52 @@ final class SitesController extends Controller
         if ($site['kind'] !== 'php') {
             return $this->redirectWithError('/sites/' . (int) $id, 'PHP settings only apply to PHP websites.');
         }
-        return $this->render('sites/php', ['site' => $site, 'phpVersions' => $this->service->phpVersions(), 'tab' => 'php', 'profileDefault' => $this->service->defaultPhpProfile(), 'phpConfig' => $this->service->phpConfig($site)]);
+        $procProfiles = \NimVor\Hosting\Scope::isAll($this->user($request)) ? $this->procProfiles($site) : null;
+        return $this->render('sites/php', ['site' => $site, 'phpVersions' => $this->service->phpVersions(), 'tab' => 'php', 'profileDefault' => $this->service->defaultPhpProfile(), 'phpConfig' => $this->service->phpConfig($site),
+            'procProfiles' => $procProfiles, 'procNow' => $procProfiles === null ? null : \NimVor\Services\SitePhpProfiles::current((array) $site['php_settings'], $procProfiles)]);
+    }
+
+    /** The process-manager profiles worked out for this website (administrators), or null when they cannot be. @param array<string, mixed> $site @return array<string, mixed>|null */
+    private function procProfiles(array $site): ?array
+    {
+        try {
+            $fpm = (array) $this->agent->call('php.fpm_get', ['version' => (string) $site['php_version']]);
+        } catch (\NimVor\Agent\AgentException) {
+            return null;
+        }
+        $memory = $site['owner_id'] === null ? 0 : (int) ($this->accountLimits->forUser((int) $site['owner_id'])['memory_mb'] ?? 0);
+        return \NimVor\Services\SitePhpProfiles::describe((array) ($fpm['detected'] ?? []), (int) (((array) ($fpm['settings'] ?? []))['process_max'] ?? 0), $memory);
+    }
+
+    /** Applies one process-manager profile to the website (administrators); the values are worked out again here. */
+    public function phpProfile(Request $request, string $id): Response
+    {
+        $site = $this->site($request, $id);
+        if ($site === null) {
+            return $this->notFound();
+        }
+        $to = '/sites/' . (int) $id . '/php';
+        if ($site['kind'] !== 'php' || !\NimVor\Hosting\Scope::isAll($this->user($request))) {
+            return $this->redirectWithError($to, 'Only an administrator can change the process manager of a PHP website.');
+        }
+        $name = $request->string('profile');
+        if (!in_array($name, \NimVor\Services\SitePhpProfiles::NAMES, true)) {
+            return $this->redirectWithError($to, 'Unknown profile.');
+        }
+        $d = $this->procProfiles($site);
+        if ($d === null || !$d['known']) {
+            return $this->redirectWithError($to, 'The server\'s memory could not be read, so a profile cannot be worked out. Set the values yourself below.');
+        }
+        $p = $d['profiles'][$name];
+        try {
+            // Only the process-manager fields; everything else about the website stays as it is.
+            $this->service->update($site, $p['settings'] + ['aliases' => implode("\n", $site['aliases'])], $this->user($request));
+        } catch (ValidationException $e) {
+            return $this->backWithErrors($to, $e, []);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        return $this->redirectWithSuccess($to, 'The ' . $p['label'] . ' profile was applied: ' . $p['settings']['pm'] . ', at most ' . $p['settings']['max_children'] . ' PHP processes.');
     }
 
     /** Looks at the website's php.ini and .user.ini now (they are also picked up on their own within seconds). */

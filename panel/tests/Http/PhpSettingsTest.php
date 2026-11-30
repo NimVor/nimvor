@@ -52,6 +52,43 @@ final class PhpSettingsTest extends HttpTestCase
         self::assertStringContainsString('<option value="warning" selected>', $fpm);
     }
 
+    public function testProfilesAreWorkedOutFromWhatTheServerHas(): void
+    {
+        $this->agent->succeed('php.fpm_get', ['file' => '/etc/php/8.3/fpm/pool.d/nimvor-global.conf', 'settings' => [], 'log_levels' => ['notice'],
+            'detected' => ['memory_mb' => 4096, 'cores' => 2, 'pools' => 3, 'workers' => 6, 'avg_worker_mb' => 64, 'largest_worker_mb' => 120]]);
+        $page = $this->request('GET', '/php/8.3', [], [], '', ['tab' => 'fpm'])->body();
+        foreach (['Profiles for PHP 8.3', 'PHP-FPM defaults', '64 MB</strong> on average', 'name="profile" value="standard"', 'At most <strong>22</strong> PHP processes'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+        $this->agent->succeed('php.fpm_set', ['changed' => []]);
+        $this->post('/php/8.3/fpm', ['profile' => 'standard']);
+        self::assertSame(['version' => '8.3', 'emergency_restart_threshold' => 10, 'emergency_restart_interval_seconds' => 60, 'process_control_timeout_seconds' => 10, 'process_max' => 22, 'log_level' => 'notice'], $this->lastCall('php.fpm_set'));
+        self::assertStringContainsString('Standard profile was applied', (string) $this->flash('success'));
+        // An unknown profile is refused and nothing is sent.
+        $this->post('/php/8.3/fpm', ['profile' => 'turbo']);
+        self::assertSame('Unknown profile.', $this->flash('error'));
+    }
+
+    public function testProfileNowIsRecognisedAndCustomisedValuesAreFlagged(): void
+    {
+        $d = ['memory_mb' => 4096, 'cores' => 2, 'pools' => 1, 'workers' => 0, 'avg_worker_mb' => 0, 'largest_worker_mb' => 0];
+        $std = ['emergency_restart_threshold' => 10, 'emergency_restart_interval_seconds' => 60, 'process_control_timeout_seconds' => 10, 'process_max' => 28, 'log_level' => 'notice'];
+        $this->agent->succeed('php.fpm_get', ['file' => 'x', 'settings' => $std, 'log_levels' => ['notice'], 'detected' => $d]);
+        $page = $this->request('GET', '/php/8.3', [], [], '', ['tab' => 'fpm'])->body();
+        self::assertStringContainsString('Standard in use', $page, '4096 MB x 35 % / 50 MB (nothing running: the default worker size)');
+        self::assertStringContainsString('no PHP 8.3 worker is running', $page);
+        $this->agent->succeed('php.fpm_get', ['file' => 'x', 'settings' => ['process_max' => 7] + $std, 'log_levels' => ['notice'], 'detected' => $d]);
+        self::assertStringContainsString('Customized', $this->request('GET', '/php/8.3', [], [], '', ['tab' => 'fpm'])->body());
+    }
+
+    public function testNoProfilesWithoutKnownMemory(): void
+    {
+        $this->agent->succeed('php.fpm_get', ['file' => 'x', 'settings' => [], 'log_levels' => [], 'detected' => ['memory_mb' => 0]]);
+        self::assertStringNotContainsString('Profiles for PHP', $this->request('GET', '/php/8.3', [], [], '', ['tab' => 'fpm'])->body());
+        $this->post('/php/8.3/fpm', ['profile' => 'small']);
+        self::assertStringContainsString('memory could not be read', (string) $this->flash('error'));
+    }
+
     public function testPhpVersionUpdateAndIndexRefresh(): void
     {
         $this->agent->succeed('php.update', ['job_id' => '5555555555555555', 'packages' => ['php8.3-fpm']]);

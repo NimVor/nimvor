@@ -70,6 +70,7 @@ final class ServerSetupService
         'security_defaults' => 'Recommended security settings',
         'auto_updates' => 'Automatic security updates',
         'dbtools' => 'phpMyAdmin',
+        'monitoring' => 'Website resource monitoring',
         'plans' => 'Hosting plans and feature lists',
         'backups' => 'Weekly backups',
         'profile' => 'Server profile',
@@ -78,7 +79,7 @@ final class ServerSetupService
     /** Steps that do not apply to every profile. */
     private const STEP_PROFILES = [
         'mail' => ['full'], 'webmail' => ['full'], 'mail_extras' => ['full'], 'dns' => ['full'], 'ftp' => ['web', 'full'], 'caches' => ['web', 'full'],
-        'protection' => ['web', 'full'], 'tools' => ['web', 'full'], 'intrusion' => ['web', 'full'], 'dbtools' => ['web', 'full'],
+        'protection' => ['web', 'full'], 'tools' => ['web', 'full'], 'intrusion' => ['web', 'full'], 'dbtools' => ['web', 'full'], 'monitoring' => ['web', 'full'],
     ];
 
     /** Feature lists: name => [description, features turned on]. */
@@ -141,6 +142,7 @@ final class ServerSetupService
         private readonly ServerContext $server,
         private readonly AuditLogger $audit,
         private readonly SecurityDefaultsService $securityDefaults,
+        private readonly ?SiteResourceService $resources = null,
     ) {
         $this->out = static function (string $line): void {
         };
@@ -1033,6 +1035,47 @@ final class ServerSetupService
             return ['skip', 'phpMyAdmin was not installed: ' . $e->getMessage() . ' Install it later under Databases → Database tools.'];
         }
         return ['ok', 'phpMyAdmin is at /dbtools/phpmyadmin/ on the panel\'s address: open it from a database, or from Databases → Database tools.'];
+    }
+
+    /**
+     * Switches on the detail the resource monitor can record (PHP-FPM status, response times, per-user database
+     * statistics). A new server has no websites yet, so nothing existing is touched: later websites simply carry
+     * the additions. Each one is checked by the agent first and is independent of the others; one that cannot be
+     * switched on (no logrotate, MySQL instead of MariaDB, a service that is not running) is reported, never a
+     * failure of the setup, and can be switched on later under Resource usage → Settings.
+     *
+     * @param array<string, mixed> $opts @return array{0: string, 1: string}
+     */
+    private function stepMonitoring(string $profile, array $opts): array
+    {
+        if ($this->resources === null) {
+            return ['skip', 'Resource monitoring is not available in this setup.'];
+        }
+        $svc = $this->resources;
+        $on = [];
+        $notes = [];
+        $attempt = function (string $label, callable $state, callable $enable) use (&$on, &$notes): void {
+            try {
+                $st = $state();
+                if ($st === null) {
+                    $notes[] = $label . ': the server could not say (an older agent)';
+                } elseif (empty($st['available'] ?? true)) {
+                    $notes[] = $label . ': not available on this database server';
+                } elseif (!empty($st['enabled'])) {
+                    $on[] = $label . ' (already on)';
+                } else {
+                    $enable();
+                    $on[] = $label;
+                }
+            } catch (\Throwable $e) {
+                $notes[] = $label . ': ' . $e->getMessage();
+            }
+        };
+        $attempt('PHP-FPM status', fn (): ?array => $svc->fpmStatus(), fn () => $svc->setFpmStatus(true));
+        $attempt('Response times', fn (): ?array => $svc->timingStatus(), fn () => $svc->setTiming(true));
+        $attempt('Database activity', fn (): ?array => $svc->dbStatsStatus(), fn () => $svc->setDbStats(true));
+        $detail = ($on !== [] ? 'On: ' . implode(', ', $on) . '. ' : '') . ($notes !== [] ? 'Not switched on: ' . implode('; ', $notes) . '. Switch them on under Resource usage → Settings.' : 'Website resource usage is recorded in detail from now on.');
+        return [$notes === [] ? 'ok' : 'skip', trim($detail)];
     }
 
     /** @param array<string, mixed> $opts @return array{0: string, 1: string} */

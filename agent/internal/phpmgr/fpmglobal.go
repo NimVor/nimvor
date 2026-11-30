@@ -127,7 +127,7 @@ func registerFPMGlobal(r *actions.Registry, env *host.Env) {
 			return nil, host.Invalid(err)
 		}
 		b, _ := env.Root.ReadFile(FPMGlobalFile(env, in.Version))
-		return map[string]any{"file": FPMGlobalFile(env, in.Version), "settings": ParseFPMGlobal(string(b)), "log_levels": logLevels}, nil
+		return map[string]any{"file": FPMGlobalFile(env, in.Version), "settings": ParseFPMGlobal(string(b)), "log_levels": logLevels, "detected": DetectFPM(env, in.Version)}, nil
 	}})
 	r.Register(actions.Action{Name: "php.fpm_set", Mutating: true, Description: "Write server-wide PHP-FPM settings for a PHP version (emergency restart, process control timeout, process.max, log level), checked with php-fpm -t and applied with a reload; rolled back on failure.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in req
