@@ -590,6 +590,8 @@ return static function (Router $r): void {
     $r->post('/server/root-password', [SystemController::class, 'rootPassword'], ['name' => 'server.root_password', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/timezone', [SystemController::class, 'timezone'], ['name' => 'server.timezone', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/graphical', [SystemController::class, 'graphical'], ['name' => 'server.graphical', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/livepatch', [SystemController::class, 'livepatchEnable'], ['name' => 'server.livepatch', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/livepatch/update', [SystemController::class, 'livepatchUpdate'], ['name' => 'server.livepatch.update', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/reboot', [SystemController::class, 'reboot'], ['name' => 'server.reboot', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/reboot/cancel', [SystemController::class, 'cancelReboot'], ['name' => 'server.reboot_cancel', 'permission' => P::SERVER_MANAGE]);
     // Top bar: load, restart every service, NimVor updates.

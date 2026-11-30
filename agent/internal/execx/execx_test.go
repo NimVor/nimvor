@@ -246,3 +246,32 @@ func TestPostfixCheckRunsUnconfined(t *testing.T) {
 		}
 	}
 }
+
+// Live kernel patching: only the exact commands, and a key or token that could be read as an option or carry anything
+// else never reaches a command line.
+func TestLivepatchCommandsAreExact(t *testing.T) {
+	for _, c := range []struct {
+		id   string
+		args []string
+	}{
+		{"snap", []string{"install", "canonical-livepatch"}}, {"canonical-livepatch", []string{"status"}}, {"canonical-livepatch", []string{"enable", "abcd1234efgh5678"}},
+		{"kcarectl", []string{"--info"}}, {"kcarectl", []string{"--update"}}, {"kcarectl", []string{"--uname"}}, {"kcarectl", []string{"--register", "ABCD-1234-EFGH"}}, {"kpatch", []string{"list"}},
+	} {
+		if !unconfined(c.id, c.args) {
+			t.Errorf("%s %v should be allowed", c.id, c.args)
+		}
+	}
+	for _, c := range []struct {
+		id   string
+		args []string
+	}{
+		{"snap", []string{"install", "chromium"}}, {"snap", []string{"remove", "core"}}, {"snap", []string{"install", "--classic", "canonical-livepatch"}}, {"snap", nil},
+		{"canonical-livepatch", []string{"disable"}}, {"canonical-livepatch", []string{"enable", "--force"}}, {"canonical-livepatch", []string{"enable", "tok en"}}, {"canonical-livepatch", []string{"enable", "a;rm -rf /"}}, {"canonical-livepatch", []string{"enable", "short"}},
+		{"kcarectl", []string{"--register", "-x"}}, {"kcarectl", []string{"--register", "$(id)abcdefgh"}}, {"kcarectl", []string{"--unregister"}}, {"kcarectl", []string{"--patch-info", "x"}}, {"kcarectl", nil},
+		{"kpatch", []string{"load", "x.ko"}}, {"kpatch", []string{"list", "-a"}},
+	} {
+		if unconfined(c.id, c.args) {
+			t.Errorf("%s %v must not be allowed", c.id, c.args)
+		}
+	}
+}

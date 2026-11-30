@@ -284,6 +284,28 @@ final class SystemController extends Controller
         });
     }
 
+    /** Switches live kernel patching on (Canonical Livepatch token or KernelCare key). The token is never audited or kept. */
+    public function livepatchEnable(Request $request): Response
+    {
+        return $this->act('/server#settings', function () use ($request): array {
+            $provider = $request->string('provider');
+            $job = (string) ((array) $this->agent->call('server.livepatch_enable', ['provider' => $provider, 'token' => trim($request->string('token'))]))['job_id'];
+            $this->jobs->track($job, 'Live kernel patching (' . $provider . ')', 'server', (string) $this->server->id(), $this->userId($request));
+            $this->audit->record('server.livepatch_enable', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['provider' => $provider]);
+            return ['Setting up live kernel patching…', $job];
+        });
+    }
+
+    /** KernelCare: fetch and apply the newest patches now. */
+    public function livepatchUpdate(Request $request): Response
+    {
+        return $this->act('/server#settings', function (): string {
+            $this->agent->call('server.livepatch_update', [], 150);
+            $this->audit->record('server.livepatch_update', 'server', (string) $this->server->id(), AuditLogger::SUCCESS);
+            return 'KernelCare patches updated.';
+        });
+    }
+
     public function reboot(Request $request): Response
     {
         return $this->act('/server#settings', function () use ($request): string {
