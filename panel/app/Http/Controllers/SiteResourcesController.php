@@ -56,7 +56,7 @@ final class SiteResourcesController extends Controller
             'events' => $this->resources->events($wid, $range),
             'accountPoints' => ($account = (string) ($this->resources->current($wid)['site']['account'] ?? '')) !== '' ? $this->resources->accountSeries($account, $range) : [],
             'first' => $this->db->scalar('SELECT MIN(taken_at) FROM site_metric_samples WHERE website_id = ?', [$wid]),
-            'fpm' => $this->resources->fpmStatus(), 'timing' => $this->resources->timingStatus(),
+            'fpm' => $this->resources->fpmStatus(), 'timing' => $this->resources->timingStatus(), 'dbstats' => $this->resources->dbStatsStatus(),
             'admin' => Scope::isAll($this->user($request)),
         ]);
     }
@@ -89,6 +89,7 @@ final class SiteResourcesController extends Controller
             'range' => $range, 'sort' => $sort, 'q' => $q, 'faults' => $faults,
             'admin' => Scope::isAll($this->user($request)), 'fpm' => Scope::isAll($this->user($request)) ? $this->resources->fpmStatus() : null,
             'timing' => Scope::isAll($this->user($request)) ? $this->resources->timingStatus() : null,
+            'dbstats' => Scope::isAll($this->user($request)) ? $this->resources->dbStatsStatus() : null,
         ]);
     }
 
@@ -160,5 +161,22 @@ final class SiteResourcesController extends Controller
             $msg .= ' Left alone (edited by hand or without an Nginx file): ' . implode(', ', array_slice($r['skipped'], 0, 5)) . '.';
         }
         return $this->redirectWithSuccess('/resources', $msg);
+    }
+
+    /** An administrator switches MariaDB's per-user statistics on or off (they give database activity per website). */
+    public function dbStats(Request $request): Response
+    {
+        if (!Scope::isAll($this->user($request))) {
+            return $this->render('errors/error', ['title' => 'Access denied', 'message' => 'Only server administrators can change this.', 'status' => 403], 403);
+        }
+        $enable = $request->input('enabled') === '1';
+        try {
+            $this->resources->setDbStats($enable);
+        } catch (AgentException $e) {
+            $this->audit->record('resources.dbstats', 'server', 'database', AuditLogger::FAILURE, ['enabled' => $enable, 'error' => $e->getMessage()]);
+            return $this->redirectWithFailure('/resources', $e);
+        }
+        $this->audit->record('resources.dbstats', 'server', 'database', AuditLogger::SUCCESS, ['enabled' => $enable]);
+        return $this->redirectWithSuccess('/resources', $enable ? 'Per-user database statistics are on. Database activity per website appears from the second monitoring pass.' : 'Per-user database statistics are off again.');
     }
 }

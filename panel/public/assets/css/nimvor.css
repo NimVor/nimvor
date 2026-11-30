@@ -1472,3 +1472,10 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-chart .line.s-cpu_limit, .nim-chart .line.s-mem_limit { fill: none; stroke-dasharray: 5 4; }
 .nim-chart .area.s-cpu_limit, .nim-chart .area.s-mem_limit { stroke: none; }
 .nim-chart-key.s-cpu_limit, .nim-chart-key.s-mem_limit { background: var(--nim-c-err); stroke: none; color: var(--nim-c-err); }
+
+/* Database series. */
+.s-db_qpm { stroke: var(--nim-c-db); fill: var(--nim-c-db); } .s-db_avg_ms { stroke: var(--nim-c-db2); fill: var(--nim-c-db2); }
+.nim-chart .line.s-db_qpm, .nim-chart .line.s-db_avg_ms { fill: none; }
+.nim-chart .area.s-db_qpm, .nim-chart .area.s-db_avg_ms { stroke: none; }
+.nim-chart-key.s-db_qpm, .nim-chart-key.s-db_avg_ms { background: currentColor; stroke: none; }
+.nim-chart-key.s-db_qpm { color: var(--nim-c-db); } .nim-chart-key.s-db_avg_ms { color: var(--nim-c-db2); }

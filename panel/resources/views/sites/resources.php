@@ -10,6 +10,7 @@
  * @var array<string, mixed>|null $fpm
  * @var bool $admin
  * @var array<string, mixed>|null $timing
+ * @var array<string, mixed>|null $dbstats
  */
 $id = (int) $site['id'];
 $ranges = ['1h' => '1 hour', '4h' => '4 hours', '24h' => '24 hours', '7d' => '7 days', '30d' => '30 days'];
@@ -21,6 +22,8 @@ $charts = [
     ['site_mem', 'Memory', 'Memory of the website\'s PHP workers (proportional set size: shared pages are split fairly between processes).'],
     ['site_io', 'Disk I/O', 'Bytes the website\'s PHP workers read from and wrote to disk (what reached the disk, not cached reads).'],
     ['site_workers', 'PHP workers', 'How many PHP-FPM workers the website\'s pool had at each sample.'],
+    ['site_dbq', 'Database queries', 'Statements run by this website\'s own database users per minute (MariaDB per-user statistics, which an administrator switches on). Every database user belongs to one website.'],
+    ['site_dbt', 'Database time', 'The average time a statement of this website\'s database users ran, in milliseconds.'],
     ['site_fpm', 'Concurrent requests', 'Busy PHP workers (each serves one request at a time) and the requests waiting for a free worker, from the pool\'s own status page.'],
     ['site_req', 'Requests', 'Requests per minute, counted from the website\'s own access log.'],
     ['site_rt', 'Response time', 'How long Nginx took to answer, average and slowest (the request time of the response-time log, which an administrator switches on).'],
@@ -107,22 +110,27 @@ $kinds = [
     <?php endif; ?>
 </div>
 
+<?php
+    $adminLink = static fn (bool $admin, \NimVor\View\View $v): string => $admin ? ' <a href="' . e($v->url('resources')) . '">Switch it on under Resource usage.</a>' : ' An administrator can switch it on.';
+    $hasSlice = $a !== null;
+    $cov = [
+        ['ok', 'CPU, memory and disk bytes', 'of the website\'s own PHP workers (sampled).'],
+        ['ok', 'Requests, traffic and errors', 'from the website\'s own access log.'],
+        $fpm !== null && $fpm['enabled'] ? ['ok', 'PHP-FPM busy workers and queue', 'from the pool\'s status page.'] : ['off', 'PHP-FPM busy workers and queue', 'not recorded: the pools\' status page is off.' . $adminLink($admin, $this)],
+        $timing !== null && $timing['enabled'] ? ['ok', 'Response times', 'from the response-time log.'] : ['off', 'Response times', 'not recorded: the access log has no request time and the response-time log is off.' . $adminLink($admin, $this)],
+        $dbstats === null || !$dbstats['available'] ? ['na', 'Database activity', 'not available: it needs MariaDB\'s per-user statistics (MariaDB only).'] : ($dbstats['enabled'] ? ['ok', 'Database activity', 'statements and query time of this website\'s own database users (every database user belongs to one website).'] : ['off', 'Database activity', 'not recorded: the per-user statistics are off.' . $adminLink($admin, $this)]),
+        $hasSlice ? ['ok', 'Account limits: memory, CPU throttling, processes, IOPS, disk wait', 'the kernel\'s counters for the hosting account (shared by its websites). Disk wait is how long processes waited for the disk, which includes waiting because of a disk limit: the kernel keeps no separate counter for that.']
+                  : ['na', 'Account limits: memory, CPU throttling, processes, IOPS, disk wait', 'not available: this website\'s account has no resource limits, so it has no cgroup slice and the kernel keeps no counters for it. Limits come from the hosting plan; NimVor never adds them by itself.'],
+    ];
+    $icon = ['ok' => ['check-circle-fill text-success', 'Measured'], 'off' => ['toggle-off text-warning', 'Switched off'], 'na' => ['dash-circle text-secondary', 'Not available']];
+?>
 <div class="card mb-3">
-    <div class="card-header"><i class="bi bi-info-circle me-1"></i>Not measured, and why</div>
+    <div class="card-header"><i class="bi bi-info-circle me-1"></i>What is measured, and what is not</div>
     <div class="card-body small">
-        <ul class="mb-0">
-            <?php if ($fpm !== null && $fpm['enabled']): ?>
-            <li><strong>PHP-FPM busy workers and queue:</strong> recorded from the pool's status page (switched on). A pool that did not answer at a sample leaves a gap.</li>
-            <?php else: ?>
-            <li><strong>PHP-FPM busy and idle workers, the request queue, worker-limit faults:</strong> the pools' status page is off, so these are not recorded; the worker count above is read from the processes.<?= $admin ? ' An administrator can switch it on under <a href="' . e($this->url('resources')) . '">Resource usage</a>.' : '' ?></li>
-            <?php endif; ?>
-            <?php if ($timing !== null && $timing['enabled']): ?>
-            <li><strong>Response times:</strong> recorded from the response-time log (switched on); the first pass after switching on only notes where the log is.</li>
-            <?php else: ?>
-            <li><strong>Response times:</strong> the access log has no request time, so none are recorded while the response-time log is off.<?= $admin ? ' An administrator can switch it on under <a href="' . e($this->url('resources')) . '">Resource usage</a>.' : '' ?></li>
-            <?php endif; ?>
-            <li><strong>Database activity per website:</strong> not shown. MariaDB's Performance Schema is not used by NimVor, and attribution by default schema is not reliable enough to display as a website's figure.</li>
-            <li><strong>Disk I/O limit exhaustion and IOPS:</strong> the kernel keeps no counter for I/O limit throttling; per-account IOPS are recorded when the account has a slice (<?= $a === null ? 'this one has none' : 'see the account limits above' ?>).</li>
+        <ul class="list-unstyled mb-0">
+            <?php foreach ($cov as [$st, $what, $how]): ?>
+            <li class="mb-1"><i class="bi bi-<?= e($icon[$st][0]) ?> me-1" role="img" aria-label="<?= e($icon[$st][1]) ?>" title="<?= e($icon[$st][1]) ?>"></i><strong><?= e($what) ?>:</strong> <?= $st === 'off' ? $how : e($how) ?></li>
+            <?php endforeach; ?>
         </ul>
     </div>
 </div>

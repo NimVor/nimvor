@@ -40,12 +40,13 @@
                 <th data-sort="acct_mem_pct" class="text-end nim-sortable" title="The account's memory against its limit">Account memory</th>
                 <th data-sort="io" class="text-end nim-sortable" title="Bytes the website's PHP workers read and wrote on disk">Disk I/O</th>
                 <th data-sort="iops" class="text-end nim-sortable" title="Disk operations per second of the account">IOPS</th>
+                <th data-sort="io_wait" class="text-end nim-sortable" title="Share of the last interval in which a process of the account waited for the disk">Disk wait</th>
                 <th data-sort="tasks" class="text-end nim-sortable" title="Processes of the account against its limit">Processes</th>
                 <th data-sort="workers" class="text-end nim-sortable" title="PHP workers: busy / all, against the website's limit (busy needs PHP-FPM status)">PHP workers</th>
                 <th data-sort="rpm" class="text-end nim-sortable">Req/min</th>
                 <th data-sort="status" class="nim-sortable">Status</th>
             </tr></thead>
-            <tbody data-res-body><tr><td colspan="10" class="text-body-secondary">Loading…</td></tr></tbody>
+            <tbody data-res-body><tr><td colspan="11" class="text-body-secondary">Loading…</td></tr></tbody>
         </table>
     </div>
 </div>

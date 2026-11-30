@@ -669,6 +669,7 @@ return static function (Router $r): void {
     $r->get('/resources/faults', [\NimVor\Http\Controllers\SiteResourcesController::class, 'faults'], ['name' => 'resources.faults', 'permission' => P::WEBSITES_VIEW]);
     $r->post('/resources/fpm-status', [\NimVor\Http\Controllers\SiteResourcesController::class, 'fpmStatus'], ['name' => 'resources.fpm', 'permission' => P::SERVER_MANAGE]);
     $r->post('/resources/timing', [\NimVor\Http\Controllers\SiteResourcesController::class, 'timing'], ['name' => 'resources.timing', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/resources/db-stats', [\NimVor\Http\Controllers\SiteResourcesController::class, 'dbStats'], ['name' => 'resources.dbstats', 'permission' => P::SERVER_MANAGE]);
     $r->get('/sites/{id}/traffic', [\NimVor\Http\Controllers\SiteTrafficController::class, 'show'], ['name' => 'sites.traffic', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/traffic/limit', [\NimVor\Http\Controllers\SiteTrafficController::class, 'saveLimit'], ['name' => 'sites.traffic.limit', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/traffic/limit/remove', [\NimVor\Http\Controllers\SiteTrafficController::class, 'removeLimit'], ['name' => 'sites.traffic.limit.remove', 'permission' => P::WEBSITES_MANAGE]);

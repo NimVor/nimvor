@@ -74,6 +74,7 @@ var ServerSettings = []ServerSetting{
 	{Key: "tmp_table_size", Label: "In-memory temporary tables", Help: "Largest temporary table kept in memory, e.g. 64M (together with the heap table size).", Kind: kindSize, Min: 1 << 20, Max: 64 * gib, Dynamic: true, Group: "Memory and storage"},
 	{Key: "max_heap_table_size", Label: "Heap table size", Help: "Largest MEMORY table; also caps in-memory temporary tables.", Kind: kindSize, Min: 1 << 20, Max: 64 * gib, Dynamic: true, Group: "Memory and storage"},
 	{Key: "table_open_cache", Label: "Open tables cache", Help: "Tables kept open for all connections.", Kind: kindInt, Min: 64, Max: 1000000, Dynamic: true, Group: "Memory and storage"},
+	{Key: "userstat", Label: "Per-user statistics", Help: "MariaDB only. Counts what each database user does (query time, rows read, statements): the Resource usage page uses it to show database activity per website. A small cost per statement.", Kind: kindBool, Dynamic: true, Group: "I/O and statistics"},
 	{Key: "slow_query_log", Label: "Slow query log", Help: "Log queries that take longer than the time below (to the server's slow query log file).", Kind: kindBool, Dynamic: true, Group: "Logging"},
 	{Key: "long_query_time", Label: "Slow query time (s)", Help: "Queries slower than this are logged when the slow query log is on, e.g. 2 or 0.5.", Kind: kindFloat, Min: 0, Max: 3600, Dynamic: true, Group: "Logging"},
 	{Key: "character_set_server", Label: "Default character set", Help: "For new databases created without one.", Kind: kindChoice, Choices: []string{"utf8mb4", "utf8mb3", "latin1"}, Dynamic: true, Group: "Character set"},
@@ -380,6 +381,7 @@ func registerServer(r *actions.Registry, c Client) {
 		return out, nil
 	}})
 
+	registerUserStats(r, c)
 	r.Register(actions.Action{Name: "db.processlist", Description: "Database server: the current connections and what they run (statements cut to 2,000 characters).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		rows, err := c.Query(ctx, "SELECT ID, USER, HOST, COALESCE(DB,''), COMMAND, TIME, COALESCE(STATE,''), REPLACE(REPLACE(COALESCE(LEFT(INFO, 2000),''), '\\t', ' '), '\\n', ' ') FROM information_schema.PROCESSLIST WHERE ID <> CONNECTION_ID() ORDER BY TIME DESC;")
 		if err != nil {

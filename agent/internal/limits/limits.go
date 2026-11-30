@@ -259,6 +259,27 @@ type Usage struct {
 	IOWriteBytes    int64 `json:"io_write_bytes,omitempty"`
 	IOReadOps       int64 `json:"io_read_ops,omitempty"`
 	IOWriteOps      int64 `json:"io_write_ops,omitempty"`
+	// Pressure stall time (cgroup v2 PSI, microseconds since the slice was made): how long at least one task of the slice
+	// waited for the disk / the CPU. PressureKnown is false where the kernel has no PSI.
+	IOStallUsec   int64 `json:"io_stall_usec,omitempty"`
+	CPUStallUsec  int64 `json:"cpu_stall_usec,omitempty"`
+	PressureKnown bool  `json:"pressure_known,omitempty"`
+}
+
+// ParsePressure reads the "some" total of a cgroup v2 pressure file ("some avg10=0.00 avg60=0.00 avg300=0.00 total=1234").
+func ParsePressure(text string) (usec int64, ok bool) {
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(line, "some ") {
+			continue
+		}
+		for _, f := range strings.Fields(line) {
+			if v, found := strings.CutPrefix(f, "total="); found {
+				n, err := strconv.ParseInt(v, 10, 64)
+				return n, err == nil
+			}
+		}
+	}
+	return 0, false
 }
 
 // ParseIOStat sums the per-device lines of a cgroup v2 io.stat
@@ -335,6 +356,16 @@ func readUsage(e *host.Env, account string) Usage {
 	if b, err := e.Root.ReadFile(filepath.Join(dir, "memory.peak")); err == nil {
 		if n, err := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64); err == nil {
 			u.MemoryPeakBytes, u.MemoryPeakKnown = n, true
+		}
+	}
+	if b, err := e.Root.ReadFile(filepath.Join(dir, "io.pressure")); err == nil {
+		if n, ok := ParsePressure(string(b)); ok {
+			u.IOStallUsec, u.PressureKnown = n, true
+		}
+	}
+	if b, err := e.Root.ReadFile(filepath.Join(dir, "cpu.pressure")); err == nil {
+		if n, ok := ParsePressure(string(b)); ok {
+			u.CPUStallUsec = n
 		}
 	}
 	if b, err := e.Root.ReadFile(filepath.Join(dir, "io.stat")); err == nil {

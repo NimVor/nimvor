@@ -143,10 +143,14 @@ type AccountRates struct {
 	IOWriteBps       float64 `json:"io_write_bps"`
 	ReadIOPS         float64 `json:"read_iops"`
 	WriteIOPS        float64 `json:"write_iops"`
+	// Share of the interval in which at least one task of the slice waited for the disk or the CPU (PSI): disk
+	// contention, which includes waiting because of an I/O limit. Present only where the kernel reports pressure.
+	IOStallPercent  *float64 `json:"io_stall_percent,omitempty"`
+	CPUStallPercent *float64 `json:"cpu_stall_percent,omitempty"`
 }
 
 type acctCounters struct {
-	cpuUsec, thr, max, oom, rb, wb, rios, wios int64
+	cpuUsec, thr, max, oom, rb, wb, rios, wios, ioStall, cpuStall int64
 }
 
 // Result is one call's answer.
@@ -519,11 +523,15 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 	for _, a := range names {
 		acc := Account{Account: a, Users: st.Accounts[a].Users, Limits: st.Accounts[a].Limits, Usage: limits.ReadUsage(e, a)}
 		if acc.Usage.Active {
-			cur := acctCounters{acc.Usage.CPUUsageUsec, acc.Usage.NrThrottled, acc.Usage.MemoryMaxHit, acc.Usage.OOMKills, acc.Usage.IOReadBytes, acc.Usage.IOWriteBytes, acc.Usage.IOReadOps, acc.Usage.IOWriteOps}
-			if prev, ok := c.acct[a]; ok && interval > 0 && cur.cpuUsec >= prev.cpuUsec && cur.thr >= prev.thr && cur.max >= prev.max && cur.oom >= prev.oom && cur.rb >= prev.rb && cur.wb >= prev.wb && cur.rios >= prev.rios && cur.wios >= prev.wios {
+			cur := acctCounters{acc.Usage.CPUUsageUsec, acc.Usage.NrThrottled, acc.Usage.MemoryMaxHit, acc.Usage.OOMKills, acc.Usage.IOReadBytes, acc.Usage.IOWriteBytes, acc.Usage.IOReadOps, acc.Usage.IOWriteOps, acc.Usage.IOStallUsec, acc.Usage.CPUStallUsec}
+			if prev, ok := c.acct[a]; ok && interval > 0 && cur.cpuUsec >= prev.cpuUsec && cur.thr >= prev.thr && cur.max >= prev.max && cur.oom >= prev.oom && cur.rb >= prev.rb && cur.wb >= prev.wb && cur.rios >= prev.rios && cur.wios >= prev.wios && cur.ioStall >= prev.ioStall && cur.cpuStall >= prev.cpuStall {
 				acc.Rates = &AccountRates{
 					CPUPercent: float64(cur.cpuUsec-prev.cpuUsec) / 1e6 / interval * 100, ThrottledPeriods: cur.thr - prev.thr, MemoryMaxHits: cur.max - prev.max, OOMKills: cur.oom - prev.oom,
 					IOReadBps: float64(cur.rb-prev.rb) / interval, IOWriteBps: float64(cur.wb-prev.wb) / interval, ReadIOPS: float64(cur.rios-prev.rios) / interval, WriteIOPS: float64(cur.wios-prev.wios) / interval,
+				}
+				if acc.Usage.PressureKnown {
+					io, cpu := min(100, float64(cur.ioStall-prev.ioStall)/1e6/interval*100), min(100, float64(cur.cpuStall-prev.cpuStall)/1e6/interval*100)
+					acc.Rates.IOStallPercent, acc.Rates.CPUStallPercent = &io, &cpu
 				}
 			}
 			c.acct[a] = cur

@@ -137,6 +137,7 @@ paths:
               - db.user_drop
               - db.user_lock
               - db.user_password
+              - db.user_stats
               - dbtools.install
               - dbtools.remove
               - dbtools.signon
@@ -751,6 +752,7 @@ x-nimvor-actions:
   db.user_drop: { mutating: true, description: "Drop a database user." }
   db.user_lock: { mutating: true, description: "Lock or unlock a database user (account suspension): a locked user cannot connect; its data and grants are kept." }
   db.user_password: { mutating: true, description: "Change a database user's password." }
+  db.user_stats: { mutating: false, description: "Database server: what each database user did (statements, time the statements ran, CPU time, rows read) from MariaDB's per-user statistics, as cumulative counters. available is false on a server without them (MySQL) and enabled false while the userstat setting is off. Read-only." }
   dbtools.install: { mutating: true, description: "Install phpMyAdmin or Adminer (downloaded from the vendor and checked against its published checksum) into a read-only folder, run it in its own PHP-FPM pool and account, and serve it on the panel's HTTPS address under /dbtools/<tool>/. Validated with nginx -t and php-fpm -t, checked by loading the page, rolled back on failure. Runs as a job." }
   dbtools.remove: { mutating: true, description: "Remove a database tool. When the last one is removed, its PHP-FPM pool and Nginx snippet go too." }
   dbtools.signon: { mutating: true, description: "Prepare a one-click sign-in of an installed database tool to one database: a sign-in account with privileges on that database only (locked again after two hours), and a one-time link token that expires after a minute." }

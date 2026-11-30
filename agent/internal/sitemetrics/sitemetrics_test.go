@@ -250,7 +250,10 @@ func TestAccountRatesAndTheLiveCollector(t *testing.T) {
 	os.WriteFile(filepath.Join(h.Base, h.Env.Cfg.StateDir, "limits.json"), []byte(`{"accounts":{"acct7":{"limits":{"cpu_percent":100,"memory_mb":512},"users":["example"]}}}`), 0o644)
 	cg := filepath.Join(h.Base, "sys/fs/cgroup/nimvor.slice/nimvor-acct7.slice")
 	os.MkdirAll(cg, 0o755)
+	stall := 0
 	write := func(cpu, thr, rb, rios int) {
+		os.WriteFile(filepath.Join(cg, "io.pressure"), []byte(fmt.Sprintf("some avg10=0.00 avg60=0.00 avg300=0.00 total=%d\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=0\n", stall)), 0o644)
+		os.WriteFile(filepath.Join(cg, "cpu.pressure"), []byte("some avg10=0.00 avg60=0.00 avg300=0.00 total=0\n"), 0o644)
 		os.WriteFile(filepath.Join(cg, "memory.current"), []byte("1000\n"), 0o644)
 		os.WriteFile(filepath.Join(cg, "cpu.stat"), []byte(fmt.Sprintf("usage_usec %d\nnr_periods 100\nnr_throttled %d\nthrottled_usec 0\n", cpu, thr)), 0o644)
 		os.WriteFile(filepath.Join(cg, "io.stat"), []byte(fmt.Sprintf("8:0 rbytes=%d wbytes=0 rios=%d wios=0\n", rb, rios)), 0o644)
@@ -264,9 +267,13 @@ func TestAccountRatesAndTheLiveCollector(t *testing.T) {
 	if first.Accounts[0].Rates != nil {
 		t.Fatal("the first call has no rates")
 	}
+	stall = 2_500_000                                   // 2.5 s of the 10 s interval some task waited for the disk
 	write(1_000_000+5_000_000, 3, 1000+10_000_000, 110) // 5 s of CPU in 10 s, 3 throttled periods, 10 MB read, 100 IOs
 	second := c.Collect(h.Env, []string{"a.test"}, t0.Add(10*time.Second))
 	r := second.Accounts[0].Rates
+	if r == nil || r.IOStallPercent == nil || *r.IOStallPercent != 25 {
+		t.Fatalf("I/O stall: %+v", r)
+	}
 	if r == nil || r.CPUPercent != 50 || r.ThrottledPeriods != 3 || r.IOReadBps != 1_000_000 || r.ReadIOPS != 10 {
 		t.Fatalf("rates %+v", r)
 	}

@@ -63,7 +63,7 @@
         body.replaceChildren();
         if (rows.length === 0) {
             var tr0 = document.createElement('tr');
-            cell(tr0, state.rows.length === 0 ? 'No websites to show.' : 'No website matches.', 'text-body-secondary').colSpan = 10;
+            cell(tr0, state.rows.length === 0 ? 'No websites to show.' : 'No website matches.', 'text-body-secondary').colSpan = 11;
             body.appendChild(tr0);
             return;
         }
@@ -82,6 +82,7 @@
             cell(tr, memTxt, 'text-end' + (r.acct_mem_pct !== null && r.acct_mem_pct >= 90 ? ' text-warning fw-semibold' : ''), r.shared > 1 ? 'Shared by ' + r.shared + ' websites of this account' : '');
             cell(tr, r.read_bps === null ? '—' : size(r.read_bps) + '/s r · ' + size(r.write_bps) + '/s w', 'text-end');
             cell(tr, num(r.iops), 'text-end', r.shared > 1 ? 'Account total, shared by ' + r.shared + ' websites' : '');
+            cell(tr, r.io_wait === null || r.io_wait === undefined ? '—' : pct(r.io_wait), 'text-end' + (r.io_wait >= 20 ? ' text-warning fw-semibold' : ''));
             cell(tr, r.tasks === null ? '—' : r.tasks + (r.task_limit ? ' / ' + r.task_limit : ''), 'text-end');
             var w = r.workers === null ? '—' : (r.busy !== null ? r.busy + ' busy / ' : '') + r.workers + (r.max_children ? ' (max ' + r.max_children + ')' : '');
             cell(tr, w, 'text-end');

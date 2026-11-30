@@ -28,19 +28,34 @@ There is no second collector or daemon: the pass makes one extra agent call, `si
 Every column is `NULL` when it was not measured (no PHP workers, no log, first sample after an agent
 start). Charts show a gap; the ranking shows a dash. Nothing is zero-filled.
 
-### Not measured (and why)
+### What is not measured, and why
 
-* **PHP-FPM busy / idle workers, the request queue, worker-limit faults** are recorded only while the
-  administrator's *PHP-FPM status* switch is on (below). Off, the worker *count* is read from the processes;
-  busy and idle cannot be told apart reliably from process state.
-* **Average and slow response times** are recorded only while the administrator's *Response times* switch is on
-  (below): the access log format has no `$request_time`, and changing it would break the statistics and report
-  parsers, so it is not touched.
-* **Database activity per website**: not shown. MariaDB's Performance Schema is off by default and attributes
-  statements to the connection's *default schema*, which is wrong for cross-schema queries and shared
-  accounts. It is not displayed as a website figure until a reliable mapping exists.
-* **Disk I/O limit exhaustion**: cgroup v2 keeps no counter for `io.max` throttling. Only per-account bytes and
-  IOPS are recorded.
+* **Anything about an account without resource limits that comes from the kernel's cgroup counters** (memory
+  against a limit, throttling, kills, processes, IOPS, disk wait): such an account has no slice, so the kernel
+  keeps nothing to read. Moving its PHP-FPM into a slice just to count would change how its websites run, so
+  NimVor does not; limits come from the hosting plan and NimVor never adds them by itself. The website's own
+  PHP-worker CPU, memory and disk bytes, and its log figures, are still recorded.
+* **IOPS per website**: `/proc` counts system calls, not disk operations. IOPS are the account's, from its slice.
+* **Disk I/O limit exhaustion**: the kernel keeps no counter for `io.max` throttling. What is recorded is *disk
+  wait* (cgroup v2 pressure stall information): the share of a pass in which at least one process of the account
+  waited for the disk. It is disk contention, which includes waiting because of a disk limit, so it is a
+  **warning** (at 20 % or more of a pass), never a fault, and the warning names the account's disk limits when it
+  has some. Kernels without PSI show nothing.
+* **PHP-FPM busy / idle workers, the request queue, worker-limit faults**, **response times** and **database
+  activity** are recorded only while the matching administrator switch is on (below); each is explained on the
+  website's page as measured, switched off or not available.
+
+### Database activity per website (opt-in)
+
+*Resource usage → Database activity per website → Switch on* sets MariaDB's `userstat` through the database
+server settings (the agent's checked, applied-at-once, rolled-back path). MariaDB then counts, per database user,
+the statements, the time they ran, CPU time and rows read (`information_schema.USER_STATISTICS`; agent action
+`db.user_stats`). **Every database user belongs to one website** (`database_users.website_id`), so the figures
+are that website's own, which is why this is reliable where attributing by schema is not; a database user that
+belongs to no website is not shown. The monitor takes differences between passes (a restart that resets the
+counters gives nothing for that pass) and records statements, execution time and rows read; charts show
+statements per minute and the average statement time, and the ranking has a *DB queries* column and sort. It
+is MariaDB only (MySQL has no per-user statistics): the switch is not offered there.
 
 ## The three views
 

@@ -224,7 +224,7 @@ final class SiteResourcesTest extends HttpTestCase
         $this->switchTo('cust');
         $page = $this->request('GET', '/sites/' . $this->shop . '/resources');
         self::assertSame(200, $page->status());
-        foreach (['Resource usage', 'data-metric="site_cpu"', 'Not measured, and why', 'Faults and warnings', 'data-fixed-range="24h"'] as $want) {
+        foreach (['Resource usage', 'data-metric="site_cpu"', 'What is measured, and what is not', 'Faults and warnings', 'data-fixed-range="24h"'] as $want) {
             self::assertStringContainsString($want, $page->body(), $want);
         }
         self::assertSame(404, $this->request('GET', '/sites/' . $this->blog . '/resources')->status(), 'another customer\'s website');
@@ -522,5 +522,115 @@ final class SiteResourcesTest extends HttpTestCase
         self::assertNull($this->svc()->series($this->blog, '4h', self::T0 + 600)[0]['cpu_limit']);
         $this->login('admin');
         self::assertStringContainsString('4 hours', $this->request('GET', '/sites/' . $this->shop . '/resources')->body());
+    }
+
+    /** @param list<array<string, mixed>> $users */
+    private function userStats(array $users, bool $enabled = true, bool $available = true): void
+    {
+        $this->agent->succeed('db.user_stats', ['available' => $available, 'enabled' => $enabled, 'users' => $users]);
+    }
+
+    public function testDatabaseActivityIsAttributedThroughTheWebsitesOwnDatabaseUsers(): void
+    {
+        $this->db->run("INSERT INTO database_users (server_id, owner_id, username, host, password_enc, created_at, website_id) VALUES (1, NULL, 'shop_u', 'localhost', '', 'x', ?), (1, NULL, 'orphan_u', 'localhost', '', 'x', NULL)", [$this->shop]);
+        $stat = fn (int $q, float $busy, float $cpu, int $rows): array => ['user' => 'shop_u', 'connections' => 3, 'busy_seconds' => $busy, 'cpu_seconds' => $cpu, 'rows_read' => $rows, 'statements' => $q];
+        $orphan = ['user' => 'orphan_u', 'statements' => 999, 'busy_seconds' => 99.0, 'cpu_seconds' => 9.0, 'rows_read' => 9, 'connections' => 1];
+        $this->answer(0, [['domain' => 'shop.test', 'php' => self::php(1, 1 << 20, 0)]]);
+        $this->userStats([$stat(1000, 10.0, 4.0, 5000), $orphan]);
+        $this->svc()->collect(self::T0);
+        self::assertNull($this->db->scalar('SELECT db_q FROM site_metric_samples WHERE website_id = ?', [$this->shop]), 'the first pass only notes the counters');
+        // 60 s later: 600 more statements that ran 6 s in total, 1.5 s of CPU, 2000 rows read.
+        $this->answer(60, [['domain' => 'shop.test', 'php' => self::php(1, 1 << 20, 1.0)]]);
+        $this->userStats([$stat(1600, 16.0, 5.5, 7000), $orphan]);
+        $this->svc()->collect(self::T0 + 60);
+        $row = $this->db->fetch('SELECT db_q, db_busy, db_cpu, db_rows FROM site_metric_samples WHERE website_id = ? ORDER BY taken_at DESC LIMIT 1', [$this->shop]);
+        self::assertEquals([600, 6.0, 1.5, 2000], array_values($row));
+        self::assertSame(0, (int) $this->db->scalar('SELECT COUNT(*) FROM site_metric_samples WHERE website_id = ?', [$this->blog]), 'a database user of no website is attributed to none');
+        $pts = $this->svc()->series($this->shop, '1h', self::T0 + 70);
+        $last = end($pts);
+        self::assertEqualsWithDelta(600.0, (float) $last['db_qpm'], 0.1, '600 statements in 60 s');
+        self::assertEqualsWithDelta(10.0, (float) $last['db_avg_ms'], 0.01, '6 s over 600 statements');
+        self::assertEqualsWithDelta(2.5, (float) $last['db_cpu'], 0.01);
+        $rank = $this->svc()->ranking(['id' => $this->adminId, 'role_scope' => 'all'], '24h', 'database', [], 100, self::T0 + 3600);
+        self::assertSame(600, $rank[0]['db_queries']);
+        self::assertEqualsWithDelta(10.0, (float) $rank[0]['db_avg_ms'], 0.01);
+        // The server restarted: the counters went backwards, so this pass adds nothing for the website.
+        $this->answer(60, [['domain' => 'shop.test', 'php' => self::php(1, 1 << 20, 1.0)]]);
+        $this->userStats([$stat(50, 0.5, 0.2, 100)]);
+        $this->svc()->collect(self::T0 + 120);
+        self::assertNull($this->db->scalar('SELECT db_q FROM site_metric_samples WHERE website_id = ? ORDER BY taken_at DESC LIMIT 1', [$this->shop]));
+        // Statistics off (or MySQL): nothing is recorded.
+        $this->userStats([$stat(9999, 1.0, 1.0, 1)], false);
+        $this->svc()->collect(self::T0 + 180);
+        self::assertNull($this->db->scalar('SELECT db_q FROM site_metric_samples WHERE website_id = ? ORDER BY taken_at DESC LIMIT 1', [$this->shop]));
+    }
+
+    public function testTheDatabaseSwitchGoesThroughTheServerSettingsAndIsAdminOnly(): void
+    {
+        $this->userStats([], false);
+        $this->agent->succeed('db.server_settings', ['changed' => ['userstat'], 'applied' => ['userstat'], 'restart_needed' => []]);
+        $this->login('admin');
+        $page = $this->request('GET', '/resources')->body();
+        foreach (['Database activity per website', 'Switch on', 'Off: database activity is not recorded'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+        $this->post('/resources/db-stats', ['enabled' => '1']);
+        $call = $this->lastCall('db.server_settings');
+        self::assertEquals(['userstat' => 'ON'], (array) $call['settings']);
+        self::assertFalse($call['restart'], 'no restart: the setting is dynamic');
+        self::assertSame('success', $this->db->scalar("SELECT result FROM audit_logs WHERE action = 'resources.dbstats'"));
+        $this->switchTo('cust');
+        $calls = $this->calls('db.server_settings');
+        self::assertContains($this->post('/resources/db-stats', ['enabled' => '1'])->status(), [302, 403]);
+        self::assertSame($calls, $this->calls('db.server_settings'));
+        // MySQL has no per-user statistics: the switch is not offered.
+        $this->userStats([], false, false);
+        $this->switchTo('admin');
+        self::assertStringNotContainsString('Database activity per website', $this->request('GET', '/resources')->body());
+    }
+
+    public function testDiskWaitIsAWarningAndMentionsTheAccountsDiskLimits(): void
+    {
+        $sites = [['domain' => 'shop.test', 'account' => 'acct1', 'php' => self::php(1, 1 << 20, 0)]];
+        $slice = fn (int $stall, array $lim = []): array => ['account' => 'acct1', 'users' => ['u1'], 'limits' => $lim + ['cpu_percent' => 100, 'memory_mb' => 512], 'usage' => ['active' => true, 'memory_bytes' => 1 << 20, 'tasks' => 1, 'cpu_usage_usec' => 1_000_000, 'pressure_known' => true, 'io_stall_usec' => $stall, 'cpu_stall_usec' => 0]];
+        $this->answer(0, $sites, [$slice(0)]);
+        $this->svc()->collect(self::T0);
+        // 60 s later the account waited for the disk 18 s = 30% of the interval, and has a write limit.
+        $this->answer(60, $sites, [$slice(18_000_000, ['io_write_mbps' => 10])]);
+        $this->svc()->collect(self::T0 + 60);
+        $ev = $this->db->fetch("SELECT severity, detail FROM site_resource_events WHERE kind = 'io_pressure'");
+        self::assertSame('warning', $ev['severity'], 'disk contention is never called a fault: the kernel keeps no counter for limit throttling');
+        self::assertStringContainsString('30%', $ev['detail']);
+        self::assertStringContainsString('write 10 MB/s', $ev['detail']);
+        self::assertEquals(30.0, $this->db->scalar('SELECT io_stall FROM account_metric_samples ORDER BY id DESC LIMIT 1'));
+        // A quiet interval adds no event; a state without stall counters (older version) makes no difference.
+        $before = (int) $this->db->scalar('SELECT COUNT(*) FROM site_resource_events');
+        $this->answer(60, $sites, [$slice(18_500_000)]);
+        $this->svc()->collect(self::T0 + 120);
+        self::assertSame($before, (int) $this->db->scalar('SELECT COUNT(*) FROM site_resource_events'));
+        $this->db->run("UPDATE account_metric_state SET counters = ? WHERE account = 'acct1'", [json_encode(['cpu' => 1000000, 'thr' => 0, 'nthr' => 0, 'high' => 0, 'max' => 0, 'oom' => 0, 'r' => 0, 'w' => 0, 'rios' => 0, 'wios' => 0])]);
+        $this->answer(60, $sites, [$slice(900_000_000)]);
+        $this->svc()->collect(self::T0 + 180);
+        self::assertSame($before, (int) $this->db->scalar('SELECT COUNT(*) FROM site_resource_events'), 'no spike from a counter that had no previous value');
+        // The faults table has a Disk wait column that counts it as a warning.
+        $now = time();
+        $this->db->run("INSERT INTO site_metric_samples (server_id, website_id, taken_at, account, interval_s) VALUES (1, ?, ?, 'acct1', 60)", [$this->shop, $now]);
+        $this->db->run("UPDATE site_resource_events SET last_at = ? WHERE kind = 'io_pressure'", [$now]);
+        $rows = array_column($this->svc()->faults(['id' => $this->adminId, 'role_scope' => 'all'], '24h', [], $now + 10), null, 'domain');
+        self::assertSame(['fault' => 0, 'warning' => 1], $rows['shop.test']['cells']['io']);
+    }
+
+    public function testThePageSaysWhatIsMeasuredAndWhatIsNot(): void
+    {
+        $this->agent->succeed('sites.fpm_status', ['enabled' => false, 'php_sites' => 1, 'with_status' => 0]);
+        $this->agent->succeed('sites.timing', ['enabled' => true, 'sites' => 1, 'with_log' => 1]);
+        $this->userStats([], false);
+        $this->db->run("INSERT INTO site_metric_samples (server_id, website_id, taken_at, account, interval_s, workers) VALUES (1, ?, ?, NULL, 60, 1)", [$this->shop, time()]);
+        $this->switchTo('cust');
+        $page = $this->request('GET', '/sites/' . $this->shop . '/resources')->body();
+        foreach (['What is measured, and what is not', 'PHP-FPM busy workers and queue:', "the pools' status page is off", 'Response times:', 'from the response-time log', 'no resource limits, so it has no cgroup slice', 'An administrator can switch it on', 'data-metric="site_dbq"', 'data-metric="site_dbt"'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+        self::assertStringNotContainsString('Not measured, and why', $page);
     }
 }

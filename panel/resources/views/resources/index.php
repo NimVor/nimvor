@@ -9,9 +9,10 @@
  * @var bool $admin
  * @var array<string, mixed>|null $fpm
  * @var array<string, mixed>|null $timing
+ * @var array<string, mixed>|null $dbstats
  */
 $ranges = ['1h' => '1 hour', '4h' => '4 hours', '24h' => '24 hours', '7d' => '7 days', '30d' => '30 days'];
-$sorts = ['cpu' => 'CPU', 'memory' => 'Memory', 'io' => 'Disk I/O', 'requests' => 'Requests', 'traffic' => 'Traffic', 'errors' => 'Errors', 'faults' => 'Faults', 'response' => 'Response time'];
+$sorts = ['cpu' => 'CPU', 'memory' => 'Memory', 'io' => 'Disk I/O', 'requests' => 'Requests', 'traffic' => 'Traffic', 'errors' => 'Errors', 'faults' => 'Faults', 'response' => 'Response time', 'database' => 'Database queries'];
 $dash = '—';
 $bytes = static fn (?int $b): string => $b === null ? '—' : format_bytes($b, 1);
 ?>
@@ -50,6 +51,21 @@ $bytes = static fn (?int $b): string => $b === null ? '—' : format_bytes($b, 1
 </div></div>
 <?php endif; ?>
 
+<?php if ($admin && $dbstats !== null && $dbstats['available']): ?>
+<div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
+    <div class="flex-grow-1">
+        <div class="fw-semibold">Database activity per website<?= $this->hint('Switches on MariaDB\'s per-user statistics (the userstat setting). Every database user belongs to one website, so the statements, the time they ran and the rows they read are that website\'s own. It costs a little per statement. NimVor changes it through the database server settings: checked, applied at once, and put back if the server refuses it.', 'Database activity') ?>
+            <?= $dbstats['enabled'] ? '<span class="badge text-bg-success fw-normal">On</span>' : '<span class="badge text-bg-secondary fw-normal">Off</span>' ?></div>
+        <div class="small nim-muted"><?= $dbstats['enabled'] ? 'Statements and query time are recorded per website.' : 'Off: database activity is not recorded.' ?></div>
+    </div>
+    <form method="post" action="<?= e($this->url('resources.dbstats')) ?>" data-nim-busy>
+        <?= $this->csrfField() ?>
+        <input type="hidden" name="enabled" value="<?= $dbstats['enabled'] ? '0' : '1' ?>">
+        <button class="btn btn-sm <?= $dbstats['enabled'] ? 'btn-outline-secondary' : 'btn-primary' ?>"><?= $dbstats['enabled'] ? 'Switch off' : 'Switch on' ?></button>
+    </form>
+</div></div>
+<?php endif; ?>
+
 <form class="row g-2 align-items-end mb-3" method="get" action="<?= e($this->url('resources')) ?>">
     <div class="col-auto"><label class="form-label small mb-0" for="r-range">Period</label>
         <select class="form-select form-select-sm" id="r-range" name="range"><?php foreach ($ranges as $k => $l): ?><option value="<?= e($k) ?>"<?= $range === $k ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
@@ -66,7 +82,7 @@ $bytes = static fn (?int $b): string => $b === null ? '—' : format_bytes($b, 1
 <?php else: ?>
 <div class="card"><div class="table-responsive">
     <table class="table table-sm align-middle mb-0 nim-table">
-        <thead><tr><th>Website</th><th class="text-end">CPU</th><th class="text-end">Memory (peak)</th><th class="text-end">Disk I/O</th><th class="text-end">Requests</th><th class="text-end">Avg response</th><th class="text-end">Traffic sent</th><th class="text-end">4xx / 5xx</th><th class="text-end">Faults</th></tr></thead>
+        <thead><tr><th>Website</th><th class="text-end">CPU</th><th class="text-end">Memory (peak)</th><th class="text-end">Disk I/O</th><th class="text-end">Requests</th><th class="text-end">Avg response</th><th class="text-end">DB queries</th><th class="text-end">Traffic sent</th><th class="text-end">4xx / 5xx</th><th class="text-end">Faults</th></tr></thead>
         <tbody>
         <?php foreach ($rows as $r): ?>
             <tr>
@@ -76,6 +92,7 @@ $bytes = static fn (?int $b): string => $b === null ? '—' : format_bytes($b, 1
                 <td class="text-end"><?= $bytes($r['io_bytes']) ?></td>
                 <td class="text-end"><?= $r['requests'] === null ? $dash : e(number_format((int) $r['requests'])) ?></td>
                 <td class="text-end"><?= $r['response_ms'] === null ? $dash : e(number_format((float) $r['response_ms'], 0)) . ' ms' ?></td>
+                <td class="text-end"<?= $r['db_avg_ms'] !== null ? ' title="Average ' . e((string) $r['db_avg_ms']) . ' ms a query"' : '' ?>><?= $r['db_queries'] === null ? $dash : e(number_format((int) $r['db_queries'])) ?></td>
                 <td class="text-end"><?= $bytes($r['bytes_sent']) ?></td>
                 <td class="text-end"><?= $r['e4'] === null ? $dash : e(number_format((int) $r['e4'])) . ' / ' . e(number_format((int) $r['e5'])) ?></td>
                 <td class="text-end"><?= (int) $r['faults'] > 0 ? '<span class="badge text-bg-danger">' . (int) $r['faults'] . '</span>' : '0' ?></td>
