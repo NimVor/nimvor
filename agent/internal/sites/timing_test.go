@@ -36,7 +36,10 @@ func TestResponseTimesAreOptInAndReversible(t *testing.T) {
 		t.Fatal(detail(err))
 	}
 	if !r.Enabled || r.Sites != 1 || r.WithLog != 1 || len(r.Skipped) != 0 {
-		t.Fatalf("report %+v", r)
+		// What the file holds against what NimVor would write, so a difference between machines is visible in the log.
+		sp, _ := m.loadSpec("new.test")
+		l := m.layout(sp)
+		t.Fatalf("report %+v\nlayout: %+v\n--- file:\n%s\n--- rendered without the log:\n%s", r, l, h.Read(nginx), RenderNginx(sp, l))
 	}
 	on := h.Read(nginx)
 	line := "    access_log /home/nimvor/new.test/logs/timing.log nimvor_rt buffer=32k flush=10s;\n"

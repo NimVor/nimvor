@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"path"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -167,6 +168,8 @@ func (s *Site) walk(ctx context.Context, q Query, fn func(rel string, size int64
 		}
 		items, _ := d.ReadDir(-1)
 		d.Close()
+		// Directory order is whatever the file system gives; results (and which files are reached before a limit) must not depend on it.
+		sort.Slice(items, func(i, j int) bool { return items[i].Name() < items[j].Name() })
 		for _, it := range items {
 			name := it.Name()
 			if strings.HasPrefix(name, ".nimvor-") || it.Type()&fs.ModeSymlink != 0 {

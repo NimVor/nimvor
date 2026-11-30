@@ -236,9 +236,12 @@ func TestLintRefusesBadVersionsAndMissingPHPAndNeverRunsCode(t *testing.T) {
 			t.Errorf("accepted version %q", v)
 		}
 	}
-	// Files owned by root (here: the test's own uid) are never checked: the command only runs as a regular account.
-	if _, err := do(t, r, "files.lint", map[string]any{"php_version": "8.3", "content": "<?php"}); err == nil || !strings.Contains(err.Error(), "own account") {
-		t.Errorf("never as root: %v", err)
+	// Files owned by root (here: the test's own uid, when the tests run as root) are never checked: the command only runs
+	// as a regular account. Run as an ordinary user the files belong to one, so there is nothing to refuse.
+	if os.Getuid() == 0 {
+		if _, err := do(t, r, "files.lint", map[string]any{"php_version": "8.3", "content": "<?php"}); err == nil || !strings.Contains(err.Error(), "own account") {
+			t.Errorf("never as root: %v", err)
+		}
 	}
 	if _, err := do(t, r, "files.lint", map[string]any{"php_version": "8.3", "content": strings.Repeat("a", maxLintBytes+1)}); err == nil {
 		t.Error("an oversized buffer is refused")
