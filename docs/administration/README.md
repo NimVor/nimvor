@@ -1769,6 +1769,15 @@ tabs (permission: manage PHP).
   which profile is in use and **Customized** once a value differs. Applying a
   profile works the values out again on the server and uses the same validated
   `php.fpm_set`.
+  **Per website** (administrators; *Website → PHP & settings → Process profile*):
+  Low traffic (`ondemand`), Balanced (`dynamic`, with a few idle processes
+  ready) and High traffic (`static`, at most six processes per core). The number
+  of processes is the website's fair share of the version's `process.max` (or
+  35 % of memory when none is set) over the website pools of that version, held
+  to 80 % of the account's plan memory limit where it has one, divided by a
+  worker's size, never fewer than 2. Applying changes only the process-manager
+  fields through the normal validated website update (pool checked, put back on
+  failure); a website shows **Customized** once its fields no longer match.
 
 Every change is checked with `php-fpm -t` (PHP's warnings count as errors)
 and applied with a reload; a change that fails is undone. Each website's
