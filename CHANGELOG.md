@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Database performance profiles and a workload check.** *Databases → Database server → Settings* offers **Small** (2–4 GB), **Standard** (8 GB) and **High performance** (16 GB+) profiles. Each fills the form with starting values calculated from the detected memory and the open files limit: the InnoDB buffer pool stays in 512 MB–1 GB, 2–4 GB, or 40–55% of the memory (never above 55%, always leaving room for PHP-FPM, Nginx, Redis, mail and the system), and connections, caches, temporary table sizes, I/O capacity and threads follow. A profile only fills the form; the page shows the selected profile, marks every field you changed as *customized*, and shows the profile's value and the value in use beside each field. The **Workload check** shows the version, memory and uptime, separates cumulative counters (reset on restart) from snapshots, calls the InnoDB figure the buffer-pool read *miss ratio*, and recommends nothing until the server has run for 24 hours. New settings: InnoDB I/O capacity and its maximum, read and write threads (restart), statistics on metadata queries. Saving is checked by the agent, not the form: an empty field keeps the saved value (a *Reset* button goes back to the server's own), the maximum I/O capacity may not be below the capacity, the buffer pool may not exceed 85% of the memory, the open tables cache must fit the open files limit, restart-only changes are listed, and risky values are explained and confirmed first. Agent and panel change: upgrade both with `sudo nimvor update`.
+
+### Fixed
+- **Database server settings refused sizes shown as "32 MB".** The form shows sizes with a unit and space ("32 MB", "4 GB") but the server accepted only "32M", so saving gave "max_heap_table_size: a size from 1M to 64G". Both spellings are accepted now and written as "32M"; a size that only differs in spelling from the saved one is not sent again. Agent and panel change: upgrade both with `sudo nimvor update`.
+
 ## [2.10.0] — 2026-11-27
 
 A step-by-step website wizard, settings hints in tooltips, service logos and windows for Create website and Nginx. Panel only (the agent's only change is its version number): upgrade with `sudo nimvor update`; no database migration.
