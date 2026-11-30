@@ -413,6 +413,14 @@ final class SettingsService
                 'category' => 'general', 'type' => 'int', 'default' => 30, 'min' => 0, 'max' => 365,
                 'label' => 'File Manager trash: keep deleted files (days)', 'help' => 'Files deleted in the File Manager can be restored from its Trash for this many days, then they are deleted for good. 0 keeps them until the trash is emptied.',
             ],
+            'editor_history_keep' => [
+                'category' => 'general', 'type' => 'int', 'default' => 10, 'min' => 1, 'max' => 100,
+                'label' => 'Code editor: versions kept per file', 'help' => 'Before the code editor (or a replace in files) overwrites a file, its previous content is kept as a version, up to this many per file; older ones are deleted. They live in a hidden folder of the website, outside the document root.',
+            ],
+            'editor_history_days' => [
+                'category' => 'general', 'type' => 'int', 'default' => 7, 'min' => 1, 'max' => 365,
+                'label' => 'Code editor: keep versions (days)', 'help' => 'Versions older than this are deleted when the file is next saved (the newest one is always kept).',
+            ],
             'deleted_trash_retention_days' => [
                 'category' => 'general', 'type' => 'int', 'default' => 30, 'min' => 0, 'max' => 3650,
                 'label' => 'Deleted websites and mailboxes: keep them (days)', 'help' => 'When a website (account) or a mailbox is deleted, its files are kept in a root-only trash on the server for this many days, then deleted for good. 0 keeps them until you remove them.',

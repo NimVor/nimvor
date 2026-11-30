@@ -219,6 +219,11 @@ func (s *Site) Read(p string) (*ReadResult, error) {
 // Write saves a text file atomically. When expected is non-zero and the
 // file changed since it was read, the write is refused.
 func (s *Site) Write(p, content string, expected time.Time) (*ReadResult, error) {
+	return s.WriteKeeping(p, content, expected, Retention{}, time.Now())
+}
+
+// WriteKeeping is Write that first keeps the previous content as a version of the file (see history.go).
+func (s *Site) WriteKeeping(p, content string, expected time.Time, ret Retention, now time.Time) (*ReadResult, error) {
 	p, err := clean(p)
 	if err != nil {
 		return nil, err
@@ -235,6 +240,8 @@ func (s *Site) Write(p, content string, expected time.Time) (*ReadResult, error)
 			return nil, actions.Conflict("The file was changed by someone else since you opened it. Reload it before saving.")
 		}
 		mode = info.Mode().Perm()
+		// A version is only a convenience: one that cannot be kept never stops the save.
+		s.snapshot(p, ret, now)
 	}
 	if err := s.atomicWrite(p, strings.NewReader(content), mode); err != nil {
 		return nil, friendly(err)
@@ -742,8 +749,57 @@ func Register(r *actions.Registry, env *host.Env) {
 			Path     string    `json:"path"`
 			Content  string    `json:"content"`
 			Expected time.Time `json:"expected_mtime"`
+			Retention
 		}
-		return with(p, &in, func(s *Site) (any, error) { return s.Write(in.Path, in.Content, in.Expected) })
+		return with(p, &in, func(s *Site) (any, error) {
+			return s.WriteKeeping(in.Path, in.Content, in.Expected, in.Retention, time.Now())
+		})
+	}})
+	r.Register(actions.Action{Name: "files.grep", Description: "Search the contents of the text files of a website (plain text or regular expression, case, whole words, file filters, excluded folders); bounded in files, matches and time.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			Domain string `json:"domain"`
+			Query
+		}
+		return with(p, &in, func(s *Site) (any, error) { return s.Grep(ctx, in.Query) })
+	}})
+	r.Register(actions.Action{Name: "files.replace", Mutating: true, Description: "Replace text in the files of a website: a preview (apply false) lists the files and lines, apply writes them atomically after keeping each file's previous version.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			Domain string `json:"domain"`
+			Query
+		}
+		return with(p, &in, func(s *Site) (any, error) { return s.Replace(ctx, in.Query, time.Now()) })
+	}})
+	r.Register(actions.Action{Name: "files.lint", Description: "Check PHP syntax with php -l of the given version, as the website's own account (the code is sent on standard input and never executed).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			Domain     string `json:"domain"`
+			PHPVersion string `json:"php_version"`
+			Content    string `json:"content"`
+		}
+		return with(p, &in, func(s *Site) (any, error) { return Lint(ctx, env, s, in.PHPVersion, in.Content) })
+	}})
+	r.Register(actions.Action{Name: "files.history_list", Description: "List the saved earlier versions of a website file (kept before it was overwritten from the editor).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in base
+		return with(p, &in, func(s *Site) (any, error) {
+			vs, err := s.History(in.Path)
+			return map[string]any{"versions": vs}, err
+		})
+	}})
+	r.Register(actions.Action{Name: "files.history_read", Description: "Read one saved earlier version of a website file.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			Domain string `json:"domain"`
+			Path   string `json:"path"`
+			ID     string `json:"id"`
+		}
+		return with(p, &in, func(s *Site) (any, error) { return s.HistoryRead(in.Path, in.ID) })
+	}})
+	r.Register(actions.Action{Name: "files.history_restore", Mutating: true, Description: "Restore a saved earlier version of a website file; the current content is kept as a version first.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			Domain string `json:"domain"`
+			Path   string `json:"path"`
+			ID     string `json:"id"`
+			Retention
+		}
+		return with(p, &in, func(s *Site) (any, error) { return s.HistoryRestore(in.Path, in.ID, in.Retention, time.Now()) })
 	}})
 	r.Register(actions.Action{Name: "files.upload", Mutating: true, Description: "Upload a file chunk (base64).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {

@@ -153,6 +153,8 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/security-headers', [SslController::class, 'securityHeaders'], ['name' => 'sites.security_headers', 'permission' => P::SSL_MANAGE]);
     $r->get('/sites/{id}/files', [FilesController::class, 'show'], ['name' => 'sites.files', 'permission' => P::FILES_MANAGE]);
     $r->get('/sites/{id}/files/edit', [FilesController::class, 'edit'], ['name' => 'sites.files.edit', 'permission' => P::FILES_MANAGE]);
+    $r->get('/sites/{id}/files/php-info', [FilesController::class, 'phpInfo'], ['name' => 'sites.files.phpinfo', 'permission' => P::FILES_MANAGE]);
+    $r->post('/files/editor-prefs', [FilesController::class, 'savePreferences'], ['name' => 'files.editor.prefs', 'permission' => P::FILES_MANAGE]);
     $r->post('/sites/{id}/files/api', [FilesController::class, 'api'], ['name' => 'sites.files.api', 'permission' => P::FILES_MANAGE]);
     $r->post('/sites/{id}/files/upload', [FilesController::class, 'upload'], ['name' => 'sites.files.upload', 'permission' => P::FILES_MANAGE]);
     $r->get('/sites/{id}/files/download', [FilesController::class, 'download'], ['name' => 'sites.files.download', 'permission' => P::FILES_MANAGE]);

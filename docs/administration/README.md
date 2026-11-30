@@ -81,6 +81,77 @@ never built from the request's host name. Two-factor sign-in is still
 required afterwards. Without email, reset passwords with
 `bin/nimvor user:password`.
 
+### Code editor
+
+Opening a file from the File Manager opens the code editor (`/sites/{id}/files/edit`):
+CodeMirror 6, loaded only on that page, with its languages split into chunks that load when a
+file of that type is opened. **Why CodeMirror and not Monaco:** the panel's Content-Security-Policy
+(`script-src 'self'`, `style-src 'self'`, no CDN) and its offline, vendored assets; Monaco needs web
+workers, a loader and a bundle several times larger, and the project already ships CodeMirror 6 for the
+PostgreSQL SQL editor. The editor is mounted in a shadow root so its styles apply without loosening the
+policy. The built files are committed (`panel/public/assets/vendor/code-editor/`); rebuild with
+`scripts/build-code-editor.sh` (needs Node.js, never needed on a server).
+
+* **Languages:** PHP (with HTML), HTML, CSS/SCSS/LESS, JavaScript, TypeScript, JSON, XML, YAML, SQL,
+  Markdown, Bash, Python, Go, INI, Apache configuration, NGINX configuration, plain text. Detected from
+  the file name (`.htaccess`, `.env`, `nginx.conf` …) and changeable from the status bar.
+* **Editing:** line numbers, indentation (Tab/Shift+Tab, size and tabs/spaces), bracket matching and
+  closing, code folding, multiple cursors (Ctrl+Alt+↑/↓, Alt+click, Ctrl+D), find and replace (case, whole
+  word, regular expression), go to line, comment toggling, word wrap, a minimap, sticky scroll (the
+  enclosing class or function headers), light/dark/follow-the-panel theme, font and size, read-only mode,
+  and completion with hover documentation for PHP. **PHP completion is basic, not IntelliSense:** keywords,
+  about sixty common built-in functions with their signatures, variables and class names of the open
+  file, from a local table; it does not know the project's other classes.
+* **Tabs and tree:** several files open at once, an unsaved marker on the tab, close/close others/close
+  all, a lazily loaded file tree (new file, new folder, rename, delete to the website's trash, refresh,
+  drag a file onto an editor to open it), breadcrumbs, recent files and folders (kept in the browser),
+  **Quick open** (Ctrl+P, searched on the server by name; `name:12` jumps to a line), a **command palette**
+  (Ctrl+Shift+P), a split editor (right or below, optional synchronised scrolling) and Save all.
+* **Saving is safe:** a save is refused when the file changed since it was opened (modified time), and
+  the dialog offers *Reload from disk* (your version stays in its own tab), *Compare changes* and *Save my
+  version anyway*. Writes are atomic and keep the file's permissions and the account as owner. Before a
+  file is overwritten its previous content is kept as a **version** (see History). A file changed on the
+  server while open is noticed when the window gets the focus again. Leaving or closing with unsaved
+  changes asks first. Optional: auto-save 1.5 s after typing stops, format on save.
+* **PHP tools** (PHP websites): *Syntax check* runs `php -l` of **the website's own PHP version** (the CLI
+  of the same minor version as its PHP-FPM pool; the status bar names both) on the text in the editor,
+  sent on standard input, as the website's own account (never root) in its resource slice, without `php.ini`
+  and with a 10 s limit. It never runs the code and no path from the browser reaches a command line. The
+  setting *PHP syntax check before saving* is *check and ask when it fails* (default), *check and show
+  problems, never block* or *off*. *PHP information* shows the version, the pool's process manager and the
+  enabled extensions; PHP settings stay under *Website → PHP & settings*.
+* **Format:** JSON is reformatted; for every other language only whitespace is tidied (trailing spaces, one
+  final newline), as one undoable step. **No PHP code formatter is provided:** PHP-CS-Fixer and PHPCBF are
+  not installed by NimVor and are not on the agent's allowlist; installing one globally is a server-wide
+  decision this feature does not make. Formatting a selection is not offered.
+* **Search in files** (Ctrl+Shift+F): the current file, open files (including unsaved text), the folder of
+  the open file, the document root, the whole website or a folder you type; plain text or regular
+  expression, case, whole words, file filters (`.php, *.js`) and left-out folders (default `vendor,
+  node_modules, cache, .git`). Results are grouped by file with the matching lines; click one to open it at
+  that line. The agent searches (`files.grep`) with bounded work: at most 50,000 files, 2 MB per file, 1,000
+  matches and 20 s; binary files and symbolic links are skipped and expressions run in linear time (Go RE2).
+  **Replace in files** first previews the files and lines, then replaces only the ticked files
+  (`files.replace`), keeping each file's previous version, its permissions and ownership, and skipping a
+  file that changed while it ran.
+* **File history:** a version is kept before each overwrite from the editor, a replace in files or a restore,
+  in `.nimvor-history` in the website's folder (outside the document root, owned by the account, mode 0600,
+  invisible to the File Manager). Per file the newest *N* versions are kept (default 10) for *D* days
+  (default 7) - *Settings → General*, "Code editor" items - and the newest is always kept. The History dialog compares any version
+  with the editor (side by side, changes marked), downloads it or restores it (the current content is kept
+  as a version first, so a restore can be undone). A renamed file starts with a new history.
+* **Preview** opens the saved file on the website's own hostname and HTTPS in a new tab (files under the
+  document root only); nothing is run by the editor. **Terminal** opens the existing website terminal in a
+  new tab, with its usual authorisation and isolation; the editor does not embed a shell of its own.
+* **Settings** (theme, font, size, tab size, spaces, wrap, minimap, sticky scroll, line numbers, folding,
+  auto-save, format on save, PHP check) are stored per user (`users.editor_prefs`), checked and bounded on
+  the server.
+
+Security: every operation goes through the File Manager API, which resolves the website from the URL (a
+customer reaches only their own websites) and passes only known fields to the agent, which confines every path
+to the website folder (`os.Root`: no traversal, no symbolic-link escape), refuses `.nimvor-` names and
+limits sizes (2 MB to open, 2 MB to check). The history retention and the PHP version of a syntax check are
+set by the panel, never taken from the browser. File contents are only ever put in the page as text.
+
 ## Email
 
 *Settings → Email* configures SMTP (TLS on 465 or STARTTLS on 587, with
@@ -1790,9 +1861,8 @@ Website → *PHP & settings* → *Advanced PHP-FPM*; the defaults are unchanged.
 *Website → Files* opens a full-screen file manager: a folder tree, a
 sortable list with multi-select (Ctrl/Shift-click, checkboxes), a context
 menu, keyboard shortcuts (Delete, F2, Enter, Backspace, Ctrl+A),
-drag-and-drop uploads of files and folders, a full-page editor (line
-numbers, Ctrl+S, conflict detection when the file changed meanwhile),
-permissions, copy/move, and zip/tar.gz compress and extract. Everything is
+drag-and-drop uploads of files and folders, a full-page code editor
+(see below), permissions, copy/move, and zip/tar.gz compress and extract. Everything is
 confined to the website's folder by the agent; extraction skips links,
 device files and entries that would leave the target folder, drops set-id
 bits, is limited to 50,000 entries and 8 GiB, and keeps existing files
