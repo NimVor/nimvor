@@ -33,6 +33,35 @@ $cls = static fn (string $k): string => isset($errors[$k]) ? ' is-invalid' : '';
 
 <?= $this->partial('sites/php_config', ['site' => $site, 'phpConfig' => $phpConfig ?? null]) ?>
 
+<?php if (!empty($procProfiles) && $procProfiles['known']): $pp = $procProfiles; $ppNow = (string) ($procNow ?? 'custom'); ?>
+<div class="card mb-3" id="php-profile">
+    <div class="card-header"><i class="bi bi-speedometer2 me-1"></i>Process profile
+        <?php if ($ppNow === 'custom'): ?><span class="badge text-bg-warning ms-1">Customized</span><?php else: ?><span class="badge text-bg-success ms-1"><?= e($pp['profiles'][$ppNow]['label']) ?> in use</span><?php endif; ?></div>
+    <div class="card-body">
+        <p class="small text-body-secondary mb-2">How this website's PHP processes are managed. At most <strong><?= (int) $pp['budget'] ?></strong> processes suit it: <?php if ($pp['limited_by'] === 'account'): ?>its account's memory limit (<?= e(format_bytes($pp['account_memory_mb'] * 1048576, 0)) ?>, 80 % for PHP) allows that many <?= (int) $pp['worker_mb'] ?> MB workers<?php elseif ($pp['limited_by'] === 'server'): ?>its share of the <?= (int) $pp['server_ceiling'] ?> processes this PHP version may run across <?= (int) $pp['pools'] ?> website<?= (int) $pp['pools'] === 1 ? '' : 's' ?><?php else: ?>no server or account ceiling applies<?php endif; ?>. A worker is taken as <?= (int) $pp['worker_mb'] ?> MB (<?= $pp['worker_measured'] ? 'measured on this server' : 'assumed: none of this version is running' ?>).</p>
+        <div class="row g-3">
+        <?php foreach ($pp['profiles'] as $name => $p): $s = $p['settings']; ?>
+            <div class="col-md-4"><form class="card h-100<?= $ppNow === $name ? ' border-success' : '' ?>" method="post" action="<?= e($this->url('sites.php.profile', ['id' => (int) $site['id']])) ?>" data-nim-busy>
+                <?= $this->csrfField() ?><input type="hidden" name="profile" value="<?= e($name) ?>">
+                <div class="card-body">
+                    <div class="fw-semibold"><?= e($p['label']) ?></div>
+                    <p class="small text-body-secondary"><?= e($p['for']) ?></p>
+                    <ul class="small mb-0 ps-3">
+                        <li>Process manager: <?= e($s['pm']) ?></li>
+                        <li>At most <strong><?= (int) $s['max_children'] ?></strong> processes</li>
+                        <?php if ($s['pm'] === 'dynamic'): ?><li>Ready: <?= (int) $s['min_spare_servers'] ?>–<?= (int) $s['max_spare_servers'] ?> idle, <?= (int) $s['start_servers'] ?> at start</li><?php endif; ?>
+                        <li><?= (int) $s['max_requests'] ?> requests per process</li>
+                    </ul>
+                </div>
+                <div class="card-footer text-end"><button class="btn btn-sm <?= $ppNow === $name ? 'btn-outline-success' : 'btn-outline-primary' ?>"><?= $ppNow === $name ? 'Apply again' : 'Apply' ?></button></div>
+            </form></div>
+        <?php endforeach; ?>
+        </div>
+        <p class="small text-body-secondary mt-2 mb-0">Applying changes only the process manager fields below and reloads this website's PHP-FPM pool (checked first, put back on failure). Edit them yourself afterwards and it shows as Customized.</p>
+    </div>
+</div>
+<?php endif; ?>
+
 <form method="post" action="<?= e($this->url('sites.php.update', ['id' => (int) $site['id']])) ?>" data-nim-busy novalidate>
     <?= $this->csrfField() ?>
     <div class="row g-3">
