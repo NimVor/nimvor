@@ -77,6 +77,30 @@ final class OperationsWidgetsTest extends HttpTestCase
         }
     }
 
+    public function testAKernelOnlyRestartCoveredByLivePatchingIsSaidToBeOptional(): void
+    {
+        $this->agent->succeed('packages.updates', ['count' => 2, 'security' => 2]);
+        $this->agent->succeed('server.settings', ['reboot_required' => true, 'reboot_kernel_only' => true, 'reboot_required_by' => ['linux-image-6.8.0-151-generic', 'linux-base']]);
+        $this->agent->succeed('server.livepatch', ['covered' => true, 'provider' => 'kernelcare', 'providers' => [['id' => 'kernelcare', 'label' => 'KernelCare (TuxCare)', 'installed' => true, 'active' => true]]]);
+        $this->login('admin');
+        $html = $this->widget('system_updates')['html'];
+        self::assertStringContainsString('applied live by KernelCare (TuxCare); a restart is optional', $html);
+        self::assertStringNotContainsString('A restart is needed', $html);
+    }
+
+    public function testARestartIsStillNeededWhenLivePatchingDoesNotCoverTheKernelOrSomethingElseAsksForIt(): void
+    {
+        $this->agent->succeed('packages.updates', ['count' => 2, 'security' => 2]);
+        $this->agent->succeed('server.settings', ['reboot_required' => true, 'reboot_kernel_only' => true, 'reboot_required_by' => ['linux-image']]);
+        $this->agent->succeed('server.livepatch', ['covered' => false, 'provider' => '', 'providers' => [['id' => 'livepatch', 'label' => 'Canonical Livepatch (Ubuntu)', 'installed' => true, 'active' => false]]]);
+        $this->login('admin');
+        self::assertStringContainsString('A restart is needed', $this->widget('system_updates')['html'], 'installed but not covering this kernel');
+        $this->conn->run('DELETE FROM widget_cache');
+        $this->agent->succeed('server.settings', ['reboot_required' => true, 'reboot_kernel_only' => false, 'reboot_required_by' => ['linux-image', 'libc6']]);
+        $this->agent->succeed('server.livepatch', ['covered' => true, 'provider' => 'kernelcare', 'providers' => [['id' => 'kernelcare', 'label' => 'KernelCare', 'installed' => true, 'active' => true]]]);
+        self::assertStringContainsString('A restart is needed', $this->widget('system_updates')['html'], 'libc6 is not covered by a kernel patch');
+    }
+
     public function testUpdatesThatCannotBeReadAreUnavailableAndAnUnknownRestartIsSaid(): void
     {
         $this->login('admin');

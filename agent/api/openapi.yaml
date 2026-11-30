@@ -488,6 +488,9 @@ paths:
               - server.graphical
               - server.graphical_set
               - server.hostname_references
+              - server.livepatch
+              - server.livepatch_enable
+              - server.livepatch_update
               - server.reboot
               - server.reboot_cancel
               - server.root_password
@@ -1109,6 +1112,9 @@ x-nimvor-actions:
   server.graphical: { mutating: false, description: "Whether the graphical login screen (GDM, LightDM, SDDM) runs, and the default boot target." }
   server.graphical_set: { mutating: true, description: "Turn the graphical login screen off (boot to the text console, stop the display manager) or on again." }
   server.hostname_references: { mutating: false, description: "Find where a previous host name still appears in the server's managed configuration: /etc/hosts, NimVor's Nginx sites, the mail server (Postfix myhostname) and the hosted DNS zones. Read-only." }
+  server.livepatch: { mutating: false, description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, whether it covers the running kernel, and what can be set up." }
+  server.livepatch_enable: { mutating: true, description: "Switch live kernel patching on (a job): Canonical Livepatch is installed (snap) and enabled with the Ubuntu Pro token; for KernelCare the licence key is registered. The token or key is never logged." }
+  server.livepatch_update: { mutating: true, description: "Fetch and apply the newest KernelCare patches now (they are also applied by KernelCare's own timer)." }
   server.reboot: { mutating: true, description: "Schedule a restart (requires the host name as confirmation)." }
   server.reboot_cancel: { mutating: true, description: "Cancel a scheduled restart." }
   server.root_password: { mutating: true, description: "Set the root password. It is hashed (SHA-512 crypt) in the agent and handed to chpasswd -e as a hash on standard input; it is never logged or returned." }
