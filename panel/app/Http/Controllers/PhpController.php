@@ -133,6 +133,8 @@ final class PhpController extends Controller
             $data['extensions'] = (array) $this->agent->call('php.extensions', ['version' => $version]);
             $data['ini'] = (array) $this->agent->call('php.ini_get', ['version' => $version]);
             $data['fpm'] = (array) $this->agent->call('php.fpm_get', ['version' => $version]);
+            $data['profiles'] = \NimVor\Services\PhpFpmProfiles::describe((array) ($data['fpm']['detected'] ?? []));
+            $data['profileNow'] = \NimVor\Services\PhpFpmProfiles::current((array) ($data['fpm']['settings'] ?? []), $data['profiles']);
         } catch (AgentException $e) {
             $data['agentError'] = $e;
         }
@@ -204,6 +206,25 @@ final class PhpController extends Controller
         $to = '/php/' . $version . '?tab=fpm';
         if (!self::validVersion($version)) {
             return $this->redirectWithError('/php', 'Unknown PHP version.');
+        }
+        $profile = $request->string('profile');
+        if ($profile !== '' && $profile !== 'custom') {
+            if (!in_array($profile, \NimVor\Services\PhpFpmProfiles::NAMES, true)) {
+                return $this->redirectWithError($to, 'Unknown profile.');
+            }
+            try {
+                // The profile is worked out again from what the server has now, not taken from the browser.
+                $d = \NimVor\Services\PhpFpmProfiles::describe((array) (((array) $this->agent->call('php.fpm_get', ['version' => $version]))['detected'] ?? []));
+                if ($d['memory_mb'] <= 0) {
+                    return $this->redirectWithError($to, 'The server\'s memory could not be read, so a profile cannot be worked out. Set the values yourself below.');
+                }
+                $this->agent->call('php.fpm_set', ['version' => $version] + $d['profiles'][$profile]['settings']);
+            } catch (AgentException $e) {
+                $this->audit->record('php.fpm', 'php', $version, AuditLogger::FAILURE, ['profile' => $profile, 'error' => $e->getMessage()]);
+                return $this->redirectWithFailure($to, $e);
+            }
+            $this->audit->record('php.fpm', 'php', $version, AuditLogger::SUCCESS, ['profile' => $profile]);
+            return $this->redirectWithSuccess($to, 'The ' . $d['profiles'][$profile]['label'] . ' profile was applied to PHP ' . $version . ' (at most ' . $d['profiles'][$profile]['settings']['process_max'] . ' PHP processes in all pools); PHP-FPM was reloaded.');
         }
         $settings = ['version' => $version, 'log_level' => $request->string('log_level')];
         foreach (['emergency_restart_threshold', 'emergency_restart_interval_seconds', 'process_control_timeout_seconds', 'process_max'] as $k) {

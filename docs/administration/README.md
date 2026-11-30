@@ -1758,7 +1758,17 @@ tabs (permission: manage PHP).
   website sets itself (memory limit, upload size, …) stay per website.
 - **PHP-FPM:** server-wide settings (emergency restart, process control
   timeout, `process.max`, log level) in `nimvor-global.conf` in the pool
-  folder.
+  folder. **Profiles** (Small, Standard, High) fill these in from what the
+  server has: the agent reports the memory and CPU cores, the website pools of
+  the version and the average resident memory of its running workers (`php.fpm_get`
+  → `detected`; a worker is assumed to use 50 MB when none is running). The
+  ceiling on all PHP processes (`process.max`) is the share of memory the
+  profile lets PHP use (15 %, 35 %, 55 %) divided by one worker's size, between 8
+  and 2000, so a traffic spike cannot push the server into swap. The page shows
+  what was detected, the recommended profile (Small under 2 GB, High from 16 GB),
+  which profile is in use and **Customized** once a value differs. Applying a
+  profile works the values out again on the server and uses the same validated
+  `php.fpm_set`.
 
 Every change is checked with `php-fpm -t` (PHP's warnings count as errors)
 and applied with a reload; a change that fails is undone. Each website's
