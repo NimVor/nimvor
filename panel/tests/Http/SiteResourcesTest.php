@@ -248,6 +248,9 @@ final class SiteResourcesTest extends HttpTestCase
         self::assertSame(150 << 20, $rows[0]['mem_max'], 'memory adds up across the account');
         self::assertFalse($rows[0]['has_slice']);
 
+        $mine = $this->svc()->ranking(['role_scope' => 'all'], '1h', 'cpu', ['owner' => $cust], 100, self::T0 + 120);
+        self::assertEqualsCanonicalizing(['shop.test', 'shop2.test'], array_column($mine, 'domain'), 'an account page lists only its own websites');
+
         $series = $this->svc()->accountTotals($cust, '1h', self::T0 + 120);
         self::assertNotEmpty($series);
         $last = end($series);

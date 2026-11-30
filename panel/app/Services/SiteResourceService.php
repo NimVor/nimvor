@@ -496,10 +496,6 @@ final class SiteResourceService
         $from = $now - self::RANGES[$range][0];
         [$cond, $params] = Scope::condition($user, 'w.owner_id');
         $where = $cond;
-        if (!empty($filter['owner'])) {
-            $where .= ' AND w.owner_id = :own';
-            $params['own'] = (int) $filter['owner'];
-        }
         if (($filter['q'] ?? '') !== '') {
             $where .= ' AND w.domain LIKE :q ESCAPE \'\\\'';
             $params['q'] = '%' . addcslashes((string) $filter['q'], '%_\\') . '%';
@@ -872,6 +868,10 @@ final class SiteResourceService
                     FROM site_metric_hourly WHERE bucket >= :from GROUP BY website_id';
         }
         $where = $cond;
+        if (!empty($filter['owner'])) {
+            $where .= ' AND w.owner_id = :own';
+            $params['own'] = (int) $filter['owner'];
+        }
         if (($filter['q'] ?? '') !== '') {
             $where .= ' AND w.domain LIKE :q ESCAPE \'\\\'';
             $params['q'] = '%' . addcslashes((string) $filter['q'], '%_\\') . '%';
