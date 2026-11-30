@@ -76,7 +76,7 @@ type Opts struct {
 var PrivilegedCommands = map[string]bool{"setquota": true, "repquota": true, "quotaon": true, "quotacheck": true, "mount": true, "sysctl": true, "nimvor-agent": true, "strace": true, "swapon": true, "swapoff": true}
 
 // PrivilegedCapabilities are the capabilities Opts.Capabilities may name.
-var PrivilegedCapabilities = map[string]bool{"CAP_SYS_ADMIN": true, "CAP_DAC_READ_SEARCH": true, "CAP_SYS_PTRACE": true, "CAP_NET_ADMIN": true}
+var PrivilegedCapabilities = map[string]bool{"CAP_SYS_ADMIN": true, "CAP_DAC_READ_SEARCH": true, "CAP_SYS_PTRACE": true, "CAP_NET_ADMIN": true, "CAP_LINUX_IMMUTABLE": true}
 
 // unconfinedCommands switch to another user themselves, which the agent's own sandbox cannot allow: on
 // Ubuntu 24.04 (systemd 255) a service with NoNewPrivileges=yes never holds CAP_SETUID, not even in a

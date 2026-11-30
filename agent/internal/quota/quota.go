@@ -343,7 +343,7 @@ func Enable(ctx context.Context, e *host.Env, log io.Writer) (map[string]any, er
 		return nil, actions.Failed("The file system could not be remounted with quotas; nothing was changed", out)
 	}
 	fmt.Fprintf(log, "Counting the files of every user on %s (this can take a while)…\n", s.Point)
-	if out, err := run(ctx, e, log, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH"}, "quotacheck", "-u", "-c", "-m", "-F", "vfsv1", s.Point); err != nil {
+	if out, err := run(ctx, e, log, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH", "CAP_LINUX_IMMUTABLE"}, "quotacheck", "-u", "-c", "-m", "-F", "vfsv1", s.Point); err != nil {
 		return nil, actions.Failed("Counting disk usage failed; /etc/fstab was not changed, so quotas stay off after a reboot", out)
 	}
 	if out, err := run(ctx, e, log, SysAdmin, "quotaon", "-u", s.Point); err != nil {

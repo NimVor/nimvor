@@ -122,7 +122,7 @@ func TestPrivilegedCommands(t *testing.T) {
 		ok bool
 	}{
 		{"setquota", Opts{Capabilities: caps}, true},
-		{"quotacheck", Opts{Capabilities: []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH"}}, true},
+		{"quotacheck", Opts{Capabilities: []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH", "CAP_LINUX_IMMUTABLE"}}, true},
 		{"sh", Opts{Capabilities: caps}, false},
 		{"apt-get", Opts{Capabilities: caps}, false},
 		{"setquota", Opts{Capabilities: []string{"CAP_SYS_MODULE"}}, false},

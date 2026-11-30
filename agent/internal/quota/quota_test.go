@@ -121,7 +121,7 @@ func checkCaps(t *testing.T, h *testhost.Host) {
 		caps := h.Runner.Opts[i].Capabilities
 		switch id {
 		case "quotacheck":
-			if !slices.Equal(caps, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH"}) {
+			if !slices.Equal(caps, []string{"CAP_SYS_ADMIN", "CAP_DAC_READ_SEARCH", "CAP_LINUX_IMMUTABLE"}) {
 				t.Errorf("%s: %v", c, caps)
 			}
 		case "setquota", "repquota", "quotaon", "mount":
