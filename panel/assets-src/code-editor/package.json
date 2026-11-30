@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "The code editor of the File Manager (CodeMirror 6). Built by scripts/build-code-editor.sh into public/assets/vendor/code-editor/ (an ES module with the languages split into chunks that load on demand).",
   "scripts": {
-    "build": "esbuild entry.js --bundle --splitting --minify --format=esm --target=es2020 --legal-comments=none --outdir=../../public/assets/vendor/code-editor --entry-names=nim-code-editor --chunk-names=chunks/[name]-[hash]"
+    "build": "node build.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",

@@ -44,7 +44,7 @@
         var dlg = modalEl.querySelector('.modal-dialog');
         dlg.className = 'modal-dialog modal-dialog-scrollable ' + (opts.size || 'modal-lg');
         var close = h('button', { type: 'button', class: 'btn-close', 'data-bs-dismiss': 'modal', 'aria-label': 'Close' });
-        modalBody.replaceChildren(h('div', { class: 'modal-header' }, [h('h5', { class: 'modal-title', text: title }), close]), h('div', { class: 'modal-body' }, body), footer ? h('div', { class: 'modal-footer' }, footer) : null);
+        modalBody.replaceChildren.apply(modalBody, [h('div', { class: 'modal-header' }, [h('h5', { class: 'modal-title', text: title }), close]), h('div', { class: 'modal-body' }, body)].concat(footer ? [h('div', { class: 'modal-footer' }, footer)] : []));
         modal = modal || new bootstrap.Modal(modalEl);
         modal.show();
         return modal;
@@ -173,7 +173,6 @@
     function viewPart() {
         var d = active();
         if (!d) { return; }
-        call('download', { path: d.path, offset: 0 }).then(function () { return null; }).catch(function () { return null; });
         // files.download is a chunked binary read (base64): decode the first chunk as text.
         NimVor.fetchJson(cfg.api, { method: 'POST', body: JSON.stringify({ op: 'download', path: d.path, offset: 0 }) }).then(function (r) {
             var bin = atob(r.data.data), bytes = new Uint8Array(Math.min(bin.length, 512 * 1024));
@@ -185,7 +184,10 @@
         }).catch(fail);
     }
     function setPos(c) {
-        $('[data-ce-pos]').textContent = 'Ln ' + c.line + ', Col ' + c.col + (c.selected ? ' (' + c.selected + ' selected' + (c.cursors > 1 ? ', ' + c.cursors + ' cursors' : '') + ')' : '');
+        var extra = [];
+        if (c.selected) { extra.push(c.selected + ' selected'); }
+        if (c.cursors > 1) { extra.push(c.cursors + ' cursors'); }
+        $('[data-ce-pos]').textContent = 'Ln ' + c.line + ', Col ' + c.col + (extra.length ? ' (' + extra.join(', ') + ')' : '');
     }
 
     function lintBefore(d) {
@@ -380,7 +382,7 @@
     }
     function floatMenu(x, y, items) {
         var old = document.getElementById('nim-ce-ctx'); if (old) { old.remove(); }
-        var ul = h('ul', { id: 'nim-ce-ctx', class: 'dropdown-menu show', style: '' });
+        var ul = h('ul', { id: 'nim-ce-ctx', class: 'dropdown-menu show' });
         ul.style.position = 'fixed'; ul.style.left = x + 'px'; ul.style.top = y + 'px'; ul.style.zIndex = '1080';
         items.forEach(function (it) { ul.appendChild(h('li', {}, [h('button', { type: 'button', class: 'dropdown-item', text: it[0], onclick: function () { ul.remove(); it[1](); } })])); });
         document.body.appendChild(ul);
@@ -407,7 +409,7 @@
                 var full = join(p, e.name), isDir = e.type === 'dir';
                 var d = docByPath(full), cur = active() && active().path === full;
                 var node = h('div', { class: 'nim-ce-node' + (cur ? ' is-active' : ''), role: 'treeitem', tabindex: '0', title: full, draggable: isDir ? 'false' : 'true' }, [
-                    h('span', { style: '' }),
+                    h('span'),
                     icon(isDir ? (expanded[full] ? 'chevron-down' : 'chevron-right') : 'file-earmark-code'),
                     h('span', { class: 'nim-ce-name', text: e.name }),
                     d && dirty(d) ? h('span', { class: 'nim-ce-dot', title: 'Unsaved' }) : null,

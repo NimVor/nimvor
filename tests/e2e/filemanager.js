@@ -49,34 +49,33 @@ const OUT = process.env.E2E_OUT || '/tmp';
   await page.fill('#fm-dialog input', 'hello.txt');
   await Promise.all([page.waitForNavigation(), page.click('[data-fm-dialog-ok]')]);
   step('editor: ' + page.url());
-  await page.waitForSelector('[data-fe-text]:not([disabled])');
-  await page.fill('[data-fe-text]', 'line one\nline two\n');
+  await page.waitForSelector('.nim-ce-tab');
+  await page.waitForTimeout(800);
+  // The editor is CodeMirror inside a shadow root; its text is read from there.
+  const val = () => page.evaluate(() => document.querySelector('[data-ce-editor="0"]').shadowRoot.querySelector('.cm-content').innerText.replace(/\u200b/g, ''));
+  const saved = () => page.waitForFunction(() => /^Saved/.test(document.querySelector('[data-ce-state]').textContent));
+  await page.click('[data-ce-editor="0"]');
+  await page.keyboard.type('line one\nline two');
   await page.keyboard.press('Control+s');
-  await page.waitForSelector('[data-fe-state].text-success');
-  step('saved; gutter=' + JSON.stringify(await page.textContent('[data-fe-gutter]')));
+  await saved();
+  step('saved; editor shows ' + JSON.stringify(await val()));
   // Editor keys: Tab on a selection indents every selected line, Shift+Tab outdents, undo and redo walk back and forth.
-  const fe = '[data-fe-text]';
-  const val = () => page.inputValue(fe);
-  await page.fill(fe, 'a\nb\nc');
-  await page.focus(fe);
   await page.keyboard.press('Control+a');
   await page.keyboard.press('Tab');
-  if (await val() !== '\ta\n\tb\n\tc') { throw new Error('Tab did not indent the selection: ' + JSON.stringify(await val())); }
+  await page.waitForTimeout(600); // edits closer together than half a second are one undo step
+  if (await val() !== '    line one\n    line two') { throw new Error('Tab did not indent the selection: ' + JSON.stringify(await val())); }
   await page.keyboard.press('Shift+Tab');
-  if (await val() !== 'a\nb\nc') { throw new Error('Shift+Tab did not outdent: ' + JSON.stringify(await val())); }
+  await page.waitForTimeout(600);
+  if (await val() !== 'line one\nline two') { throw new Error('Shift+Tab did not outdent: ' + JSON.stringify(await val())); }
   await page.keyboard.press('Control+z');
-  if (await val() !== '\ta\n\tb\n\tc') { throw new Error('undo of the outdent failed: ' + JSON.stringify(await val())); }
+  if (await val() !== '    line one\n    line two') { throw new Error('undo of the outdent failed: ' + JSON.stringify(await val())); }
   await page.keyboard.press('Control+z');
-  if (await val() !== 'a\nb\nc') { throw new Error('undo of the indent failed: ' + JSON.stringify(await val())); }
+  if (await val() !== 'line one\nline two') { throw new Error('undo of the indent failed: ' + JSON.stringify(await val())); }
   await page.keyboard.press('Control+y');
-  if (await val() !== '\ta\n\tb\n\tc') { throw new Error('redo failed: ' + JSON.stringify(await val())); }
-  await page.keyboard.press('Control+Shift+z');
+  if (await val() !== '    line one\n    line two') { throw new Error('redo failed: ' + JSON.stringify(await val())); }
   await page.keyboard.press('Control+z');
-  await page.keyboard.press('Control+z');
-  await page.keyboard.press('Control+z');
-  await page.fill(fe, 'line one\nline two\n');
   await page.keyboard.press('Control+s');
-  await page.waitForSelector('[data-fe-state].text-success');
+  await saved();
   step('editor: Tab indents a selection, Shift+Tab outdents, undo and redo work, Ctrl+S saves');
   await page.screenshot({ path: OUT + '/fe.png' });
   await Promise.all([page.waitForNavigation(), page.click('[data-fe-close]')]);

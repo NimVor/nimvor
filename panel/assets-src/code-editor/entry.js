@@ -204,29 +204,36 @@ const STICKY = /^(?:ClassDeclaration|ClassDefinition|ClassBody|FunctionDeclarati
 function stickyPanel(view) {
   var dom = document.createElement('div');
   dom.className = 'nim-sticky';
+  dom.style.display = 'none';
+  // Reading the layout is only allowed in a measure phase, not while the editor updates.
   var update = function (v) {
-    var top = v.lineBlockAtHeight(v.scrollDOM.scrollTop - v.documentTop + v.contentDOM.getBoundingClientRect().top - v.scrollDOM.getBoundingClientRect().top + v.documentTop);
-    var from = top.from, heads = [], seen = {};
-    syntaxTree(v.state).iterate({
-      from: from, to: from,
-      enter: function (n) {
-        if (STICKY.test(n.name) && n.name !== 'Block' && n.name !== 'ClassBody' && n.from < from) {
-          var line = v.state.doc.lineAt(n.from);
-          if (line.from < v.state.doc.lineAt(from).from && !seen[line.number]) { seen[line.number] = true; heads.push(line); }
-        }
+    v.requestMeasure({
+      key: 'nim-sticky',
+      read: function (view2) { return view2.lineBlockAtHeight(view2.scrollDOM.scrollTop).from; },
+      write: function (from, view2) {
+        var heads = [], seen = {}, startLine = view2.state.doc.lineAt(from).number;
+        syntaxTree(view2.state).iterate({
+          from: from, to: from,
+          enter: function (n) {
+            if (STICKY.test(n.name) && n.name !== 'Block' && n.name !== 'ClassBody' && n.from < from) {
+              var line = view2.state.doc.lineAt(n.from);
+              if (line.number < startLine && !seen[line.number]) { seen[line.number] = true; heads.push(line); }
+            }
+          }
+        });
+        heads = heads.slice(-3);
+        dom.replaceChildren.apply(dom, heads.map(function (l) {
+          var d = document.createElement('div');
+          d.textContent = l.text.trim();
+          d.addEventListener('mousedown', function (e) { e.preventDefault(); view2.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: 'start' }) }); view2.focus(); });
+          return d;
+        }));
+        dom.style.display = heads.length ? '' : 'none';
       }
     });
-    heads = heads.slice(-3);
-    dom.replaceChildren.apply(dom, heads.map(function (l) {
-      var d = document.createElement('div');
-      d.textContent = l.text.trim();
-      d.addEventListener('mousedown', function (e) { e.preventDefault(); v.dispatch({ selection: { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: 'start' }) }); v.focus(); });
-      return d;
-    }));
-    dom.style.display = heads.length ? '' : 'none';
   };
   update(view);
-  return { dom: dom, top: true, update: function (u) { if (u.docChanged || u.viewportChanged || u.geometryChanged || u.transactions.length) { update(u.view); } } };
+  return { dom: dom, top: true, update: function (u) { if (u.docChanged || u.viewportChanged || u.geometryChanged) { update(u.view); } } };
 }
 const stickyExtension = showPanel.of(stickyPanel);
 
@@ -253,7 +260,7 @@ function mountPoint(host) {
   if (!host.attachShadow || !window.CSSStyleSheet || !('adoptedStyleSheets' in document)) { return host; }
   var root = host.shadowRoot || host.attachShadow({ mode: 'open' });
   var sheet = new CSSStyleSheet();
-  sheet.replaceSync(':host{display:block;height:100%}.nim-cm-mount{height:100%}');
+  sheet.replaceSync(':host{display:block;height:100%}.nim-cm-mount{height:100%}.nim-hidden{display:none !important}');
   root.adoptedStyleSheets = [sheet];
   var mount = document.createElement('div');
   mount.className = 'nim-cm-mount';
@@ -272,6 +279,9 @@ export function createEditor(host, opts) {
   var mount = mountPoint(host);
   var comp = { lang: new Compartment(), tab: new Compartment(), wrap: new Compartment(), font: new Compartment(), minimap: new Compartment(), sticky: new Compartment(), ro: new Compartment(), numbers: new Compartment(), fold: new Compartment(), php: new Compartment() };
   var prefs = Object.assign({}, opts.prefs || {});
+  // The go-to-line dialog removes itself on Enter and the browser drops the focus with it (inside a shadow root CodeMirror's own
+  // refocus does not stick): give it back once the dialog is gone.
+  var refocusAfterDialog = false;
 
   function minimapExt(p) {
     return p.minimap ? showMinimap.compute(['doc'], function () { return { create: function () { return { dom: document.createElement('div') }; }, displayText: 'blocks', showOverlay: 'always' }; }) : [];
@@ -288,7 +298,7 @@ export function createEditor(host, opts) {
     { key: 'Mod-Shift-f', run: run('searchfiles'), preventDefault: true },
     { key: 'Alt-Shift-f', run: run('format'), preventDefault: true },
     { key: 'Mod-h', run: function (v) { openSearchPanel(v); return true; }, preventDefault: true },
-    { key: 'Mod-g', run: gotoLine, preventDefault: true },
+    { key: 'Mod-g', run: function (v) { refocusAfterDialog = true; return gotoLine(v); }, preventDefault: true },
     { key: 'Mod-/', run: toggleComment },
     { key: 'Mod-d', run: selectNextOccurrence, preventDefault: true },
     { key: 'Mod-Alt-ArrowUp', run: addCursor(-1) },
@@ -313,6 +323,7 @@ export function createEditor(host, opts) {
       EditorView.contentAttributes.of({ spellcheck: 'false', autocapitalize: 'off', autocorrect: 'off', 'aria-label': 'Code editor' }),
       EditorView.updateListener.of(function (u) {
         if (u.docChanged && on.change) { on.change(u); }
+        if (refocusAfterDialog && u.selectionSet) { refocusAfterDialog = false; requestAnimationFrame(function () { if (!u.view.hasFocus) { u.view.focus(); } }); }
         if ((u.selectionSet || u.docChanged) && on.cursor) {
           var h = u.state.selection.main.head, l = u.state.doc.lineAt(h);
           on.cursor({ line: l.number, col: h - l.from + 1, selected: u.state.selection.ranges.reduce(function (n, r) { return n + (r.to - r.from); }, 0), cursors: u.state.selection.ranges.length });
@@ -369,7 +380,7 @@ export function createEditor(host, opts) {
     replaceAll: function (text) { view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } }); },
     selection: function () { var s = view.state.selection.main; return { from: s.from, to: s.to, text: view.state.sliceDoc(s.from, s.to) }; },
     openFind: function () { openSearchPanel(view); view.focus(); },
-    gotoLineDialog: function () { gotoLine(view); },
+    gotoLineDialog: function () { refocusAfterDialog = true; gotoLine(view); },
     focus: function () { view.focus(); },
     languageId: languageIdFor
   };
@@ -384,7 +395,7 @@ export function createMerge(host, original, modified, theme, readOnly) {
   var mv = new MergeView({
     a: { doc: original, extensions: exts },
     b: { doc: modified, extensions: readOnly === false ? [syntaxHighlighting(highlight), baseTheme, lineNumbers(), EditorView.lineWrapping] : exts },
-    parent: mount, gutter: true, highlightChanges: true
+    parent: mount, root: mount.getRootNode ? mount.getRootNode() : document, gutter: true, highlightChanges: true
   });
   return { getModified: function () { return mv.b.state.doc.toString(); }, destroy: function () { mv.destroy(); } };
 }
