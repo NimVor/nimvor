@@ -740,7 +740,7 @@ not. The plan usage shown to accounts then comes from the quota.
 The agent does not hold `CAP_SYS_ADMIN`, which quotas need. `setquota`,
 `repquota`, `quotaon`, `quotacheck` and `mount` (remount only) run as root
 in a short-lived systemd unit started by PID 1 whose capability bounding
-set is only `CAP_SYS_ADMIN` (plus `CAP_DAC_READ_SEARCH` for `quotacheck`),
+set is only `CAP_SYS_ADMIN` (plus `CAP_DAC_READ_SEARCH` and `CAP_LINUX_IMMUTABLE` for `quotacheck`, which must rewrite the quota file the kernel keeps immutable while quotas are on),
 with `NoNewPrivileges`. No other command can be started that way.
 
 ## Resource limits (CPU, memory)
