@@ -46,9 +46,14 @@ const OUT = process.env.E2E_OUT || '/tmp';
     await page.goto(BASE + '/php/8.3?tab=fpm');
     await page.fill('#fpm-process_max', '128');
     await page.selectOption('#fpm-log_level', 'warning');
-    await Promise.all([page.waitForNavigation(), page.click('form[action$="/fpm"] button')]);
+    await Promise.all([page.waitForNavigation(), page.click('form[action$="/fpm"]:has(#fpm-process_max) button.btn-primary')]);
     if (!(await flash()).includes('saved') || await page.inputValue('#fpm-process_max') !== '128') { throw new Error('fpm save: ' + await flash()); }
     step('server-wide PHP-FPM setting saved');
+    // A profile (Small, Standard or High) is worked out from what the server has and applied in one click.
+    await page.waitForSelector('form[action$="/fpm"] input[name=profile][value=standard]', { state: 'attached' });
+    await Promise.all([page.waitForNavigation(), page.click('form:has(input[name=profile][value=standard]) button')]);
+    if (!(await flash()).includes('Standard profile was applied')) { throw new Error('profile: ' + await flash()); }
+    step('a PHP-FPM profile applies');
 
     if (errors.length) { throw new Error(errors.join('\n')); }
     console.log('OK php settings');
