@@ -87,6 +87,21 @@ func (m *Manager) layout(s Spec) Layout {
 	return l
 }
 
+// nginxLayout is layout plus what the Nginx file also depends on and the host decides: whether the Brotli module is
+// loaded, whether Nginx writes "http2 on;" and whether the server has IPv6. Anything that renders a website's Nginx file
+// again to compare it with what is on disk must use this one, or on a host with IPv6 (or a newer Nginx) every file would
+// look as if it had been changed by hand.
+func (m *Manager) nginxLayout(ctx context.Context, s Spec) Layout {
+	e := m.Env
+	l := m.layout(s)
+	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
+		l.BrotliModule = capability.Modules(ctx, e, false)[capability.Brotli.ID].State == capability.Functional
+	}
+	l.HTTP2Direct = e.NginxAtLeast(ctx, 1, 25, 1)
+	l.IPv6 = e.IPv6()
+	return l
+}
+
 // Result reports what an apply changed.
 type Result struct {
 	Domain  string   `json:"domain"`
@@ -172,12 +187,7 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 		rollbackUser()
 		return nil, actions.Failed("The web server account "+e.M.WebUser+" does not exist.", "")
 	}
-	l := m.layout(s)
-	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
-		l.BrotliModule = capability.Modules(ctx, e, false)[capability.Brotli.ID].State == capability.Functional
-	}
-	l.HTTP2Direct = e.NginxAtLeast(ctx, 1, 25, 1)
-	l.IPv6 = e.IPv6()
+	l := m.nginxLayout(ctx, s)
 	if s.Kind == "php" {
 		// The customer's php.ini (see userini.go) is part of the pool.
 		l.Customer = m.customerFor(s, l).Values

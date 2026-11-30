@@ -105,7 +105,7 @@ func (m *Manager) setTiming(ctx context.Context, enable bool) (TimingReport, err
 	cfg := e.Changes("response-times")
 	var skipped []string
 	for _, s := range m.enabledSpecs() {
-		l := m.layout(s)
+		l := m.nginxLayout(ctx, s)
 		cur, err := e.Root.ReadFile(l.NginxFile)
 		if err != nil {
 			skipped = append(skipped, s.Domain+" (no Nginx file)")

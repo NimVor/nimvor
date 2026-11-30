@@ -13,6 +13,11 @@ import (
 
 func TestResponseTimesAreOptInAndReversible(t *testing.T) {
 	h := testhost.New(t)
+	// A server with IPv6 (and so "listen [::]:80;" in every Nginx file): what the machine running the test has must not matter.
+	proc := h.Base + "/fakeproc"
+	os.MkdirAll(proc+"/net", 0o755)
+	os.WriteFile(proc+"/net/if_inet6", []byte("00000000000000000000000000000001 01 80 10 80       lo\n"), 0o644)
+	h.Env.Cfg.ProcDir = proc
 	m := &Manager{Env: h.Env}
 	m.Env.Writer.Policy.Patterns = append(m.Env.Writer.Policy.Patterns, timingConfPath(h.Env), TimingRotate)
 	ctx := context.Background()
@@ -38,7 +43,7 @@ func TestResponseTimesAreOptInAndReversible(t *testing.T) {
 	if !r.Enabled || r.Sites != 1 || r.WithLog != 1 || len(r.Skipped) != 0 {
 		// What the file holds against what NimVor would write, so a difference between machines is visible in the log.
 		sp, _ := m.loadSpec("new.test")
-		l := m.layout(sp)
+		l := m.nginxLayout(ctx, sp)
 		t.Fatalf("report %+v\nlayout: %+v\n--- file:\n%s\n--- rendered without the log:\n%s", r, l, h.Read(nginx), RenderNginx(sp, l))
 	}
 	on := h.Read(nginx)
