@@ -189,3 +189,55 @@ func BenchmarkCollect(b *testing.B) {
 		c.Collect(h.Env, domains, now)
 	}
 }
+
+func TestCountTiming(t *testing.T) {
+	var rt RT
+	CountTiming(&rt, []byte("1700000000.123 200 0.050\n1700000001.000 200 1.500\n1700000002.000 502 4.000\nnot a line\n1700000003.000 200 -1\n1700000004.000 200 abc\n"))
+	if rt.Requests != 3 || rt.Slow1 != 2 || rt.Slow3 != 1 || rt.Max != 4.0 || rt.Sum < 5.54 || rt.Sum > 5.56 {
+		t.Fatalf("%+v", rt)
+	}
+}
+
+func TestCollectReadsTheTimingLogOnlyWhenSwitchedOn(t *testing.T) {
+	h := testhost.New(t)
+	h.Env.Cfg.ProcDir = t.TempDir()
+	h.Env.Cfg.SitesRoot = "/var/www"
+	logDir := filepath.Join(h.Base, "var/www/a.test/logs")
+	os.MkdirAll(logDir, 0o755)
+	acc, tm := filepath.Join(logDir, "access.log"), filepath.Join(logDir, "timing.log")
+	os.WriteFile(acc, []byte(""), 0o644)
+	os.WriteFile(tm, []byte("1700000000.000 200 9.000\n"), 0o644) // old: never counted
+	c := New()
+	c.uidName = func(*host.Env, uint32) string { return "u" }
+	t0 := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	add := func(p, line string) {
+		f, _ := os.OpenFile(p, os.O_APPEND|os.O_WRONLY, 0o644)
+		f.WriteString(line)
+		f.Close()
+	}
+	c.Collect(h.Env, []string{"a.test"}, t0)
+	add(acc, `1.1.1.1 - - [01/Sep/2026:12:00:10 +0000] "GET / HTTP/1.1" 200 5 "-" "ua"`+"\n")
+	add(tm, "1700000010.000 200 0.250\n")
+	off := c.Collect(h.Env, []string{"a.test"}, t0.Add(60*time.Second))
+	if off.Sites[0].Web == nil || off.Sites[0].Web.Timing != nil {
+		t.Fatalf("switched off: the timing log is not read: %+v", off.Sites[0].Web)
+	}
+
+	os.MkdirAll(filepath.Join(h.Base, h.Env.Cfg.StateDir), 0o755)
+	os.WriteFile(filepath.Join(h.Base, h.Env.Cfg.StateDir, "response-times.json"), []byte(`{"enabled":true}`), 0o644)
+	c.Collect(h.Env, []string{"a.test"}, t0.Add(120*time.Second)) // first sight of the timing log: its position is noted
+	add(acc, `1.1.1.1 - - [01/Sep/2026:12:02:10 +0000] "GET / HTTP/1.1" 200 5 "-" "ua"`+"\n")
+	add(tm, "1700000130.000 200 0.500\n1700000131.000 200 2.000\n")
+	on := c.Collect(h.Env, []string{"a.test"}, t0.Add(180*time.Second))
+	rt := on.Sites[0].Web.Timing
+	if rt == nil || rt.Requests != 2 || rt.Slow1 != 1 || rt.Max != 2.0 || rt.Sum != 2.5 {
+		t.Fatalf("timing %+v", rt)
+	}
+	// The log was truncated by logrotate (copytruncate): the shorter file is read again from its start.
+	os.WriteFile(tm, []byte("1700000200.000 200 0.100\n"), 0o644)
+	add(acc, `1.1.1.1 - - [01/Sep/2026:12:03:10 +0000] "GET / HTTP/1.1" 200 5 "-" "ua"`+"\n")
+	again := c.Collect(h.Env, []string{"a.test"}, t0.Add(240*time.Second))
+	if rt := again.Sites[0].Web.Timing; rt == nil || rt.Requests != 1 || rt.Max != 0.1 {
+		t.Fatalf("after rotation %+v", rt)
+	}
+}

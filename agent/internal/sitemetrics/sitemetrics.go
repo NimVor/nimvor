@@ -60,6 +60,43 @@ type Web struct {
 	Status5xx int64 `json:"status_5xx"`
 	BytesSent int64 `json:"bytes_sent"` // response body bytes (the log's size field)
 	Skipped   bool  `json:"log_skipped,omitempty"`
+	// Timing is the response-time summary, present only while the timing log is switched on and was read.
+	Timing *RT `json:"timing,omitempty"`
+}
+
+// RT is how long the website's responses took (Nginx's $request_time, from the timing log an administrator switched
+// on). Slow1 and Slow3 count responses over one and over three seconds.
+type RT struct {
+	Requests int64   `json:"requests"`
+	Sum      float64 `json:"seconds_total"`
+	Max      float64 `json:"seconds_max"`
+	Slow1    int64   `json:"slow_over_1s"`
+	Slow3    int64   `json:"slow_over_3s"`
+}
+
+// CountTiming adds the lines of a timing log ("<msec> <status> <request_time>") to rt.
+func CountTiming(rt *RT, data []byte) {
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		f := bytes.Fields(line)
+		if len(f) < 3 {
+			continue
+		}
+		t, err := strconv.ParseFloat(string(f[2]), 64)
+		if err != nil || t < 0 || t > 86400 {
+			continue
+		}
+		rt.Requests++
+		rt.Sum += t
+		if t > rt.Max {
+			rt.Max = t
+		}
+		if t > 1 {
+			rt.Slow1++
+		}
+		if t > 3 {
+			rt.Slow3++
+		}
+	}
 }
 
 // PHP is a website's PHP-FPM workers.
@@ -270,44 +307,45 @@ func scanWorkers(procDir string, uidName func(uint32) string) []worker {
 	return out
 }
 
-// readLog counts the lines added to a website's access log since last time.
-func (c *Collector) readLog(domain, path string) (*Web, bool) {
+// tail hands fn the whole lines added to a log since last time (key names the log's remembered position). ok is
+// false when the log does not exist; got is false when nothing could be read this time (first sight of the log,
+// or a read error). skipped says the log grew by more than maxLogRead and was skipped to its end.
+func (c *Collector) tail(key, path string, fn func([]byte)) (got, skipped, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
-		delete(c.logs, domain)
-		return nil, false
+		delete(c.logs, key)
+		return false, false, false
 	}
 	defer f.Close()
 	info, err := f.Stat()
 	if err != nil || !info.Mode().IsRegular() {
-		return nil, false
+		return false, false, false
 	}
 	ino := inode(info)
 	size := info.Size()
-	prev, had := c.logs[domain]
+	prev, had := c.logs[key]
 	if !had { // first sight: start at the end, never backfill from an old log
-		c.logs[domain] = logState{inode: ino, off: size}
-		return nil, true
+		c.logs[key] = logState{inode: ino, off: size}
+		return false, false, true
 	}
 	if prev.inode != ino || size < prev.off { // rotated or truncated: read the new file from its start
 		prev = logState{inode: ino}
 	}
-	w := &Web{}
 	start := prev.off
 	if size-start > maxLogRead {
-		w.Skipped = true
+		skipped = true
 		start = size
 	}
 	if size > start {
 		buf := make([]byte, size-start)
 		n, err := f.ReadAt(buf, start)
 		if err != nil && !errors.Is(err, io.EOF) {
-			return nil, true
+			return false, false, true
 		}
 		buf = buf[:n]
-		// Count whole lines only; a partial last line waits for the next call.
+		// Whole lines only; a partial last line waits for the next call.
 		if i := bytes.LastIndexByte(buf, '\n'); i >= 0 {
-			CountLines(w, buf[:i+1])
+			fn(buf[:i+1])
 			start += int64(i + 1)
 		} else {
 			start = prev.off
@@ -316,8 +354,28 @@ func (c *Collector) readLog(domain, path string) (*Web, bool) {
 	} else {
 		prev.off = size
 	}
-	c.logs[domain] = logState{inode: ino, off: prev.off}
+	c.logs[key] = logState{inode: ino, off: prev.off}
+	return true, skipped, true
+}
+
+// readLog counts the lines added to a website's access log since last time.
+func (c *Collector) readLog(domain, path string) (*Web, bool) {
+	w := &Web{}
+	got, skipped, ok := c.tail(domain, path, func(b []byte) { CountLines(w, b) })
+	w.Skipped = skipped
+	if !got {
+		return nil, ok
+	}
 	return w, true
+}
+
+// readTiming summarises the response times added to a website's timing log since last time.
+func (c *Collector) readTiming(domain, path string) *RT {
+	rt := &RT{}
+	if got, _, _ := c.tail(domain+"|rt", path, func(b []byte) { CountTiming(rt, b) }); !got {
+		return nil
+	}
+	return rt
 }
 
 // Collect samples the given websites.
@@ -395,6 +453,7 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 	}
 	c.procs = next
 	sort.Strings(domains)
+	timing := sites.TimingEnabled(e)
 	if sites.FPMStatusEnabled(e) {
 		c.queryFPM(e, domains, php, interval > 0)
 	}
@@ -409,6 +468,11 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 		if real, err := e.Root.Path(filepath.Join(e.Cfg.SitesRoot, d, "logs", "access.log")); err == nil {
 			if w, ok := c.readLog(d, real); ok && w != nil && interval > 0 {
 				s.Web = w
+			}
+			if timing {
+				if rt := c.readTiming(d, filepath.Join(filepath.Dir(real), sites.TimingLog)); rt != nil && interval > 0 && s.Web != nil {
+					s.Web.Timing = rt
+				}
 			}
 		}
 		if s.Account != "" {

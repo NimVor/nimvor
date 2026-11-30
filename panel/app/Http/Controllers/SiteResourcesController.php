@@ -56,7 +56,7 @@ final class SiteResourcesController extends Controller
             'events' => $this->resources->events($wid, $range),
             'accountPoints' => ($account = (string) ($this->resources->current($wid)['site']['account'] ?? '')) !== '' ? $this->resources->accountSeries($account, $range) : [],
             'first' => $this->db->scalar('SELECT MIN(taken_at) FROM site_metric_samples WHERE website_id = ?', [$wid]),
-            'fpm' => $this->resources->fpmStatus(),
+            'fpm' => $this->resources->fpmStatus(), 'timing' => $this->resources->timingStatus(),
             'admin' => Scope::isAll($this->user($request)),
         ]);
     }
@@ -88,6 +88,7 @@ final class SiteResourcesController extends Controller
             'rows' => $this->resources->ranking($this->user($request), $range, $sort, ['q' => $q, 'faults' => $faults]),
             'range' => $range, 'sort' => $sort, 'q' => $q, 'faults' => $faults,
             'admin' => Scope::isAll($this->user($request)), 'fpm' => Scope::isAll($this->user($request)) ? $this->resources->fpmStatus() : null,
+            'timing' => Scope::isAll($this->user($request)) ? $this->resources->timingStatus() : null,
         ]);
     }
 
@@ -108,6 +109,27 @@ final class SiteResourcesController extends Controller
         $msg = $enable ? 'PHP-FPM status is on for ' . $r['with_status'] . ' of ' . $r['php_sites'] . ' PHP websites. The numbers appear from the next monitoring pass.' : 'PHP-FPM status is off again.';
         if ($r['skipped'] !== []) {
             $msg .= ' Left alone (edited by hand or without a pool file): ' . implode(', ', array_slice($r['skipped'], 0, 5)) . '.';
+        }
+        return $this->redirectWithSuccess('/resources', $msg);
+    }
+
+    /** An administrator switches the response-time logs on or off (opt-in; see the page for what it changes). */
+    public function timing(Request $request): Response
+    {
+        if (!Scope::isAll($this->user($request))) {
+            return $this->render('errors/error', ['title' => 'Access denied', 'message' => 'Only server administrators can change this.', 'status' => 403], 403);
+        }
+        $enable = $request->input('enabled') === '1';
+        try {
+            $r = $this->resources->setTiming($enable);
+        } catch (AgentException $e) {
+            $this->audit->record('resources.timing', 'server', 'nginx', AuditLogger::FAILURE, ['enabled' => $enable, 'error' => $e->getMessage()]);
+            return $this->redirectWithFailure('/resources', $e);
+        }
+        $this->audit->record('resources.timing', 'server', 'nginx', AuditLogger::SUCCESS, ['enabled' => $enable, 'sites' => $r['with_log'], 'skipped' => count($r['skipped'])]);
+        $msg = $enable ? 'Response times are logged for ' . $r['with_log'] . ' of ' . $r['sites'] . ' websites. They appear from the second monitoring pass.' : 'Response-time logging is off again.';
+        if ($r['skipped'] !== []) {
+            $msg .= ' Left alone (edited by hand or without an Nginx file): ' . implode(', ', array_slice($r['skipped'], 0, 5)) . '.';
         }
         return $this->redirectWithSuccess('/resources', $msg);
     }

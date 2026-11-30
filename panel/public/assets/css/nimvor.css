@@ -1459,3 +1459,10 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-chart .area.s-fpm_active, .nim-chart .area.s-fpm_active_max, .nim-chart .area.s-fpm_queue { stroke: none; }
 .nim-chart-key.s-fpm_active, .nim-chart-key.s-fpm_active_max, .nim-chart-key.s-fpm_queue { background: currentColor; stroke: none; }
 .nim-chart-key.s-fpm_active { color: var(--nim-c-svc); } .nim-chart-key.s-fpm_active_max { color: var(--nim-c-db2); } .nim-chart-key.s-fpm_queue { color: var(--nim-c-err); }
+
+/* Response-time series. */
+.s-rt_avg { stroke: var(--nim-c-cpu); fill: var(--nim-c-cpu); } .s-rt_max { stroke: var(--nim-c-swap); fill: var(--nim-c-swap); } .s-rt_slow { stroke: var(--nim-c-err); fill: var(--nim-c-err); }
+.nim-chart .line.s-rt_avg, .nim-chart .line.s-rt_max, .nim-chart .line.s-rt_slow { fill: none; }
+.nim-chart .area.s-rt_avg, .nim-chart .area.s-rt_max, .nim-chart .area.s-rt_slow { stroke: none; }
+.nim-chart-key.s-rt_avg, .nim-chart-key.s-rt_max, .nim-chart-key.s-rt_slow { background: currentColor; stroke: none; }
+.nim-chart-key.s-rt_avg { color: var(--nim-c-cpu); } .nim-chart-key.s-rt_max { color: var(--nim-c-swap); } .nim-chart-key.s-rt_slow { color: var(--nim-c-err); }

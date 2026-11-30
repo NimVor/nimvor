@@ -32,6 +32,8 @@ import (
 // Register adds the website actions.
 func Register(r *actions.Registry, env *host.Env) {
 	m := &Manager{Env: env}
+	// The response-time format file (beside the websites' Nginx files) and its logrotate rule.
+	env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, timingConfPath(env), TimingRotate)
 	if env.Cfg.AllowWriteActions {
 		if n := TightenConfigModes(env); n > 0 {
 			env.Log.Info("site and pool files made unreadable to other accounts", "files", n)
@@ -40,6 +42,7 @@ func Register(r *actions.Registry, env *host.Env) {
 	r.Register(actions.Action{Name: "sites.apply", Mutating: true, Description: "Create or update a NimVor website (Nginx, PHP-FPM pool, directories, system user).", Handler: m.handleApply})
 	m.registerRepair(r)
 	m.registerFPMStatus(r)
+	m.registerTiming(r)
 	r.Register(actions.Action{Name: "sites.delete", Mutating: true, Description: "Remove a NimVor website's configuration; optionally move its files to the trash.", Handler: m.handleDelete})
 	r.Register(actions.Action{Name: "sites.page_cache_purge", Mutating: true, Description: "Empty a website's Nginx page cache (cached PHP pages).", Handler: m.handlePageCachePurge})
 	r.Register(actions.Action{Name: "sites.inspect", Description: "State of a NimVor website on disk.", Handler: m.handleInspect})
@@ -68,6 +71,7 @@ func (m *Manager) layout(s Spec) Layout {
 		// Password, hotlink and WordPress protection, when it has any.
 		ProtectInclude: webprotect.SiteInclude(e, s.Domain),
 		FPMStatus:      FPMStatusEnabled(e),
+		Timing:         TimingEnabled(e),
 	}
 	if execx.SendmailShim != "" && !strings.ContainsAny(execx.SendmailShim, " \t\n;\"'") {
 		l.Sendmail = execx.SendmailShim + " sendmail -t -i"

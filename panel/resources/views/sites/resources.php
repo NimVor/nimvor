@@ -9,6 +9,7 @@
  * @var mixed $first
  * @var array<string, mixed>|null $fpm
  * @var bool $admin
+ * @var array<string, mixed>|null $timing
  */
 $id = (int) $site['id'];
 $ranges = ['1h' => '1 hour', '24h' => '24 hours', '7d' => '7 days', '30d' => '30 days'];
@@ -22,6 +23,8 @@ $charts = [
     ['site_workers', 'PHP workers', 'How many PHP-FPM workers the website\'s pool had at each sample.'],
     ['site_fpm', 'Concurrent requests', 'Busy PHP workers (each serves one request at a time) and the requests waiting for a free worker, from the pool\'s own status page.'],
     ['site_req', 'Requests', 'Requests per minute, counted from the website\'s own access log.'],
+    ['site_rt', 'Response time', 'How long Nginx took to answer, average and slowest (the request time of the response-time log, which an administrator switches on).'],
+    ['site_slow', 'Slow responses', 'The share of responses that took more than one second.'],
     ['site_traffic', 'Traffic', 'Response bytes sent to visitors per second (the access log\'s size field).'],
     ['site_err', 'Errors', 'Responses with status 5xx and 4xx per minute.'],
 ];
@@ -113,7 +116,11 @@ $kinds = [
             <?php else: ?>
             <li><strong>PHP-FPM busy and idle workers, the request queue, worker-limit faults:</strong> the pools' status page is off, so these are not recorded; the worker count above is read from the processes.<?= $admin ? ' An administrator can switch it on under <a href="' . e($this->url('resources')) . '">Resource usage</a>.' : '' ?></li>
             <?php endif; ?>
-            <li><strong>Response times:</strong> the access log format has no request time, so none is shown rather than guessed.</li>
+            <?php if ($timing !== null && $timing['enabled']): ?>
+            <li><strong>Response times:</strong> recorded from the response-time log (switched on); the first pass after switching on only notes where the log is.</li>
+            <?php else: ?>
+            <li><strong>Response times:</strong> the access log has no request time, so none are recorded while the response-time log is off.<?= $admin ? ' An administrator can switch it on under <a href="' . e($this->url('resources')) . '">Resource usage</a>.' : '' ?></li>
+            <?php endif; ?>
             <li><strong>Database activity per website:</strong> not shown. MariaDB's Performance Schema is not used by NimVor, and attribution by default schema is not reliable enough to display as a website's figure.</li>
             <li><strong>Disk I/O limit exhaustion and IOPS:</strong> the kernel keeps no counter for I/O limit throttling; per-account IOPS are recorded when the account has a slice (<?= $a === null ? 'this one has none' : 'see the account limits above' ?>).</li>
         </ul>

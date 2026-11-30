@@ -342,4 +342,64 @@ final class SiteResourcesTest extends HttpTestCase
         $this->login('admin');
         self::assertStringNotContainsString('Switch on', $this->request('GET', '/resources')->body());
     }
+
+    public function testResponseTimesAreRecordedAveragedAndRanked(): void
+    {
+        $timed = fn (int $n, float $sum, float $max, int $slow1, int $slow3): array => self::web(60, 0, 0, 1000) + ['timing' => ['requests' => $n, 'seconds_total' => $sum, 'seconds_max' => $max, 'slow_over_1s' => $slow1, 'slow_over_3s' => $slow3]];
+        foreach ([0, 60, 120] as $dt) {
+            $this->answer($dt === 0 ? 0 : 60, [
+                ['domain' => 'shop.test', 'php' => self::php(1, 1 << 20, 1.0), 'web' => $dt === 0 ? null : $timed(100, 50.0, 4.2, 10, 2)],
+                ['domain' => 'blog.test', 'php' => self::php(1, 1 << 20, 1.0), 'web' => $dt === 0 ? null : self::web(60, 0, 0, 1000)],
+            ]);
+            $this->svc()->collect(self::T0 + $dt);
+        }
+        $row = $this->db->fetch('SELECT rt_n, rt_sum, rt_max, rt_slow1, rt_slow3 FROM site_metric_samples WHERE website_id = ? ORDER BY taken_at DESC LIMIT 1', [$this->shop]);
+        self::assertEquals([100, 50.0, 4.2, 10, 2], array_values($row));
+        self::assertNull($this->db->fetch('SELECT rt_n FROM site_metric_samples WHERE website_id = ? ORDER BY taken_at DESC LIMIT 1', [$this->blog])['rt_n'], 'no timing log: NULL, not zero');
+        $pts = $this->svc()->series($this->shop, '1h', self::T0 + 130);
+        $last = end($pts);
+        self::assertEqualsWithDelta(500.0, (float) $last['rt_avg'], 0.1, '50 s over 100 responses = 500 ms');
+        self::assertEquals(4200.0, $last['rt_max']);
+        self::assertEqualsWithDelta(10.0, (float) $last['rt_slow'], 0.01, '10 of 100 over one second');
+        $blogPts = $this->svc()->series($this->blog, '1h', self::T0 + 130);
+        self::assertNull(end($blogPts)['rt_avg']);
+        $h = $this->db->fetch('SELECT rt_n, rt_max FROM site_metric_hourly WHERE website_id = ? AND bucket = ?', [$this->shop, self::T0]);
+        self::assertEquals([200, 4.2], array_values($h));
+        $admin = ['id' => $this->adminId, 'role_scope' => 'all'];
+        $rank = $this->svc()->ranking($admin, '24h', 'response', [], 100, self::T0 + 3600);
+        self::assertSame('shop.test', $rank[0]['domain']);
+        self::assertEqualsWithDelta(500.0, (float) $rank[0]['response_ms'], 0.1);
+        self::assertNull($rank[1]['response_ms']);
+    }
+
+    public function testOnlyAdministratorsSeeAndUseTheResponseTimeSwitch(): void
+    {
+        $this->agent->succeed('sites.timing', ['enabled' => false, 'sites' => 3, 'with_log' => 0]);
+        $this->agent->succeed('sites.timing_set', ['enabled' => true, 'sites' => 3, 'with_log' => 2, 'skipped' => ['hand.test (Nginx file was changed by hand)']]);
+        $this->login('admin');
+        $page = $this->request('GET', '/resources')->body();
+        foreach (['Response times', 'name="enabled" value="1"', 'the access log has no request time'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+        $this->post('/resources/timing', ['enabled' => '1']);
+        self::assertTrue($this->lastCall('sites.timing_set')['enabled']);
+        $flash = (string) $this->flash('success');
+        self::assertStringContainsString('2 of 3 websites', $flash);
+        self::assertStringContainsString('hand.test', $flash);
+        self::assertSame('success', $this->db->scalar("SELECT result FROM audit_logs WHERE action = 'resources.timing'"));
+        $this->switchTo('cust');
+        $calls = $this->calls('sites.timing_set');
+        self::assertContains($this->post('/resources/timing', ['enabled' => '1'])->status(), [302, 403]);
+        self::assertSame($calls, $this->calls('sites.timing_set'), 'a customer cannot change it');
+        $site = $this->request('GET', '/sites/' . $this->shop . '/resources')->body();
+        self::assertStringContainsString('data-metric="site_rt"', $site);
+        self::assertStringContainsString('data-metric="site_slow"', $site);
+    }
+
+    public function testAnOldAgentHidesTheResponseTimeSwitch(): void
+    {
+        $this->agent->fail('sites.timing', 400, 'unknown_action', 'Unknown action');
+        $this->login('admin');
+        self::assertStringNotContainsString('Response times<', $this->request('GET', '/resources')->body());
+    }
 }

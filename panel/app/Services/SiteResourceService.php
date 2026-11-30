@@ -23,7 +23,7 @@ final class SiteResourceService
     public const RANGES = ['1h' => [3600, 'raw', 60], '24h' => [86400, 'raw', 900], '7d' => [604800, 'hourly', 3600], '30d' => [2592000, 'hourly', 21600]];
     /** Ranking sort keys => SQL expression over the aggregated columns. */
     private const SORTS = [
-        'cpu' => 'cpu', 'memory' => 'mem_max', 'io' => 'io_b', 'requests' => 'req', 'traffic' => 'bytes', 'errors' => 'errs', 'faults' => 'faults',
+        'cpu' => 'cpu', 'memory' => 'mem_max', 'io' => 'io_b', 'requests' => 'req', 'traffic' => 'bytes', 'errors' => 'errs', 'faults' => 'faults', 'response' => 'rt',
     ];
     /** An account is "near" a limit from this share of it (a warning, not a fault). */
     private const NEAR = 0.9;
@@ -78,13 +78,16 @@ final class SiteResourceService
                 }
                 $rates = $interval > 0;
                 $fpm = $php !== null && isset($php['fpm']) ? (array) $php['fpm'] : null;
+                $rt = $web !== null && $rates && isset($web['timing']) ? (array) $web['timing'] : null;
                 $delta = static fn (string $k): ?int => $fpm !== null && $rates && isset($fpm[$k]) ? (int) $fpm[$k] : null;
                 $this->db->run(
                     'INSERT INTO site_metric_samples (server_id, website_id, taken_at, account, interval_s, workers, mem_bytes, cpu_s, read_b, write_b, exited, req, s2, s3, s4, s5, bytes_sent,
-                                                      fpm_active, fpm_idle, fpm_total, fpm_queue, fpm_max_active, fpm_hits, fpm_slow, fpm_accepted)
+                                                      fpm_active, fpm_idle, fpm_total, fpm_queue, fpm_max_active, fpm_hits, fpm_slow, fpm_accepted, rt_n, rt_sum, rt_max, rt_slow1, rt_slow3)
                      VALUES (:sid, :w, :t, :acct, :iv, :workers, :mem, :cpu, :rb, :wb, :ex, :req, :s2, :s3, :s4, :s5, :bytes,
-                             :fa, :fi, :ft, :fq, :fm, :fh, :fs, :facc)',
+                             :fa, :fi, :ft, :fq, :fm, :fh, :fs, :facc, :rtn, :rts, :rtm, :rt1, :rt3)',
                     [
+                        'rtn' => $rt === null ? null : (int) ($rt['requests'] ?? 0), 'rts' => $rt === null ? null : (float) ($rt['seconds_total'] ?? 0), 'rtm' => $rt === null ? null : (float) ($rt['seconds_max'] ?? 0),
+                        'rt1' => $rt === null ? null : (int) ($rt['slow_over_1s'] ?? 0), 'rt3' => $rt === null ? null : (int) ($rt['slow_over_3s'] ?? 0),
                         'fa' => $fpm === null ? null : (int) ($fpm['active'] ?? 0), 'fi' => $fpm === null ? null : (int) ($fpm['idle'] ?? 0), 'ft' => $fpm === null ? null : (int) ($fpm['total'] ?? 0),
                         'fq' => $fpm === null ? null : (int) ($fpm['queue'] ?? 0), 'fm' => $fpm === null ? null : (int) ($fpm['max_active'] ?? 0),
                         'fh' => $delta('max_children_reached'), 'fs' => $delta('slow_requests'), 'facc' => $delta('accepted'),
@@ -230,10 +233,10 @@ final class SiteResourceService
         $this->db->transaction(function () use ($now): void {
             foreach ([intdiv($now, 3600) * 3600 - 3600, intdiv($now, 3600) * 3600] as $b) {
                 $this->db->run(
-                    'INSERT OR REPLACE INTO site_metric_hourly (website_id, bucket, samples, secs_php, secs_web, cpu_s, read_b, write_b, mem_avg, mem_max, workers_max, req, s2, s3, s4, s5, bytes_sent, fpm_active_avg, fpm_active_max, fpm_queue_max, fpm_hits, fpm_slow)
+                    'INSERT OR REPLACE INTO site_metric_hourly (website_id, bucket, samples, secs_php, secs_web, cpu_s, read_b, write_b, mem_avg, mem_max, workers_max, req, s2, s3, s4, s5, bytes_sent, fpm_active_avg, fpm_active_max, fpm_queue_max, fpm_hits, fpm_slow, rt_n, rt_sum, rt_max, rt_slow1, rt_slow3)
                      SELECT website_id, :b, COUNT(*), COALESCE(SUM(CASE WHEN cpu_s IS NOT NULL THEN interval_s END), 0), COALESCE(SUM(CASE WHEN req IS NOT NULL THEN interval_s END), 0),
                             SUM(cpu_s), SUM(read_b), SUM(write_b), AVG(mem_bytes), MAX(mem_bytes), MAX(workers), SUM(req), SUM(s2), SUM(s3), SUM(s4), SUM(s5), SUM(bytes_sent),
-                            AVG(fpm_active), MAX(fpm_active), MAX(fpm_queue), SUM(fpm_hits), SUM(fpm_slow)
+                            AVG(fpm_active), MAX(fpm_active), MAX(fpm_queue), SUM(fpm_hits), SUM(fpm_slow), SUM(rt_n), SUM(rt_sum), MAX(rt_max), SUM(rt_slow1), SUM(rt_slow3)
                      FROM site_metric_samples WHERE server_id = :sid AND taken_at >= :b AND taken_at < :e GROUP BY website_id',
                     ['b' => $b, 'e' => $b + 3600, 'sid' => $this->server->id()]
                 );
@@ -275,6 +278,28 @@ final class SiteResourceService
         return ['enabled' => !empty($r['enabled']), 'php_sites' => (int) ($r['php_sites'] ?? 0), 'with_status' => (int) ($r['with_status'] ?? 0), 'skipped' => array_map('strval', (array) ($r['skipped'] ?? []))];
     }
 
+    /**
+     * Whether the response-time logs are switched on (null: the agent cannot say, e.g. an older agent).
+     *
+     * @return array{enabled: bool, sites: int, with_log: int, skipped: list<string>}|null
+     */
+    public function timingStatus(): ?array
+    {
+        try {
+            $r = (array) $this->agent->call('sites.timing');
+        } catch (AgentException) {
+            return null;
+        }
+        return ['enabled' => !empty($r['enabled']), 'sites' => (int) ($r['sites'] ?? 0), 'with_log' => (int) ($r['with_log'] ?? 0), 'skipped' => array_map('strval', (array) ($r['skipped'] ?? []))];
+    }
+
+    /** @return array{enabled: bool, sites: int, with_log: int, skipped: list<string>} */
+    public function setTiming(bool $enabled): array
+    {
+        $r = (array) $this->agent->call('sites.timing_set', ['enabled' => $enabled], 120);
+        return ['enabled' => !empty($r['enabled']), 'sites' => (int) ($r['sites'] ?? 0), 'with_log' => (int) ($r['with_log'] ?? 0), 'skipped' => array_map('strval', (array) ($r['skipped'] ?? []))];
+    }
+
     public static function range(string $range): string
     {
         return isset(self::RANGES[$range]) ? $range : '24h';
@@ -295,14 +320,16 @@ final class SiteResourceService
                         SUM(cpu_s) AS cpu_s, SUM(CASE WHEN cpu_s IS NOT NULL THEN interval_s END) AS secs_php, SUM(CASE WHEN req IS NOT NULL THEN interval_s END) AS secs_web,
                         AVG(mem_bytes) AS mem, MAX(mem_bytes) AS mem_max, AVG(workers) AS workers, MAX(workers) AS workers_max, SUM(read_b) AS rb, SUM(write_b) AS wb,
                         SUM(req) AS req, SUM(s4) AS s4, SUM(s5) AS s5, SUM(bytes_sent) AS bytes,
-                        AVG(fpm_active) AS fa, MAX(fpm_active) AS fam, MAX(fpm_queue) AS fq
+                        AVG(fpm_active) AS fa, MAX(fpm_active) AS fam, MAX(fpm_queue) AS fq,
+                        SUM(rt_n) AS rtn, SUM(rt_sum) AS rts, MAX(rt_max) AS rtm, SUM(rt_slow1) AS rt1
                     FROM site_metric_samples WHERE website_id = :w AND taken_at >= :from GROUP BY b ORDER BY b';
         } else {
             $sql = 'SELECT (bucket - :from) / :size AS b, MIN(bucket) AS t,
                         SUM(cpu_s) AS cpu_s, SUM(secs_php) AS secs_php, SUM(secs_web) AS secs_web,
                         AVG(mem_avg) AS mem, MAX(mem_max) AS mem_max, NULL AS workers, MAX(workers_max) AS workers_max, SUM(read_b) AS rb, SUM(write_b) AS wb,
                         SUM(req) AS req, SUM(s4) AS s4, SUM(s5) AS s5, SUM(bytes_sent) AS bytes,
-                        AVG(fpm_active_avg) AS fa, MAX(fpm_active_max) AS fam, MAX(fpm_queue_max) AS fq
+                        AVG(fpm_active_avg) AS fa, MAX(fpm_active_max) AS fam, MAX(fpm_queue_max) AS fq,
+                        SUM(rt_n) AS rtn, SUM(rt_sum) AS rts, MAX(rt_max) AS rtm, SUM(rt_slow1) AS rt1
                     FROM site_metric_hourly WHERE website_id = :w AND bucket >= :from GROUP BY b ORDER BY b';
         }
         $rows = $this->db->fetchAll($sql, ['from' => $from, 'size' => $size, 'w' => $websiteId]);
@@ -322,6 +349,10 @@ final class SiteResourceService
                 'bw_out' => $f($r['bytes'], $web, 0),               // response bytes per second
                 'e4' => $f($r['s4'], $web, 2, 60.0), 'e5' => $f($r['s5'], $web, 2, 60.0),   // per minute
                 // The pool's own status page (an administrator's opt-in): busy workers = requests being served at once.
+                // Response times (an administrator's opt-in): milliseconds, and the share of responses over one second.
+                'rt_avg' => $r['rtn'] === null || (int) $r['rtn'] <= 0 ? null : round((float) $r['rts'] / (int) $r['rtn'] * 1000, 1),
+                'rt_max' => $r['rtm'] === null ? null : round((float) $r['rtm'] * 1000, 0),
+                'rt_slow' => $r['rtn'] === null || (int) $r['rtn'] <= 0 ? null : round((int) $r['rt1'] / (int) $r['rtn'] * 100, 2),
                 'fpm_active' => $r['fa'] === null ? null : round((float) $r['fa'], 1), 'fpm_active_max' => $i($r['fam']), 'fpm_queue' => $i($r['fq']),
             ];
         }, $rows);
@@ -392,11 +423,13 @@ final class SiteResourceService
         [$cond, $params] = Scope::condition($user, 'w.owner_id');
         if ($source === 'raw' && $range === '1h') {
             $agg = 'SELECT website_id, SUM(cpu_s) AS cpu_s, SUM(CASE WHEN cpu_s IS NOT NULL THEN interval_s END) AS secs_php, SUM(CASE WHEN req IS NOT NULL THEN interval_s END) AS secs_web,
-                           AVG(mem_bytes) AS mem_avg, MAX(mem_bytes) AS mem_max, SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5
+                           AVG(mem_bytes) AS mem_avg, MAX(mem_bytes) AS mem_max, SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5,
+                           SUM(rt_n) AS rt_n, SUM(rt_sum) AS rt_sum
                     FROM site_metric_samples WHERE taken_at >= :from GROUP BY website_id';
         } else {
             $agg = 'SELECT website_id, SUM(cpu_s) AS cpu_s, SUM(secs_php) AS secs_php, SUM(secs_web) AS secs_web,
-                           AVG(mem_avg) AS mem_avg, MAX(mem_max) AS mem_max, SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5
+                           AVG(mem_avg) AS mem_avg, MAX(mem_max) AS mem_max, SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5,
+                           SUM(rt_n) AS rt_n, SUM(rt_sum) AS rt_sum
                     FROM site_metric_hourly WHERE bucket >= :from GROUP BY website_id';
         }
         $where = $cond;
@@ -405,8 +438,9 @@ final class SiteResourceService
             $params['q'] = '%' . addcslashes((string) $filter['q'], '%_\\') . '%';
         }
         $rows = $this->db->fetchAll(
-            "SELECT w.id, w.domain, u.username AS owner, h.cpu_s, h.secs_php, h.secs_web, h.mem_avg, h.mem_max, h.io_b, h.req, h.bytes, h.s4, h.s5,
+            "SELECT w.id, w.domain, u.username AS owner, h.cpu_s, h.secs_php, h.secs_web, h.mem_avg, h.mem_max, h.io_b, h.req, h.bytes, h.s4, h.s5, h.rt_n, h.rt_sum,
                     CASE WHEN h.secs_php > 0 THEN h.cpu_s / h.secs_php * 100 END AS cpu,
+                    CASE WHEN h.rt_n > 0 THEN h.rt_sum / h.rt_n * 1000 END AS rt,
                     COALESCE(h.s4, 0) + COALESCE(h.s5, 0) AS errs,
                     (SELECT account FROM site_metric_samples s WHERE s.website_id = w.id AND s.account IS NOT NULL ORDER BY s.taken_at DESC LIMIT 1) AS account,
                     (SELECT COUNT(*) FROM site_resource_events e WHERE e.severity = 'fault' AND e.last_at >= :from AND (e.website_id = w.id OR (e.website_id IS NULL AND e.account = (SELECT account FROM site_metric_samples s2 WHERE s2.website_id = w.id AND s2.account IS NOT NULL ORDER BY s2.taken_at DESC LIMIT 1)))) AS faults
@@ -430,6 +464,7 @@ final class SiteResourceService
             'io_bytes' => $r['io_b'] === null ? null : (int) $r['io_b'], 'requests' => $r['req'] === null ? null : (int) $r['req'],
             'bytes_sent' => $r['bytes'] === null ? null : (int) $r['bytes'], 'e4' => $r['s4'] === null ? null : (int) $r['s4'], 'e5' => $r['s5'] === null ? null : (int) $r['s5'],
             'errors' => $r['req'] === null ? null : (int) $r['errs'], 'faults' => (int) $r['faults'],
+            'response_ms' => $r['rt'] === null ? null : round((float) $r['rt'], 1),
         ], array_slice($rows, 0, max(1, min(500, $limit))));
     }
 }

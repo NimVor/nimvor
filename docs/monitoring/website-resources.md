@@ -33,8 +33,9 @@ start). Charts show a gap; the ranking shows a dash. Nothing is zero-filled.
 * **PHP-FPM busy / idle workers, the request queue, worker-limit faults** are recorded only while the
   administrator's *PHP-FPM status* switch is on (below). Off, the worker *count* is read from the processes;
   busy and idle cannot be told apart reliably from process state.
-* **Average and slow response times**: the access log format has no `$request_time`. Changing the format
-  would break the statistics and report parsers; adding a second log doubles log I/O.
+* **Average and slow response times** are recorded only while the administrator's *Response times* switch is on
+  (below): the access log format has no `$request_time`, and changing it would break the statistics and report
+  parsers, so it is not touched.
 * **Database activity per website**: not shown. MariaDB's Performance Schema is off by default and attributes
   statements to the connection's *default schema*, which is wrong for cross-schema queries and shared
   accounts. It is not displayed as a website figure until a reliable mapping exists.
@@ -62,6 +63,29 @@ pass) accepted requests, slow requests and how often the pool wanted more worker
 (PHP-FPM restarted) give no difference. Faults: *PHP-FPM limit reached* (a fault: the limit was actually hit);
 warnings: requests waiting for a worker, and busy workers at 90 % of `pm.max_children`. These belong to the
 website, not to its account.
+
+## Response times (opt-in)
+
+*Resource usage → Response times → Switch on* (administrators; agent actions `sites.timing`, `sites.timing_set`)
+adds a **second, small log per website**, `<website>/logs/timing.log`, with one line per request,
+`<msec> <status> <request_time>` (about 30 bytes, buffered 32 KB / 10 s). Only the monitor reads it. The access
+logs and their format, which the statistics and reports read, are not changed. Switching on:
+
+* writes one http-level file, `nimvor-00-timing.conf` (the log format, named so it loads before the websites'
+  files), and one logrotate rule, `/etc/logrotate.d/nimvor-timing` (daily or at 20 MB, two old copies,
+  `copytruncate`; the monitor reads a shorter file again from its start). It is refused when logrotate is not
+  installed, because the logs would grow without bound;
+* adds one `access_log … nimvor_rt buffer=32k flush=10s;` line to the Nginx file of every website NimVor wrote,
+  unless someone edited that file by hand (then it is left alone and listed);
+* checks the whole change with `nginx -t` before reloading Nginx once, and puts every file back if the check or
+  the reload fails. Switching off removes the line, the format file and the rule, and restores each website's file
+  byte for byte. A website saved later keeps the line.
+
+With it on, each pass records per website the number of timed responses, their total and slowest time, and how
+many took over one second and over three. Charts show the average and slowest response (ms) and the share over
+one second; the ranking has an *Avg response* column and a *Response time* sort. The first pass after switching
+on only notes where each log ends (no backfill). The time is Nginx's `$request_time`: from the first byte of the
+request to the last byte sent, including the time a slow client takes to receive the response.
 
 ## Faults and warnings
 
