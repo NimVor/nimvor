@@ -667,6 +667,7 @@ return static function (Router $r): void {
     $r->get('/resources/live', [\NimVor\Http\Controllers\SiteResourcesController::class, 'live'], ['name' => 'resources.live', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources/live/data', [\NimVor\Http\Controllers\SiteResourcesController::class, 'liveData'], ['name' => 'resources.live.data', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources/faults', [\NimVor\Http\Controllers\SiteResourcesController::class, 'faults'], ['name' => 'resources.faults', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/settings', [\NimVor\Http\Controllers\SiteResourcesController::class, 'settings'], ['name' => 'resources.settings', 'permission' => P::SERVER_MANAGE]);
     $r->post('/resources/fpm-status', [\NimVor\Http\Controllers\SiteResourcesController::class, 'fpmStatus'], ['name' => 'resources.fpm', 'permission' => P::SERVER_MANAGE]);
     $r->post('/resources/timing', [\NimVor\Http\Controllers\SiteResourcesController::class, 'timing'], ['name' => 'resources.timing', 'permission' => P::SERVER_MANAGE]);
     $r->post('/resources/db-stats', [\NimVor\Http\Controllers\SiteResourcesController::class, 'dbStats'], ['name' => 'resources.dbstats', 'permission' => P::SERVER_MANAGE]);

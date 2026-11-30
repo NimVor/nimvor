@@ -318,7 +318,7 @@ final class SiteResourcesTest extends HttpTestCase
         $this->agent->succeed('sites.fpm_status', ['enabled' => false, 'php_sites' => 2, 'with_status' => 0]);
         $this->agent->succeed('sites.fpm_status_set', ['enabled' => true, 'php_sites' => 2, 'with_status' => 1, 'skipped' => ['hand.test (pool file was changed by hand)']]);
         $this->login('admin');
-        $page = $this->request('GET', '/resources')->body();
+        $page = $this->request('GET', '/resources/settings')->body();
         foreach (['PHP-FPM status', 'Switch on', 'name="enabled" value="1"', 'data-nim-confirm=', 'Off: the pools publish nothing'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
@@ -331,6 +331,8 @@ final class SiteResourcesTest extends HttpTestCase
 
         $this->switchTo('cust');
         self::assertStringNotContainsString('PHP-FPM status', $this->request('GET', '/resources')->body(), 'customers do not see the switch');
+        self::assertSame(403, $this->request('GET', '/resources/settings')->status(), 'the Settings tab is for administrators');
+        self::assertStringNotContainsString('>Settings<', $this->request('GET', '/resources')->body(), 'and customers are not shown the tab');
         $calls = $this->calls('sites.fpm_status_set');
         self::assertContains($this->post('/resources/fpm-status', ['enabled' => '1'])->status(), [302, 403]);
         self::assertSame($calls, $this->calls('sites.fpm_status_set'), 'a customer cannot change it');
@@ -340,7 +342,7 @@ final class SiteResourcesTest extends HttpTestCase
     {
         $this->agent->fail('sites.fpm_status', 400, 'unknown_action', 'Unknown action');
         $this->login('admin');
-        self::assertStringNotContainsString('Switch on', $this->request('GET', '/resources')->body());
+        self::assertStringNotContainsString('Switch on', $this->request('GET', '/resources/settings')->body());
     }
 
     public function testResponseTimesAreRecordedAveragedAndRanked(): void
@@ -377,7 +379,7 @@ final class SiteResourcesTest extends HttpTestCase
         $this->agent->succeed('sites.timing', ['enabled' => false, 'sites' => 3, 'with_log' => 0]);
         $this->agent->succeed('sites.timing_set', ['enabled' => true, 'sites' => 3, 'with_log' => 2, 'skipped' => ['hand.test (Nginx file was changed by hand)']]);
         $this->login('admin');
-        $page = $this->request('GET', '/resources')->body();
+        $page = $this->request('GET', '/resources/settings')->body();
         foreach (['Response times', 'name="enabled" value="1"', 'the access log has no request time'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
@@ -400,7 +402,7 @@ final class SiteResourcesTest extends HttpTestCase
     {
         $this->agent->fail('sites.timing', 400, 'unknown_action', 'Unknown action');
         $this->login('admin');
-        self::assertStringNotContainsString('Response times<', $this->request('GET', '/resources')->body());
+        self::assertStringNotContainsString('Response times<', $this->request('GET', '/resources/settings')->body());
     }
 
     /** @param array<string, mixed> $o @return array<string, mixed> */
@@ -570,7 +572,7 @@ final class SiteResourcesTest extends HttpTestCase
         $this->userStats([], false);
         $this->agent->succeed('db.server_settings', ['changed' => ['userstat'], 'applied' => ['userstat'], 'restart_needed' => []]);
         $this->login('admin');
-        $page = $this->request('GET', '/resources')->body();
+        $page = $this->request('GET', '/resources/settings')->body();
         foreach (['Database activity per website', 'Switch on', 'Off: database activity is not recorded'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
@@ -586,7 +588,9 @@ final class SiteResourcesTest extends HttpTestCase
         // MySQL has no per-user statistics: the switch is not offered.
         $this->userStats([], false, false);
         $this->switchTo('admin');
-        self::assertStringNotContainsString('Database activity per website', $this->request('GET', '/resources')->body());
+        self::assertStringNotContainsString('Database activity per website', $this->request('GET', '/resources/settings')->body());
+        // The ranking itself no longer carries any switch.
+        self::assertStringNotContainsString('Switch on', $this->request('GET', '/resources')->body());
     }
 
     public function testDiskWaitIsAWarningAndMentionsTheAccountsDiskLimits(): void

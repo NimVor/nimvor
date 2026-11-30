@@ -27,6 +27,7 @@ final class SiteResourcesController extends Controller
         private readonly ServerContext $server,
         private readonly Connection $db,
         private readonly AuditLogger $audit,
+        private readonly \NimVor\Services\SettingsService $resourceSettings,
     ) {
         parent::__construct($view, $session);
     }
@@ -87,9 +88,7 @@ final class SiteResourcesController extends Controller
         return $this->render('resources/index', [
             'rows' => $this->resources->ranking($this->user($request), $range, $sort, ['q' => $q, 'faults' => $faults]),
             'range' => $range, 'sort' => $sort, 'q' => $q, 'faults' => $faults,
-            'admin' => Scope::isAll($this->user($request)), 'fpm' => Scope::isAll($this->user($request)) ? $this->resources->fpmStatus() : null,
-            'timing' => Scope::isAll($this->user($request)) ? $this->resources->timingStatus() : null,
-            'dbstats' => Scope::isAll($this->user($request)) ? $this->resources->dbStatsStatus() : null,
+            'admin' => Scope::isAll($this->user($request)),
         ]);
     }
 
@@ -121,6 +120,15 @@ final class SiteResourcesController extends Controller
         ]);
     }
 
+    /** The three opt-in recorders and the retention (administrators). */
+    public function settings(Request $request): Response
+    {
+        return $this->render('resources/settings', [
+            'fpm' => $this->resources->fpmStatus(), 'timing' => $this->resources->timingStatus(), 'dbstats' => $this->resources->dbStatsStatus(),
+            'rawDays' => $this->resourceSettings->int('resource_raw_days'), 'hourlyDays' => $this->resourceSettings->int('resource_hourly_days'), 'collecting' => $this->resourceSettings->bool('resource_monitoring'),
+        ]);
+    }
+
     /** An administrator switches PHP-FPM's status page on or off for the websites' pools (opt-in; see the page for what it changes). */
     public function fpmStatus(Request $request): Response
     {
@@ -132,14 +140,14 @@ final class SiteResourcesController extends Controller
             $r = $this->resources->setFpmStatus($enable);
         } catch (AgentException $e) {
             $this->audit->record('resources.fpm_status', 'server', 'php-fpm', AuditLogger::FAILURE, ['enabled' => $enable, 'error' => $e->getMessage()]);
-            return $this->redirectWithFailure('/resources', $e);
+            return $this->redirectWithFailure('/resources/settings', $e);
         }
         $this->audit->record('resources.fpm_status', 'server', 'php-fpm', AuditLogger::SUCCESS, ['enabled' => $enable, 'pools' => $r['with_status'], 'skipped' => count($r['skipped'])]);
         $msg = $enable ? 'PHP-FPM status is on for ' . $r['with_status'] . ' of ' . $r['php_sites'] . ' PHP websites. The numbers appear from the next monitoring pass.' : 'PHP-FPM status is off again.';
         if ($r['skipped'] !== []) {
             $msg .= ' Left alone (edited by hand or without a pool file): ' . implode(', ', array_slice($r['skipped'], 0, 5)) . '.';
         }
-        return $this->redirectWithSuccess('/resources', $msg);
+        return $this->redirectWithSuccess('/resources/settings', $msg);
     }
 
     /** An administrator switches the response-time logs on or off (opt-in; see the page for what it changes). */
@@ -153,14 +161,14 @@ final class SiteResourcesController extends Controller
             $r = $this->resources->setTiming($enable);
         } catch (AgentException $e) {
             $this->audit->record('resources.timing', 'server', 'nginx', AuditLogger::FAILURE, ['enabled' => $enable, 'error' => $e->getMessage()]);
-            return $this->redirectWithFailure('/resources', $e);
+            return $this->redirectWithFailure('/resources/settings', $e);
         }
         $this->audit->record('resources.timing', 'server', 'nginx', AuditLogger::SUCCESS, ['enabled' => $enable, 'sites' => $r['with_log'], 'skipped' => count($r['skipped'])]);
         $msg = $enable ? 'Response times are logged for ' . $r['with_log'] . ' of ' . $r['sites'] . ' websites. They appear from the second monitoring pass.' : 'Response-time logging is off again.';
         if ($r['skipped'] !== []) {
             $msg .= ' Left alone (edited by hand or without an Nginx file): ' . implode(', ', array_slice($r['skipped'], 0, 5)) . '.';
         }
-        return $this->redirectWithSuccess('/resources', $msg);
+        return $this->redirectWithSuccess('/resources/settings', $msg);
     }
 
     /** An administrator switches MariaDB's per-user statistics on or off (they give database activity per website). */
@@ -174,9 +182,9 @@ final class SiteResourcesController extends Controller
             $this->resources->setDbStats($enable);
         } catch (AgentException $e) {
             $this->audit->record('resources.dbstats', 'server', 'database', AuditLogger::FAILURE, ['enabled' => $enable, 'error' => $e->getMessage()]);
-            return $this->redirectWithFailure('/resources', $e);
+            return $this->redirectWithFailure('/resources/settings', $e);
         }
         $this->audit->record('resources.dbstats', 'server', 'database', AuditLogger::SUCCESS, ['enabled' => $enable]);
-        return $this->redirectWithSuccess('/resources', $enable ? 'Per-user database statistics are on. Database activity per website appears from the second monitoring pass.' : 'Per-user database statistics are off again.');
+        return $this->redirectWithSuccess('/resources/settings', $enable ? 'Per-user database statistics are on. Database activity per website appears from the second monitoring pass.' : 'Per-user database statistics are off again.');
     }
 }

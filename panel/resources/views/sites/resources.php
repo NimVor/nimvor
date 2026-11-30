@@ -111,7 +111,7 @@ $kinds = [
 </div>
 
 <?php
-    $adminLink = static fn (bool $admin, \NimVor\View\View $v): string => $admin ? ' <a href="' . e($v->url('resources')) . '">Switch it on under Resource usage.</a>' : ' An administrator can switch it on.';
+    $adminLink = static fn (bool $admin, \NimVor\View\View $v): string => $admin ? ' <a href="' . e($v->url('resources.settings')) . '">Switch it on under Resource usage → Settings.</a>' : ' An administrator can switch it on.';
     $hasSlice = $a !== null;
     $cov = [
         ['ok', 'CPU, memory and disk bytes', 'of the website\'s own PHP workers (sampled).'],

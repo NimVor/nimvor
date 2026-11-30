@@ -47,7 +47,7 @@ start). Charts show a gap; the ranking shows a dash. Nothing is zero-filled.
 
 ### Database activity per website (opt-in)
 
-*Resource usage → Database activity per website → Switch on* sets MariaDB's `userstat` through the database
+*Resource usage → Settings → Database activity per website → Switch on* sets MariaDB's `userstat` through the database
 server settings (the agent's checked, applied-at-once, rolled-back path). MariaDB then counts, per database user,
 the statements, the time they ran, CPU time and rows read (`information_schema.USER_STATISTICS`; agent action
 `db.user_stats`). **Every database user belongs to one website** (`database_users.website_id`), so the figures
@@ -56,6 +56,16 @@ belongs to no website is not shown. The monitor takes differences between passes
 counters gives nothing for that pass) and records statements, execution time and rows read; charts show
 statements per minute and the average statement time, and the ranking has a *DB queries* column and sort. It
 is MariaDB only (MySQL has no per-user statistics): the switch is not offered there.
+
+## Settings, and what is on by default
+
+The fourth tab, **Settings** (administrators), holds the three recorders below (PHP-FPM status, response times,
+database activity) and shows the retention. **A new server setup switches all three on** (the setup step
+*Website resource monitoring*, after the services start, for the *web* and *full* profiles): a new server has no
+websites yet, so nothing existing is changed and every website created later carries the additions. A recorder
+that cannot be switched on (no logrotate, MySQL instead of MariaDB, a service that is not running) is reported in
+the step's result and left off, never a failed setup. **Servers that are already running keep their current
+state**: nothing is switched on by an update, because it edits live pool and Nginx files; switch them on here.
 
 ## The three views
 
@@ -83,7 +93,7 @@ points; the Current usage tab is the way to watch the last minutes.
 
 ## PHP-FPM status (opt-in)
 
-*Resource usage → PHP-FPM status → Switch on* (administrators) adds one line, `pm.status_path = /nimvor-status`,
+*Resource usage → Settings → PHP-FPM status → Switch on* (administrators) adds one line, `pm.status_path = /nimvor-status`,
 to each website's PHP pool (agent actions `sites.fpm_status`, `sites.fpm_status_set`). It is not on by
 default because it edits live pool files:
 
@@ -105,7 +115,7 @@ website, not to its account.
 
 ## Response times (opt-in)
 
-*Resource usage → Response times → Switch on* (administrators; agent actions `sites.timing`, `sites.timing_set`)
+*Resource usage → Settings → Response times → Switch on* (administrators; agent actions `sites.timing`, `sites.timing_set`)
 adds a **second, small log per website**, `<website>/logs/timing.log`, with one line per request,
 `<msec> <status> <request_time>` (about 30 bytes, buffered 32 KB / 10 s). Only the monitor reads it. The access
 logs and their format, which the statistics and reports read, are not changed. Switching on:
