@@ -496,6 +496,10 @@ final class SiteResourceService
         $from = $now - self::RANGES[$range][0];
         [$cond, $params] = Scope::condition($user, 'w.owner_id');
         $where = $cond;
+        if (!empty($filter['owner'])) {
+            $where .= ' AND w.owner_id = :own';
+            $params['own'] = (int) $filter['owner'];
+        }
         if (($filter['q'] ?? '') !== '') {
             $where .= ' AND w.domain LIKE :q ESCAPE \'\\\'';
             $params['q'] = '%' . addcslashes((string) $filter['q'], '%_\\') . '%';
@@ -563,6 +567,165 @@ final class SiteResourceService
     public function setDbStats(bool $enabled): void
     {
         $this->agent->call('db.server_settings', ['settings' => (object) ['userstat' => $enabled ? 'ON' : 'OFF'], 'restart' => false], 200);
+    }
+
+    // ---- accounts (the hosting customer who owns the websites) --------------------------------------------------
+
+    /** Whether the user may see the websites of this owner (and so this account). @param array<string, mixed> $user */
+    public function ownerVisible(array $user, int $ownerId): bool
+    {
+        [$cond, $params] = Scope::condition($user, 'w.owner_id');
+        return (int) $this->db->scalar("SELECT COUNT(*) FROM websites w WHERE w.server_id = :sid AND w.owner_id = :o AND {$cond}", ['sid' => $this->server->id(), 'o' => $ownerId] + $params) > 0;
+    }
+
+    /** @return array<string, mixed>|null the account's name and what its slice looks like now */
+    public function accountInfo(int $ownerId): ?array
+    {
+        $u = $this->db->fetch('SELECT id, username, display_name FROM users WHERE id = ?', [$ownerId]);
+        if ($u === null) {
+            return null;
+        }
+        $slice = $this->db->fetch('SELECT * FROM account_metric_samples WHERE server_id = ? AND account = ? ORDER BY taken_at DESC LIMIT 1', [$this->server->id(), 'acct' . $ownerId]);
+        return ['id' => (int) $u['id'], 'name' => (string) ($u['display_name'] !== '' ? $u['display_name'] : $u['username']), 'username' => (string) $u['username'], 'slice' => $slice,
+                'websites' => (int) $this->db->scalar('SELECT COUNT(*) FROM websites WHERE server_id = ? AND owner_id = ?', [$this->server->id(), $ownerId])];
+    }
+
+    /**
+     * Accounts ranked by what their websites used in a range: the websites' sums (CPU over the wall time measured, memory
+     * as the sum of the websites' averages and of their peaks), the account's own faults (an account event counts once,
+     * not once per website) and, where the account has limits, its slice's memory against the limit.
+     *
+     * @param array<string, mixed> $user
+     * @param array{q?: string, faults?: bool, owner?: int} $filter
+     * @return list<array<string, mixed>>
+     */
+    public function accounts(array $user, string $range, string $sort = 'cpu', array $filter = [], int $limit = 100, ?int $now = null): array
+    {
+        $now ??= time();
+        $range = self::range($range);
+        $from = $now - self::RANGES[$range][0];
+        [$cond, $params] = Scope::condition($user, 'w.owner_id');
+        if (in_array($range, ['1h', '4h'], true)) {
+            $agg = 'SELECT website_id, SUM(cpu_s) AS cpu_s, SUM(CASE WHEN cpu_s IS NOT NULL THEN interval_s END) AS secs_php, AVG(mem_bytes) AS mem_avg, MAX(mem_bytes) AS mem_max,
+                           SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5, SUM(db_q) AS db_q FROM site_metric_samples WHERE taken_at >= :from GROUP BY website_id';
+        } else {
+            $agg = 'SELECT website_id, SUM(cpu_s) AS cpu_s, SUM(secs_php) AS secs_php, AVG(mem_avg) AS mem_avg, MAX(mem_max) AS mem_max,
+                           SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5, SUM(db_q) AS db_q FROM site_metric_hourly WHERE bucket >= :from GROUP BY website_id';
+        }
+        $where = $cond;
+        if (!empty($filter['owner'])) {
+            $where .= ' AND w.owner_id = :own';
+            $params['own'] = (int) $filter['owner'];
+        }
+        if (($filter['q'] ?? '') !== '') {
+            $where .= ' AND (u.username LIKE :q ESCAPE \'\\\' OR u.display_name LIKE :q ESCAPE \'\\\')';
+            $params['q'] = '%' . addcslashes((string) $filter['q'], '%_\\') . '%';
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT w.id AS wid, w.owner_id, u.username, u.display_name, h.cpu_s, h.secs_php, h.mem_avg, h.mem_max, h.io_b, h.req, h.bytes, h.s4, h.s5, h.db_q
+             FROM websites w JOIN users u ON u.id = w.owner_id LEFT JOIN ({$agg}) h ON h.website_id = w.id
+             WHERE w.server_id = :sid AND w.owner_id IS NOT NULL AND {$where}",
+            ['from' => $from, 'sid' => $this->server->id()] + $params
+        );
+        $acc = [];
+        foreach ($rows as $r) {
+            $o = (int) $r['owner_id'];
+            $acc[$o] ??= ['id' => $o, 'name' => (string) ($r['display_name'] !== '' ? $r['display_name'] : $r['username']), 'username' => (string) $r['username'], 'websites' => 0, 'cpu_s' => null, 'secs' => 0.0, 'mem_avg' => null, 'mem_max' => null, 'io' => null, 'req' => null, 'bytes' => null, 'e4' => null, 'e5' => null, 'db_q' => null];
+            $acc[$o]['websites']++;
+            $acc[$o]['secs'] = max($acc[$o]['secs'], (float) ($r['secs_php'] ?? 0));
+            foreach (['cpu_s' => 'cpu_s', 'mem_avg' => 'mem_avg', 'mem_max' => 'mem_max', 'io' => 'io_b', 'req' => 'req', 'bytes' => 'bytes', 'e4' => 's4', 'e5' => 's5', 'db_q' => 'db_q'] as $k => $col) {
+                if ($r[$col] !== null) {
+                    $acc[$o][$k] = ($acc[$o][$k] ?? 0) + (float) $r[$col];
+                }
+            }
+        }
+        $out = [];
+        foreach ($acc as $o => $a) {
+            if ($a['cpu_s'] === null && $a['req'] === null && $a['mem_avg'] === null && $a['db_q'] === null) {
+                continue; // nothing was measured for any of the account's websites in this range
+            }
+            $slice = $this->db->fetch('SELECT mem_bytes, mem_limit_mb, cpu_limit_pct, tasks, tasks_limit FROM account_metric_samples WHERE server_id = ? AND account = ? ORDER BY taken_at DESC LIMIT 1', [$this->server->id(), 'acct' . $o]);
+            $ev = $this->db->fetchAll("SELECT severity, SUM(occurrences) AS n FROM site_resource_events WHERE server_id = ? AND last_at >= ? AND (account = ? OR website_id IN (SELECT id FROM websites WHERE owner_id = ?)) GROUP BY severity", [$this->server->id(), $from, 'acct' . $o, $o]);
+            $evs = array_column($ev, 'n', 'severity');
+            $memLimit = $slice !== null && $slice['mem_limit_mb'] !== null ? (int) $slice['mem_limit_mb'] * 1048576 : null;
+            $out[] = [
+                'id' => $o, 'name' => $a['name'], 'username' => $a['username'], 'websites' => $a['websites'],
+                'cpu' => $a['cpu_s'] !== null && $a['secs'] > 0 ? round($a['cpu_s'] / $a['secs'] * 100, 1) : null,
+                'mem_avg' => $a['mem_avg'] === null ? null : (int) $a['mem_avg'], 'mem_max' => $a['mem_max'] === null ? null : (int) $a['mem_max'],
+                'io_bytes' => $a['io'] === null ? null : (int) $a['io'], 'requests' => $a['req'] === null ? null : (int) $a['req'], 'bytes_sent' => $a['bytes'] === null ? null : (int) $a['bytes'],
+                'errors' => $a['req'] === null ? null : (int) ($a['e4'] + $a['e5']), 'db_queries' => $a['db_q'] === null ? null : (int) $a['db_q'],
+                'has_slice' => $slice !== null, 'mem_limit' => $memLimit, 'cpu_limit' => $slice !== null && $slice['cpu_limit_pct'] !== null ? (int) $slice['cpu_limit_pct'] : null,
+                'slice_mem' => $slice !== null ? (int) $slice['mem_bytes'] : null, 'slice_mem_pct' => $slice !== null && $memLimit ? round((int) $slice['mem_bytes'] / $memLimit * 100, 1) : null,
+                'faults' => (int) ($evs['fault'] ?? 0), 'warnings' => (int) ($evs['warning'] ?? 0),
+            ];
+        }
+        if (!empty($filter['faults'])) {
+            $out = array_values(array_filter($out, static fn (array $r): bool => $r['faults'] > 0));
+        }
+        $key = ['cpu' => 'cpu', 'memory' => 'mem_max', 'io' => 'io_bytes', 'requests' => 'requests', 'traffic' => 'bytes_sent', 'errors' => 'errors', 'faults' => 'faults', 'database' => 'db_queries'][$sort] ?? 'cpu';
+        usort($out, static function (array $a, array $b) use ($key): int {
+            $x = $a[$key] === null ? -1.0 : (float) $a[$key];
+            $y = $b[$key] === null ? -1.0 : (float) $b[$key];
+            return $y <=> $x ?: strcmp($a['name'], $b['name']);
+        });
+        return array_slice($out, 0, max(1, min(500, $limit)));
+    }
+
+    /** Faults and warnings of an account: its own (slice) and those of its websites. @return list<array<string, mixed>> */
+    public function accountEvents(int $ownerId, string $range, int $limit = 100, ?int $now = null): array
+    {
+        $now ??= time();
+        return $this->db->fetchAll(
+            'SELECT e.kind, e.severity, e.first_at, e.last_at, e.occurrences, e.detail, w.domain FROM site_resource_events e LEFT JOIN websites w ON w.id = e.website_id
+             WHERE e.server_id = ? AND e.last_at >= ? AND (e.account = ? OR w.owner_id = ?) ORDER BY e.severity = \'fault\' DESC, e.last_at DESC LIMIT ' . max(1, min(300, $limit)),
+            [$this->server->id(), $now - self::RANGES[self::range($range)][0], 'acct' . $ownerId, $ownerId]
+        );
+    }
+
+    /**
+     * An account's charts: the sums over its websites (CPU, memory, disk, requests, traffic, errors, database), in two
+     * steps so that websites sampled in the same pass share its wall time: first per pass (or per hour), then per bucket.
+     *
+     * @return list<array<string, float|int|null>>
+     */
+    public function accountTotals(int $ownerId, string $range, ?int $now = null): array
+    {
+        $now ??= time();
+        [$seconds, $source, $size] = self::RANGES[self::range($range)];
+        $from = $now - $seconds;
+        if ($source === 'raw') {
+            $inner = 'SELECT s.taken_at AS t, SUM(s.cpu_s) AS cpu_s, MAX(CASE WHEN s.cpu_s IS NOT NULL THEN s.interval_s END) AS secs_php, MAX(CASE WHEN s.req IS NOT NULL THEN s.interval_s END) AS secs_web,
+                             SUM(s.mem_bytes) AS mem, SUM(s.read_b) AS rb, SUM(s.write_b) AS wb, SUM(s.req) AS req, SUM(s.s4) AS s4, SUM(s.s5) AS s5, SUM(s.bytes_sent) AS bytes,
+                             MAX(CASE WHEN s.db_q IS NOT NULL THEN s.interval_s END) AS secs_db, SUM(s.db_q) AS dq, SUM(s.db_busy) AS dbusy
+                      FROM site_metric_samples s JOIN websites w ON w.id = s.website_id WHERE w.owner_id = :o AND s.taken_at >= :from GROUP BY s.taken_at';
+        } else {
+            $inner = 'SELECT h.bucket AS t, SUM(h.cpu_s) AS cpu_s, MAX(h.secs_php) AS secs_php, MAX(h.secs_web) AS secs_web,
+                             SUM(h.mem_avg) AS mem, SUM(h.read_b) AS rb, SUM(h.write_b) AS wb, SUM(h.req) AS req, SUM(h.s4) AS s4, SUM(h.s5) AS s5, SUM(h.bytes_sent) AS bytes,
+                             MAX(h.secs_db) AS secs_db, SUM(h.db_q) AS dq, SUM(h.db_busy) AS dbusy
+                      FROM site_metric_hourly h JOIN websites w ON w.id = h.website_id WHERE w.owner_id = :o AND h.bucket >= :from GROUP BY h.bucket';
+        }
+        $rows = $this->db->fetchAll(
+            "SELECT (t - :from) / :size AS b, MIN(t) AS t, SUM(cpu_s) AS cpu_s, SUM(secs_php) AS secs_php, SUM(secs_web) AS secs_web, AVG(mem) AS mem, MAX(mem) AS mem_max, SUM(rb) AS rb, SUM(wb) AS wb,
+                    SUM(req) AS req, SUM(s4) AS s4, SUM(s5) AS s5, SUM(bytes) AS bytes, SUM(secs_db) AS secs_db, SUM(dq) AS dq, SUM(dbusy) AS dbusy
+             FROM ({$inner}) GROUP BY b ORDER BY b",
+            ['o' => $ownerId, 'from' => $from, 'size' => $size]
+        );
+        $cl = $this->db->fetch('SELECT mem_limit_mb, cpu_limit_pct FROM account_metric_samples WHERE server_id = ? AND account = ? ORDER BY taken_at DESC LIMIT 1', [$this->server->id(), 'acct' . $ownerId]);
+        $cpuLimit = $cl !== null && $cl['cpu_limit_pct'] !== null ? (int) $cl['cpu_limit_pct'] : null;
+        $memLimit = $cl !== null && $cl['mem_limit_mb'] !== null ? (int) $cl['mem_limit_mb'] * 1048576 : null;
+        return array_map(static function (array $r) use ($cpuLimit, $memLimit): array {
+            $php = (float) ($r['secs_php'] ?? 0);
+            $web = (float) ($r['secs_web'] ?? 0);
+            $f = static fn (mixed $v, float $div, int $dec = 2, float $mul = 1.0): ?float => $v === null || $div <= 0 ? null : round((float) $v / $div * $mul, $dec);
+            return [
+                't' => (int) $r['t'], 'cpu_limit' => $cpuLimit, 'mem_limit' => $memLimit,
+                'cpu' => $f($r['cpu_s'], $php, 2, 100.0), 'mem' => $r['mem'] === null ? null : (int) round((float) $r['mem']), 'mem_max' => $r['mem_max'] === null ? null : (int) $r['mem_max'],
+                'read' => $f($r['rb'], $php, 0), 'write' => $f($r['wb'], $php, 0),
+                'rpm' => $f($r['req'], $web, 2, 60.0), 'bw_out' => $f($r['bytes'], $web, 0), 'e4' => $f($r['s4'], $web, 2, 60.0), 'e5' => $f($r['s5'], $web, 2, 60.0),
+                'db_qpm' => $f($r['dq'], (float) ($r['secs_db'] ?? 0), 1, 60.0),
+                'db_avg_ms' => $r['dq'] === null || (int) $r['dq'] <= 0 ? null : round((float) $r['dbusy'] / (int) $r['dq'] * 1000, 2),
+            ];
+        }, $rows);
     }
 
     public static function range(string $range): string
@@ -643,7 +806,7 @@ final class SiteResourceService
         $rows = $this->db->fetchAll(
             'SELECT (taken_at - :from) / :size AS b, MIN(taken_at) AS t, AVG(mem_bytes) AS mem, MAX(mem_peak) AS peak, MAX(mem_limit_mb) AS ml,
                     SUM(cpu_s) AS cpu_s, SUM(CASE WHEN cpu_s IS NOT NULL THEN interval_s END) AS secs, MAX(cpu_limit_pct) AS cl, SUM(nr_throttled) AS thr,
-                    SUM(io_r) AS r, SUM(io_w) AS w, SUM(io_rios) AS rios, SUM(io_wios) AS wios
+                    SUM(io_r) AS r, SUM(io_w) AS w, SUM(io_rios) AS rios, SUM(io_wios) AS wios, AVG(io_stall) AS iost, AVG(cpu_stall) AS cpust
              FROM account_metric_samples WHERE server_id = :sid AND account = :a AND taken_at >= :from GROUP BY b ORDER BY b',
             ['from' => $now - $seconds, 'size' => $size, 'a' => $account, 'sid' => $this->server->id()]
         );
@@ -655,6 +818,7 @@ final class SiteResourceService
                 'cpu' => $secs > 0 && $r['cpu_s'] !== null ? round((float) $r['cpu_s'] / $secs * 100, 1) : null, 'cpu_limit_pct' => $r['cl'] === null ? null : (int) $r['cl'],
                 'throttled' => $r['thr'] === null ? null : (int) $r['thr'],
                 'io_read_bps' => $per($r['r']), 'io_write_bps' => $per($r['w']), 'riops' => $per($r['rios']), 'wiops' => $per($r['wios']),
+                'mem_limit' => $r['ml'] === null ? null : (int) $r['ml'] * 1048576, 'io_stall' => $r['iost'] === null ? null : round((float) $r['iost'], 1), 'cpu_stall' => $r['cpust'] === null ? null : round((float) $r['cpust'], 1),
             ];
         }, $rows);
     }
@@ -685,7 +849,7 @@ final class SiteResourceService
      * The ranking of websites by what they used in a range, limited to the websites the user may see.
      *
      * @param array<string, mixed> $user
-     * @param array{q?: string, faults?: bool} $filter
+     * @param array{q?: string, faults?: bool, owner?: int} $filter
      * @return list<array<string, mixed>>
      */
     public function ranking(array $user, string $range, string $sort = 'cpu', array $filter = [], int $limit = 100, ?int $now = null): array

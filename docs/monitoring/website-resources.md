@@ -67,11 +67,19 @@ that cannot be switched on (no logrotate, MySQL instead of MariaDB, a service th
 the step's result and left off, never a failed setup. **Servers that are already running keep their current
 state**: nothing is switched on by an update, because it edits live pool and Nginx files; switch them on here.
 
-## The three views
+## The four views
 
-*Websites → Resource usage* has three tabs.
+*Websites → Resource usage* has four tabs.
 
-* **Ranking**: the websites by CPU, memory, disk I/O, requests, traffic, errors, faults and response time over
+* **Accounts**: the same ranking per *account*, the customer who owns the websites (administrators and resellers see
+  their customers, a customer sees their own). Each row adds up the account's websites: CPU over the time measured,
+  memory (the sum of each website's PHP memory; the "highest" is the sum of each website's highest, which can be
+  more than the account used at one moment), disk I/O, requests, traffic, 4xx/5xx and database queries, with the
+  account's CPU and memory limits and its slice's memory now where it has limits. Faults are the account's own (the
+  slice's, counted once, not once per website) plus those of its websites. An account's page has the same charts
+  summed over its websites (with the limit lines), its slice (memory, CPU limit, processes), its websites ranked,
+  and its faults and warnings. API: `GET /api/v1/resources/accounts`.
+* **Websites** (the ranking): the websites by CPU, memory, disk I/O, requests, traffic, errors, faults and response time over
   1 hour, 4 hours, 24 hours, 7 days or 30 days, from the recorded history.
 * **Current usage**: every website's use *right now*, refreshed in the page (5, 10, 30 or 60 seconds; pause;
   refresh now; search; show the top 10/25/50/100/all; at or near a limit only; click a header to sort). It asks
@@ -169,6 +177,7 @@ its PHP settings page.
 
 * `GET /api/v1/websites/{id}/resources?range=1h|24h|7d|30d`: latest sample, history points, account points,
   faults and warnings.
+* `GET /api/v1/resources/accounts?range=&sort=cpu|memory|io|requests|traffic|errors|faults|database&q=&faults=1&limit=`
 * `GET /api/v1/resources/ranking?range=&sort=cpu|memory|io|requests|traffic|errors|faults&q=&faults=1&limit=`
 * Permission `websites.view`; only websites the token may see (customers' websites are scoped to their owner).
 * Agent action `sites.metrics` (read-only) takes `{"domains": [...]}`.

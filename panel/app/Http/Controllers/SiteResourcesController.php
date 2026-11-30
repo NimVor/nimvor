@@ -92,6 +92,50 @@ final class SiteResourcesController extends Controller
         ]);
     }
 
+    /** Accounts (the customers who own websites) ranked by what their websites used. */
+    public function accounts(Request $request): Response
+    {
+        $range = SiteResourceService::range((string) $request->query('range', '24h'));
+        $sort = (string) $request->query('sort', 'cpu');
+        $q = trim((string) $request->query('q', ''));
+        $faults = $request->query('faults') === '1';
+        return $this->render('resources/accounts', [
+            'rows' => $this->resources->accounts($this->user($request), $range, $sort, ['q' => $q, 'faults' => $faults]),
+            'range' => $range, 'sort' => $sort, 'q' => $q, 'faults' => $faults,
+        ]);
+    }
+
+    /** One account: its websites' totals, its slice and its faults. */
+    public function account(Request $request, string $id): Response
+    {
+        $owner = (int) $id;
+        $user = $this->user($request);
+        if ($owner <= 0 || !$this->resources->ownerVisible($user, $owner) || ($info = $this->resources->accountInfo($owner)) === null) {
+            return $this->render('errors/error', ['title' => 'Account not found', 'message' => 'This account does not exist or you do not have access to it.', 'status' => 404], 404);
+        }
+        $range = SiteResourceService::range((string) $request->query('range', '24h'));
+        return $this->render('resources/account', [
+            'info' => $info, 'range' => $range,
+            'sites' => $this->resources->ranking($user, $range, 'cpu', ['owner' => $owner]),
+            'events' => $this->resources->accountEvents($owner, $range),
+            'total' => ($this->resources->accounts($user, $range, 'cpu', ['owner' => $owner])[0] ?? null),
+        ]);
+    }
+
+    public function accountSeries(Request $request, string $id): Response
+    {
+        $owner = (int) $id;
+        if ($owner <= 0 || !$this->resources->ownerVisible($this->user($request), $owner)) {
+            return Response::json(['success' => false, 'error' => ['message' => 'Not found.']], 404);
+        }
+        $range = SiteResourceService::range((string) $request->query('range', '24h'));
+        $now = time();
+        return Response::json([
+            'success' => true, 'range' => $range, 'from' => $now - SiteResourceService::RANGES[$range][0], 'to' => $now,
+            'since' => null, 'points' => $this->resources->accountTotals($owner, $range, $now),
+        ]);
+    }
+
     /** The live Current usage page: the table is filled and refreshed by public/assets/js/resources-live.js from liveData(). */
     public function live(Request $request): Response
     {

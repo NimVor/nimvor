@@ -51,4 +51,13 @@ final class ResourcesApiController
             'websites' => $this->resources->ranking($this->user($r), (string) $r->query('range', '24h'), $sort, ['q' => (string) $r->query('q', ''), 'faults' => $r->query('faults') === '1'], (int) $r->query('limit', 100)),
         ]);
     }
+
+    public function accounts(Request $r): Response
+    {
+        $sort = (string) $r->query('sort', 'cpu');
+        return self::ok([
+            'range' => SiteResourceService::range((string) $r->query('range', '24h')), 'sort' => $sort,
+            'accounts' => $this->resources->accounts($this->user($r), (string) $r->query('range', '24h'), $sort, ['q' => (string) $r->query('q', ''), 'faults' => $r->query('faults') === '1'], (int) $r->query('limit', 100)),
+        ]);
+    }
 }

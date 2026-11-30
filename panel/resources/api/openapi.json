@@ -20184,6 +20184,138 @@
                 }
             }
         },
+        "/resources/accounts": {
+            "get": {
+                "operationId": "getResourceAccounts",
+                "tags": [
+                    "Resources"
+                ],
+                "summary": "Accounts ranked by what their websites use",
+                "description": "The accounts (customers who own websites) the token may see, with the sum of what their websites used in the period, and the account's own faults (counted once) and limits where it has a resource slice. Sort by `cpu`, `memory`, `io`, `requests`, `traffic`, `errors`, `faults` or `database`; `q` filters by part of the account name and `faults=1` keeps accounts with faults.",
+                "x-permission": "websites.view",
+                "parameters": [
+                    {
+                        "name": "range",
+                        "in": "query",
+                        "required": false,
+                        "description": "The period: `1h`, `24h` (default), `7d` or `30d`.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1h",
+                                "24h",
+                                "7d",
+                                "30d"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "required": false,
+                        "description": "The sort key (default `cpu`).",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "cpu",
+                                "memory",
+                                "io",
+                                "requests",
+                                "traffic",
+                                "errors",
+                                "faults",
+                                "database"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Part of an account name.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "faults",
+                        "in": "query",
+                        "required": false,
+                        "description": "`1`: only accounts with faults.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "1"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "At most this many (1–500, default 100).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 500
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The accounts.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": [
+                                        "success",
+                                        "data"
+                                    ],
+                                    "properties": {
+                                        "success": {
+                                            "const": true
+                                        },
+                                        "data": {
+                                            "type": "object"
+                                        }
+                                    }
+                                },
+                                "example": {
+                                    "success": true,
+                                    "data": {
+                                        "range": "24h",
+                                        "sort": "cpu",
+                                        "accounts": [
+                                            {
+                                                "id": 2,
+                                                "name": "Shop Ltd",
+                                                "username": "shop",
+                                                "websites": 2,
+                                                "cpu": 15,
+                                                "mem_max": 157286400,
+                                                "requests": 40,
+                                                "faults": 0,
+                                                "has_slice": false
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/RateLimited"
+                    }
+                }
+            }
+        },
         "/services": {
             "get": {
                 "operationId": "listServices",

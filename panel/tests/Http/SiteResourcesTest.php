@@ -217,6 +217,86 @@ final class SiteResourcesTest extends HttpTestCase
         $this->login($who);
     }
 
+    public function testAccountsAddUpTheirWebsitesAndKeepOthersApart(): void
+    {
+        $cust = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'cust'");
+        $other = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'other'");
+        $this->db->run("INSERT INTO websites (server_id, domain, kind, php_version, root, document_root, system_user, owner_id, status, created_at, updated_at) VALUES (1, 'shop2.test', 'php', '8.3', '/h/s2', '/h/s2/p', 'u', ?, 'active', 'x', 'x')", [$cust]);
+        $acct = 'acct' . $cust;
+        $sites = [
+            ['domain' => 'shop.test', 'account' => $acct, 'php' => self::php(1, 100 << 20, 0), 'web' => self::web(0, 0, 0, 0)],
+            ['domain' => 'shop2.test', 'account' => $acct, 'php' => self::php(1, 50 << 20, 0), 'web' => self::web(0, 0, 0, 0)],
+            ['domain' => 'blog.test', 'account' => 'acct' . $other, 'php' => self::php(1, 10 << 20, 0), 'web' => self::web(0, 0, 0, 0)],
+        ];
+        $this->answer(0, $sites);
+        $this->svc()->collect(self::T0);
+        $sites = [
+            ['domain' => 'shop.test', 'account' => $acct, 'php' => self::php(1, 100 << 20, 6.0), 'web' => self::web(30, 1, 2, 300)],
+            ['domain' => 'shop2.test', 'account' => $acct, 'php' => self::php(1, 50 << 20, 3.0), 'web' => self::web(10, 0, 0, 100)],
+            ['domain' => 'blog.test', 'account' => 'acct' . $other, 'php' => self::php(1, 10 << 20, 1.0), 'web' => self::web(5, 0, 0, 50)],
+        ];
+        $this->answer(60, $sites);
+        $this->svc()->collect(self::T0 + 60);
+
+        $rows = $this->svc()->accounts(['role' => 'admin', 'id' => $this->adminId], '1h', 'cpu', [], 100, self::T0 + 120);
+        self::assertCount(2, $rows);
+        self::assertSame('cust', $rows[0]['username'], 'the account that used the most CPU first');
+        self::assertSame(2, $rows[0]['websites']);
+        self::assertEqualsWithDelta(15.0, $rows[0]['cpu'], 0.2, '(6 + 3) s of CPU over 60 s');
+        self::assertSame(40, $rows[0]['requests']);
+        self::assertSame(3, $rows[0]['errors']);
+        self::assertSame(150 << 20, $rows[0]['mem_max'], 'memory adds up across the account');
+        self::assertFalse($rows[0]['has_slice']);
+
+        $series = $this->svc()->accountTotals($cust, '1h', self::T0 + 120);
+        self::assertNotEmpty($series);
+        $last = end($series);
+        self::assertEqualsWithDelta(15.0, $last['cpu'], 0.2);
+        self::assertEqualsWithDelta(40.0, $last['rpm'], 0.5, 'both websites share one pass, so their wall time is counted once');
+    }
+
+    public function testAccountPagesAreProtectedPerOwner(): void
+    {
+        $cust = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'cust'");
+        $other = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'other'");
+        $this->answer(60, [['domain' => 'shop.test', 'account' => 'acct' . $cust, 'php' => self::php(2, 100 << 20, 3.0), 'web' => self::web(10, 0, 0, 10)],
+                           ['domain' => 'blog.test', 'account' => 'acct' . $other, 'php' => self::php(1, 10 << 20, 1.0), 'web' => self::web(1, 0, 0, 1)]]);
+        $this->svc()->collect(time());
+        $this->switchTo('cust');
+        $list = $this->request('GET', '/resources/accounts');
+        self::assertSame(200, $list->status());
+        self::assertStringContainsString('cust', $list->body());
+        self::assertStringNotContainsString('/resources/accounts/' . $other, $list->body(), 'another customer is not listed');
+        $page = $this->request('GET', '/resources/accounts/' . $cust);
+        self::assertSame(200, $page->status());
+        foreach (['data-metric="site_cpu"', 'Websites of this account', 'Faults and warnings'] as $want) {
+            self::assertStringContainsString($want, $page->body(), $want);
+        }
+        self::assertSame(404, $this->request('GET', '/resources/accounts/' . $other)->status());
+        self::assertSame(404, $this->request('GET', '/resources/accounts/' . $other . '/series')->status());
+        $json = json_decode($this->request('GET', '/resources/accounts/' . $cust . '/series', [], [], '', ['range' => '1h'])->body(), true);
+        self::assertTrue($json['success']);
+    }
+
+    public function testFaultsOfAnAccountAreCountedOnceNotPerWebsite(): void
+    {
+        $cust = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'cust'");
+        $this->db->run("INSERT INTO websites (server_id, domain, kind, php_version, root, document_root, system_user, owner_id, status, created_at, updated_at) VALUES (1, 'shop2.test', 'php', '8.3', '/h/s2', '/h/s2/p', 'u', ?, 'active', 'x', 'x')", [$cust]);
+        $acct = 'acct' . $cust;
+        $sites = [['domain' => 'shop.test', 'account' => $acct, 'php' => self::php(1, 1 << 20, 0)], ['domain' => 'shop2.test', 'account' => $acct, 'php' => self::php(1, 1 << 20, 0)]];
+        $a = ['account' => $acct] + self::slice();
+        $this->answer(0, $sites, [$a]);
+        $this->svc()->collect(self::T0);
+        $a['usage'] = ['cpu_usage_usec' => 61_000_000, 'cpu_throttled_usec' => 2_000_000, 'cpu_nr_throttled' => 15] + $a['usage'];
+        $this->answer(60, $sites, [$a]);
+        $this->svc()->collect(self::T0 + 60);
+        $rows = $this->svc()->accounts(['role' => 'admin', 'id' => $this->adminId], '1h', 'faults', [], 100, self::T0 + 120);
+        self::assertSame(1, $rows[0]['faults'], 'one throttling event of the account, not two');
+        self::assertTrue($rows[0]['has_slice']);
+        self::assertSame(100, $rows[0]['cpu_limit']);
+        self::assertCount(1, $this->svc()->accounts(['role' => 'admin', 'id' => $this->adminId], '1h', 'cpu', ['faults' => true], 100, self::T0 + 120));
+    }
+
     public function testPagesAreProtectedPerOwner(): void
     {
         $this->answer(60, [['domain' => 'shop.test', 'account' => 'acct1', 'php' => self::php(2, 100 << 20, 3.0), 'web' => self::web(10, 0, 0, 10)]]);

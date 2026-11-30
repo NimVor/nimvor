@@ -30,5 +30,14 @@ return [
             'parameters' => [$range, O::query('sort', 'The sort key (default `cpu`).', ['type' => 'string', 'enum' => ['cpu', 'memory', 'io', 'requests', 'traffic', 'errors', 'faults', 'response']]), O::query('q', 'Part of a domain.', ['type' => 'string']), O::query('faults', '`1`: only websites with faults.', ['type' => 'string', 'enum' => ['1']]), O::query('limit', 'At most this many (1–500, default 100).', ['type' => 'integer', 'minimum' => 1, 'maximum' => 500])],
             'responses' => ['200' => O::res('The ranking.', ['type' => 'object'], ['range' => '24h', 'sort' => 'cpu', 'websites' => [['id' => 1, 'domain' => 'example.com', 'cpu' => 12.5, 'mem_max' => 268435456, 'requests' => 1000, 'faults' => 0]]])],
         ]],
+        '/resources/accounts' => ['get' => [
+            'operationId' => 'getResourceAccounts',
+            'tags' => ['Resources'],
+            'summary' => 'Accounts ranked by what their websites use',
+            'description' => 'The accounts (customers who own websites) the token may see, with the sum of what their websites used in the period, and the account\'s own faults (counted once) and limits where it has a resource slice. Sort by `cpu`, `memory`, `io`, `requests`, `traffic`, `errors`, `faults` or `database`; `q` filters by part of the account name and `faults=1` keeps accounts with faults.',
+            'x-permission' => 'websites.view',
+            'parameters' => [$range, O::query('sort', 'The sort key (default `cpu`).', ['type' => 'string', 'enum' => ['cpu', 'memory', 'io', 'requests', 'traffic', 'errors', 'faults', 'database']]), O::query('q', 'Part of an account name.', ['type' => 'string']), O::query('faults', '`1`: only accounts with faults.', ['type' => 'string', 'enum' => ['1']]), O::query('limit', 'At most this many (1–500, default 100).', ['type' => 'integer', 'minimum' => 1, 'maximum' => 500])],
+            'responses' => ['200' => O::res('The accounts.', ['type' => 'object'], ['range' => '24h', 'sort' => 'cpu', 'accounts' => [['id' => 2, 'name' => 'Shop Ltd', 'username' => 'shop', 'websites' => 2, 'cpu' => 15.0, 'mem_max' => 157286400, 'requests' => 40, 'faults' => 0, 'has_slice' => false]]])],
+        ]],
     ],
 ];

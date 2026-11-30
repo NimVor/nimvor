@@ -5,7 +5,7 @@
  * @var \NimVor\View\View $this
  * @var string $active ranking, live, faults or settings
  */
-$tabs = ['ranking' => ['resources', 'Ranking'], 'live' => ['resources.live', 'Current usage'], 'faults' => ['resources.faults', 'Faults']];
+$tabs = ['ranking' => ['resources', 'Websites'], 'accounts' => ['resources.accounts', 'Accounts'], 'live' => ['resources.live', 'Current usage'], 'faults' => ['resources.faults', 'Faults']];
 if ($this->can(\NimVor\Security\Permissions::SERVER_MANAGE)) {
     $tabs['settings'] = ['resources.settings', 'Settings'];
 }

@@ -664,6 +664,9 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/resources', [\NimVor\Http\Controllers\SiteResourcesController::class, 'show'], ['name' => 'sites.resources', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/sites/{id}/resources/series', [\NimVor\Http\Controllers\SiteResourcesController::class, 'series'], ['name' => 'sites.resources.series', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources', [\NimVor\Http\Controllers\SiteResourcesController::class, 'ranking'], ['name' => 'resources', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/accounts', [\NimVor\Http\Controllers\SiteResourcesController::class, 'accounts'], ['name' => 'resources.accounts', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/accounts/{id}', [\NimVor\Http\Controllers\SiteResourcesController::class, 'account'], ['name' => 'resources.account', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/accounts/{id}/series', [\NimVor\Http\Controllers\SiteResourcesController::class, 'accountSeries'], ['name' => 'resources.account.series', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources/live', [\NimVor\Http\Controllers\SiteResourcesController::class, 'live'], ['name' => 'resources.live', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources/live/data', [\NimVor\Http\Controllers\SiteResourcesController::class, 'liveData'], ['name' => 'resources.live.data', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources/faults', [\NimVor\Http\Controllers\SiteResourcesController::class, 'faults'], ['name' => 'resources.faults', 'permission' => P::WEBSITES_VIEW]);
@@ -835,6 +838,7 @@ return static function (Router $r): void {
     $r->post('/api/v1/database-users/{id}/hosts', [DatabasesApiController::class, 'addHost'], ['name' => 'api.dbusers.host', 'permission' => P::DATABASES_MANAGE]);
     $r->get('/api/v1/websites/{id}/resources', [\NimVor\Http\Controllers\Api\ResourcesApiController::class, 'site'], ['name' => 'api.resources.site', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/api/v1/resources/ranking', [\NimVor\Http\Controllers\Api\ResourcesApiController::class, 'ranking'], ['name' => 'api.resources.ranking', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/api/v1/resources/accounts', [\NimVor\Http\Controllers\Api\ResourcesApiController::class, 'accounts'], ['name' => 'api.resources.accounts', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/api/v1/websites/{id}/traffic-limits', [ProtectionApiController::class, 'listLimits'], ['name' => 'api.limits', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/api/v1/websites/{id}/traffic-limits', [ProtectionApiController::class, 'saveLimit'], ['name' => 'api.limits.save', 'permission' => P::WEBSITES_MANAGE]);
     $r->add('PUT', '/api/v1/websites/{id}/traffic-limits/status', [ProtectionApiController::class, 'setLimitStatus'], ['name' => 'api.limits.status', 'permission' => P::WEBSITES_MANAGE]);
