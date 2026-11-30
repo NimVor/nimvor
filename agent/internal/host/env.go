@@ -103,6 +103,10 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		"/etc/php/*/mods-available/ioncube.ini",
 		// Disk quotas: only the quota options of the websites' file system entry.
 		"/etc/fstab",
+		// ... and the half-written quota file a failed quotacheck leaves at the mount point.
+		"/aquota.user.new",
+		"/*/aquota.user.new",
+		"/*/*/aquota.user.new",
 		m.FTPDir + "/**",
 		m.DNSZoneDir + "/**",
 		m.DNSConfFile,

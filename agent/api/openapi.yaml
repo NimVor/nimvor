@@ -137,6 +137,7 @@ paths:
               - db.user_drop
               - db.user_lock
               - db.user_password
+              - db.user_stats
               - dbtools.install
               - dbtools.remove
               - dbtools.signon
@@ -498,13 +499,18 @@ paths:
               - sites.bandwidth
               - sites.delete
               - sites.disk_usage
+              - sites.fpm_status
+              - sites.fpm_status_set
               - sites.inspect
               - sites.list
+              - sites.metrics
               - sites.page_cache_purge
               - sites.permissions
               - sites.phpconfig
               - sites.phpconfig_scan
               - sites.probe
+              - sites.timing
+              - sites.timing_set
               - sites.usage
               - ssh.configure
               - ssh.key_add
@@ -746,6 +752,7 @@ x-nimvor-actions:
   db.user_drop: { mutating: true, description: "Drop a database user." }
   db.user_lock: { mutating: true, description: "Lock or unlock a database user (account suspension): a locked user cannot connect; its data and grants are kept." }
   db.user_password: { mutating: true, description: "Change a database user's password." }
+  db.user_stats: { mutating: false, description: "Database server: what each database user did (statements, time the statements ran, CPU time, rows read) from MariaDB's per-user statistics, as cumulative counters. available is false on a server without them (MySQL) and enabled false while the userstat setting is off. Read-only." }
   dbtools.install: { mutating: true, description: "Install phpMyAdmin or Adminer (downloaded from the vendor and checked against its published checksum) into a read-only folder, run it in its own PHP-FPM pool and account, and serve it on the panel's HTTPS address under /dbtools/<tool>/. Validated with nginx -t and php-fpm -t, checked by loading the page, rolled back on failure. Runs as a job." }
   dbtools.remove: { mutating: true, description: "Remove a database tool. When the last one is removed, its PHP-FPM pool and Nginx snippet go too." }
   dbtools.signon: { mutating: true, description: "Prepare a one-click sign-in of an installed database tool to one database: a sign-in account with privileges on that database only (locked again after two hours), and a one-time link token that expires after a minute." }
@@ -1107,13 +1114,18 @@ x-nimvor-actions:
   sites.bandwidth: { mutating: false, description: "Bytes sent by websites per month, read from their access logs from where the last read stopped (read-only)." }
   sites.delete: { mutating: true, description: "Remove a NimVor website's configuration; optionally move its files to the trash." }
   sites.disk_usage: { mutating: false, description: "Start a background job measuring the folders of a website folder (or a folder below it; the top level also counts the domain's mailboxes). Read-only." }
+  sites.fpm_status: { mutating: false, description: "Whether PHP-FPM's status page (workers in use, queue, saturation) is switched on for the websites' pools, and for how many. Read-only." }
+  sites.fpm_status_set: { mutating: true, description: "Switch PHP-FPM's status page on or off for every website pool NimVor wrote (one added line, pm.status_path). Checked with php-fpm -t before a reload; pools changed by hand are left alone; everything is put back if a step fails. No limit is changed." }
   sites.inspect: { mutating: false, description: "State of a NimVor website on disk." }
   sites.list: { mutating: false, description: "NimVor-managed websites present on this server." }
+  sites.metrics: { mutating: false, description: "Resource use of the given websites since the previous call: PHP-FPM workers' CPU time, memory and disk bytes (attributed by pool), requests and status classes from the website's own access log, and the cgroup counters of the websites' limits accounts. Read-only; the first call after an agent start reports no rates. With live=true the answer comes from a separate collector for the live view (calls within two seconds share one sample)." }
   sites.page_cache_purge: { mutating: true, description: "Empty a website's Nginx page cache (cached PHP pages)." }
   sites.permissions: { mutating: true, description: "Check (dry_run) or repair the ownership and permissions of a website's files: the account's owner, its or the web server's group, no world-writable files, no set-ID files, readable by the owner and, in the document root, by the web server (private files such as wp-config.php, .env and keys are left alone). Links are never followed." }
   sites.phpconfig: { mutating: false, description: "A website's php.ini and .user.ini files, what each directive does and the effective PHP settings (read-only)." }
   sites.phpconfig_scan: { mutating: true, description: "Look at a website's php.ini now and apply a change to its PHP-FPM pool when there is one." }
   sites.probe: { mutating: false, description: "Ask each website for its home page on this server (its own address or loopback, with its name in the Host header) and report the status code and time to first byte, or why nothing answered. Redirects are not followed. Read-only." }
+  sites.timing: { mutating: false, description: "Whether the response-time logs (a second, small access log per website with the request time, read by the resource monitor) are switched on, and for how many websites. Read-only." }
+  sites.timing_set: { mutating: true, description: "Switch the response-time logs on or off: one log format file, one logrotate rule and one added access_log line per website's Nginx file. Checked with nginx -t before the reload; files changed by hand are left alone; everything is put back if a step fails. The access logs and their format are not changed." }
   sites.usage: { mutating: false, description: "Disk use of website directories (read-only)." }
   ssh.configure: { mutating: true, description: "Harden the SSH server (validated with sshd -t, auto-reverted unless confirmed)." }
   ssh.key_add: { mutating: true, description: "Add a public key (one line, no options; Ed25519, ECDSA, RSA ≥ 2048 bits) to an administrator's ~/.ssh/authorized_keys." }

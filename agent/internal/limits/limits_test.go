@@ -106,3 +106,12 @@ func TestSetAndClear(t *testing.T) {
 }
 
 func itoa(n int) string { b, _ := json.Marshal(n); return string(b) }
+
+func TestParsePressure(t *testing.T) {
+	if n, ok := ParsePressure("some avg10=0.00 avg60=0.10 avg300=0.05 total=123456\nfull avg10=0.00 avg60=0.00 avg300=0.00 total=99\n"); !ok || n != 123456 {
+		t.Fatalf("%d %v", n, ok)
+	}
+	if _, ok := ParsePressure("nonsense"); ok {
+		t.Fatal("nonsense parsed")
+	}
+}
