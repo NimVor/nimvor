@@ -181,10 +181,16 @@ paths:
               - files.deleted_trash_purge
               - files.download
               - files.extract
+              - files.grep
+              - files.history_list
+              - files.history_read
+              - files.history_restore
+              - files.lint
               - files.list
               - files.mkdir
               - files.read
               - files.rename
+              - files.replace
               - files.search
               - files.trash_delete
               - files.trash_empty
@@ -790,10 +796,16 @@ x-nimvor-actions:
   files.deleted_trash_purge: { mutating: true, description: "Delete, for good, what was moved to the server's trash when a website or mailbox was removed more than older_than_days days ago (1 to 3650)." }
   files.download: { mutating: false, description: "Read a chunk of a website file (base64)." }
   files.extract: { mutating: true, description: "Extract a .zip, .tar or .tar.gz inside a website (job)." }
+  files.grep: { mutating: false, description: "Search the contents of the text files of a website (plain text or regular expression, case, whole words, file filters, excluded folders); bounded in files, matches and time." }
+  files.history_list: { mutating: false, description: "List the saved earlier versions of a website file (kept before it was overwritten from the editor)." }
+  files.history_read: { mutating: false, description: "Read one saved earlier version of a website file." }
+  files.history_restore: { mutating: true, description: "Restore a saved earlier version of a website file; the current content is kept as a version first." }
+  files.lint: { mutating: false, description: "Check PHP syntax with php -l of the given version, as the website's own account (the code is sent on standard input and never executed)." }
   files.list: { mutating: false, description: "List a folder of a website." }
   files.mkdir: { mutating: true, description: "Create a folder." }
   files.read: { mutating: false, description: "Open a text file of a website." }
   files.rename: { mutating: true, description: "Rename or move a file or folder. With overwrite, an existing destination is replaced (the old one goes to the website's trash)." }
+  files.replace: { mutating: true, description: "Replace text in the files of a website: a preview (apply false) lists the files and lines, apply writes them atomically after keeping each file's previous version." }
   files.search: { mutating: false, description: "Find files by name in a website." }
   files.trash_delete: { mutating: true, description: "Delete trash items permanently." }
   files.trash_empty: { mutating: true, description: "Empty a website's trash, or only what was deleted more than older_than_days days ago." }
