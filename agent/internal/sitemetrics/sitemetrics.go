@@ -128,6 +128,25 @@ type Account struct {
 	Users   []string      `json:"users"`
 	Limits  limits.Limits `json:"limits"`
 	Usage   limits.Usage  `json:"usage"`
+	// Rates is what the slice did since the previous call (nil on the first call, after a counter went backwards,
+	// or when the slice did not exist then).
+	Rates *AccountRates `json:"rates,omitempty"`
+}
+
+// AccountRates are the differences of the slice's cumulative counters over the interval.
+type AccountRates struct {
+	CPUPercent       float64 `json:"cpu_percent"`       // CPU time of everything in the slice, 100 = one core
+	ThrottledPeriods int64   `json:"throttled_periods"` // scheduler periods in which the kernel throttled the CPU
+	MemoryMaxHits    int64   `json:"memory_max_events"` // times the memory limit was reached
+	OOMKills         int64   `json:"oom_kills"`
+	IOReadBps        float64 `json:"io_read_bps"`
+	IOWriteBps       float64 `json:"io_write_bps"`
+	ReadIOPS         float64 `json:"read_iops"`
+	WriteIOPS        float64 `json:"write_iops"`
+}
+
+type acctCounters struct {
+	cpuUsec, thr, max, oom, rb, wb, rios, wios int64
 }
 
 // Result is one call's answer.
@@ -154,15 +173,20 @@ type logState struct {
 type Collector struct {
 	mu     sync.Mutex
 	prevAt time.Time
-	procs  map[string]procState   // pool|pid|starttime
-	logs   map[string]logState    // domain
-	fpm    map[string]fpmCounters // domain
+	procs  map[string]procState    // pool|pid|starttime
+	logs   map[string]logState     // domain
+	fpm    map[string]fpmCounters  // domain
+	acct   map[string]acctCounters // account
+	// minGap > 0: a call within that time of the previous one gets the previous answer (the live view's pollers share one sample).
+	minGap      time.Duration
+	last        *Result
+	lastDomains []string
 	// uidName names a user id (the host's /etc/passwd unless a test replaces it).
 	uidName func(e *host.Env, uid uint32) string
 }
 
 func New() *Collector {
-	return &Collector{procs: map[string]procState{}, logs: map[string]logState{}, fpm: map[string]fpmCounters{}, uidName: uidToName}
+	return &Collector{procs: map[string]procState{}, logs: map[string]logState{}, fpm: map[string]fpmCounters{}, acct: map[string]acctCounters{}, uidName: uidToName}
 }
 
 var statusLine = regexp.MustCompile(`" (\d{3}) (\d+|-)(?: |$)`)
@@ -382,6 +406,9 @@ func (c *Collector) readTiming(domain, path string) *RT {
 func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.minGap > 0 && c.last != nil && !c.prevAt.IsZero() && now.Sub(c.prevAt) < c.minGap && sameDomains(c.lastDomains, domains) {
+		return *c.last
+	}
 	res := Result{TakenAt: now.Unix(), CGroupV2: e.Root.Exists("/sys/fs/cgroup/cgroup.controllers")}
 	interval := 0.0
 	if !c.prevAt.IsZero() {
@@ -398,6 +425,7 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 			byUser[u] = acct
 		}
 	}
+	boot := bootTime(e.Cfg.ProcDir)
 	workers := scanWorkers(e.Cfg.ProcDir, func(uid uint32) string { return c.uidName(e, uid) })
 	want := map[string]bool{}
 	for _, d := range domains {
@@ -434,6 +462,9 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 				if w.state.wb >= prev.wb {
 					p.WriteBytes += int64(w.state.wb - prev.wb)
 				}
+			} else if boot > 0 && float64(boot)+float64(w.state.startTicks)/clockTicks < float64(c.prevAt.Unix())-1 {
+				// Older than the previous sample but not in it (another set of websites was asked for): there is no
+				// baseline to take a difference from, so it adds nothing this time.
 			} else { // born since the previous sample: everything it used so far is in this interval
 				p.WorkersStarted++
 				p.CPUSeconds += float64(w.state.cpuTicks) / clockTicks
@@ -486,18 +517,39 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 	}
 	sort.Strings(names)
 	for _, a := range names {
-		res.Accounts = append(res.Accounts, Account{Account: a, Users: st.Accounts[a].Users, Limits: st.Accounts[a].Limits, Usage: limits.ReadUsage(e, a)})
+		acc := Account{Account: a, Users: st.Accounts[a].Users, Limits: st.Accounts[a].Limits, Usage: limits.ReadUsage(e, a)}
+		if acc.Usage.Active {
+			cur := acctCounters{acc.Usage.CPUUsageUsec, acc.Usage.NrThrottled, acc.Usage.MemoryMaxHit, acc.Usage.OOMKills, acc.Usage.IOReadBytes, acc.Usage.IOWriteBytes, acc.Usage.IOReadOps, acc.Usage.IOWriteOps}
+			if prev, ok := c.acct[a]; ok && interval > 0 && cur.cpuUsec >= prev.cpuUsec && cur.thr >= prev.thr && cur.max >= prev.max && cur.oom >= prev.oom && cur.rb >= prev.rb && cur.wb >= prev.wb && cur.rios >= prev.rios && cur.wios >= prev.wios {
+				acc.Rates = &AccountRates{
+					CPUPercent: float64(cur.cpuUsec-prev.cpuUsec) / 1e6 / interval * 100, ThrottledPeriods: cur.thr - prev.thr, MemoryMaxHits: cur.max - prev.max, OOMKills: cur.oom - prev.oom,
+					IOReadBps: float64(cur.rb-prev.rb) / interval, IOWriteBps: float64(cur.wb-prev.wb) / interval, ReadIOPS: float64(cur.rios-prev.rios) / interval, WriteIOPS: float64(cur.wios-prev.wios) / interval,
+				}
+			}
+			c.acct[a] = cur
+		} else {
+			delete(c.acct, a)
+		}
+		res.Accounts = append(res.Accounts, acc)
 	}
 	c.prevAt = now
+	if c.minGap > 0 {
+		cp := res
+		c.last, c.lastDomains = &cp, append([]string(nil), domains...)
+	}
 	return res
 }
 
 // Register adds sites.metrics.
 func Register(r *actions.Registry, e *host.Env) {
 	c := New()
-	r.Register(actions.Action{Name: "sites.metrics", Timeout: 60 * time.Second, Description: "Resource use of the given websites since the previous call: PHP-FPM workers' CPU time, memory and disk bytes (attributed by pool), requests and status classes from the website's own access log, and the cgroup counters of the websites' limits accounts. Read-only; the first call after an agent start reports no rates.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+	// The live view has its own collector, so its frequent calls never change the counters the 5-minute monitor works from.
+	live := New()
+	live.minGap = 2 * time.Second
+	r.Register(actions.Action{Name: "sites.metrics", Timeout: 60 * time.Second, Description: "Resource use of the given websites since the previous call: PHP-FPM workers' CPU time, memory and disk bytes (attributed by pool), requests and status classes from the website's own access log, and the cgroup counters of the websites' limits accounts. Read-only; the first call after an agent start reports no rates. With live=true the answer comes from a separate collector for the live view (calls within two seconds share one sample).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domains []string `json:"domains"`
+			Live    bool     `json:"live"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
@@ -509,6 +561,9 @@ func Register(r *actions.Registry, e *host.Env) {
 			if err := validate.Domain("domains", d); err != nil {
 				return nil, host.Invalid(err)
 			}
+		}
+		if in.Live {
+			return live.Collect(e, in.Domains, time.Now()), nil
 		}
 		return c.Collect(e, in.Domains, time.Now()), nil
 	}})
@@ -567,4 +622,34 @@ func (c *Collector) queryFPM(e *host.Env, domains []string, php map[string]*PHP,
 		p.FPM = f
 		p.Workers = a.st.Total
 	}
+}
+
+// bootTime is the time the system started (unix seconds), from /proc/stat; 0 when unknown.
+func bootTime(procDir string) int64 {
+	b, err := os.ReadFile(filepath.Join(procDir, "stat"))
+	if err != nil {
+		return 0
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if v, ok := strings.CutPrefix(line, "btime "); ok {
+			n, _ := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
+			return n
+		}
+	}
+	return 0
+}
+
+func sameDomains(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	x, y := append([]string(nil), a...), append([]string(nil), b...)
+	sort.Strings(x)
+	sort.Strings(y)
+	for i := range x {
+		if x[i] != y[i] {
+			return false
+		}
+	}
+	return true
 }

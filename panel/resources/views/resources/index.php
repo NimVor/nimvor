@@ -10,7 +10,7 @@
  * @var array<string, mixed>|null $fpm
  * @var array<string, mixed>|null $timing
  */
-$ranges = ['1h' => '1 hour', '24h' => '24 hours', '7d' => '7 days', '30d' => '30 days'];
+$ranges = ['1h' => '1 hour', '4h' => '4 hours', '24h' => '24 hours', '7d' => '7 days', '30d' => '30 days'];
 $sorts = ['cpu' => 'CPU', 'memory' => 'Memory', 'io' => 'Disk I/O', 'requests' => 'Requests', 'traffic' => 'Traffic', 'errors' => 'Errors', 'faults' => 'Faults', 'response' => 'Response time'];
 $dash = '—';
 $bytes = static fn (?int $b): string => $b === null ? '—' : format_bytes($b, 1);
@@ -20,6 +20,7 @@ $bytes = static fn (?int $b): string => $b === null ? '—' : format_bytes($b, 1
 
 <p class="small nim-muted">CPU, memory and disk I/O are those of each website's own PHP-FPM workers (sampled with every monitoring pass: a worker that starts and ends between two samples is not seen). Requests, traffic and errors come from the website's own access log. Fault counts are those of the website's limits account, whose slice the account's websites share. A dash means nothing was measured, not zero.</p>
 
+<?= $this->partial('resources/_tabs', ['active' => 'ranking']) ?>
 <?php if ($admin && $fpm !== null): ?>
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
     <div class="flex-grow-1">

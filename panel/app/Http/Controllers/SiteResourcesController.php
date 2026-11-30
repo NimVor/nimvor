@@ -92,6 +92,34 @@ final class SiteResourcesController extends Controller
         ]);
     }
 
+    /** The live Current usage page: the table is filled and refreshed by public/assets/js/resources-live.js from liveData(). */
+    public function live(Request $request): Response
+    {
+        return $this->render('resources/live', ['admin' => Scope::isAll($this->user($request))]);
+    }
+
+    public function liveData(Request $request): Response
+    {
+        try {
+            $d = $this->resources->live($this->user($request));
+        } catch (AgentException $e) {
+            return Response::json(['success' => false, 'error' => ['message' => 'The server did not answer: ' . $e->getMessage()]], 503);
+        }
+        return Response::json(['success' => true] + $d);
+    }
+
+    /** Faults and warnings per website for a period, by resource. */
+    public function faults(Request $request): Response
+    {
+        $range = SiteResourceService::range((string) $request->query('range', '7d'));
+        $mode = in_array((string) $request->query('mode', 'all'), ['all', 'faults', 'near'], true) ? (string) $request->query('mode', 'all') : 'all';
+        $q = trim((string) $request->query('q', ''));
+        return $this->render('resources/faults', [
+            'rows' => $this->resources->faults($this->user($request), $range, ['q' => $q, 'mode' => $mode]),
+            'range' => $range, 'mode' => $mode, 'q' => $q,
+        ]);
+    }
+
     /** An administrator switches PHP-FPM's status page on or off for the websites' pools (opt-in; see the page for what it changes). */
     public function fpmStatus(Request $request): Response
     {

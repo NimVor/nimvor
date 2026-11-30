@@ -664,6 +664,9 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/resources', [\NimVor\Http\Controllers\SiteResourcesController::class, 'show'], ['name' => 'sites.resources', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/sites/{id}/resources/series', [\NimVor\Http\Controllers\SiteResourcesController::class, 'series'], ['name' => 'sites.resources.series', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/resources', [\NimVor\Http\Controllers\SiteResourcesController::class, 'ranking'], ['name' => 'resources', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/live', [\NimVor\Http\Controllers\SiteResourcesController::class, 'live'], ['name' => 'resources.live', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/live/data', [\NimVor\Http\Controllers\SiteResourcesController::class, 'liveData'], ['name' => 'resources.live.data', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/resources/faults', [\NimVor\Http\Controllers\SiteResourcesController::class, 'faults'], ['name' => 'resources.faults', 'permission' => P::WEBSITES_VIEW]);
     $r->post('/resources/fpm-status', [\NimVor\Http\Controllers\SiteResourcesController::class, 'fpmStatus'], ['name' => 'resources.fpm', 'permission' => P::SERVER_MANAGE]);
     $r->post('/resources/timing', [\NimVor\Http\Controllers\SiteResourcesController::class, 'timing'], ['name' => 'resources.timing', 'permission' => P::SERVER_MANAGE]);
     $r->get('/sites/{id}/traffic', [\NimVor\Http\Controllers\SiteTrafficController::class, 'show'], ['name' => 'sites.traffic', 'permission' => P::WEBSITES_MANAGE]);

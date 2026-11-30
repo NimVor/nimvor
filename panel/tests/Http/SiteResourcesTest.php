@@ -402,4 +402,125 @@ final class SiteResourcesTest extends HttpTestCase
         $this->login('admin');
         self::assertStringNotContainsString('Response times<', $this->request('GET', '/resources')->body());
     }
+
+    /** @param array<string, mixed> $o @return array<string, mixed> */
+    private static function liveSlice(array $o = []): array
+    {
+        return array_replace(['account' => 'acct1', 'users' => ['u1'], 'limits' => ['cpu_percent' => 100, 'memory_mb' => 512, 'tasks_max' => 100],
+            'usage' => ['active' => true, 'memory_bytes' => 100 << 20, 'tasks' => 10],
+            'rates' => ['cpu_percent' => 40.0, 'throttled_periods' => 0, 'memory_max_events' => 0, 'oom_kills' => 0, 'io_read_bps' => 1000.0, 'io_write_bps' => 3000.0, 'read_iops' => 5.0, 'write_iops' => 7.0]], $o);
+    }
+
+    public function testTheLiveViewComputesRatesAndMarksLimitsHitOrNear(): void
+    {
+        $site = fn (string $d, array $php): array => ['domain' => $d, 'account' => 'acct1', 'php' => $php + self::php(2, 50 << 20, 5.0, 10000, 20000), 'web' => self::web(30, 0, 0, 100)];
+        $this->answer(10, [$site('shop.test', self::php(2, 50 << 20, 5.0, 10000, 20000) + ['fpm' => self::fpm(['active' => 4, 'total' => 4])]), $site('blog.test', [])], [self::liveSlice()]);
+        $admin = ['id' => $this->adminId, 'role_scope' => 'all'];
+        $r = $this->svc()->live($admin);
+        self::assertTrue($this->lastCall('sites.metrics')['live'], 'the live view uses its own collector');
+        self::assertFalse($r['warming']);
+        $by = array_column($r['rows'], null, 'domain');
+        $shop = $by['shop.test'];
+        self::assertSame(50.0, $shop['cpu'], '5 CPU seconds in 10 s = 50% of a core');
+        self::assertSame(50 << 20, $shop['mem']);
+        self::assertSame([1000, 2000], [$shop['read_bps'], $shop['write_bps']]);
+        self::assertSame(180.0, $shop['rpm'], '30 requests in 10 s = 180 per minute');
+        self::assertSame(12, $shop['iops'], 'IOPS are the account\'s');
+        self::assertSame(4000, $shop['io_bps']);
+        self::assertSame([19.5, 40.0, 40.0], [$shop['acct_mem_pct'], $shop['acct_cpu_pct'], $shop['acct_cpu']]);
+        self::assertSame('limit', $shop['status'], 'all 4 PHP workers (the website\'s limit) are busy');
+        self::assertContains('all 4 PHP workers are busy', $shop['reasons']);
+        self::assertSame(2, $shop['shared'], 'two websites share the slice');
+        self::assertNull($by['blog.test']['busy'], 'no PHP-FPM status: busy is not known');
+        self::assertSame('ok', $by['blog.test']['status']);
+
+        // CPU throttled in the interval: a fault for every website of the account. 95% of memory: near.
+        $this->answer(10, [$site('blog.test', [])], [self::liveSlice(['rates' => ['cpu_percent' => 100.0, 'throttled_periods' => 12, 'memory_max_events' => 0, 'oom_kills' => 0, 'io_read_bps' => 0.0, 'io_write_bps' => 0.0, 'read_iops' => 0.0, 'write_iops' => 0.0]])]);
+        $row = $this->svc()->live($admin)['rows'];
+        self::assertSame('limit', array_column($row, null, 'domain')['blog.test']['status']);
+        self::assertContains('CPU was throttled', array_column($row, null, 'domain')['blog.test']['reasons']);
+        $this->answer(10, [$site('blog.test', [])], [self::liveSlice(['usage' => ['active' => true, 'memory_bytes' => 490 << 20, 'tasks' => 10]])]);
+        $near = array_column($this->svc()->live($admin)['rows'], null, 'domain')['blog.test'];
+        self::assertSame('near', $near['status']);
+        self::assertContains('memory at 96% of the limit', $near['reasons']);
+
+        // The first sample after a start has no rates: shown as not measured, and the page says it is warming up.
+        $this->answer(0, [$site('blog.test', [])], [self::liveSlice(['rates' => null])]);
+        $first = $this->svc()->live($admin);
+        self::assertTrue($first['warming']);
+        self::assertNull(array_column($first['rows'], null, 'domain')['blog.test']['cpu']);
+    }
+
+    public function testTheLivePageAndItsDataAreScopedToTheOwner(): void
+    {
+        $this->answer(10, [['domain' => 'shop.test', 'account' => 'acct1', 'php' => self::php(1, 1 << 20, 1.0)]], [self::liveSlice()]);
+        $this->switchTo('cust');
+        $page = $this->request('GET', '/resources/live');
+        self::assertSame(200, $page->status());
+        foreach (['data-res-live', 'data-res-every', 'Refresh now', 'Pause', 'Until next refresh', 'resources-live.js', 'Current usage'] as $want) {
+            self::assertStringContainsString($want, $page->body(), $want);
+        }
+        $d = json_decode($this->request('GET', '/resources/live/data')->body(), true);
+        self::assertTrue($d['success']);
+        self::assertSame(['shop.test'], array_column($d['rows'], 'domain'), 'a customer sees only their own website');
+        self::assertSame(['shop.test'], $this->lastCall('sites.metrics')['domains'], 'only their domains are even asked for');
+        // An agent that does not answer is a clear message, not a broken page.
+        $this->agent->fail('sites.metrics', 503, 'unavailable', 'The agent did not answer.');
+        $res = $this->request('GET', '/resources/live/data');
+        self::assertSame(503, $res->status());
+        self::assertFalse(json_decode($res->body(), true)['success']);
+    }
+
+    public function testTheFaultsTableCountsFaultsAndWarningsPerResource(): void
+    {
+        $now = time();
+        // Both websites are in acct1 (the slice is shared); the second also has its own PHP-FPM events.
+        foreach ([$this->shop, $this->blog] as $wid) {
+            $this->db->run("INSERT INTO site_metric_samples (server_id, website_id, taken_at, account, interval_s) VALUES (1, ?, ?, 'acct1', 60)", [$wid, $now]);
+        }
+        $ev = fn (string $kind, string $sev, int $n, ?int $site = null) => $this->db->run('INSERT INTO site_resource_events (server_id, account, website_id, kind, severity, first_at, last_at, occurrences, detail) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)', ['acct1', $site, $kind, $sev, $now - 100, $now - 50, $n, 'x']);
+        $ev('cpu_throttled', 'fault', 3);
+        $ev('memory_near_limit', 'warning', 5);
+        $ev('oom_kill', 'fault', 1);
+        $ev('fpm_max_children', 'fault', 2, $this->blog);
+        $ev('fpm_queue', 'warning', 4, $this->blog);
+        $this->db->run("INSERT INTO site_resource_events (server_id, account, website_id, kind, severity, first_at, last_at, occurrences, detail) VALUES (1, 'acct1', NULL, 'cpu_throttled', 'fault', ?, ?, 9, 'old')", [$now - 90 * 86400, $now - 90 * 86400]);
+        $admin = ['id' => $this->adminId, 'role_scope' => 'all'];
+        $rows = array_column($this->svc()->faults($admin, '7d', [], $now), null, 'domain');
+        self::assertSame(['fault' => 3, 'warning' => 0], $rows['shop.test']['cells']['cpu'], 'the old event is outside the period');
+        self::assertSame(['fault' => 0, 'warning' => 5], $rows['shop.test']['cells']['memory']);
+        self::assertSame(1, $rows['shop.test']['cells']['oom']['fault']);
+        self::assertSame([4, 5], [$rows['shop.test']['faults'], $rows['shop.test']['warnings']], 'account events count for each website of the account');
+        self::assertSame(['fault' => 2, 'warning' => 4], $rows['blog.test']['cells']['workers'], 'PHP worker events are the website\'s own');
+        self::assertSame(0, $rows['shop.test']['cells']['workers']['fault'], 'and not the other website\'s');
+        // Filters: faults only, approaching a limit only (warnings and no fault), search.
+        self::assertCount(2, $this->svc()->faults($admin, '7d', ['mode' => 'faults'], $now));
+        self::assertSame([], $this->svc()->faults($admin, '7d', ['mode' => 'near'], $now), 'both have faults');
+        self::assertSame(['shop.test'], array_column($this->svc()->faults($admin, '7d', ['q' => 'sho'], $now), 'domain'));
+        self::assertSame([], $this->svc()->faults($admin, '1h', ['mode' => 'faults'], $now + 7200), 'nothing in the last hour');
+        // A customer sees only their own website.
+        $custId = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'cust'");
+        self::assertSame(['shop.test'], array_column($this->svc()->faults(['id' => $custId, 'role_scope' => 'own'], '7d', [], $now), 'domain'));
+        // The page.
+        $this->login('admin');
+        $page = $this->request('GET', '/resources/faults', [], [], '', ['range' => '7d', 'mode' => 'faults'])->body();
+        foreach (['Faults and warnings per website', '3 F', '5 W', '2 F', 'shop.test', 'Killed (memory)'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+    }
+
+    public function testChartsCarryTheAccountsLimitsAndThereIsA4HourView(): void
+    {
+        $this->db->run("INSERT INTO site_metric_samples (server_id, website_id, taken_at, account, interval_s, cpu_s, mem_bytes, workers) VALUES (1, ?, ?, 'acct1', 60, 6, 1048576, 1)", [$this->shop, self::T0]);
+        $this->db->run("INSERT INTO account_metric_samples (server_id, account, taken_at, interval_s, mem_limit_mb, cpu_limit_pct) VALUES (1, 'acct1', ?, 60, 512, 150)", [self::T0]);
+        $pts = $this->svc()->series($this->shop, '4h', self::T0 + 600);
+        self::assertSame('4h', SiteResourceService::range('4h'));
+        self::assertNotEmpty($pts);
+        self::assertSame([150, 512 << 20], [$pts[0]['cpu_limit'], $pts[0]['mem_limit']], 'the limit line is the account\'s limit');
+        // A website whose account has no limits has no limit line.
+        $this->db->run("INSERT INTO site_metric_samples (server_id, website_id, taken_at, account, interval_s, cpu_s, workers) VALUES (1, ?, ?, NULL, 60, 6, 1)", [$this->blog, self::T0]);
+        self::assertNull($this->svc()->series($this->blog, '4h', self::T0 + 600)[0]['cpu_limit']);
+        $this->login('admin');
+        self::assertStringContainsString('4 hours', $this->request('GET', '/sites/' . $this->shop . '/resources')->body());
+    }
 }

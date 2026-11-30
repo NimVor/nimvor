@@ -1466,3 +1466,9 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-chart .area.s-rt_avg, .nim-chart .area.s-rt_max, .nim-chart .area.s-rt_slow { stroke: none; }
 .nim-chart-key.s-rt_avg, .nim-chart-key.s-rt_max, .nim-chart-key.s-rt_slow { background: currentColor; stroke: none; }
 .nim-chart-key.s-rt_avg { color: var(--nim-c-cpu); } .nim-chart-key.s-rt_max { color: var(--nim-c-swap); } .nim-chart-key.s-rt_slow { color: var(--nim-c-err); }
+
+/* Limit lines in the website charts: dashed red, no area. */
+.s-cpu_limit, .s-mem_limit { stroke: var(--nim-c-err); fill: var(--nim-c-err); }
+.nim-chart .line.s-cpu_limit, .nim-chart .line.s-mem_limit { fill: none; stroke-dasharray: 5 4; }
+.nim-chart .area.s-cpu_limit, .nim-chart .area.s-mem_limit { stroke: none; }
+.nim-chart-key.s-cpu_limit, .nim-chart-key.s-mem_limit { background: var(--nim-c-err); stroke: none; color: var(--nim-c-err); }

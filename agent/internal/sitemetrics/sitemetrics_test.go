@@ -241,3 +241,73 @@ func TestCollectReadsTheTimingLogOnlyWhenSwitchedOn(t *testing.T) {
 		t.Fatalf("after rotation %+v", rt)
 	}
 }
+
+func TestAccountRatesAndTheLiveCollector(t *testing.T) {
+	h := testhost.New(t)
+	h.Env.Cfg.ProcDir = t.TempDir()
+	h.Env.Cfg.SitesRoot = "/var/www"
+	os.MkdirAll(filepath.Join(h.Base, h.Env.Cfg.StateDir), 0o755)
+	os.WriteFile(filepath.Join(h.Base, h.Env.Cfg.StateDir, "limits.json"), []byte(`{"accounts":{"acct7":{"limits":{"cpu_percent":100,"memory_mb":512},"users":["example"]}}}`), 0o644)
+	cg := filepath.Join(h.Base, "sys/fs/cgroup/nimvor.slice/nimvor-acct7.slice")
+	os.MkdirAll(cg, 0o755)
+	write := func(cpu, thr, rb, rios int) {
+		os.WriteFile(filepath.Join(cg, "memory.current"), []byte("1000\n"), 0o644)
+		os.WriteFile(filepath.Join(cg, "cpu.stat"), []byte(fmt.Sprintf("usage_usec %d\nnr_periods 100\nnr_throttled %d\nthrottled_usec 0\n", cpu, thr)), 0o644)
+		os.WriteFile(filepath.Join(cg, "io.stat"), []byte(fmt.Sprintf("8:0 rbytes=%d wbytes=0 rios=%d wios=0\n", rb, rios)), 0o644)
+	}
+	proc(t, h.Env.Cfg.ProcDir, 100, "a.test", 10, 5000, 0, 0, 1000)
+	c := New()
+	c.uidName = func(*host.Env, uint32) string { return "example" }
+	t0 := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	write(1_000_000, 0, 1000, 10)
+	first := c.Collect(h.Env, []string{"a.test"}, t0)
+	if first.Accounts[0].Rates != nil {
+		t.Fatal("the first call has no rates")
+	}
+	write(1_000_000+5_000_000, 3, 1000+10_000_000, 110) // 5 s of CPU in 10 s, 3 throttled periods, 10 MB read, 100 IOs
+	second := c.Collect(h.Env, []string{"a.test"}, t0.Add(10*time.Second))
+	r := second.Accounts[0].Rates
+	if r == nil || r.CPUPercent != 50 || r.ThrottledPeriods != 3 || r.IOReadBps != 1_000_000 || r.ReadIOPS != 10 {
+		t.Fatalf("rates %+v", r)
+	}
+	write(1000, 0, 0, 0) // the slice was recreated: counters went backwards
+	if third := c.Collect(h.Env, []string{"a.test"}, t0.Add(20*time.Second)); third.Accounts[0].Rates != nil {
+		t.Fatal("a counter that went backwards makes no rate")
+	}
+
+	// The live collector is separate and answers calls within two seconds from the same sample.
+	live := New()
+	live.minGap = 2 * time.Second
+	live.uidName = c.uidName
+	live.Collect(h.Env, []string{"a.test"}, t0)
+	a := live.Collect(h.Env, []string{"a.test"}, t0.Add(500*time.Millisecond))
+	b := live.Collect(h.Env, []string{"a.test"}, t0.Add(1900*time.Millisecond))
+	if a.TakenAt != b.TakenAt || a.IntervalSeconds != 0 {
+		t.Fatalf("pollers within two seconds share one sample: %+v %+v", a.IntervalSeconds, b.IntervalSeconds)
+	}
+	if d := live.Collect(h.Env, []string{"a.test"}, t0.Add(3*time.Second)); d.IntervalSeconds != 3 {
+		t.Fatalf("after the gap a new sample is taken: %v", d.IntervalSeconds)
+	}
+	// A different set of websites is never answered from another's sample.
+	if e := live.Collect(h.Env, []string{"a.test", "b.test"}, t0.Add(3100*time.Millisecond)); len(e.Sites) != 2 {
+		t.Fatalf("sites %d", len(e.Sites))
+	}
+}
+
+func TestAWorkerOlderThanThePreviousSampleAddsNothingWhenItWasNotTracked(t *testing.T) {
+	h := testhost.New(t)
+	procDir := t.TempDir()
+	h.Env.Cfg.ProcDir = procDir
+	t0 := time.Date(2026, 9, 1, 12, 0, 0, 0, time.UTC)
+	os.WriteFile(filepath.Join(procDir, "stat"), []byte(fmt.Sprintf("cpu 1 1 1 1\nbtime %d\n", t0.Unix()-100000)), 0o644)
+	proc(t, procDir, 100, "a.test", 5000, 100, 0, 0, 1000) // started right after boot: long before the samples
+	c := New()
+	c.uidName = func(*host.Env, uint32) string { return "u" }
+	c.Collect(h.Env, []string{"b.test"}, t0) // another website: a.test's worker is not tracked yet
+	// A worker that really started after the previous sample counts everything it used since.
+	proc(t, procDir, 101, "a.test", 300, int((100000+30)*100), 0, 0, 1000)
+	got := c.Collect(h.Env, []string{"a.test"}, t0.Add(time.Minute)).Sites[0].PHP
+	if got == nil || got.CPUSeconds != 3 || got.WorkersStarted != 1 {
+		t.Fatalf("only the new worker counts (3 s), the old one has no baseline: %+v", got)
+	}
+}

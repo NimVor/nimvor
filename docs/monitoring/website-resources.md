@@ -42,6 +42,30 @@ start). Charts show a gap; the ranking shows a dash. Nothing is zero-filled.
 * **Disk I/O limit exhaustion**: cgroup v2 keeps no counter for `io.max` throttling. Only per-account bytes and
   IOPS are recorded.
 
+## The three views
+
+*Websites → Resource usage* has three tabs.
+
+* **Ranking**: the websites by CPU, memory, disk I/O, requests, traffic, errors, faults and response time over
+  1 hour, 4 hours, 24 hours, 7 days or 30 days, from the recorded history.
+* **Current usage**: every website's use *right now*, refreshed in the page (5, 10, 30 or 60 seconds; pause;
+  refresh now; search; show the top 10/25/50/100/all; at or near a limit only; click a header to sort). It asks
+  the agent for a sample of its own (`sites.metrics` with `live: true`, a collector separate from the 5-minute
+  monitor's, so the stored history is unaffected); calls within two seconds share one sample, and nothing is
+  stored. Columns: the website's PHP workers' CPU, memory and disk I/O, PHP workers (busy needs PHP-FPM status),
+  requests per minute, and the account's memory against its limit, IOPS and processes. The status icon is red
+  when a limit was hit in the last interval (CPU throttled, memory limit reached, a process killed, all PHP
+  workers busy) and amber from 90 % of a limit. The first sample after opening only starts the counters.
+* **Faults**: a table of faults (F, a limit actually hit) and warnings (W, 90 % of a limit) per website and
+  resource (CPU, memory, killed for lack of memory, processes, PHP workers) for a timeframe, with *only with
+  faults* and *only approaching a limit* filters and search. Account events count for each of the account's
+  websites (the slice is shared); PHP worker events are the website's own.
+
+A website's own page charts CPU and memory with the account's limit as a **dashed line** (the limit as it is
+now, per account) and has a 4-hour view next to 1 hour, 24 hours, 7 days and 30 days. There are no 10- and
+30-minute views: history is recorded with each 5-minute monitoring pass, so a 10-minute chart would have two
+points; the Current usage tab is the way to watch the last minutes.
+
 ## PHP-FPM status (opt-in)
 
 *Resource usage → PHP-FPM status → Switch on* (administrators) adds one line, `pm.status_path = /nimvor-status`,

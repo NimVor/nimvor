@@ -20,7 +20,7 @@ use NimVor\Hosting\Scope;
 final class SiteResourceService
 {
     /** Range => [seconds, source, bucket seconds]. Raw samples feed 1h and 24h; hourly roll-ups feed the rest. */
-    public const RANGES = ['1h' => [3600, 'raw', 60], '24h' => [86400, 'raw', 900], '7d' => [604800, 'hourly', 3600], '30d' => [2592000, 'hourly', 21600]];
+    public const RANGES = ['1h' => [3600, 'raw', 60], '4h' => [14400, 'raw', 300], '24h' => [86400, 'raw', 900], '7d' => [604800, 'hourly', 3600], '30d' => [2592000, 'hourly', 21600]];
     /** Ranking sort keys => SQL expression over the aggregated columns. */
     private const SORTS = [
         'cpu' => 'cpu', 'memory' => 'mem_max', 'io' => 'io_b', 'requests' => 'req', 'traffic' => 'bytes', 'errors' => 'errs', 'faults' => 'faults', 'response' => 'rt',
@@ -300,6 +300,168 @@ final class SiteResourceService
         return ['enabled' => !empty($r['enabled']), 'sites' => (int) ($r['sites'] ?? 0), 'with_log' => (int) ($r['with_log'] ?? 0), 'skipped' => array_map('strval', (array) ($r['skipped'] ?? []))];
     }
 
+    /**
+     * The live view: what each website the user may see uses right now (a separate sample, taken since the previous
+     * poll, never stored). CPU, memory, disk and workers are the website's own PHP workers; requests come from its access
+     * log; limits, their use, IOPS and throttling are the account's (shared by its websites).
+     *
+     * @param array<string, mixed> $user
+     * @return array{at: int, interval: float, warming: bool, rows: list<array<string, mixed>>}
+     */
+    public function live(array $user): array
+    {
+        [$cond, $params] = Scope::condition($user, 'w.owner_id');
+        $sites = $this->db->fetchAll("SELECT w.id, w.domain, w.php_settings, u.username AS owner FROM websites w LEFT JOIN users u ON u.id = w.owner_id WHERE w.server_id = :sid AND w.enabled = 1 AND {$cond} ORDER BY w.domain", ['sid' => $this->server->id()] + $params);
+        if ($sites === []) {
+            return ['at' => time(), 'interval' => 0.0, 'warming' => false, 'rows' => []];
+        }
+        $res = (array) $this->agent->call('sites.metrics', ['domains' => array_map(static fn (array $r): string => (string) $r['domain'], $sites), 'live' => true], 30);
+        $interval = (float) ($res['interval_seconds'] ?? 0);
+        $accounts = [];
+        foreach ((array) ($res['accounts'] ?? []) as $a) {
+            $a = (array) $a;
+            $accounts[(string) ($a['account'] ?? '')] = $a;
+        }
+        $perAccount = [];
+        $bySite = [];
+        foreach ((array) ($res['sites'] ?? []) as $m) {
+            $m = (array) $m;
+            $bySite[(string) ($m['domain'] ?? '')] = $m;
+            if (($m['account'] ?? '') !== '') {
+                $perAccount[(string) $m['account']] = ($perAccount[(string) $m['account']] ?? 0) + 1;
+            }
+        }
+        $rows = [];
+        foreach ($sites as $w) {
+            $m = $bySite[(string) $w['domain']] ?? [];
+            $php = isset($m['php']) ? (array) $m['php'] : null;
+            $web = isset($m['web']) ? (array) $m['web'] : null;
+            $acct = ($m['account'] ?? '') !== '' ? ($accounts[(string) $m['account']] ?? null) : null;
+            $fpm = $php !== null && isset($php['fpm']) ? (array) $php['fpm'] : null;
+            $maxChildren = (int) (((array) json_decode((string) $w['php_settings'], true))['max_children'] ?? 0);
+            $rates = $interval > 0;
+            $limits = $acct !== null ? (array) ($acct['limits'] ?? []) : [];
+            $usage = $acct !== null ? (array) ($acct['usage'] ?? []) : [];
+            $ar = $acct !== null && isset($acct['rates']) ? (array) $acct['rates'] : null;
+            $memLimit = (int) ($limits['memory_mb'] ?? 0) * 1048576;
+            $cpuLimit = (int) ($limits['cpu_percent'] ?? 0);
+            $taskLimit = (int) ($limits['tasks_max'] ?? 0);
+            $acctMemPct = $acct !== null && $memLimit > 0 ? round((int) ($usage['memory_bytes'] ?? 0) / $memLimit * 100, 1) : null;
+            $acctCpuPct = $ar !== null && $cpuLimit > 0 ? round((float) $ar['cpu_percent'] / $cpuLimit * 100, 1) : null;
+            $tasks = $acct !== null && isset($usage['tasks']) ? (int) $usage['tasks'] : null;
+            $busy = $fpm !== null ? (int) $fpm['active'] : null;
+            // A fault is a limit actually hit in the last interval; "near" is 90 % of a limit.
+            $reasons = [];
+            $status = 'ok';
+            if ($ar !== null) {
+                if ((int) $ar['throttled_periods'] > 0) {
+                    $reasons[] = 'CPU was throttled';
+                    $status = 'limit';
+                }
+                if ((int) $ar['memory_max_events'] > 0) {
+                    $reasons[] = 'the memory limit was reached';
+                    $status = 'limit';
+                }
+                if ((int) $ar['oom_kills'] > 0) {
+                    $reasons[] = 'a process was killed for lack of memory';
+                    $status = 'limit';
+                }
+            }
+            if ($busy !== null && $maxChildren > 0 && $busy >= $maxChildren) {
+                $reasons[] = 'all ' . $maxChildren . ' PHP workers are busy';
+                $status = 'limit';
+            }
+            foreach ([[$acctMemPct, 'memory'], [$acctCpuPct, 'CPU'], [$tasks !== null && $taskLimit > 0 ? $tasks / $taskLimit * 100 : null, 'processes'], [$busy !== null && $maxChildren > 0 ? $busy / $maxChildren * 100 : null, 'PHP workers']] as [$pct, $what]) {
+                if ($pct !== null && $pct >= 90 && $status === 'ok') {
+                    $status = 'near';
+                }
+                if ($pct !== null && $pct >= 90) {
+                    $reasons[] = $what . ' at ' . round($pct) . '% of the limit';
+                }
+            }
+            $rows[] = [
+                'id' => (int) $w['id'], 'domain' => (string) $w['domain'], 'owner' => $w['owner'], 'account' => ($m['account'] ?? '') !== '' ? (string) $m['account'] : null,
+                'shared' => ($m['account'] ?? '') !== '' ? (int) ($perAccount[(string) $m['account']] ?? 1) : 0,
+                'cpu' => $php !== null && $rates ? round((float) $php['cpu_seconds'] / $interval * 100, 1) : null,
+                'mem' => $php !== null ? (int) $php['memory_bytes'] : null,
+                'read_bps' => $php !== null && $rates ? (int) round((int) $php['read_bytes'] / $interval) : null, 'write_bps' => $php !== null && $rates ? (int) round((int) $php['write_bytes'] / $interval) : null,
+                'workers' => $php !== null ? (int) $php['workers'] : null, 'busy' => $busy, 'max_children' => $maxChildren > 0 ? $maxChildren : null,
+                'rpm' => $web !== null && $rates ? round((int) $web['requests'] / $interval * 60, 1) : null,
+                'has_slice' => $acct !== null && !empty($usage['active']),
+                'acct_mem_pct' => $acctMemPct, 'acct_mem' => $acct !== null && !empty($usage['active']) ? (int) ($usage['memory_bytes'] ?? 0) : null, 'mem_limit' => $memLimit > 0 ? $memLimit : null,
+                'cpu_limit' => $cpuLimit > 0 ? $cpuLimit : null, 'acct_cpu_pct' => $acctCpuPct, 'acct_cpu' => $ar !== null ? round((float) $ar['cpu_percent'], 1) : null,
+                'iops' => $ar !== null ? (int) round((float) $ar['read_iops'] + (float) $ar['write_iops']) : null,
+                'io_bps' => $ar !== null ? (int) round((float) $ar['io_read_bps'] + (float) $ar['io_write_bps']) : null,
+                'tasks' => $tasks, 'task_limit' => $taskLimit > 0 ? $taskLimit : null,
+                'status' => $status, 'reasons' => $reasons,
+            ];
+        }
+        return ['at' => (int) ($res['taken_at'] ?? time()), 'interval' => $interval, 'warming' => $interval <= 0, 'rows' => $rows];
+    }
+
+    /**
+     * Faults and warnings per website over a period: how many of each kind a limit was hit (fault) or nearly hit (warning).
+     * Account events count for each of the account's websites (the slice is shared); PHP-FPM events are the website's own.
+     *
+     * @param array<string, mixed> $user
+     * @param array{q?: string, mode?: string} $filter mode: all, faults (a limit was hit) or near (only warnings)
+     * @return list<array<string, mixed>>
+     */
+    public function faults(array $user, string $range, array $filter = [], ?int $now = null): array
+    {
+        $now ??= time();
+        $range = self::range($range);
+        $from = $now - self::RANGES[$range][0];
+        [$cond, $params] = Scope::condition($user, 'w.owner_id');
+        $where = $cond;
+        if (($filter['q'] ?? '') !== '') {
+            $where .= ' AND w.domain LIKE :q ESCAPE \'\\\'';
+            $params['q'] = '%' . addcslashes((string) $filter['q'], '%_\\') . '%';
+        }
+        $sites = $this->db->fetchAll(
+            "SELECT w.id, w.domain, u.username AS owner,
+                    (SELECT account FROM site_metric_samples s WHERE s.website_id = w.id AND s.account IS NOT NULL ORDER BY s.taken_at DESC LIMIT 1) AS account
+             FROM websites w LEFT JOIN users u ON u.id = w.owner_id WHERE w.server_id = :sid AND {$where} ORDER BY w.domain",
+            ['sid' => $this->server->id()] + $params
+        );
+        $ev = $this->db->fetchAll('SELECT account, website_id, kind, severity, SUM(occurrences) AS n FROM site_resource_events WHERE server_id = ? AND last_at >= ? GROUP BY account, website_id, kind, severity', [$this->server->id(), $from]);
+        $byAccount = $bySite = [];
+        foreach ($ev as $e) {
+            $key = (string) $e['kind'] . '|' . (string) $e['severity'];
+            if ($e['website_id'] !== null) {
+                $bySite[(int) $e['website_id']][$key] = ($bySite[(int) $e['website_id']][$key] ?? 0) + (int) $e['n'];
+            } else {
+                $byAccount[(string) $e['account']][$key] = ($byAccount[(string) $e['account']][$key] ?? 0) + (int) $e['n'];
+            }
+        }
+        // The resource each kind belongs to (the columns of the table).
+        $col = ['cpu_throttled' => 'cpu', 'cpu_near_limit' => 'cpu', 'memory_limit' => 'memory', 'memory_pressure' => 'memory', 'memory_near_limit' => 'memory', 'oom_kill' => 'oom',
+                'processes_near_limit' => 'processes', 'fpm_max_children' => 'workers', 'fpm_near_limit' => 'workers', 'fpm_queue' => 'workers'];
+        $out = [];
+        foreach ($sites as $w) {
+            $cells = array_fill_keys(['cpu', 'memory', 'oom', 'processes', 'workers'], ['fault' => 0, 'warning' => 0]);
+            $merged = (($w['account'] ?? '') !== '' ? ($byAccount[(string) $w['account']] ?? []) : []);
+            foreach (($bySite[(int) $w['id']] ?? []) as $k => $n) {
+                $merged[$k] = ($merged[$k] ?? 0) + $n;
+            }
+            foreach ($merged as $k => $n) {
+                [$kind, $sev] = explode('|', $k);
+                if (isset($col[$kind])) {
+                    $cells[$col[$kind]][$sev === 'fault' ? 'fault' : 'warning'] += $n;
+                }
+            }
+            $faults = array_sum(array_column($cells, 'fault'));
+            $warnings = array_sum(array_column($cells, 'warning'));
+            $mode = (string) ($filter['mode'] ?? 'all');
+            if (($mode === 'faults' && $faults === 0) || ($mode === 'near' && ($warnings === 0 || $faults > 0))) {
+                continue;
+            }
+            $out[] = ['id' => (int) $w['id'], 'domain' => (string) $w['domain'], 'owner' => $w['owner'], 'account' => $w['account'] ?? null, 'cells' => $cells, 'faults' => $faults, 'warnings' => $warnings];
+        }
+        usort($out, static fn (array $a, array $b): int => [$b['faults'], $b['warnings'], $a['domain']] <=> [$a['faults'], $a['warnings'], $b['domain']]);
+        return $out;
+    }
+
     public static function range(string $range): string
     {
         return isset(self::RANGES[$range]) ? $range : '24h';
@@ -333,13 +495,17 @@ final class SiteResourceService
                     FROM site_metric_hourly WHERE website_id = :w AND bucket >= :from GROUP BY b ORDER BY b';
         }
         $rows = $this->db->fetchAll($sql, ['from' => $from, 'size' => $size, 'w' => $websiteId]);
-        return array_map(static function (array $r): array {
+        // The limits of the website's account as they are now (a dashed line in the charts). Limits are per account.
+        $lim = $this->db->fetch('SELECT a.mem_limit_mb, a.cpu_limit_pct FROM account_metric_samples a WHERE a.server_id = ? AND a.account = (SELECT account FROM site_metric_samples WHERE website_id = ? AND account IS NOT NULL ORDER BY taken_at DESC LIMIT 1) ORDER BY a.taken_at DESC LIMIT 1', [$this->server->id(), $websiteId]);
+        $cpuLimit = $lim !== null && $lim['cpu_limit_pct'] !== null ? (int) $lim['cpu_limit_pct'] : null;
+        $memLimit = $lim !== null && $lim['mem_limit_mb'] !== null ? (int) $lim['mem_limit_mb'] * 1048576 : null;
+        return array_map(static function (array $r) use ($cpuLimit, $memLimit): array {
             $php = (float) ($r['secs_php'] ?? 0);
             $web = (float) ($r['secs_web'] ?? 0);
             $f = static fn (mixed $v, float $div, int $dec = 2, float $mul = 1.0): ?float => $v === null || $div <= 0 ? null : round((float) $v / $div * $mul, $dec);
             $i = static fn (mixed $v): ?int => $v === null ? null : (int) round((float) $v);
             return [
-                't' => (int) $r['t'],
+                't' => (int) $r['t'], 'cpu_limit' => $cpuLimit, 'mem_limit' => $memLimit,
                 'cpu' => $f($r['cpu_s'], $php, 2, 100.0),            // percent of one CPU core
                 'cpu_seconds' => $r['cpu_s'] === null ? null : round((float) $r['cpu_s'], 2),
                 'mem' => $i($r['mem']), 'mem_max' => $i($r['mem_max']),
@@ -421,7 +587,7 @@ final class SiteResourceService
         [$seconds, $source] = self::RANGES[$range];
         $from = $now - $seconds;
         [$cond, $params] = Scope::condition($user, 'w.owner_id');
-        if ($source === 'raw' && $range === '1h') {
+        if (in_array($range, ['1h', '4h'], true)) {
             $agg = 'SELECT website_id, SUM(cpu_s) AS cpu_s, SUM(CASE WHEN cpu_s IS NOT NULL THEN interval_s END) AS secs_php, SUM(CASE WHEN req IS NOT NULL THEN interval_s END) AS secs_web,
                            AVG(mem_bytes) AS mem_avg, MAX(mem_bytes) AS mem_max, SUM(read_b) + SUM(write_b) AS io_b, SUM(req) AS req, SUM(bytes_sent) AS bytes, SUM(s4) AS s4, SUM(s5) AS s5,
                            SUM(rt_n) AS rt_n, SUM(rt_sum) AS rt_sum
