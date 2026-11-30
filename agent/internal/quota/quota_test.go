@@ -284,3 +284,19 @@ func TestUnsupportedFileSystem(t *testing.T) {
 		t.Fatalf("%v", s)
 	}
 }
+
+// A quotacheck that failed earlier leaves aquota.user.new behind; the next run clears it first.
+func TestEnableExt4RemovesAStaleNewQuotaFile(t *testing.T) {
+	on := false
+	h := newHost(t, "ext4", &on)
+	os.MkdirAll(filepath.Join(h.Base, "sys/module/quota_v2"), 0o755)
+	stale := filepath.Join(h.Base, "aquota.user.new")
+	os.WriteFile(stale, []byte("x"), 0o600)
+	var log strings.Builder
+	if _, err := Enable(context.Background(), h.Env, &log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !os.IsNotExist(err) {
+		t.Fatalf("the stale file is still there (%v): %s", err, log.String())
+	}
+}
