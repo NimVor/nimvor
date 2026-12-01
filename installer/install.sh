@@ -726,7 +726,9 @@ if [[ $AGENT_ONLY -eq 0 ]]; then
     # The short command: "sudo nimvor user:password admin".
     run install -m 0755 -o root -g root "$SRC_DIR/installer/config/nimvor-cli" /usr/local/bin/nimvor
     # Where the source lives, so "sudo nimvor update" finds it wherever it was cloned.
-    if [[ $DRY_RUN -eq 0 ]]; then printf '%s\n' "$SRC_DIR" | install -m 0644 -o root -g root /dev/stdin "$CONF_DIR/source"; else printf '    [dry-run] record the source folder in %s/source\n' "$CONF_DIR"; fi
+    # Written directly, not by piping into install: the install of Ubuntu 26.04 (uutils coreutils) cannot take standard input
+    # as its source and fails with a bare "No such file or directory" when the destination exists, as it does on --reinstall.
+    if [[ $DRY_RUN -eq 0 ]]; then printf '%s\n' "$SRC_DIR" > "$CONF_DIR/source" && chmod 0644 "$CONF_DIR/source" && chown root:root "$CONF_DIR/source"; else printf '    [dry-run] record the source folder in %s/source\n' "$CONF_DIR"; fi
 fi
 if [[ $AGENT_ONLY -eq 0 ]]; then
     run rm -rf "$PREFIX/panel.new"
