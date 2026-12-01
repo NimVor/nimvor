@@ -13,8 +13,15 @@ tiles, chips, application-type cards and window titles, so a card says "Nginx" w
 | malware.png | Malware scanner (ClamAV) | supplied by the project owner (generic icon, not a project mark) |
 | fail2ban.png | Brute-force protection (fail2ban) | supplied by the project owner (generic icon, not a project mark) |
 
-The five files marked "supplied by the project owner" were provided as PNGs (square-padded and scaled to 256 × 256); their licence
-was not stated, so confirm redistribution terms before a release.
+The five files marked "supplied by the project owner" (letsencrypt, memcached, dns, malware, fail2ban) were taken by the project
+owner from [Dashboard Icons](https://dashboardicons.com/icons) and [Flaticon](https://www.flaticon.com/), then square-padded and
+scaled to 256 × 256. Two things to keep straight:
+
+- Dashboard Icons collects the logos of software projects; each logo stays the mark of its owner and is shown here only to name
+  the software (see below).
+- Flaticon's free licence asks for **attribution to the icon's author** on each icon and has conditions on redistributing the
+  files themselves. The author credit of each Flaticon icon is **not recorded yet**: add a line per icon here (file, author,
+  link to its page) and re-check Flaticon's current terms before a release that ships these files.
 
 The marks and names belong to their projects and owners. They are shown only to identify the software NimVor installs and
 manages (nominative use) and say nothing about endorsement. Software without a logo here (Postfix, Dovecot, FTP, the
