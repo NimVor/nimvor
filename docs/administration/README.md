@@ -2041,6 +2041,21 @@ only its own files in `/etc/rspamd/local.d` (existing files there are
 replaced only after confirmation), validates with `rspamadm configtest`
 and restores everything if Rspamd or Postfix does not come back.
 
+*Refuse forged mail from my own domains* (in the same dialog) adds a rule for
+a common abuse: mail that claims to come from a domain hosted on this server
+but was sent by someone else. Such a message scores 8 points (symbol
+`NIMVOR_OWN_DOMAIN_SPOOF`), so with the default scores it is filed into Junk
+and a second hit from another rule refuses it. It is never applied to mail
+sent by a signed-in user, mail sent from this server itself, or mail carrying a
+valid DKIM signature of the sender's domain (or a subdomain of it), so
+newsletters and forwarding services that sign as your domain keep working.
+Only domains delivered here count; a domain set to *remote* or *backup*
+routing is left out. The rule is `/etc/rspamd/local.d/rspamd.lua` and the
+list of domains `nimvor-own-domains.map`, which follows domains you add or
+remove without restarting Rspamd. If a `rspamd.lua` of your own exists, the
+switch asks before replacing it; switching it off empties NimVor's rule and
+leaves a file that is not NimVor's alone.
+
 **Webmail:** *Email → Webmail* installs Roundcube from the distribution's
 packages (its own database setup is skipped) and turns it on for a host
 name, e.g. `webmail.example.com` or the mail host name; point its DNS at

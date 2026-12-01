@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Refuse forged mail from your own domains.** *Email → Spam filter* has a new switch. Mail that claims to come from a domain hosted on this server but arrives from elsewhere without a matching DKIM signature scores 8 points in Rspamd, so it goes to Junk (or is refused with the usual scores). Signed-in users, mail from the server itself and properly signed mail are never affected. NimVor writes its own rule and domain list in Rspamd's `local.d`, validates the configuration before restarting and asks before replacing a `rspamd.lua` of yours. (`mail.spam_configure` takes `own_domain_spoof`.)
+
 ### Changed
 - **A website's PHP settings page is organised in tabs.** *Website → PHP & settings* showed five sections one under the other; they are now tabs: *Version and limits*, *PHP directives*, *Process profile* and *Configuration files* (the address follows the tab, so a reload or a link such as `…/php#php-config` returns to it, and a refused directive reopens its own tab). The version, limits and directives are still one form with one **Save and apply** button, shown on both of its tabs.
 

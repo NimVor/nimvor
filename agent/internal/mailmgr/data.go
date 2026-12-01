@@ -69,6 +69,9 @@ type Spam struct {
 	// Spam Box off (marked mail stays in the inbox).
 	NoFilterDomains []string `json:"no_filter_domains,omitempty"`
 	NoJunkDomains   []string `json:"no_junk_domains,omitempty"`
+	// OwnDomainSpoof marks mail that uses a domain hosted here as its sender but did not come from it
+	// (see antispoof.go).
+	OwnDomainSpoof bool `json:"own_domain_spoof,omitempty"`
 }
 
 // Domain is a hosted mail domain.
