@@ -22,6 +22,10 @@ const (
 	antiSpoofScore  = "8.0"
 )
 
+// luaMarker is the marker as a Lua comment ("#" starts no comment in Lua, and Rspamd's loader rejects it). It still
+// contains spamMarker, so the file is recognised as NimVor's.
+const luaMarker = "-- " + spamMarker
+
 // ownDomains is the content of the domains map: the hosted domains that are delivered on this server.
 func ownDomains(d Data) string {
 	var names []string
@@ -41,7 +45,7 @@ func ownDomains(d Data) string {
 // antiSpoofLua is the rule. A message is flagged only when its From domain is hosted here and it was neither
 // sent by an authenticated user, nor from this machine, nor DKIM-signed by an aligned domain.
 func antiSpoofLua() string {
-	return spamMarker + `
+	return luaMarker + `
 local own = rspamd_config:add_map({
   type = 'set',
   url = '/etc/rspamd/local.d/` + ownDomainsMap + `',
