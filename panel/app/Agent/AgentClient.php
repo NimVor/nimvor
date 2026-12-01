@@ -37,7 +37,7 @@ class AgentClient
      *
      * @param array<string, mixed> $params
      */
-    public function call(string $action, array $params = [], ?int $timeoutSeconds = null): mixed
+    public function call(string $action, #[\SensitiveParameter] array $params = [], ?int $timeoutSeconds = null): mixed
     {
         if (!preg_match(self::ACTION_PATTERN, $action)) {
             throw new \InvalidArgumentException("Invalid agent action name {$action}");

@@ -29,7 +29,7 @@ final class RemoteTransport implements AgentTransport
         return (bool) preg_match('#^sha256//[A-Za-z0-9+/]{43}=$#', $pin);
     }
 
-    public function request(string $method, string $path, ?string $body, string $token, int $timeoutSeconds): AgentHttpResponse
+    public function request(string $method, string $path, #[\SensitiveParameter] ?string $body, #[\SensitiveParameter] string $token, int $timeoutSeconds): AgentHttpResponse
     {
         if (!self::validUrl($this->baseUrl) || !self::validPin($this->pin)) {
             throw new AgentUnavailableException('The remote server is not configured correctly.', 'Its address or certificate pin is invalid.', 'Edit the server under Servers.', 'agent_unavailable');

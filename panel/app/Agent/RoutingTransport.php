@@ -28,7 +28,7 @@ final class RoutingTransport implements AgentTransport
         $this->remoteFactory = $remoteFactory ?? static fn (string $url, string $pin): AgentTransport => new RemoteTransport($url, $pin);
     }
 
-    public function request(string $method, string $path, ?string $body, string $token, int $timeoutSeconds): AgentHttpResponse
+    public function request(string $method, string $path, #[\SensitiveParameter] ?string $body, #[\SensitiveParameter] string $token, int $timeoutSeconds): AgentHttpResponse
     {
         $id = $this->server->id();
         if ($id === 1) {

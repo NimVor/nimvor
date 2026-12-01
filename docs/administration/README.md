@@ -821,14 +821,35 @@ A kernel update installed by `apt`/`dnf` only takes effect after a restart, so U
 security fixes to the *running* kernel without one. *Server → Server settings → Live kernel patching* shows which
 service is in charge and whether it covers the running kernel (`server.livepatch`, read-only):
 
+**NimVor never installs, downloads, upgrades or removes a live patching client.** The administrator installs and removes
+KernelCare, Canonical Livepatch and kpatch by following each provider's official instructions. NimVor detects the client,
+reads its status, and (for Livepatch and KernelCare) hands the administrator's token or key to the client that is already
+installed. When a client is missing, the page says so, names the provider's official documentation and links it
+(Canonical: ubuntu.com/security/livepatch; TuxCare: docs.tuxcare.com; Red Hat: docs.redhat.com - the links point at the
+vendors' sites and the exact pages were not verified), shows no token form, and the enable action refuses with the same
+instructions. No setup, update, registration or status check runs a package manager, `snap` or an installer script for a
+provider; the agent's command allowlist does not contain `snap` at all and a test fails if any source names such a command.
+
 * **KernelCare (TuxCare)** - detected through `kcarectl --info` (`kpatch-state: patch is applied` for the
-  running kernel). NimVor does **not** install it (that is TuxCare's installer and a paid licence; the agent never
-  pipes a script from the internet into a shell). Once it is installed, an administrator registers the key
-  here (`kcarectl --register`, then `--update`) and can fetch patches now.
-* **Canonical Livepatch (Ubuntu)** - detected through `canonical-livepatch status`. On Ubuntu with snapd an
-  administrator can install it (`snap install canonical-livepatch`) and enable it with an Ubuntu Pro token (free for
-  personal use on up to five machines) - a job; the token is never logged, audited or kept.
-* **kpatch (Red Hat family)** - reported only (`kpatch list`); patch modules come from the distribution.
+  running kernel). Once the administrator has installed it, they register the key here (`kcarectl --register`, then
+  `--update`) and can ask it to fetch patches now (`kcarectl --update`: KernelCare's own client fetching its own patches;
+  NimVor downloads nothing itself). *Update patches now* is offered, and the action accepts, only when KernelCare is installed
+  **and** has reported a patch state (an unregistered client reports none; this signal is not verified against TuxCare's
+  documentation). The command has a fixed shape and carries no credential. The answer is the client's own: what it printed
+  (secret-looking values removed), its state before and after, and **confirmed** only when KernelCare, asked again, says
+  patches are applied for the running kernel. A clean exit alone is reported as "finished, not confirmed"; a failure is
+  reported as a failure and nothing is assumed applied. The audit record keeps only whether it was confirmed. NimVor cannot
+  know every value a client might print, so a credential that a client itself echoed in an unusual form could appear in the
+  output shown to the administrator (not in the audit log); that behaviour of `kcarectl` is not verified.
+* **Canonical Livepatch (Ubuntu)** - detected through `canonical-livepatch status`. Once the administrator has installed
+  the client, they enable it with an Ubuntu Pro token (`canonical-livepatch enable`, a job).
+* **kpatch (Red Hat family)** - reported only (`kpatch list`); patch modules come from the distribution and are installed,
+  updated and removed by the administrator.
+
+Other ways a provider package can change on a server, outside this feature: the generic *Packages* page installs only
+NimVor's allowlisted components (none of these clients is on it), but *install all updates* (`packages.upgrade`, also the
+unattended-updates setting) upgrades whatever pending updates the system's package manager lists, which includes a provider
+package the administrator installed through a repository. That is a system-wide update, not a NimVor action on a provider.
 
 A service counts as covering the kernel only when its patches are for the running kernel (the version in
 `uname -r`). When it covers it **and** only kernel packages ask for the restart (`linux-image*`, `linux-base`,
@@ -836,8 +857,70 @@ A service counts as covering the kernel only when its patches are for the runnin
 **optional**. If any other package (libc, systemd ...) asks for it, or the patches are not for this kernel, the
 restart is still shown as needed. The new kernel is used after the next restart either way.
 
+**Provider status in nine states.** Each provider is shown in one of: *Not installed*, *Installed but disabled*, *Enabled but
+not registered*, *Registered but disconnected*, *Connected and operational*, *Patch available*, *Patch applied*,
+*Unsupported kernel* or *Provider error*. A state is only named from facts the provider itself reported
+(`sysmgr.Observation`: a fact that was not read is "unknown" and never counts as true), so NimVor never says patching is
+active, or that a provider is connected, unless something confirmed it. When nothing was confirmed the provider shows
+**"Installed; status not confirmed by the provider"** and protects nothing as far as NimVor is concerned. Only *Patch applied*
+counts as protecting the running kernel.
+
+**Provider-specific reading is not complete, and the page says so.** Today the existing detection (see above) can
+establish *installed* and *patches applied for the running kernel*. The other states, and the provider information rows
+*client version, connection, last successful check, last applied patch, CVEs addressed, unapplied or unsupported security
+updates*, need each client's own output to be read. That has not been implemented or verified against the vendors'
+documentation, so those rows show **"Not reported by NimVor yet"** (never "none") and are listed in each provider's
+`unverified` field. The OS compatibility matrix (Ubuntu 22.04/24.04, AlmaLinux 8/9/10, Rocky Linux 9/10, RHEL 8/9/10) is
+likewise not asserted: no page claims a provider works on a distribution.
+
+**Kernel and restart intelligence** (`server.livepatch` → `kernel`; nothing here restarts the server):
+
+* the **running kernel** (`/proc/sys/kernel/osrelease`) against the **newest bootable kernel of the same kind**. A kernel
+  counts only when the **package database** lists it as installed (`dpkg-query` state `ii`: `rc` and `iU` entries are
+  ignored; `rpm -q kernel-core kernel`) **and** its image (`vmlinuz-*`) and initial ramdisk are in `/boot`. A leftover image
+  of a removed kernel, a package whose image is missing and a kernel without a ramdisk are listed with a note and are never
+  "the newest". Rescue images, `.hmac`/`.old`/`.sig`/`.dpkg-*` files and anything not named like a kernel version are
+  skipped. "Kind" means `-generic` against `-aws` against `-lowlatency`; a Red Hat z-stream (`el9_4` → `el9_5`) is the same
+  kind. If the package database lists no kernel at all (a kernel that is not a package), the `/boot` files are shown
+  **marked unconfirmed**. The running kernel not being provided by an installed package is reported;
+* **kernel updates waiting** (kernel packages among the pending updates, not yet installed);
+* the operating system's own **restart indicators**: `/run/reboot-required` and its package list on the Debian family,
+  `needs-restarting -r` (exit status 1) on the Red Hat family. Each indicator says whether it **could be read**. On the
+  Debian family the file is written by `update-notifier-common`'s hooks: Ubuntu has it, plain Debian and minimal images may
+  not, and then a missing file proves nothing. On the Red Hat family `needs-restarting` comes with `dnf-utils` and may be
+  absent. When no indicator that covers causes other than the kernel could be read, a kernel-only picture is **not trusted**:
+  the reason *other_causes_unknown* is added and the restart is *required*, never *optional*; and when nothing is flagged
+  the page lists the caveat instead of implying everything was checked;
+* a **restart level**: *none* (nothing asks for one), *optional* or *required*, each with its reasons. It is *optional*
+  only when every reason is the kernel and a provider is in the *Patch applied* state for the running kernel. Any other
+  reason (another package, a restart whose cause the system does not state, `needs-restarting`) makes it *required*, and
+  with no confirmed provider a kernel that is behind is *required*. Live patching closes kernel security holes; it
+  does not replace a restart, and the page says the new kernel is only used after one.
+
+**What was and was not verified (review of this feature).** Verified on a real Ubuntu 24.04 host: the `dpkg-query` output
+format and its exit status (1 when one pattern matches nothing, still printing the others; `rc`/`iU` listed), and that a
+transient unit named after its command line would expose arguments in the journal (now fixed, see below). Covered by
+simulated host fixtures only, **not run on real hosts**: Debian, AlmaLinux 8/9/10, Rocky Linux 9/10, RHEL 8/9/10 (the
+`rpm -q` version format, `needs-restarting -r` exit status 1 = restart needed, which package provides the kernel on each),
+and Ubuntu 22.04. **Not read:** the GRUB default entry, so "newest bootable kernel" is the newest one installed, which is
+not always the one the next start picks; a custom kernel that is not a package is only seen in `/boot`. Provider-specific
+output (what each client prints, supported kernels per provider) and all vendor support claims remain unverified.
+
+**Credentials.** A token or key is passed only to the provider's own client, as the argument that client takes, through
+`execx.RunRedacted`: whatever the client prints, an error built from it and anything streamed to the job log has every
+copy of the secret replaced with `[hidden]` (also when it is split across two writes). It is never audited (the audit
+record holds the provider only), logged or stored by NimVor, and the form is a password field with autocomplete off.
+The transient unit gets a fixed description so the argument never appears there or in the journal's unit message, and
+the panel marks the agent client's parameters `#[\SensitiveParameter]` so a token is replaced in stack traces it logs.
+**Residual exposure (not protected against):** while the client runs, the argument is in `/proc/<pid>/cmdline` and in the
+unit's `ExecStart` property; **root can always read both**, and other accounts can read the command line unless `/proc` is
+mounted with `hidepid` (the page shows what the server does, and says when it cannot tell). Reading the key from standard
+input, a file or an environment variable depends on what each client supports; none is verified from vendor documentation
+or real client output, so none is used, and each provider's `credential` field says `verified: false`. kpatch handles no
+credential. NimVor does not claim a credential is protected from root-level inspection.
+
 Privilege: these commands run as root in a transient unit, like a package transaction, and only in these exact
-shapes: `snap install canonical-livepatch`, `canonical-livepatch status|enable <token>`,
+shapes: `canonical-livepatch status|enable <token>`,
 `kcarectl --info|--update|--uname|--register <key>`, `kpatch list`. A token or key must be letters, digits, `-` and
 `_` (8-128 characters), so it can never be read as an option.
 

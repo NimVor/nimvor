@@ -79,8 +79,25 @@ const OUT = process.env.E2E_OUT || '/tmp';
     // --- Nginx chip
     const chip = page.locator('.nim-svc:has-text("Nginx")');
     if (await chip.count()) {
-      await chip.first().hover();
-      await page.waitForSelector('.nim-hovercard', { timeout: 15000 });
+      // The card opens on "mouseover", which the browser only sends when the pointer enters the chip from outside: if it already
+      // rests over it (where the previous click or the closing window left it), hover() sends nothing. So move away first, and
+      // try once more before failing; a failure says what the page looked like.
+      let card = false;
+      for (let attempt = 1; attempt <= 2 && !card; attempt++) {
+        await page.mouse.move(2, 2);
+        await page.waitForTimeout(300);
+        await chip.first().hover();
+        card = await page.waitForSelector('.nim-hovercard', { timeout: attempt === 1 ? 6000 : 15000 }).then(() => true, () => false);
+      }
+      if (!card) {
+        const info = await page.evaluate(() => {
+          const c = Array.from(document.querySelectorAll('.nim-svc')).find(x => /Nginx/.test(x.textContent));
+          const r = c ? c.getBoundingClientRect() : null;
+          const at = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+          return { chip: c ? c.outerHTML.slice(0, 240) : null, rect: r && [r.left, r.top, r.width, r.height], elementAtChip: at && (at.className || at.tagName), backdrops: document.querySelectorAll('.modal-backdrop').length, modalOpen: document.body.classList.contains('modal-open'), hovercards: document.querySelectorAll('.nim-hovercard').length };
+        }).catch(e => ({ error: String(e) }));
+        throw new Error('hovering the Nginx chip did not open its card: ' + JSON.stringify(info));
+      }
       step('hovering the Nginx chip shows its state');
       await chip.first().click();
       await page.waitForSelector(dlg + ' .modal-header', { timeout: 10000 });

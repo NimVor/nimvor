@@ -97,12 +97,23 @@ final class OperationsOverviewService
             throw new AgentException('Updates unavailable');
         }
         $sys = $this->read('server.settings');
-        // A restart that only the kernel asks for can be covered by live patching: look at that service only then.
+        // A restart can be softened by live patching only when the kernel alone asks for it and a provider confirms patches for
+        // the running kernel: the agent decides (kernel.reboot.level: none, optional or required, with the reasons) and this
+        // only shows it. An older agent without that answer keeps the earlier rule (kernel-only restart + a covering provider).
         $live = null;
-        if ($sys !== null && !empty($sys['reboot_required']) && !empty($sys['reboot_kernel_only'])) {
+        $level = null;
+        $reasons = [];
+        if ($sys !== null && !empty($sys['reboot_required'])) {
             $lp = $this->read('server.livepatch', 60);
-            if ($lp !== null && !empty($lp['covered'])) {
-                $by = array_values(array_filter((array) ($lp['providers'] ?? []), static fn ($p): bool => is_array($p) && ($p['id'] ?? '') === ($lp['provider'] ?? '')));
+            $rb = $lp === null ? null : ($lp['kernel']['reboot'] ?? null);
+            $by = $lp === null ? [] : array_values(array_filter((array) ($lp['providers'] ?? []), static fn ($p): bool => is_array($p) && ($p['id'] ?? '') === ($lp['provider'] ?? '')));
+            if (is_array($rb)) {
+                $level = (string) ($rb['level'] ?? '');
+                $reasons = array_slice(array_map(static fn ($r): string => (string) ($r['text'] ?? ''), (array) ($rb['reasons'] ?? [])), 0, 2);
+                if ($level === 'optional') {
+                    $live = ['provider' => (string) ($lp['provider'] ?? ''), 'label' => (string) ($by[0]['label'] ?? 'Live patching')];
+                }
+            } elseif ($lp !== null && !empty($sys['reboot_kernel_only']) && !empty($lp['covered'])) {
                 $live = ['provider' => (string) ($lp['provider'] ?? ''), 'label' => (string) ($by[0]['label'] ?? 'Live patching')];
             }
         }
@@ -113,6 +124,8 @@ final class OperationsOverviewService
             'index_refreshed' => (string) ($u['index_refreshed'] ?? ''),
             'reboot_required' => $sys === null ? null : !empty($sys['reboot_required']),
             'live_patch' => $live,
+            'reboot_level' => $level,
+            'reboot_reasons' => $reasons,
             'reboot_by' => $sys === null ? [] : array_slice(array_map('strval', (array) ($sys['reboot_required_by'] ?? [])), 0, 4),
         ];
     }
