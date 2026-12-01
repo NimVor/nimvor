@@ -33,18 +33,43 @@ final class LivePatchTest extends HttpTestCase
         return $this->request('GET', '/server')->body();
     }
 
-    public function testNotInstalledShowsTheHintAndALivepatchSetupForm(): void
+    public function testAMissingClientShowsInstructionsAndALinkNeverAnInstallButton(): void
     {
         $this->login('admin');
         $body = $this->page(['reboot_required' => true, 'reboot_kernel_only' => true, 'reboot_required_by' => ['linux-image-6.8.0-151-generic']], ['covered' => false, 'provider' => '', 'running_kernel' => '6.8.0-60-generic', 'providers' => [
-            ['id' => 'kernelcare', 'label' => 'KernelCare (TuxCare)', 'installed' => false, 'active' => false, 'state' => '', 'set_up_hint' => 'Install KernelCare with TuxCare\'s installer', 'can_set_up' => false],
-            ['id' => 'livepatch', 'label' => 'Canonical Livepatch (Ubuntu)', 'installed' => false, 'active' => false, 'state' => '', 'can_set_up' => true, 'set_up_hint' => 'Needs an Ubuntu Pro token'],
+            ['id' => 'kernelcare', 'label' => 'KernelCare (TuxCare)', 'installed' => false, 'active' => false, 'state' => '', 'set_up_hint' => 'KernelCare is not installed. NimVor does not install or remove it: follow TuxCare\'s official instructions.', 'docs_url' => 'https://docs.tuxcare.com/', 'can_set_up' => false],
+            ['id' => 'livepatch', 'label' => 'Canonical Livepatch (Ubuntu)', 'installed' => false, 'active' => false, 'state' => '', 'can_set_up' => false, 'docs_url' => 'https://ubuntu.com/security/livepatch', 'set_up_hint' => 'The Canonical Livepatch client is not installed. NimVor does not install or remove it: follow Canonical\'s official instructions.'],
         ]]);
-        foreach (['Live kernel patching', 'not active', 'Only the kernel asks for it', 'name="provider" value="livepatch"', 'Install and enable', 'Install KernelCare with TuxCare'] as $want) {
+        foreach (['Live kernel patching', 'not active', 'Only the kernel asks for it', 'NimVor does not install or remove it', 'data-lp-install-help="livepatch"', 'data-lp-install-help="kernelcare"', 'href="https://ubuntu.com/security/livepatch"', 'href="https://docs.tuxcare.com/"', 'Official documentation'] as $want) {
             self::assertStringContainsString($want, $body, $want);
         }
-        self::assertStringNotContainsString('name="provider" value="kernelcare"', $body, 'KernelCare cannot be set up before it is installed');
+        self::assertStringNotContainsString('name="provider" value="kernelcare"', $body, 'no form before the client is installed');
+        self::assertStringNotContainsString('name="provider" value="livepatch"', $body, 'no form before the client is installed');
+        self::assertStringNotContainsString('Install and enable', $body);
+        self::assertStringNotContainsString('type="password" name="token"', $body);
+    }
+
+    public function testAnInstalledClientShowsTheTokenFormWithEnable(): void
+    {
+        $this->login('admin');
+        $body = $this->page(['reboot_required' => false], ['covered' => false, 'provider' => '', 'running_kernel' => '6.8.0-60-generic', 'providers' => [
+            ['id' => 'livepatch', 'label' => 'Canonical Livepatch (Ubuntu)', 'installed' => true, 'active' => false, 'state' => 'not set up (no token yet)', 'can_set_up' => true],
+        ]]);
+        self::assertStringContainsString('name="provider" value="livepatch"', $body);
         self::assertStringContainsString('type="password" name="token"', $body, 'the token is not shown on screen');
+        self::assertStringContainsString('>Enable<', $body);
+        self::assertStringNotContainsString('Install and enable', $body);
+        self::assertStringNotContainsString('data-lp-install-help', $body);
+    }
+
+    public function testADocsLinkIsOnlyRenderedForHttps(): void
+    {
+        $this->login('admin');
+        $body = $this->page(['reboot_required' => false], ['covered' => false, 'provider' => '', 'running_kernel' => '', 'providers' => [
+            ['id' => 'kpatch', 'label' => 'kpatch', 'installed' => false, 'active' => false, 'state' => '', 'can_set_up' => false, 'set_up_hint' => 'kpatch is not installed.', 'docs_url' => 'javascript:alert(1)'],
+        ]]);
+        self::assertStringContainsString('kpatch is not installed.', $body);
+        self::assertStringNotContainsString('javascript:', $body);
     }
 
     public function testCoveredKernelMakesTheRestartOptional(): void

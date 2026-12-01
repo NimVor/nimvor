@@ -29,8 +29,11 @@ type LiveProvider struct {
 	State     string `json:"state"`     // what the service itself says
 	Kernel    string `json:"kernel"`    // the kernel the patches are built for
 	Detail    string `json:"detail"`
-	CanSetUp  bool   `json:"can_set_up"` // NimVor can switch it on here (Livepatch on Ubuntu with snapd; KernelCare once installed)
+	CanSetUp  bool   `json:"can_set_up"` // the client is installed, so NimVor can hand it a token or key. NimVor never installs one.
 	SetUpHint string `json:"set_up_hint,omitempty"`
+	// Installing and removing the client is the administrator's job. When it is missing the page says so and links the
+	// provider's own documentation (DocsURL: the vendor's site; the exact page and its instructions are the vendor's).
+	DocsURL string `json:"docs_url,omitempty"`
 
 	// The provider's status in the nine-state model (empty: installed, but nothing was confirmed) and what was read from it.
 	// Anything that is empty was not reported: NimVor's provider-specific reading of these is not implemented or not yet
@@ -277,7 +280,8 @@ func ReadLivePatch(ctx context.Context, env *host.Env) LivePatch {
 			}
 		}
 	} else {
-		kc.SetUpHint = "Install KernelCare with TuxCare's installer (see their documentation), then come back here to register the key."
+		kc.SetUpHint = "KernelCare is not installed. NimVor does not install or remove it: follow TuxCare's official instructions to install it, then come back here to register the key."
+		kc.DocsURL = docsKernelCare
 	}
 	add(kc)
 	// Canonical Livepatch
@@ -291,11 +295,12 @@ func ReadLivePatch(ctx context.Context, env *host.Env) LivePatch {
 		if st == "" {
 			cl.State = "not set up (no token yet)"
 		}
-	case isUbuntu(env) && env.Runner.Available("snap"):
-		cl.CanSetUp = true
-		cl.SetUpHint = "Needs an Ubuntu Pro token (free for personal use on up to five machines): https://ubuntu.com/pro"
+	case isUbuntu(env):
+		cl.SetUpHint = "The Canonical Livepatch client is not installed. NimVor does not install or remove it: follow Canonical's official instructions to install it, then come back here to enable it with your Ubuntu Pro token."
+		cl.DocsURL = docsLivepatch
 	default:
-		cl.SetUpHint = "Only on Ubuntu with snapd."
+		cl.SetUpHint = "Canonical Livepatch is for Ubuntu."
+		cl.DocsURL = docsLivepatch
 	}
 	add(cl)
 	// kpatch
@@ -303,7 +308,10 @@ func ReadLivePatch(ctx context.Context, env *host.Env) LivePatch {
 	if kp.Installed {
 		out, _ := env.Runner.Run(ctx, "kpatch", "list")
 		kp.Active, kp.State = ParseKpatch(string(out))
-		kp.Detail = "Patch modules come from your distribution's subscription; NimVor only reports them."
+		kp.Detail = "Patch modules come from your distribution's subscription; NimVor only reports them. It does not install, update or remove them."
+	} else {
+		kp.SetUpHint = "kpatch is not installed. NimVor does not install or remove it: follow your distribution's official documentation if you want it."
+		kp.DocsURL = docsKpatch
 	}
 	add(kp)
 	return lp
@@ -326,11 +334,19 @@ func ReadLivePatchWithKernel(ctx context.Context, env *host.Env) LivePatch {
 	return lp
 }
 
+// The vendors' own documentation. These point at the vendors' sites; NimVor does not copy their instructions (they change),
+// and the exact pages were not fetched from this review environment.
+const (
+	docsLivepatch  = "https://ubuntu.com/security/livepatch"
+	docsKernelCare = "https://docs.tuxcare.com/"
+	docsKpatch     = "https://docs.redhat.com/"
+)
+
 func registerLivePatch(r *actions.Registry, env *host.Env) {
 	r.Register(actions.Action{Name: "server.livepatch", Description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, its status in nine states, whether it covers the running kernel, what can be set up, and the kernel and restart picture (running and installed kernels, kernel updates waiting, restart required / optional / not needed and why).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return ReadLivePatchWithKernel(ctx, env), nil
 	}})
-	r.Register(actions.Action{Name: "server.livepatch_enable", Mutating: true, Description: "Switch live kernel patching on (a job): Canonical Livepatch is installed (snap) and enabled with the Ubuntu Pro token; for KernelCare the licence key is registered. The token or key is never logged.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "server.livepatch_enable", Mutating: true, Description: "Switch live kernel patching on (a job): hand the Ubuntu Pro token to the installed Canonical Livepatch client, or the licence key to the installed KernelCare client. NimVor never installs, downloads or removes a provider client; it refuses when the client is missing. The token or key is never logged.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Provider string `json:"provider"`
 			Token    string `json:"token"`
@@ -347,12 +363,12 @@ func registerLivePatch(r *actions.Registry, env *host.Env) {
 			if !isUbuntu(env) {
 				return nil, actions.Conflict("Canonical Livepatch is for Ubuntu.")
 			}
-			if !env.Runner.Available("canonical-livepatch") && !env.Runner.Available("snap") {
-				return nil, actions.Conflict("snapd is not installed, so Canonical's Livepatch client cannot be installed.")
+			if !env.Runner.Available("canonical-livepatch") {
+				return nil, actions.Conflict("The Canonical Livepatch client is not installed. NimVor does not install it: install it by following Canonical's official instructions (" + docsLivepatch + "), then enable it here.")
 			}
 		case "kernelcare":
 			if !env.Runner.Available("kcarectl") {
-				return nil, actions.Conflict("KernelCare is not installed on this server. Install it with TuxCare's installer first.")
+				return nil, actions.Conflict("KernelCare is not installed on this server. NimVor does not install it: follow TuxCare's official instructions (" + docsKernelCare + "), then register the key here.")
 			}
 		default:
 			return nil, actions.InvalidParams("provider: kernelcare or livepatch")
@@ -378,11 +394,7 @@ func enableLivePatch(ctx context.Context, env *host.Env, log io.Writer, provider
 	switch provider {
 	case "livepatch":
 		if !env.Runner.Available("canonical-livepatch") {
-			fmt.Fprintln(log, "Installing Canonical's Livepatch client (snap install canonical-livepatch)…")
-			if out, err := env.Runner.Run(ctx, "snap", "install", "canonical-livepatch"); err != nil {
-				fmt.Fprint(log, host.Output(out))
-				return actions.Failed("The Livepatch client could not be installed.", "")
-			}
+			return actions.Conflict("The Canonical Livepatch client is not installed; NimVor does not install it.")
 		}
 		fmt.Fprintln(log, "Enabling Livepatch with the token…")
 		// The token is handed to the provider's own client as its argument and goes nowhere else: RunRedacted removes it from

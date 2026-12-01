@@ -115,7 +115,7 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
     <div class="card mb-3" id="livepatch">
         <div class="card-header"><i class="bi bi-shield-check me-1"></i>Live kernel patching<?= !empty($livepatch['covered']) ? ' <span class="badge text-bg-success">active</span>' : ' <span class="badge text-bg-secondary">not active</span>' ?></div>
         <div class="card-body">
-            <p class="small text-body-secondary">A kernel update installed on disk only takes effect after a restart. A live patching service applies the same security fixes to the <em>running</em> kernel<?= ($livepatch['running_kernel'] ?? '') !== '' ? ' (<span class="font-monospace">' . e((string) $livepatch['running_kernel']) . '</span>)' : '' ?> without one. NimVor uses it to tell you a restart is optional; it never installs a patching tool of its own.</p>
+            <p class="small text-body-secondary">A kernel update installed on disk only takes effect after a restart. A live patching service applies the same security fixes to the <em>running</em> kernel<?= ($livepatch['running_kernel'] ?? '') !== '' ? ' (<span class="font-monospace">' . e((string) $livepatch['running_kernel']) . '</span>)' : '' ?> without one. NimVor uses it to tell you a restart is optional; you install and remove the patching client yourself, following the provider's official instructions.</p>
             <?php if (!empty($livepatch['kernel'])): $kn = $livepatch['kernel']; ?>
             <div class="row g-2 small mb-3" id="kernel-status">
                 <div class="col-sm-4"><div class="nim-muted">Running kernel</div><div class="font-monospace"><?= ($kn['running'] ?? '') !== '' ? e((string) $kn['running']) : '<span class="nim-muted">unknown (not readable)</span>' ?></div></div>
@@ -154,12 +154,12 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
                     </details>
                     <?php endif; ?>
                     <?php if (!empty($lp['detail'])): ?><div class="small text-body-secondary"><?= e((string) $lp['detail']) ?></div><?php endif; ?>
-                    <?php if (!empty($lp['set_up_hint']) && !$lp['installed']): ?><div class="small text-body-secondary"><?= e((string) $lp['set_up_hint']) ?></div><?php endif; ?>
-                    <?php if ($canManage && !empty($lp['can_set_up']) && in_array($lp['id'], ['livepatch', 'kernelcare'], true) && !$lp['active']): ?>
+                    <?php if (!empty($lp['set_up_hint']) && !$lp['installed']): ?><div class="small text-body-secondary" data-lp-install-help="<?= e((string) $lp['id']) ?>"><?= e((string) $lp['set_up_hint']) ?><?php if (!empty($lp['docs_url']) && preg_match('#^https://#', (string) $lp['docs_url'])): ?> <a href="<?= e((string) $lp['docs_url']) ?>" target="_blank" rel="noopener noreferrer">Official documentation <i class="bi bi-box-arrow-up-right"></i></a><?php endif; ?></div><?php endif; ?>
+                    <?php if ($canManage && !empty($lp['installed']) && !empty($lp['can_set_up']) && in_array($lp['id'], ['livepatch', 'kernelcare'], true) && !$lp['active']): ?>
                     <form class="row g-2 mt-1" method="post" action="<?= e($this->url('server.livepatch')) ?>" data-nim-busy autocomplete="off">
                         <?= $this->csrfField() ?><input type="hidden" name="provider" value="<?= e((string) $lp['id']) ?>">
                         <div class="col-md-8"><input class="form-control form-control-sm font-monospace" type="password" name="token" required minlength="8" maxlength="128" placeholder="<?= $lp['id'] === 'livepatch' ? 'Ubuntu Pro token' : 'KernelCare licence key' ?>" aria-label="<?= $lp['id'] === 'livepatch' ? 'Ubuntu Pro token' : 'KernelCare licence key' ?>" autocomplete="off"></div>
-                        <div class="col-md-4"><button class="btn btn-sm btn-primary w-100"><?= $lp['id'] === 'livepatch' ? ($lp['installed'] ? 'Enable' : 'Install and enable') : 'Register key' ?></button></div>
+                        <div class="col-md-4"><button class="btn btn-sm btn-primary w-100"><?= $lp['id'] === 'livepatch' ? 'Enable' : 'Register key' ?></button></div>
                     </form>
                     <?php endif; ?>
                     <?php if ($canManage && $lp['id'] === 'kernelcare' && $lp['installed'] && $lp['active']): ?>
@@ -178,7 +178,7 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
                     <?php if (array_key_exists('process_list_hidden', $cred) && $cred['process_list_hidden'] === false): ?><li>Other accounts on this server can read a command's arguments while it runs: the process list is not hidden from them.</li><?php elseif (!array_key_exists('process_list_hidden', $cred) || $cred['process_list_hidden'] === null): ?><li>Whether the process list is hidden from other accounts could not be read.</li><?php endif; ?>
                 </ul>
             </div>
-            <p class="small text-body-secondary mb-0">KernelCare is a paid TuxCare service that you install with their installer; Canonical Livepatch is free for up to five machines with an Ubuntu Pro token.</p>
+            <p class="small text-body-secondary mb-0">NimVor never installs, downloads or removes a provider's client: you do that, following the provider's own instructions. KernelCare is a paid TuxCare service; Canonical Livepatch needs an Ubuntu Pro token.</p>
         </div>
     </div>
     <?php endif; ?>

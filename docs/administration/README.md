@@ -821,14 +821,28 @@ A kernel update installed by `apt`/`dnf` only takes effect after a restart, so U
 security fixes to the *running* kernel without one. *Server → Server settings → Live kernel patching* shows which
 service is in charge and whether it covers the running kernel (`server.livepatch`, read-only):
 
+**NimVor never installs, downloads, upgrades or removes a live patching client.** The administrator installs and removes
+KernelCare, Canonical Livepatch and kpatch by following each provider's official instructions. NimVor detects the client,
+reads its status, and (for Livepatch and KernelCare) hands the administrator's token or key to the client that is already
+installed. When a client is missing, the page says so, names the provider's official documentation and links it
+(Canonical: ubuntu.com/security/livepatch; TuxCare: docs.tuxcare.com; Red Hat: docs.redhat.com - the links point at the
+vendors' sites and the exact pages were not verified), shows no token form, and the enable action refuses with the same
+instructions. No setup, update, registration or status check runs a package manager, `snap` or an installer script for a
+provider; the agent's command allowlist does not contain `snap` at all and a test fails if any source names such a command.
+
 * **KernelCare (TuxCare)** - detected through `kcarectl --info` (`kpatch-state: patch is applied` for the
-  running kernel). NimVor does **not** install it (that is TuxCare's installer and a paid licence; the agent never
-  pipes a script from the internet into a shell). Once it is installed, an administrator registers the key
-  here (`kcarectl --register`, then `--update`) and can fetch patches now.
-* **Canonical Livepatch (Ubuntu)** - detected through `canonical-livepatch status`. On Ubuntu with snapd an
-  administrator can install it (`snap install canonical-livepatch`) and enable it with an Ubuntu Pro token (free for
-  personal use on up to five machines) - a job; the token is never logged, audited or kept.
-* **kpatch (Red Hat family)** - reported only (`kpatch list`); patch modules come from the distribution.
+  running kernel). Once the administrator has installed it, they register the key here (`kcarectl --register`, then
+  `--update`) and can ask it to fetch patches now (`kcarectl --update`: KernelCare's own client fetching its own patches;
+  NimVor downloads nothing itself).
+* **Canonical Livepatch (Ubuntu)** - detected through `canonical-livepatch status`. Once the administrator has installed
+  the client, they enable it with an Ubuntu Pro token (`canonical-livepatch enable`, a job).
+* **kpatch (Red Hat family)** - reported only (`kpatch list`); patch modules come from the distribution and are installed,
+  updated and removed by the administrator.
+
+Other ways a provider package can change on a server, outside this feature: the generic *Packages* page installs only
+NimVor's allowlisted components (none of these clients is on it), but *install all updates* (`packages.upgrade`, also the
+unattended-updates setting) upgrades whatever pending updates the system's package manager lists, which includes a provider
+package the administrator installed through a repository. That is a system-wide update, not a NimVor action on a provider.
 
 A service counts as covering the kernel only when its patches are for the running kernel (the version in
 `uname -r`). When it covers it **and** only kernel packages ask for the restart (`linux-image*`, `linux-base`,
@@ -899,7 +913,7 @@ or real client output, so none is used, and each provider's `credential` field s
 credential. NimVor does not claim a credential is protected from root-level inspection.
 
 Privilege: these commands run as root in a transient unit, like a package transaction, and only in these exact
-shapes: `snap install canonical-livepatch`, `canonical-livepatch status|enable <token>`,
+shapes: `canonical-livepatch status|enable <token>`,
 `kcarectl --info|--update|--uname|--register <key>`, `kpatch list`. A token or key must be letters, digits, `-` and
 `_` (8-128 characters), so it can never be read as an option.
 

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -337,5 +338,100 @@ func TestKernelCarePatchForAnotherKernelIsNotProtection(t *testing.T) {
 	res, _ = call(t, r2, "server.livepatch", `{}`)
 	if lp := res.(LivePatch); !lp.Covered || lp.Provider != "kernelcare" {
 		t.Errorf("%+v", lp)
+	}
+}
+
+// NimVor never installs, downloads or removes a provider's client: a missing client gets instructions and a link, and no
+// action runs a package or snap command.
+func TestAMissingClientGetsInstructionsAndNeverAnInstall(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-45-generic", nil)
+	h.Runner.Unavailable["canonical-livepatch"], h.Runner.Unavailable["kcarectl"], h.Runner.Unavailable["kpatch"] = true, true, true
+	res, err := call(t, r, "server.livepatch", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lp := res.(LivePatch)
+	for id, docs := range map[string]string{"livepatch": docsLivepatch, "kernelcare": docsKernelCare, "kpatch": docsKpatch} {
+		p := provider(lp, id)
+		if p.Installed || p.CanSetUp || p.DocsURL != docs || !strings.Contains(p.SetUpHint, "does not install") || p.StateCode != StateNotInstalled {
+			t.Errorf("%s: %+v", id, p)
+		}
+	}
+	for _, body := range []string{`{"provider":"livepatch","token":"abcd1234efgh5678"}`, `{"provider":"kernelcare","token":"abcd1234efgh5678"}`} {
+		_, err := call(t, r, "server.livepatch_enable", body)
+		if err == nil || !strings.Contains(err.Error(), "does not install") {
+			t.Errorf("enabling without the client must be refused with instructions: %v", err)
+		}
+	}
+	if _, err := call(t, r, "server.livepatch_update", `{}`); err == nil {
+		t.Error("updating KernelCare without it must be refused")
+	}
+	assertNoInstallCalls(t, h)
+}
+
+func assertNoInstallCalls(t *testing.T, h *testhost.Host) {
+	t.Helper()
+	for _, c := range h.Runner.Calls {
+		f := strings.Fields(c)
+		if len(f) == 0 {
+			continue
+		}
+		bad := f[0] == "snap" || f[0] == "curl" || f[0] == "wget" || f[0] == "sh" || f[0] == "bash"
+		if (f[0] == "apt-get" || f[0] == "apt" || f[0] == "dnf" || f[0] == "yum" || f[0] == "rpm" || f[0] == "dpkg") && strings.Contains(c, "livepatch") ||
+			strings.Contains(c, "kernelcare") || strings.Contains(c, "kpatch-patch") || strings.Contains(c, "canonical-livepatch install") {
+			bad = true
+		}
+		if bad {
+			t.Errorf("a provider client must never be installed or removed by NimVor: %q", c)
+		}
+	}
+}
+
+func TestEnablingAndStatusChecksNeverInstallAnything(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-45-generic", func(id string, a []string) (string, error, bool) {
+		if id == "canonical-livepatch" || id == "kcarectl" {
+			return "kernel: 6.8.0-45.45-generic\n", nil, true
+		}
+		return "", nil, false
+	})
+	for _, body := range []string{`{"provider":"livepatch","token":"abcd1234efgh5678"}`, `{"provider":"kernelcare","token":"abcd1234efgh5678"}`} {
+		res, err := call(t, r, "server.livepatch_enable", body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wait(t, h, res)
+	}
+	call(t, r, "server.livepatch", `{}`)
+	call(t, r, "server.livepatch_update", `{}`)
+	assertNoInstallCalls(t, h)
+	if !h.Runner.Called("canonical-livepatch enable abcd1234efgh5678") || !h.Runner.Called("kcarectl --register abcd1234efgh5678") {
+		t.Errorf("the installed clients are still handed the credential: %v", h.Runner.Calls)
+	}
+}
+
+// A guard over the source: nothing in the agent names a command that installs, downloads, upgrades or removes a provider
+// client. (Detecting, registering and reading status are the only things allowed.)
+func TestNoSourceInstallsOrRemovesAProviderClient(t *testing.T) {
+	provider := regexp.MustCompile(`(?i)canonical-livepatch|kcarectl|kernelcare|kcare|kpatch|"snap"|snap\s+install`)
+	verb := regexp.MustCompile(`(?i)"(un)?install"|"remove"|"refresh"|"upgrade"|"--uninstall"|"--auto-update"|snap\s+(install|remove|refresh)|"snap"`)
+	skip := map[string]bool{"livepatch_test.go": true, "execx_test.go": true}
+	err := filepath.Walk("..", func(p string, info os.FileInfo, err error) error {
+		if err != nil || info.IsDir() || !strings.HasSuffix(p, ".go") || skip[filepath.Base(p)] {
+			return err
+		}
+		b, _ := os.ReadFile(p)
+		for i, l := range strings.Split(string(b), "\n") {
+			t2 := strings.TrimSpace(l)
+			if strings.HasPrefix(t2, "//") || strings.Contains(l, "does not install") || strings.Contains(l, "never install") || strings.Contains(l, "NimVor does not") {
+				continue
+			}
+			if provider.MatchString(l) && verb.MatchString(l) {
+				t.Errorf("%s:%d: %s", p, i+1, t2)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
