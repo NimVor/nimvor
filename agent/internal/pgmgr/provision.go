@@ -356,6 +356,7 @@ func (s *session) grantsOf(ctx context.Context, db string) ([]string, error) {
 	rows, err := s.Query(ctx, `
 		SELECT DISTINCT pg_get_userbyid(a.grantee) FROM pg_database d, aclexplode(d.datacl) a
 		WHERE d.datname = $1 AND a.privilege_type = 'CONNECT' AND a.grantee <> 0 AND a.grantee <> d.datdba
+		  AND pg_get_userbyid(a.grantee) NOT LIKE 'nimvor\_t\_%'
 		ORDER BY 1`, db)
 	if err != nil {
 		return nil, err
