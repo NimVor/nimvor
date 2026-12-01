@@ -7,6 +7,9 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Secure Kernel is its own page.** The kernel and live kernel patching section of *Server → Server settings* is now *Server → Secure Kernel*, a page of its own in the Server group of the sidebar, with the tabs *Kernel and restart* (the running against the newest installed kernel, the kernel updates waiting, and whether a restart is required, optional or not needed, with the reasons and caveats) and *Live patching* (the providers, their status and how a token or key is handled). The Server page keeps the restart schedule and the plain "a restart is required" notice, now with a link to the new page. Registering a key, enabling Livepatch and *Update patches now* return to the new page. An address such as `/server/kernel#kernel-tab-livepatch` opens its tab. A restart that cannot be fully assessed is no longer shown as a confident green "no restart needed": the page says what it cannot report, once.
+
+### Changed
 - **A website's PHP settings page is organised in tabs.** *Website → PHP & settings* showed five sections one under the other; they are now tabs: *Version and limits*, *PHP directives*, *Process profile* and *Configuration files* (the address follows the tab, so a reload or a link such as `…/php#php-config` returns to it, and a refused directive reopens its own tab). The version, limits and directives are still one form with one **Save and apply** button, shown on both of its tabs.
 
 ## [2.12.0] — 2026-12-01
