@@ -6,6 +6,8 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- **More service logos.** Let's Encrypt (certificates, certbot), Memcached, the DNS server, the malware scanner and fail2ban now show their own picture on the dashboard's Software tiles and their hover cards, like Nginx and the databases already did. The FTP server, firewall and mail servers keep their ordinary icons until pictures for them are added (`panel/public/assets/img/services/`, mapped in `View::LOGOS`).
+
 ## [2.11.0] — 2026-11-30
 
 ### Added

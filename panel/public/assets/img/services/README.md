@@ -7,9 +7,17 @@ tiles, chips, application-type cards and window titles, so a card says "Nginx" w
 |---|---|---|
 | php.png, mariadb.png, mongodb.png, postgresql.png, redis.png, nodejs.png, python.png | PHP, MariaDB, MongoDB, PostgreSQL, Redis, Node.js, Python | [devicon](https://github.com/devicons/devicon) 2.16.0 (MIT licence), `*-original.svg`, rendered to PNG |
 | nginx.png | Nginx (the "N" mark, in its green) | [Simple Icons](https://github.com/simple-icons/simple-icons) 11.14.0 (CC0), rendered to PNG |
+| letsencrypt.png | Let's Encrypt (certbot, certificates) | supplied by the project owner |
+| memcached.png | Memcached | supplied by the project owner |
+| dns.png | DNS server | supplied by the project owner (generic icon, not a project mark) |
+| malware.png | Malware scanner (ClamAV) | supplied by the project owner (generic icon, not a project mark) |
+| fail2ban.png | Brute-force protection (fail2ban) | supplied by the project owner (generic icon, not a project mark) |
+
+The five files marked "supplied by the project owner" were provided as PNGs (square-padded and scaled to 256 × 256); their licence
+was not stated, so confirm redistribution terms before a release.
 
 The marks and names belong to their projects and owners. They are shown only to identify the software NimVor installs and
-manages (nominative use) and say nothing about endorsement. Software without a logo here (Postfix, Dovecot, PowerDNS, FTP, the
+manages (nominative use) and say nothing about endorsement. Software without a logo here (Postfix, Dovecot, FTP, the
 firewall and so on) keeps an ordinary icon; add a logo only when its licence allows redistribution, and list it above.
 
 To add one: put `NAME.png` here and map the panel's id for it in `View::LOGOS` (`app/View/View.php`).
