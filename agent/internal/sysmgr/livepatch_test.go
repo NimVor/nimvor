@@ -118,3 +118,93 @@ func TestEnableLivepatchNeverLogsTheTokenAndChecksIt(t *testing.T) {
 		t.Errorf("the token is in the job log:\n%s", log)
 	}
 }
+
+func flagRestartForKernel(t *testing.T, h *testhost.Host) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(h.Base, "run"), 0o755)
+	os.MkdirAll(filepath.Join(h.Base, "boot"), 0o755)
+	os.WriteFile(filepath.Join(h.Base, "run/reboot-required"), nil, 0o644)
+	os.WriteFile(filepath.Join(h.Base, "run/reboot-required.pkgs"), []byte("linux-image-6.8.0-151-generic\nlinux-base\n"), 0o644)
+	for _, k := range []string{"6.8.0-45-generic", "6.8.0-151-generic"} {
+		os.WriteFile(filepath.Join(h.Base, "boot", "vmlinuz-"+k), nil, 0o644)
+	}
+}
+
+// What the page shows: the provider's nine-state status, with everything NimVor did not read marked as such.
+func TestProvidersCarryAStateAndSayWhatWasNotRead(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-45-generic", func(id string, a []string) (string, error, bool) {
+		if id == "canonical-livepatch" {
+			return "kernel: 6.8.0-45.45-generic\npatch state: ✓ all applicable livepatch modules inserted\n", nil, true
+		}
+		return "", nil, false
+	})
+	flagRestartForKernel(t, h)
+	res, err := call(t, r, "server.livepatch", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lp := res.(LivePatch)
+	byID := map[string]LiveProvider{}
+	for _, p := range lp.Providers {
+		byID[p.ID] = p
+	}
+	cl := byID["livepatch"]
+	if cl.StateCode != StatePatchApplied || cl.StateLabel != "Patch applied" || cl.StateExplain == "" {
+		t.Errorf("%+v", cl)
+	}
+	// Everything that needs the provider's own words is listed as not read; none of it is shown as a value.
+	for _, want := range []string{"client_version", "last_check", "last_patch", "cves", "unapplied_updates", "registered", "connection"} {
+		found := false
+		for _, u := range cl.Unverified {
+			found = found || u == want
+		}
+		if !found {
+			t.Errorf("%s is not marked as unverified: %v", want, cl.Unverified)
+		}
+	}
+	if cl.ClientVersion != "" || cl.LastCheck != "" || cl.LastPatch != "" || len(cl.CVEs) != 0 {
+		t.Errorf("a field NimVor does not read is empty, not invented: %+v", cl)
+	}
+	if lp.Kernel == nil || lp.Kernel.Running != "6.8.0-45-generic" || lp.Kernel.NewestInstalled != "6.8.0-151-generic" || lp.Kernel.Reboot.Level != RebootOptional {
+		t.Fatalf("confirmed patches for the running kernel make the kernel restart optional: %+v", lp.Kernel)
+	}
+}
+
+func TestAnInstalledProviderWithNoConfirmationNeverMakesARestartOptional(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-45-generic", func(id string, a []string) (string, error, bool) {
+		if id == "canonical-livepatch" {
+			return "something this version of NimVor does not understand\n", nil, true
+		}
+		return "", nil, false
+	})
+	flagRestartForKernel(t, h)
+	res, _ := call(t, r, "server.livepatch", `{}`)
+	lp := res.(LivePatch)
+	var cl LiveProvider
+	for _, p := range lp.Providers {
+		if p.ID == "livepatch" {
+			cl = p
+		}
+	}
+	if cl.StateCode != "" || cl.Active || lp.Covered || !strings.Contains(cl.StateLabel, "not confirmed") {
+		t.Errorf("nothing was confirmed, so nothing is claimed: %+v covered=%v", cl, lp.Covered)
+	}
+	if lp.Kernel.Reboot.Level != RebootRequired || lp.Kernel.Reboot.LivePatchConfirmed {
+		t.Errorf("%+v", lp.Kernel.Reboot)
+	}
+}
+
+func TestPatchesForAnotherKernelDoNotCountAsProtection(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-60-generic", func(id string, a []string) (string, error, bool) {
+		if id == "canonical-livepatch" {
+			return "kernel: 6.8.0-45.45-generic\npatch state: ✓ all applicable livepatch modules inserted\n", nil, true
+		}
+		return "", nil, false
+	})
+	flagRestartForKernel(t, h)
+	res, _ := call(t, r, "server.livepatch", `{}`)
+	lp := res.(LivePatch)
+	if lp.Covered || lp.Kernel.Reboot.Level != RebootRequired {
+		t.Errorf("%+v", lp.Kernel.Reboot)
+	}
+}

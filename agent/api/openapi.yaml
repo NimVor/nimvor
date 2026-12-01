@@ -1112,7 +1112,7 @@ x-nimvor-actions:
   server.graphical: { mutating: false, description: "Whether the graphical login screen (GDM, LightDM, SDDM) runs, and the default boot target." }
   server.graphical_set: { mutating: true, description: "Turn the graphical login screen off (boot to the text console, stop the display manager) or on again." }
   server.hostname_references: { mutating: false, description: "Find where a previous host name still appears in the server's managed configuration: /etc/hosts, NimVor's Nginx sites, the mail server (Postfix myhostname) and the hosted DNS zones. Read-only." }
-  server.livepatch: { mutating: false, description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, whether it covers the running kernel, and what can be set up." }
+  server.livepatch: { mutating: false, description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, its status in nine states, whether it covers the running kernel, what can be set up, and the kernel and restart picture (running and installed kernels, kernel updates waiting, restart required / optional / not needed and why)." }
   server.livepatch_enable: { mutating: true, description: "Switch live kernel patching on (a job): Canonical Livepatch is installed (snap) and enabled with the Ubuntu Pro token; for KernelCare the licence key is registered. The token or key is never logged." }
   server.livepatch_update: { mutating: true, description: "Fetch and apply the newest KernelCare patches now (they are also applied by KernelCare's own timer)." }
   server.reboot: { mutating: true, description: "Schedule a restart (requires the host name as confirmation)." }

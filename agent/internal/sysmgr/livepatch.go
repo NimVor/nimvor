@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/execx"
 	"github.com/NimVor/nimvor/agent/internal/host"
 )
 
@@ -30,6 +31,36 @@ type LiveProvider struct {
 	Detail    string `json:"detail"`
 	CanSetUp  bool   `json:"can_set_up"` // NimVor can switch it on here (Livepatch on Ubuntu with snapd; KernelCare once installed)
 	SetUpHint string `json:"set_up_hint,omitempty"`
+
+	// The provider's status in the nine-state model (empty: installed, but nothing was confirmed) and what was read from it.
+	// Anything that is empty was not reported: NimVor's provider-specific reading of these is not implemented or not yet
+	// verified against the vendor's documentation (see Unverified), so an empty field never means "none".
+	StateCode     LiveState `json:"state_code"`
+	StateLabel    string    `json:"state_label"`
+	StateExplain  string    `json:"state_explain"`
+	ClientVersion string    `json:"client_version,omitempty"`
+	Connection    string    `json:"connection,omitempty"`
+	LastCheck     string    `json:"last_check,omitempty"`
+	LastPatch     string    `json:"last_patch,omitempty"`
+	CVEs          []string  `json:"cves,omitempty"`
+	Unapplied     []string  `json:"unapplied,omitempty"`
+	Unverified    []string  `json:"unverified"`
+}
+
+// unverifiedFields are what a provider's client could tell us that NimVor does not read yet. They are listed per provider so
+// the page can say so, instead of showing blanks that look like "nothing".
+var unverifiedFields = []string{"enabled", "registered", "connection", "client_version", "last_check", "last_patch", "cves", "unapplied_updates", "kernel_support"}
+
+// finalize derives the nine-state status from what the existing provider code established (installed; patches applied for
+// the running kernel) and marks the rest as not read. It adds nothing a provider did not confirm.
+func (p *LiveProvider) finalize() {
+	o := Observation{Installed: p.Installed}
+	if p.Active {
+		o.PatchApplied = True()
+	}
+	p.StateCode = Classify(o)
+	p.StateLabel, p.StateExplain = p.StateCode.Label(), p.StateCode.Explain()
+	p.Unverified = append([]string{}, unverifiedFields...)
 }
 
 // LivePatch is the state of live patching on this server.
@@ -38,6 +69,9 @@ type LivePatch struct {
 	Covered   bool           `json:"covered"`  // a service is applying patches for the running kernel
 	Provider  string         `json:"provider"` // the one that is
 	Providers []LiveProvider `json:"providers"`
+	// Kernel is the kernel and restart picture: running and installed kernels, kernel updates waiting, and whether a restart
+	// is required, optional or not needed.
+	Kernel *KernelStatus `json:"kernel,omitempty"`
 }
 
 var (
@@ -143,6 +177,7 @@ func ReadLivePatch(ctx context.Context, env *host.Env) LivePatch {
 		lp.Running = strings.TrimSpace(string(b))
 	}
 	add := func(p LiveProvider) {
+		p.finalize()
 		lp.Providers = append(lp.Providers, p)
 		if p.Active && !lp.Covered {
 			lp.Covered, lp.Provider = true, p.ID
@@ -195,9 +230,24 @@ func ReadLivePatch(ctx context.Context, env *host.Env) LivePatch {
 	return lp
 }
 
+// ReadLivePatchWithKernel is ReadLivePatch plus the kernel and restart picture. A restart is only ever "optional" when a
+// provider is in the patch_applied state for the running kernel.
+func ReadLivePatchWithKernel(ctx context.Context, env *host.Env) LivePatch {
+	lp := ReadLivePatch(ctx, env)
+	protecting := false
+	for _, p := range lp.Providers {
+		if p.StateCode.Protecting() && p.ID == lp.Provider {
+			protecting = true
+		}
+	}
+	ks := ReadKernelStatus(ctx, env, lp.Running, protecting, lp.Provider)
+	lp.Kernel = &ks
+	return lp
+}
+
 func registerLivePatch(r *actions.Registry, env *host.Env) {
-	r.Register(actions.Action{Name: "server.livepatch", Description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, whether it covers the running kernel, and what can be set up.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
-		return ReadLivePatch(ctx, env), nil
+	r.Register(actions.Action{Name: "server.livepatch", Description: "Live kernel patching: which service (KernelCare, Canonical Livepatch, kpatch) is installed, its status in nine states, whether it covers the running kernel, what can be set up, and the kernel and restart picture (running and installed kernels, kernel updates waiting, restart required / optional / not needed and why).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
+		return ReadLivePatchWithKernel(ctx, env), nil
 	}})
 	r.Register(actions.Action{Name: "server.livepatch_enable", Mutating: true, Description: "Switch live kernel patching on (a job): Canonical Livepatch is installed (snap) and enabled with the Ubuntu Pro token; for KernelCare the licence key is registered. The token or key is never logged.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
@@ -254,15 +304,16 @@ func enableLivePatch(ctx context.Context, env *host.Env, log io.Writer, provider
 			}
 		}
 		fmt.Fprintln(log, "Enabling Livepatch with the token…")
-		if out, err := env.Runner.Run(ctx, "canonical-livepatch", "enable", token); err != nil {
-			// The token is never in the output we keep.
-			fmt.Fprint(log, strings.ReplaceAll(host.Output(out), token, "[token]"))
+		// The token is handed to the provider's own client as its argument and goes nowhere else: RunRedacted removes it from
+		// everything that comes back (output, streamed output, errors), so it can reach neither the job log nor a log line.
+		if out, err := execx.RunRedacted(ctx, env.Runner, "canonical-livepatch", []string{token}, execx.Opts{}, "enable", token); err != nil {
+			fmt.Fprint(log, host.Output(out))
 			return actions.Failed("Livepatch did not accept the token. Check it at https://ubuntu.com/pro/dashboard.", "")
 		}
 	case "kernelcare":
 		fmt.Fprintln(log, "Registering the KernelCare key…")
-		if out, err := env.Runner.Run(ctx, "kcarectl", "--register", token); err != nil {
-			fmt.Fprint(log, strings.ReplaceAll(host.Output(out), token, "[key]"))
+		if out, err := execx.RunRedacted(ctx, env.Runner, "kcarectl", []string{token}, execx.Opts{}, "--register", token); err != nil {
+			fmt.Fprint(log, host.Output(out))
 			return actions.Failed("KernelCare did not accept the key.", "")
 		}
 		env.Runner.Run(ctx, "kcarectl", "--update")
@@ -270,7 +321,7 @@ func enableLivePatch(ctx context.Context, env *host.Env, log io.Writer, provider
 	st := ReadLivePatch(ctx, env)
 	for _, p := range st.Providers {
 		if p.ID == provider {
-			fmt.Fprintf(log, "%s: %s\n", p.Label, p.State)
+			fmt.Fprintf(log, "%s: %s (%s)\n", p.Label, p.State, p.StateLabel)
 		}
 	}
 	fmt.Fprintln(log, "Done.")
