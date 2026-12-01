@@ -35,17 +35,11 @@ final class ServerController extends Controller
         $settings = null;
         $timezones = [];
         $graphical = null;
-        $livepatch = null;
         try {
             $settings = (array) $this->agent->call('server.settings');
             $timezones = (array) $this->agent->call('server.timezones');
             $graphical = (array) $this->agent->call('server.graphical');
         } catch (AgentException) {
-        }
-        try {
-            $livepatch = (array) json_decode((string) json_encode($this->agent->call('server.livepatch', [], 30)), true);
-        } catch (AgentException) {
-            // An older agent, or the service does not answer: the restart notice stays as it is.
         }
         return $this->render('server/index', [
             'info' => (array) $info,
@@ -54,8 +48,27 @@ final class ServerController extends Controller
             'settings' => $settings,
             'timezones' => $timezones,
             'graphical' => $graphical,
-            'livepatch' => $livepatch,
         ]);
+    }
+
+    /**
+     * Secure Kernel: the running and newest installed kernel, whether a restart is needed and why, and live kernel patching.
+     * Read-only; what is shown comes from the agent's server.livepatch, and an agent that does not answer is said so.
+     */
+    public function kernel(Request $request): Response
+    {
+        $livepatch = null;
+        $settings = null;
+        try {
+            $livepatch = (array) json_decode((string) json_encode($this->agent->call('server.livepatch', [], 30)), true);
+        } catch (AgentException) {
+            // An older agent, or the service does not answer: the page says so.
+        }
+        try {
+            $settings = (array) $this->agent->call('server.settings');
+        } catch (AgentException) {
+        }
+        return $this->render('server/kernel', ['livepatch' => $livepatch, 'settings' => $settings]);
     }
 
     public function services(Request $request): Response

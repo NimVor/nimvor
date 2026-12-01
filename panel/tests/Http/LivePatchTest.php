@@ -30,7 +30,7 @@ final class LivePatchTest extends HttpTestCase
     {
         $this->agent->succeed('server.settings', $settings + ['hostname' => 'srv1', 'timezone' => 'UTC']);
         $this->agent->succeed('server.livepatch', $lp);
-        return $this->request('GET', '/server')->body();
+        return $this->request('GET', '/server/kernel')->body();
     }
 
     public function testAMissingClientShowsInstructionsAndALinkNeverAnInstallButton(): void

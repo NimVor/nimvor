@@ -814,11 +814,11 @@ in a short-lived systemd unit started by PID 1 whose capability bounding
 set is only `CAP_SYS_ADMIN` (plus `CAP_DAC_READ_SEARCH` and `CAP_LINUX_IMMUTABLE` for `quotacheck`, which must rewrite the quota file the kernel keeps immutable while quotas are on),
 with `NoNewPrivileges`. No other command can be started that way.
 
-### Live kernel patching
+### Live kernel patching (Server → Secure Kernel)
 
 A kernel update installed by `apt`/`dnf` only takes effect after a restart, so Ubuntu leaves
 `/run/reboot-required` and the dashboard says a restart is needed. A **live patching** service applies the same
-security fixes to the *running* kernel without one. *Server → Server settings → Live kernel patching* shows which
+security fixes to the *running* kernel without one. *Server → Secure Kernel* (its own page under Server in the sidebar, with the tabs *Kernel and restart* and *Live patching*) shows which
 service is in charge and whether it covers the running kernel (`server.livepatch`, read-only):
 
 **NimVor never installs, downloads, upgrades or removes a live patching client.** The administrator installs and removes
