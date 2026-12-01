@@ -34,6 +34,16 @@
                     <p class="mb-2"><?= e((string) $t['description']) ?></p>
                     <?php if (!empty($t['installed'])): ?>
                         <p class="mb-2">Opens at <a href="<?= e((string) $t['path']) ?>" target="_blank" rel="noopener"><code><?= e((string) $t['path']) ?></code></a>. From a database's row it opens signed in to that database; opened directly, sign in with a database user's name and password.</p>
+                        <?php if ($id === 'adminer' && isset($t['postgres'])): $pgi = (array) $t['postgres']; ?>
+                        <p class="mb-2" id="adminer-postgres"><i class="bi bi-database me-1" aria-hidden="true"></i><strong>PostgreSQL:</strong>
+                            <?php if (!empty($pgi['supported'])): ?>
+                                <span class="badge text-bg-success">available</span> open a PostgreSQL database from its row on the <a href="<?= e($this->url('postgres')) ?>">PostgreSQL</a> page.
+                            <?php else: ?>
+                                <span class="badge text-bg-warning">PHP extension missing</span> <?= e((string) ($pgi['hint'] ?? 'Adminer cannot open PostgreSQL databases yet.')) ?>
+                                <?php if (!empty($pgi['php']) && $this->hasRoute('php.modules') && $this->routeAllowed('php.modules')): ?><a href="<?= e($this->url('php.modules', ['version' => (string) $pgi['php']])) ?>">PHP <?= e((string) $pgi['php']) ?> extensions</a><?php endif; ?>
+                            <?php endif; ?>
+                        </p>
+                        <?php endif; ?>
                         <a class="btn btn-sm btn-primary" href="<?= e((string) $t['path']) ?>" target="_blank" rel="noopener">Open</a>
                         <?php if ($isAdmin): ?>
                         <form method="post" action="<?= e($this->url('databases.tools.remove', ['tool' => $id])) ?>" class="d-inline" data-nim-confirm="Remove <?= e((string) $t['name']) ?>? Its files are deleted; your databases are not touched."><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-danger">Remove</button></form>

@@ -146,10 +146,11 @@ header('Location: index.php?server=2&db=' . rawurlencode($d['db']));
 
 // adminerSignon posts Adminer's own sign-in form for the visitor. The one-time password is in this page only.
 const adminerSignon = `$f = static fn (string $v): string => htmlspecialchars($v, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+$drv = ($d['driver'] ?? '') === 'pgsql' ? 'pgsql' : 'server';
 ?><!doctype html>
 <meta charset="utf-8"><title>Signing in…</title>
 <form method="post" action="index.php">
-<input type="hidden" name="auth[driver]" value="server">
+<input type="hidden" name="auth[driver]" value="<?= $drv ?>">
 <input type="hidden" name="auth[server]" value="localhost">
 <input type="hidden" name="auth[username]" value="<?= $f($d['user']) ?>">
 <input type="hidden" name="auth[password]" value="<?= $f($d['password']) ?>">

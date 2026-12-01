@@ -13,6 +13,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/dbmgr"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/pgmgr"
 )
 
 // One-click sign-in. The panel asks for a sign-in to one database; the agent prepares a sign-in account of that
@@ -26,12 +27,26 @@ const (
 	sessionTTL = 2 * time.Hour
 )
 
+// The PostgreSQL side (see pgmgr.ToolSignon): variables so tests can stand in for a PostgreSQL server.
+var (
+	pgSignon = pgmgr.ToolSignon
+	pgLock   = pgmgr.LockToolAccount
+)
+
+// Engines a tool can be signed in to.
+const (
+	engineMySQL    = "mysql"
+	enginePostgres = "postgres"
+)
+
 func (e env) signonDir() string  { return Dir + "/tmp/signon" }
 func (e env) signonPath() string { return Dir + "/signon.json" }
 
 type signonState struct {
 	// Accounts maps a sign-in account to when it must be locked (unix seconds).
 	Accounts map[string]int64 `json:"accounts"`
+	// PG is the same for PostgreSQL's sign-in roles, kept apart from the MySQL accounts: they live on another server.
+	PG map[string]int64 `json:"pg,omitempty"`
 }
 
 func (e env) loadSignon() signonState {
@@ -41,6 +56,9 @@ func (e env) loadSignon() signonState {
 	}
 	if s.Accounts == nil {
 		s.Accounts = map[string]int64{}
+	}
+	if s.PG == nil {
+		s.PG = map[string]int64{}
 	}
 	return s
 }
@@ -54,10 +72,11 @@ func (e env) saveSignon(s signonState) error {
 func registerSignon(r *actions.Registry, e env) {
 	c := dbmgr.Client{Env: e.Env}
 
-	r.Register(actions.Action{Name: "dbtools.signon", Mutating: true, Description: "Prepare a one-click sign-in of an installed database tool to one database: a sign-in account with privileges on that database only (locked again after two hours), and a one-time link token that expires after a minute.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "dbtools.signon", Mutating: true, Description: "Prepare a one-click sign-in of an installed database tool to one database: a sign-in account with privileges on that database only (locked again after two hours), and a one-time link token that expires after a minute. engine is mysql (the default) or postgres; PostgreSQL databases of the local server open in Adminer only, which needs PHP's pgsql extension.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		in := struct {
 			Tool     string `json:"tool"`
 			Database string `json:"database"`
+			Engine   string `json:"engine"` // mysql (the default) or postgres
 		}{}
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
@@ -80,19 +99,42 @@ func registerSignon(r *actions.Registry, e env) {
 		if _, err := e.Writer.MkdirAll(e.signonDir(), 0o700, own); err != nil {
 			return nil, actions.Failed("The sign-in folder could not be created.", err.Error())
 		}
-		user, password, err := c.ToolSignon(ctx, in.Database)
+		var user, password, driver string
+		switch in.Engine {
+		case "", engineMySQL:
+			user, password, err = c.ToolSignon(ctx, in.Database)
+		case enginePostgres:
+			driver = "pgsql"
+			if t.ID != "adminer" {
+				return nil, actions.InvalidParams(t.Name + " works with MySQL and MariaDB only; PostgreSQL databases open in Adminer.")
+			}
+			if perr := e.postgresReady(ctx, st); perr != nil {
+				return nil, perr
+			}
+			user, password, err = pgSignon(ctx, e.Env, in.Database, sessionTTL)
+		default:
+			return nil, actions.InvalidParams("engine must be mysql or postgres")
+		}
 		if err != nil {
 			return nil, err
 		}
 		b := make([]byte, 16)
 		_, _ = rand.Read(b)
 		token := hex.EncodeToString(b)
-		payload, _ := json.Marshal(map[string]any{"user": user, "password": password, "db": in.Database, "exp": e.Now().Add(tokenTTL).Unix()})
+		claims := map[string]any{"user": user, "password": password, "db": in.Database, "exp": e.Now().Add(tokenTTL).Unix()}
+		if driver != "" {
+			claims["driver"] = driver // MySQL tokens stay exactly as they were
+		}
+		payload, _ := json.Marshal(claims)
 		if _, err := e.Writer.WriteFile(e.signonDir()+"/"+token+".json", payload, 0o600, own); err != nil {
 			return nil, actions.Failed("The sign-in token could not be written.", err.Error())
 		}
 		ss := e.loadSignon()
-		ss.Accounts[user] = e.Now().Add(sessionTTL).Unix()
+		if driver == "pgsql" {
+			ss.PG[user] = e.Now().Add(sessionTTL).Unix()
+		} else {
+			ss.Accounts[user] = e.Now().Add(sessionTTL).Unix()
+		}
 		if err := e.saveSignon(ss); err != nil {
 			return nil, actions.Failed("The sign-in state could not be saved.", err.Error())
 		}
@@ -137,7 +179,22 @@ func (e env) sweep(ctx context.Context, c dbmgr.Client, force bool) (map[string]
 		delete(ss.Accounts, user)
 		locked++
 	}
-	if locked > 0 {
+	// PostgreSQL's sign-in roles, on the same schedule. Only reached when one was ever prepared, so a server without
+	// PostgreSQL never touches it. A role that cannot be locked now (the server is down) stays listed and is tried again.
+	pgLocked, pgFailed := 0, 0
+	for user, exp := range ss.PG {
+		if !force && exp > now {
+			continue
+		}
+		if err := pgLock(ctx, e.Env, user); err != nil {
+			e.Log.Warn("a PostgreSQL sign-in role could not be locked", "account", user, "err", err)
+			pgFailed++
+			continue
+		}
+		delete(ss.PG, user)
+		pgLocked++
+	}
+	if locked > 0 || pgLocked > 0 {
 		if err := e.saveSignon(ss); err != nil {
 			return nil, actions.Failed("The sign-in state could not be saved.", err.Error())
 		}
@@ -159,5 +216,9 @@ func (e env) sweep(ctx context.Context, c dbmgr.Client, force bool) (map[string]
 			}
 		}
 	}
-	return map[string]any{"locked": locked, "failed": failed, "tokens_removed": removed}, nil
+	res := map[string]any{"locked": locked, "failed": failed, "tokens_removed": removed}
+	if pgLocked > 0 || pgFailed > 0 {
+		res["pg_locked"], res["pg_failed"] = pgLocked, pgFailed
+	}
+	return res, nil
 }

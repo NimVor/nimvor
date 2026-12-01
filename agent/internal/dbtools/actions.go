@@ -66,11 +66,11 @@ func Register(r *actions.Registry, he *host.Env) {
 	e := env{he}
 	registerSignon(r, e)
 
-	r.Register(actions.Action{Name: "dbtools.status", Description: "Which database tools (phpMyAdmin, Adminer) are installed, and whether the panel is served over HTTPS so they can be reached.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "dbtools.status", Description: "Which database tools (phpMyAdmin, Adminer) are installed, whether the panel is served over HTTPS so they can be reached, and for an installed Adminer whether it can open PostgreSQL databases (postgres.supported, with a hint when not).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if err := host.Decode(raw, &struct{}{}); err != nil {
 			return nil, err
 		}
-		return e.status(), nil
+		return e.withPostgres(ctx, e.status()), nil
 	}})
 
 	r.Register(actions.Action{Name: "dbtools.install", Mutating: true, Description: "Install phpMyAdmin or Adminer (downloaded from the vendor and checked against its published checksum) into a read-only folder, run it in its own PHP-FPM pool and account, and serve it on the panel's HTTPS address under /dbtools/<tool>/. Validated with nginx -t and php-fpm -t, checked by loading the page, rolled back on failure. Runs as a job.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
