@@ -18,14 +18,29 @@
     <script src="<?= e($this->asset('assets/js/theme.js')) ?>"></script>
 </head>
 <body class="nim-auth-body">
-<main class="nim-auth">
-    <div class="nim-auth-brand">
-        <img class="nim-logo-light" src="<?= e($this->asset('assets/img/logo-light.png')) ?>" alt="" width="56" height="56">
-        <img class="nim-logo-dark" src="<?= e($this->asset('assets/img/logo-dark.png')) ?>" alt="" width="56" height="56">
-        <span><?= e($panel_name ?? 'NimVor') ?></span>
-    </div>
-    <?= $content ?>
-    <p class="nim-auth-foot">NimVor <?= e($app_version ?? '') ?></p>
-</main>
+<div class="nim-auth-split">
+    <aside class="nim-auth-side">
+        <div class="nim-auth-brand">
+            <img src="<?= e($this->asset('assets/img/logo-dark.png')) ?>" alt="" width="44" height="44">
+            <span><?= e($panel_name ?? 'NimVor') ?></span>
+        </div>
+        <div class="nim-auth-hero">
+            <h2>Run your servers with confidence.</h2>
+            <p>Websites, email, databases, SSL and security for your Linux servers, in one open-source panel.</p>
+        </div>
+        <footer class="nim-auth-sidefoot">
+            <span>NimVor <?= e($app_version ?? '') ?></span>
+            <nav aria-label="Project links">
+                <a href="https://nimvor.com/resources/blog" target="_blank" rel="noopener noreferrer">News</a>
+                <a href="https://nimvor.com/docs" target="_blank" rel="noopener noreferrer">Documentation</a>
+                <a href="https://nimvor.com/sponsor" target="_blank" rel="noopener noreferrer">Donation</a>
+                <a href="https://nimvor.com/api-reference" target="_blank" rel="noopener noreferrer">API</a>
+            </nav>
+        </footer>
+    </aside>
+    <main class="nim-auth">
+        <?= $content ?>
+    </main>
+</div>
 </body>
 </html>

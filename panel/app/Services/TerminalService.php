@@ -94,6 +94,22 @@ final class TerminalService
         $this->audit->record('terminal.unlock', 'user', (string) $user['id'], AuditLogger::SUCCESS, [], (int) $user['id']);
     }
 
+    /**
+     * Turn the web terminal, and root shells in it, on or off. The administrator confirms the password (and
+     * authenticator code) first: this decides whether the server can be reached with a shell from the browser.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function configure(array $user, string $password, string $code, bool $enabled, bool $root): void
+    {
+        if (($user['role_name'] ?? '') !== 'admin') {
+            throw new UserFacingException('Only administrators can change the web terminal.', status: 403);
+        }
+        $this->unlock($user, $password, $code);
+        $this->agent->call('terminal.configure', ['enabled' => $enabled, 'root' => $enabled && $root]);
+        $this->audit->record('terminal.configure', 'terminal', 'web', AuditLogger::SUCCESS, ['enabled' => $enabled, 'root' => $enabled && $root], (int) $user['id']);
+    }
+
     /** This sign-in's owner token (created on first use). */
     public function owner(): string
     {

@@ -78,8 +78,8 @@ the sign-in page offers *Forgot your password?*. The answer is the same
 whether or not the account exists; the link is single-use, valid for 30
 minutes, limited to three per account and ten per address per hour, and
 never built from the request's host name. Two-factor sign-in is still
-required afterwards. Without email, reset passwords with
-`bin/nimvor user:password`.
+required afterwards. Without email, reset passwords on the server with
+`sudo nimvor user:password <username>`.
 
 ### Code editor
 
@@ -285,7 +285,7 @@ server configuration changed.
 export NIMVOR_CONFIG=/etc/nimvor/panel.php
 sudo -u nimvor -E php /opt/nimvor/panel/bin/nimvor migrate
 sudo -u nimvor -E php /opt/nimvor/panel/bin/nimvor user:create alice alice@example.com --role=operator
-sudo -u nimvor -E php /opt/nimvor/panel/bin/nimvor user:password alice
+sudo nimvor user:password alice
 sudo -u nimvor -E php /opt/nimvor/panel/bin/nimvor user:2fa-reset alice
 sudo -u nimvor -E php /opt/nimvor/panel/bin/nimvor user:verify-ip alice 203.0.113.5
 sudo -u nimvor -E php /opt/nimvor/panel/bin/nimvor hulk:unblock 203.0.113.5
@@ -1540,13 +1540,24 @@ panel's audit log records confirmations and openings, the agent's log
 starts and ends; keystrokes are not recorded, since they include
 passwords typed at prompts.
 
-**Root shells** are off. A root shell in the browser means that whoever
-takes over an administrator's sign-in controls the server, so only the
-server's root user can allow it: `"terminal_root": true` in
-`/etc/nimvor/agent.json`, then `systemctl restart nimvor-agent`. The root
-shell (Server → Web terminal) has no sandbox and, since root usually has
-no password, asks for the administrator's panel password (and
-authenticator code) again instead; hosting accounts can never open it.
+**Turning it on and off.** The terminal is on after a normal HTTPS install
+(`install.sh --public-https`); root shells stay off. Administrators turn
+either under *Server → Web terminal → Terminal* (the terminal icon at the top
+of the panel opens it): the page asks for the administrator's password (and
+authenticator code) before it saves. Turning the terminal off closes every
+open session; turning root shells off closes the root ones. The choice is
+kept in the agent's state folder (`terminal.json`), so it survives restarts,
+and it can only turn off or on what `terminal_listen` makes possible.
+
+**Root shells.** A root shell in the browser means that whoever takes over
+an administrator's sign-in controls the server, which is why each one asks
+for the administrator's panel password (and authenticator code) again, no
+matter how long ago they signed in. Without the switch, `"terminal_root":
+true` in `/etc/nimvor/agent.json` is the starting value. The page *Server →
+Web terminal* has two tabs: **Open sessions** (every session, with a button
+to close it) and **Terminal** (the switches and the root shell). The root
+shell has no sandbox and, since root usually has no password, asks for the
+panel password again instead; hosting accounts can never open it.
 
 **What a website account's session gets** (checked by the real-host
 tests): its own UID and groups, `NoNewPrivs: 1` and every capability set

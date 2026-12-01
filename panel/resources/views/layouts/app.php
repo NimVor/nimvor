@@ -65,6 +65,9 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
                 </dl>
             <?php endif; ?>
             <div class="nim-topbar-actions">
+                <?php if ($serverAdmin && $this->can(\NimVor\Security\Permissions::SECURITY_MANAGE)): ?>
+                    <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('terminal')) ?>#term-tab-terminal" title="Web terminal" aria-label="Web terminal"><i class="bi bi-terminal"></i></a>
+                <?php endif; ?>
                 <?php if ($serverAdmin): ?>
                     <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#nim-feedback" title="Send feedback" aria-label="Send feedback"><i class="bi bi-chat-square-text"></i></button>
                 <?php endif; ?>

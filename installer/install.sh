@@ -1019,7 +1019,7 @@ NGINX
             || warn "set \"terminal_listen\": \"127.0.0.1:${TERMINAL_PORT}\" in $CONF_DIR/agent.json by hand for the web terminal"
         if [[ $set_terminal == set ]]; then
             systemctl restart nimvor-agent.service
-            ok "web terminal on 127.0.0.1:${TERMINAL_PORT} (behind Nginx)"
+            ok "web terminal on 127.0.0.1:${TERMINAL_PORT} (behind Nginx; root shells stay off until an administrator turns them on under Web terminal)"
         fi
     fi
     if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then

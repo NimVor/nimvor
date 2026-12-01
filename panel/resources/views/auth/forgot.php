@@ -13,7 +13,7 @@
                 <button class="btn btn-primary w-100" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Send reset link</button>
             </form>
         <?php else: ?>
-            <p class="small mt-3">Password reset by email is not set up on this panel. Ask an administrator to reset your password, or run <code>bin/nimvor user:password &lt;username&gt;</code> on the server.</p>
+            <p class="small mt-3">Password reset by email is not set up on this panel. Ask an administrator to reset your password, or run <code>sudo nimvor user:password &lt;username&gt;</code> on the server.</p>
         <?php endif; ?>
         <div class="text-center mt-3"><a class="small" href="<?= e($this->url('login')) ?>">Back to sign in</a></div>
     </div>
