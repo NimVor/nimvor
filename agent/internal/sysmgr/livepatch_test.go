@@ -435,3 +435,140 @@ func TestNoSourceInstallsOrRemovesAProviderClient(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// ---- "Update patches now" (KernelCare) ----
+
+func kcareUpdateHost(t *testing.T, info func(n int) (string, error), update func() (string, error)) (*testhost.Host, *actions.Registry) {
+	infoCalls := 0
+	return lpHost(t, "6.8.0-60-generic", func(id string, a []string) (string, error, bool) {
+		if id != "kcarectl" {
+			return "", nil, false
+		}
+		switch strings.Join(a, " ") {
+		case "--info":
+			infoCalls++
+			o, e := info(infoCalls)
+			return o, e, true
+		case "--update":
+			o, e := update()
+			return o, e, true
+		}
+		return "", nil, false
+	})
+}
+
+const kcareApplied = "kpatch-state: patch is applied\nkpatch-for: Linux version 6.8.0-60-generic\n"
+
+func TestKernelCareUpdateIsOnlyOfferedWhenInstalledAndRegistered(t *testing.T) {
+	for name, c := range map[string]struct {
+		info string
+		err  error
+		want bool
+	}{
+		"registered":           {kcareApplied, nil, true},
+		"registered, no patch": {"kpatch-state: patch is not applied\nkpatch-for: Linux version 6.8.0-60-generic\n", nil, true},
+		"no key yet":           {"This server is not registered\n", nil, false},
+		"not answering":        {"", errors.New("exit status 1"), false},
+	} {
+		_, r := kcareUpdateHost(t, func(int) (string, error) { return c.info, c.err }, func() (string, error) { return "", nil })
+		res, _ := call(t, r, "server.livepatch", `{}`)
+		if got := provider(res.(LivePatch), "kernelcare").CanUpdate; got != c.want {
+			t.Errorf("%s: can_update %v, want %v", name, got, c.want)
+		}
+	}
+	_, r := lpHost(t, "6.8.0-60-generic", nil)
+	res, _ := call(t, r, "server.livepatch", `{}`)
+	if provider(res.(LivePatch), "kernelcare").CanUpdate {
+		t.Error("a KernelCare that is not installed cannot be updated")
+	}
+}
+
+func TestKernelCareUpdateRefusesWithoutAnInstalledRegisteredClientAndRunsNothing(t *testing.T) {
+	// not installed
+	h, r := lpHost(t, "6.8.0-60-generic", nil)
+	h.Runner.Unavailable["kcarectl"] = true
+	if _, err := call(t, r, "server.livepatch_update", `{}`); err == nil || !strings.Contains(err.Error(), "does not install") || h.Runner.Called("kcarectl --update") {
+		t.Errorf("not installed: %v %v", err, h.Runner.Calls)
+	}
+	// installed, not registered, and not answering
+	for name, c := range map[string]struct {
+		info string
+		err  error
+		msg  string
+	}{"unregistered": {"nothing useful\n", nil, "no licence key is registered"}, "silent": {"", errors.New("exit status 1"), "not answering"}} {
+		h, r := kcareUpdateHost(t, func(int) (string, error) { return c.info, c.err }, func() (string, error) { return "", nil })
+		if _, err := call(t, r, "server.livepatch_update", `{}`); err == nil || !strings.Contains(err.Error(), c.msg) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if h.Runner.Called("kcarectl --update") {
+			t.Errorf("%s: the update must not run", name)
+		}
+	}
+}
+
+func TestKernelCareUpdateReportsOnlyWhatTheProviderConfirms(t *testing.T) {
+	// Confirmed: asked again afterwards, KernelCare says applied for the running kernel.
+	_, r := kcareUpdateHost(t, func(n int) (string, error) {
+		if n == 1 {
+			return "kpatch-state: patch is not applied\nkpatch-for: Linux version 6.8.0-60-generic\n", nil
+		}
+		return kcareApplied, nil
+	}, func() (string, error) { return "Downloading patches\nDone\n", nil })
+	res, err := call(t, r, "server.livepatch_update", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := res.(LivePatchUpdate).Update
+	if !u.CommandSucceeded || !u.Confirmed || u.StateBefore != "patch is not applied" || u.StateAfter != "patch is applied" || !strings.Contains(u.Output, "Downloading patches") {
+		t.Errorf("%+v", u)
+	}
+	// The command exits cleanly but KernelCare still does not say patches are applied: no claim.
+	_, r = kcareUpdateHost(t, func(int) (string, error) {
+		return "kpatch-state: patch is not applied\nkpatch-for: Linux version 6.8.0-60-generic\n", nil
+	}, func() (string, error) { return "Nothing to do\n", nil })
+	res, _ = call(t, r, "server.livepatch_update", `{}`)
+	if u := res.(LivePatchUpdate).Update; !u.CommandSucceeded || u.Confirmed || res.(LivePatchUpdate).Covered {
+		t.Errorf("a clean exit is not confirmation: %+v", u)
+	}
+	// Patches applied, but for another kernel: not confirmed for the running one.
+	_, r = kcareUpdateHost(t, func(int) (string, error) {
+		return "kpatch-state: patch is applied\nkpatch-for: Linux version 6.8.0-45-generic\n", nil
+	}, func() (string, error) { return "ok\n", nil })
+	res, _ = call(t, r, "server.livepatch_update", `{}`)
+	if u := res.(LivePatchUpdate).Update; u.Confirmed || u.Kernel != "6.8.0-45-generic" {
+		t.Errorf("%+v", u)
+	}
+	// The command fails: an error with the client's words, no success.
+	_, r = kcareUpdateHost(t, func(int) (string, error) { return kcareApplied, nil }, func() (string, error) {
+		return "Error: server unreachable\n", errors.New("exit status 1")
+	})
+	if _, err := call(t, r, "server.livepatch_update", `{}`); err == nil || !strings.Contains(err.Error(), "nothing is assumed to have been applied") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestKernelCareUpdateHasNoCredentialAndFiltersWhatItShows(t *testing.T) {
+	h, r := kcareUpdateHost(t, func(int) (string, error) { return kcareApplied, nil }, func() (string, error) {
+		return "Authorization: Bearer abcdef0123456789abcdef0123456789\npassword=hunter2hunter2\nDone\n", nil
+	})
+	res, err := call(t, r, "server.livepatch_update", `{}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range h.Runner.Calls {
+		if strings.HasPrefix(c, "kcarectl") && c != "kcarectl --info" && c != "kcarectl --update" {
+			t.Errorf("unexpected KernelCare call %q", c)
+		}
+	}
+	out := res.(LivePatchUpdate).Update.Output
+	if strings.Contains(out, "abcdef0123456789") || strings.Contains(out, "hunter2hunter2") || !strings.Contains(out, "Done") {
+		t.Errorf("secret-looking values must be removed and the rest kept: %q", out)
+	}
+	// An error carrying such output is filtered too.
+	_, r = kcareUpdateHost(t, func(int) (string, error) { return kcareApplied, nil }, func() (string, error) {
+		return "token=abcdef0123456789abcdef0123456789 rejected\n", errors.New("exit status 1")
+	})
+	if _, err := call(t, r, "server.livepatch_update", `{}`); err == nil || strings.Contains(err.Error(), "abcdef0123456789") {
+		t.Errorf("%v", err)
+	}
+}

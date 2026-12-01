@@ -162,7 +162,7 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
                         <div class="col-md-4"><button class="btn btn-sm btn-primary w-100"><?= $lp['id'] === 'livepatch' ? 'Enable' : 'Register key' ?></button></div>
                     </form>
                     <?php endif; ?>
-                    <?php if ($canManage && $lp['id'] === 'kernelcare' && $lp['installed'] && $lp['active']): ?>
+                    <?php if ($canManage && $lp['id'] === 'kernelcare' && $lp['installed'] && (array_key_exists('can_update', $lp) ? !empty($lp['can_update']) : !empty($lp['active']))): ?>
                     <form class="mt-1" method="post" action="<?= e($this->url('server.livepatch.update')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary">Update patches now</button></form>
                     <?php endif; ?>
                 </div>

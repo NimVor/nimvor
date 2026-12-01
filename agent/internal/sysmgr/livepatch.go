@@ -34,6 +34,9 @@ type LiveProvider struct {
 	// Installing and removing the client is the administrator's job. When it is missing the page says so and links the
 	// provider's own documentation (DocsURL: the vendor's site; the exact page and its instructions are the vendor's).
 	DocsURL string `json:"docs_url,omitempty"`
+	// CanUpdate: KernelCare only. The client is installed and reported a patch state, which is how NimVor tells that a key is
+	// registered (an unregistered client reports none). The "update now" action is offered only then.
+	CanUpdate bool `json:"can_update"`
 
 	// The provider's status in the nine-state model (empty: installed, but nothing was confirmed) and what was read from it.
 	// Anything that is empty was not reported: NimVor's provider-specific reading of these is not implemented or not yet
@@ -268,17 +271,9 @@ func ReadLivePatch(ctx context.Context, env *host.Env) LivePatch {
 	// KernelCare
 	kc := LiveProvider{ID: "kernelcare", Label: "KernelCare (TuxCare)", Installed: env.Runner.Available("kcarectl")}
 	if kc.Installed {
-		out, err := env.Runner.Run(ctx, "kcarectl", "--info")
 		kc.CanSetUp = true
-		if err != nil && len(out) == 0 {
-			kc.State = "not answering"
-		} else {
-			act, st, k := ParseKernelCare(string(out))
-			kc.Active, kc.State, kc.Kernel = act && (k == "" || sameKernel(k, lp.Running)), st, k
-			if st == "" {
-				kc.State = "not set up (no licence key yet)"
-			}
-		}
+		ks := readKernelCare(ctx, env, lp.Running)
+		kc.Active, kc.State, kc.Kernel, kc.CanUpdate = ks.Active, ks.State, ks.Kernel, ks.Registered
 	} else {
 		kc.SetUpHint = "KernelCare is not installed. NimVor does not install or remove it: follow TuxCare's official instructions to install it, then come back here to register the key."
 		kc.DocsURL = docsKernelCare
@@ -334,6 +329,46 @@ func ReadLivePatchWithKernel(ctx context.Context, env *host.Env) LivePatch {
 	return lp
 }
 
+// kcareStatus is what `kcarectl --info` said.
+type kcareStatus struct {
+	Answered   bool   // the client printed something or exited cleanly
+	Registered bool   // it reported a patch state (an unregistered client reports none; not verified against TuxCare's documentation)
+	Active     bool   // patches applied for the running kernel
+	State      string // the client's own words, or a note from NimVor
+	Kernel     string
+}
+
+func readKernelCare(ctx context.Context, env *host.Env, running string) kcareStatus {
+	out, err := env.Runner.Run(ctx, "kcarectl", "--info")
+	if err != nil && len(out) == 0 {
+		return kcareStatus{State: "not answering"}
+	}
+	act, st, k := ParseKernelCare(string(out))
+	ks := kcareStatus{Answered: true, Registered: st != "", Active: act && (k == "" || sameKernel(k, running)), State: st, Kernel: k}
+	if st == "" {
+		ks.State = "not set up (no licence key yet)"
+	}
+	return ks
+}
+
+// LivePatchUpdate is the answer of server.livepatch_update: the live patching picture (unchanged fields) plus what the update
+// really did.
+type LivePatchUpdate struct {
+	LivePatch
+	Update KernelCareUpdate `json:"update"`
+}
+
+// KernelCareUpdate reports the provider's actual result. Confirmed is true only when KernelCare itself, asked again after the
+// update, says patches are applied for the running kernel; a command that exited cleanly proves nothing more than that.
+type KernelCareUpdate struct {
+	CommandSucceeded bool   `json:"command_succeeded"`
+	Output           string `json:"output"`       // what the client printed (secrets removed), as it said it
+	StateBefore      string `json:"state_before"` // the client's own words
+	StateAfter       string `json:"state_after"`
+	Confirmed        bool   `json:"confirmed"`
+	Kernel           string `json:"kernel,omitempty"` // the kernel the client says its patches are for
+}
+
 // The vendors' own documentation. These point at the vendors' sites; NimVor does not copy their instructions (they change),
 // and the exact pages were not fetched from this review environment.
 const (
@@ -378,15 +413,29 @@ func registerLivePatch(r *actions.Registry, env *host.Env) {
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})
-	r.Register(actions.Action{Name: "server.livepatch_update", Mutating: true, Description: "Fetch and apply the newest KernelCare patches now (they are also applied by KernelCare's own timer).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "server.livepatch_update", Mutating: true, Description: "Ask the installed, registered KernelCare client to fetch its newest patches now (they are also applied by KernelCare's own timer). Reports what the client printed and, asked again afterwards, whether KernelCare confirms patches applied for the running kernel. Refuses when KernelCare is not installed or not registered.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		if !env.Runner.Available("kcarectl") {
-			return nil, actions.Conflict("KernelCare is not installed on this server.")
+			return nil, actions.Conflict("KernelCare is not installed on this server. NimVor does not install it: follow TuxCare's official instructions (" + docsKernelCare + ").")
 		}
+		running := ""
+		if b, err := env.Root.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+			running = strings.TrimSpace(string(b))
+		}
+		before := readKernelCare(ctx, env, running)
+		if !before.Answered {
+			return nil, actions.Conflict("KernelCare is installed but is not answering, so patches were not fetched.")
+		}
+		if !before.Registered {
+			return nil, actions.Conflict("KernelCare is installed but no licence key is registered yet. Register the key first, then fetch patches.")
+		}
+		// The command has a fixed shape and no credential; its output is still filtered before it is shown or stored.
 		out, err := env.Runner.Run(ctx, "kcarectl", "--update")
 		if err != nil {
-			return nil, actions.Failed("KernelCare could not update its patches.", host.Output(out))
+			return nil, actions.Failed("KernelCare reported an error while fetching its patches; nothing is assumed to have been applied.", host.Why(out, err))
 		}
-		return ReadLivePatch(ctx, env), nil
+		after := readKernelCare(ctx, env, running)
+		res := LivePatchUpdate{LivePatch: ReadLivePatch(ctx, env), Update: KernelCareUpdate{CommandSucceeded: true, Output: host.Output(out), StateBefore: before.State, StateAfter: after.State, Confirmed: after.Active, Kernel: after.Kernel}}
+		return res, nil
 	}})
 }
 

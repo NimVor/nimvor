@@ -222,4 +222,31 @@ final class LivePatchTest extends HttpTestCase
         $lp['credentials']['process_list_hidden'] = true;
         self::assertStringNotContainsString('process list is not hidden', $this->page(['reboot_required' => false], $lp));
     }
+
+    public function testTheUpdateButtonNeedsAnInstalledRegisteredKernelCare(): void
+    {
+        $this->login('admin');
+        $kc = static fn (array $over): array => $over + ['id' => 'kernelcare', 'label' => 'KernelCare (TuxCare)', 'installed' => true, 'active' => false, 'state' => 'x', 'kernel' => '', 'can_set_up' => true];
+        $page = fn (array $p): string => $this->page(['reboot_required' => false], ['covered' => false, 'provider' => '', 'running_kernel' => '6.8.0-60-generic', 'providers' => [$p]]);
+        self::assertStringContainsString('Update patches now', $page($kc(['can_update' => true])), 'registered, even with no patch applied yet');
+        self::assertStringNotContainsString('Update patches now', $page($kc(['can_update' => false, 'active' => true])), 'the agent says it cannot update');
+        self::assertStringNotContainsString('Update patches now', $page($kc(['installed' => false, 'can_update' => false, 'set_up_hint' => 'KernelCare is not installed. NimVor does not install or remove it.', 'docs_url' => 'https://docs.tuxcare.com/'])));
+    }
+
+    public function testTheUpdateMessageClaimsOnlyWhatKernelCareConfirms(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('server.livepatch_update', ['update' => ['command_succeeded' => true, 'confirmed' => true, 'state_after' => 'patch is applied', 'output' => 'Done']]);
+        $this->post('/server/livepatch/update', []);
+        self::assertStringContainsString('reports: patch is applied', (string) $this->flash('success'));
+        $this->agent->succeed('server.livepatch_update', ['update' => ['command_succeeded' => true, 'confirmed' => false, 'state_after' => 'patch is not applied', 'output' => 'Nothing to do']]);
+        $this->post('/server/livepatch/update', []);
+        $msg = (string) $this->flash('success');
+        self::assertStringContainsString('does not confirm', $msg);
+        self::assertStringContainsString('Nothing is assumed to be applied', $msg);
+        self::assertStringNotContainsString('patches updated', $msg);
+        $audit = (string) $this->db->scalar("SELECT details FROM audit_logs WHERE action = 'server.livepatch_update' ORDER BY id DESC LIMIT 1");
+        self::assertStringContainsString('false', $audit);
+        self::assertStringNotContainsString('Nothing to do', $audit, 'the client output is not audited');
+    }
 }

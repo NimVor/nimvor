@@ -833,7 +833,14 @@ provider; the agent's command allowlist does not contain `snap` at all and a tes
 * **KernelCare (TuxCare)** - detected through `kcarectl --info` (`kpatch-state: patch is applied` for the
   running kernel). Once the administrator has installed it, they register the key here (`kcarectl --register`, then
   `--update`) and can ask it to fetch patches now (`kcarectl --update`: KernelCare's own client fetching its own patches;
-  NimVor downloads nothing itself).
+  NimVor downloads nothing itself). *Update patches now* is offered, and the action accepts, only when KernelCare is installed
+  **and** has reported a patch state (an unregistered client reports none; this signal is not verified against TuxCare's
+  documentation). The command has a fixed shape and carries no credential. The answer is the client's own: what it printed
+  (secret-looking values removed), its state before and after, and **confirmed** only when KernelCare, asked again, says
+  patches are applied for the running kernel. A clean exit alone is reported as "finished, not confirmed"; a failure is
+  reported as a failure and nothing is assumed applied. The audit record keeps only whether it was confirmed. NimVor cannot
+  know every value a client might print, so a credential that a client itself echoed in an unusual form could appear in the
+  output shown to the administrator (not in the audit log); that behaviour of `kcarectl` is not verified.
 * **Canonical Livepatch (Ubuntu)** - detected through `canonical-livepatch status`. Once the administrator has installed
   the client, they enable it with an Ubuntu Pro token (`canonical-livepatch enable`, a job).
 * **kpatch (Red Hat family)** - reported only (`kpatch list`); patch modules come from the distribution and are installed,
