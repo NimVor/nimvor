@@ -261,6 +261,7 @@ final class View
         'nodejs' => 'nodejs', 'python' => 'python',
         'dns' => 'dns', 'memcached' => 'memcached', 'ssl' => 'letsencrypt', 'certbot' => 'letsencrypt', 'letsencrypt' => 'letsencrypt',
         'clamav' => 'malware', 'malware' => 'malware', 'fail2ban' => 'fail2ban',
+        'ftp' => 'ftp', 'mail' => 'mail', 'firewall' => 'firewall',
     ];
 
     /**
