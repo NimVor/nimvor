@@ -122,6 +122,11 @@ matrix (Ubuntu 22.04/24.04, AlmaLinux 9, Rocky 9, …).
   `tests/Unit/ViewTest.php::testNoViewUsesInlineScripts`, fails the build on any
   inline `<script>` in a template — keep it green.
 
+**Page layout:** a page with several sections (settings, profiles, files, directives...) uses **tabs**
+(`<div data-nim-hash-tabs>` with `.nim-subtabs` buttons and `.tab-pane`s; see `server/index.php` and `sites/php.php`), never
+sections stacked one under the other. Panes must be direct children of a `.tab-content` (Bootstrap hides inactive panes only
+that way); a form that spans two tabs is itself the `.tab-content`. A form that comes back with an error reopens the tab that has it.
+
 ## 6. Per-PR expectations
 
 - One logical change per commit/PR, with tests (parsers → fixture tests; panel

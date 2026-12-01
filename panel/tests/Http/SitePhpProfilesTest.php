@@ -84,4 +84,41 @@ final class SitePhpProfilesTest extends HttpTestCase
         self::assertSame('high', SitePhpProfiles::current($d['profiles']['high']['settings'], $d));
         self::assertSame('low', SitePhpProfiles::current([], SitePhpProfiles::describe($server, 5 * 4, 0)), 'a site that never saved the fields has the defaults: on demand, 5 processes');
     }
+
+    /** The page's sections are tabs, not one long page: settings form, directives, process profile, configuration files. */
+    public function testThePageIsOrganisedInTabs(): void
+    {
+        $this->login('admin');
+        $page = $this->request('GET', '/sites/' . $this->siteId . '/php')->body();
+        self::assertStringContainsString('data-nim-hash-tabs', $page);
+        foreach (['php-tab-settings' => 'Version and limits', 'php-tab-directives' => 'PHP directives', 'php-tab-profile' => 'Process profile', 'php-tab-files' => 'Configuration files'] as $id => $label) {
+            self::assertStringContainsString('data-bs-target="#' . $id . '"', $page, $id);
+            self::assertStringContainsString('id="' . $id . '" role="tabpanel"', $page, $id);
+            self::assertStringContainsString($label, $page, $label);
+        }
+        // Only the first tab is shown on load; the others are panes that wait for a click.
+        self::assertSame(1, preg_match_all('/class="tab-pane fade show active"/', $page));
+        self::assertMatchesRegularExpression('/id="php-tab-settings"/', $page);
+        self::assertMatchesRegularExpression('/class="tab-pane fade show active" id="php-tab-settings"/', $page);
+        // The version, the limits and the directives are one form (one Save), the profile cards are their own forms outside it.
+        $form = substr($page, (int) strpos($page, 'action="/sites/' . $this->siteId . '/php"'));
+        self::assertStringContainsString('id="php-version"', $form);
+        self::assertStringContainsString('id="php-ini"', $form);
+        self::assertGreaterThanOrEqual(2, substr_count($page, 'Save and apply'), 'both form tabs have the Save button');
+        $formEnd = strpos($page, '</form>', (int) strpos($page, 'id="php-ini"'));
+        self::assertLessThan((int) strpos($page, 'id="php-tab-profile"'), (int) $formEnd, 'the profile forms are not nested in the settings form');
+        self::assertStringContainsString('id="php-config"', $page, 'the files section is inside its tab (the #php-config link opens it)');
+    }
+
+    public function testADirectiveErrorOpensTheDirectivesTab(): void
+    {
+        $this->login('admin');
+        $this->post('/sites/' . $this->siteId . '/php', ['php_version' => '8.3', 'memory_limit_mb' => 256, 'ini' => ['date.timezone' => 'Nowhere/Atlantis']]);
+        $page = $this->request('GET', '/sites/' . $this->siteId . '/php')->body();
+        self::assertStringContainsString('invalid-feedback', $page, 'the refused directive is marked');
+        self::assertMatchesRegularExpression('/class="tab-pane fade show active" id="php-tab-directives"/', $page);
+        self::assertDoesNotMatchRegularExpression('/class="tab-pane fade show active" id="php-tab-settings"/', $page);
+        self::assertMatchesRegularExpression('/class="active" data-bs-toggle="tab" data-bs-target="#php-tab-directives"/', $page);
+        self::assertStringContainsString('badge text-bg-danger', $page, 'the tab says it has an error');
+    }
 }

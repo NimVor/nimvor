@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **A website's PHP settings page is organised in tabs.** *Website → PHP & settings* showed five sections one under the other; they are now tabs: *Version and limits*, *PHP directives*, *Process profile* and *Configuration files* (the address follows the tab, so a reload or a link such as `…/php#php-config` returns to it, and a refused directive reopens its own tab). The version, limits and directives are still one form with one **Save and apply** button, shown on both of its tabs.
+
 ## [2.12.0] — 2026-12-01
 
 - **More service logos.** Let's Encrypt (certificates, certbot), Memcached, the DNS server, the malware scanner, fail2ban, the FTP server, the mail server and the firewall now show their own picture on the dashboard's Software tiles and their hover cards, like Nginx and the databases already did. Services without a picture keep their ordinary icon (`panel/public/assets/img/services/`, mapped in `View::LOGOS`).

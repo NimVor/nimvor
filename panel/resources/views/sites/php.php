@@ -31,39 +31,26 @@ $cls = static fn (string $k): string => isset($errors[$k]) ? ' is-invalid' : '';
 
 <p class="small text-body-secondary">PHP settings of <strong><?= e($site['domain']) ?></strong>: the PHP version it runs, its limits, and its own <code>php.ini</code> directives. Everything else about the website is under Settings.</p>
 
-<?= $this->partial('sites/php_config', ['site' => $site, 'phpConfig' => $phpConfig ?? null]) ?>
-
-<?php if (!empty($procProfiles) && $procProfiles['known']): $pp = $procProfiles; $ppNow = (string) ($procNow ?? 'custom'); ?>
-<div class="card mb-3" id="php-profile">
-    <div class="card-header"><i class="bi bi-speedometer2 me-1"></i>Process profile
-        <?php if ($ppNow === 'custom'): ?><span class="badge text-bg-warning ms-1">Customized</span><?php else: ?><span class="badge text-bg-success ms-1"><?= e($pp['profiles'][$ppNow]['label']) ?> in use</span><?php endif; ?></div>
-    <div class="card-body">
-        <p class="small text-body-secondary mb-2">How this website's PHP processes are managed. At most <strong><?= (int) $pp['budget'] ?></strong> processes suit it: <?php if ($pp['limited_by'] === 'account'): ?>its account's memory limit (<?= e(format_bytes($pp['account_memory_mb'] * 1048576, 0)) ?>, 80 % for PHP) allows that many <?= (int) $pp['worker_mb'] ?> MB workers<?php elseif ($pp['limited_by'] === 'server'): ?>its share of the <?= (int) $pp['server_ceiling'] ?> processes this PHP version may run across <?= (int) $pp['pools'] ?> website<?= (int) $pp['pools'] === 1 ? '' : 's' ?><?php else: ?>no server or account ceiling applies<?php endif; ?>. A worker is taken as <?= (int) $pp['worker_mb'] ?> MB (<?= $pp['worker_measured'] ? 'measured on this server' : 'assumed: none of this version is running' ?>).</p>
-        <div class="row g-3">
-        <?php foreach ($pp['profiles'] as $name => $p): $s = $p['settings']; ?>
-            <div class="col-md-4"><form class="card h-100<?= $ppNow === $name ? ' border-success' : '' ?>" method="post" action="<?= e($this->url('sites.php.profile', ['id' => (int) $site['id']])) ?>" data-nim-busy>
-                <?= $this->csrfField() ?><input type="hidden" name="profile" value="<?= e($name) ?>">
-                <div class="card-body">
-                    <div class="fw-semibold"><?= e($p['label']) ?></div>
-                    <p class="small text-body-secondary"><?= e($p['for']) ?></p>
-                    <ul class="small mb-0 ps-3">
-                        <li>Process manager: <?= e($s['pm']) ?></li>
-                        <li>At most <strong><?= (int) $s['max_children'] ?></strong> processes</li>
-                        <?php if ($s['pm'] === 'dynamic'): ?><li>Ready: <?= (int) $s['min_spare_servers'] ?>–<?= (int) $s['max_spare_servers'] ?> idle, <?= (int) $s['start_servers'] ?> at start</li><?php endif; ?>
-                        <li><?= (int) $s['max_requests'] ?> requests per process</li>
-                    </ul>
-                </div>
-                <div class="card-footer text-end"><button class="btn btn-sm <?= $ppNow === $name ? 'btn-outline-success' : 'btn-outline-primary' ?>"><?= $ppNow === $name ? 'Apply again' : 'Apply' ?></button></div>
-            </form></div>
-        <?php endforeach; ?>
-        </div>
-        <p class="small text-body-secondary mt-2 mb-0">Applying changes only the process manager fields below and reloads this website's PHP-FPM pool (checked first, put back on failure). Edit them yourself afterwards and it shows as Customized.</p>
-    </div>
+<?php
+// Tabs: the settings form (version and limits, directives), the process profile and the configuration files. A form that
+// came back with an error opens on the tab that has it; a link to #php-config opens the files tab.
+$hasIni = !$isNew;
+$hasProfile = !empty($procProfiles) && $procProfiles['known'];
+$iniFailed = !empty(array_filter($errors, static fn ($k): bool => str_starts_with((string) $k, 'ini'), ARRAY_FILTER_USE_KEY));
+$firstTab = $iniFailed && $hasIni ? 'php-tab-directives' : 'php-tab-settings';
+$tabButton = static fn (string $id, string $icon, string $label, string $extra = ''): string => '<button type="button" role="tab" class="' . ($id === $firstTab ? 'active' : '') . '" data-bs-toggle="tab" data-bs-target="#' . $id . '" aria-controls="' . $id . '" aria-selected="' . ($id === $firstTab ? 'true' : 'false') . '"><i class="bi bi-' . $icon . ' me-1"></i>' . $label . $extra . '</button>';
+?>
+<div data-nim-hash-tabs>
+<div class="nim-subtabs" role="tablist">
+    <?= $tabButton('php-tab-settings', 'filetype-php', 'Version and limits') ?>
+    <?php if ($hasIni): ?><?= $tabButton('php-tab-directives', 'sliders2', 'PHP directives', $iniFailed ? ' <span class="badge text-bg-danger">!</span>' : '') ?><?php endif; ?>
+    <?php if ($hasProfile): ?><?= $tabButton('php-tab-profile', 'speedometer2', 'Process profile', ($procNow ?? 'custom') === 'custom' ? ' <span class="badge text-bg-warning">Customized</span>' : '') ?><?php endif; ?>
+    <?= $tabButton('php-tab-files', 'file-earmark-code', 'Configuration files') ?>
 </div>
-<?php endif; ?>
-
-<form method="post" action="<?= e($this->url('sites.php.update', ['id' => (int) $site['id']])) ?>" data-nim-busy novalidate>
+<?php // The settings form is itself a .tab-content, so its panes are direct children (Bootstrap hides inactive panes that way); the profile cards are forms of their own and cannot sit inside it. ?>
+<form class="tab-content" method="post" action="<?= e($this->url('sites.php.update', ['id' => (int) $site['id']])) ?>" data-nim-busy novalidate>
     <?= $this->csrfField() ?>
+    <div class="tab-pane fade<?= $firstTab === 'php-tab-settings' ? ' show active' : '' ?>" id="php-tab-settings" role="tabpanel">
     <div class="row g-3">
         <div class="col-lg-6">
             <div class="card mb-3" id="php-version">
@@ -153,6 +140,16 @@ $cls = static fn (string $k): string => isset($errors[$k]) ? ' is-invalid' : '';
                     <?php endif; ?>
                 </div>
             </div>
+        </div>
+    </div>
+    <div class="d-flex gap-2 align-items-center mt-1">
+        <button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Save and apply</button>
+    </div>
+    </div>
+    <?php if ($hasIni): ?>
+    <div class="tab-pane fade<?= $firstTab === 'php-tab-directives' ? ' show active' : '' ?>" id="php-tab-directives" role="tabpanel">
+    <div class="row g-3">
+        <div class="col-lg-8">
             <?php if (!$isNew): $ini = (array) ($old['ini'] ?? ($site['php_settings']['ini'] ?? [])); $iniErr = array_filter($errors ?? [], static fn ($k) => str_starts_with((string) $k, 'ini'), ARRAY_FILTER_USE_KEY); ?>
             <div class="card mb-3" id="php-ini">
                 <div class="card-header nim-toolbar">
@@ -190,7 +187,46 @@ $cls = static fn (string $k): string => isset($errors[$k]) ? ' is-invalid' : '';
             <?php endif; ?>
         </div>
     </div>
-    <div class="d-flex gap-2 align-items-center">
+    <div class="d-flex gap-2 align-items-center mt-1">
         <button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Save and apply</button>
     </div>
+    </div>
+    <?php endif; ?>
 </form>
+<div class="tab-content">
+<?php if ($hasProfile): ?>
+<div class="tab-pane fade" id="php-tab-profile" role="tabpanel">
+<?php $pp = $procProfiles; $ppNow = (string) ($procNow ?? 'custom'); ?>
+<div class="card mb-3" id="php-profile">
+    <div class="card-header"><i class="bi bi-speedometer2 me-1"></i>Process profile
+        <?php if ($ppNow === 'custom'): ?><span class="badge text-bg-warning ms-1">Customized</span><?php else: ?><span class="badge text-bg-success ms-1"><?= e($pp['profiles'][$ppNow]['label']) ?> in use</span><?php endif; ?></div>
+    <div class="card-body">
+        <p class="small text-body-secondary mb-2">How this website's PHP processes are managed. At most <strong><?= (int) $pp['budget'] ?></strong> processes suit it: <?php if ($pp['limited_by'] === 'account'): ?>its account's memory limit (<?= e(format_bytes($pp['account_memory_mb'] * 1048576, 0)) ?>, 80 % for PHP) allows that many <?= (int) $pp['worker_mb'] ?> MB workers<?php elseif ($pp['limited_by'] === 'server'): ?>its share of the <?= (int) $pp['server_ceiling'] ?> processes this PHP version may run across <?= (int) $pp['pools'] ?> website<?= (int) $pp['pools'] === 1 ? '' : 's' ?><?php else: ?>no server or account ceiling applies<?php endif; ?>. A worker is taken as <?= (int) $pp['worker_mb'] ?> MB (<?= $pp['worker_measured'] ? 'measured on this server' : 'assumed: none of this version is running' ?>).</p>
+        <div class="row g-3">
+        <?php foreach ($pp['profiles'] as $name => $p): $s = $p['settings']; ?>
+            <div class="col-md-4"><form class="card h-100<?= $ppNow === $name ? ' border-success' : '' ?>" method="post" action="<?= e($this->url('sites.php.profile', ['id' => (int) $site['id']])) ?>" data-nim-busy>
+                <?= $this->csrfField() ?><input type="hidden" name="profile" value="<?= e($name) ?>">
+                <div class="card-body">
+                    <div class="fw-semibold"><?= e($p['label']) ?></div>
+                    <p class="small text-body-secondary"><?= e($p['for']) ?></p>
+                    <ul class="small mb-0 ps-3">
+                        <li>Process manager: <?= e($s['pm']) ?></li>
+                        <li>At most <strong><?= (int) $s['max_children'] ?></strong> processes</li>
+                        <?php if ($s['pm'] === 'dynamic'): ?><li>Ready: <?= (int) $s['min_spare_servers'] ?>–<?= (int) $s['max_spare_servers'] ?> idle, <?= (int) $s['start_servers'] ?> at start</li><?php endif; ?>
+                        <li><?= (int) $s['max_requests'] ?> requests per process</li>
+                    </ul>
+                </div>
+                <div class="card-footer text-end"><button class="btn btn-sm <?= $ppNow === $name ? 'btn-outline-success' : 'btn-outline-primary' ?>"><?= $ppNow === $name ? 'Apply again' : 'Apply' ?></button></div>
+            </form></div>
+        <?php endforeach; ?>
+        </div>
+        <p class="small text-body-secondary mt-2 mb-0">Applying changes only the process manager fields below and reloads this website's PHP-FPM pool (checked first, put back on failure). Edit them yourself afterwards and it shows as Customized.</p>
+    </div>
+</div>
+</div>
+<?php endif; ?>
+<div class="tab-pane fade" id="php-tab-files" role="tabpanel">
+<?= $this->partial('sites/php_config', ['site' => $site, 'phpConfig' => $phpConfig ?? null]) ?>
+</div>
+</div>
+</div>
