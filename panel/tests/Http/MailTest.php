@@ -186,6 +186,16 @@ final class MailTest extends HttpTestCase
         self::assertSame(1, $this->calls('mail.spam_configure'));
     }
 
+    public function testSpamFilterOwnDomainSpoofSwitch(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('mail.spam_configure', ['spam' => ['enabled' => true]]);
+        $this->post('/mail/spam', ['enabled' => '1', 'add_header' => '6', 'reject' => '15', 'own_domain_spoof' => '1']);
+        self::assertTrue($this->lastCall('mail.spam_configure')['own_domain_spoof']);
+        $this->post('/mail/spam', ['enabled' => '1', 'add_header' => '6', 'reject' => '15']);
+        self::assertFalse($this->lastCall('mail.spam_configure')['own_domain_spoof']);
+    }
+
     public function testWebmail(): void
     {
         $this->login('admin');

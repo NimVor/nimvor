@@ -52,7 +52,7 @@ func (s Spam) validate() error {
 // rspamdFiles are NimVor's local.d files.
 func rspamdFiles(s Spam) map[string]string {
 	num := func(f float64) string { return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.2f", f), "0"), ".") }
-	return map[string]string{
+	files := map[string]string{
 		"actions.conf": spamMarker + "\nreject = " + num(s.Reject) + ";\nadd_header = " + num(s.AddHeader) + ";\n" +
 			"rewrite_subject = null;\ngreylist = null;\n",
 		"worker-proxy.inc": spamMarker + "\nbind_socket = \"127.0.0.1:" + fmt.Sprint(rspamdPort) + "\";\nmilter = yes;\ntimeout = 120s;\n" +
@@ -64,6 +64,10 @@ func rspamdFiles(s Spam) map[string]string {
 		// Accounts that turned the filter off: their domains are not scanned.
 		"settings.conf": spamMarker + "\n" + noFilterSettings(s.NoFilterDomains),
 	}
+	if s.OwnDomainSpoof {
+		files[ownDomainsLua] = antiSpoofLua()
+	}
+	return files
 }
 
 func noFilterSettings(domains []string) string {
@@ -83,7 +87,7 @@ func (e env) rspamdInstalled() bool {
 
 // registerSpam adds mail.spam_configure.
 func registerSpam(r *actions.Registry, e env) {
-	r.Register(actions.Action{Name: "mail.spam_configure", Mutating: true, Description: "Turn the spam filter (Rspamd) on or off and set the scores at which mail is filed into Junk or refused. Writes only NimVor's files in Rspamd's local.d (replacing other files there needs confirm_replace), validates with rspamadm configtest, restarts Rspamd and updates Postfix; rolled back on failure.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "mail.spam_configure", Mutating: true, Description: "Turn the spam filter (Rspamd) on or off and set the scores at which mail is filed into Junk or refused. Writes only NimVor's files in Rspamd's local.d (replacing other files there needs confirm_replace), validates with rspamadm configtest, restarts Rspamd and updates Postfix; rolled back on failure. own_domain_spoof turns on the rule that scores mail forged from a hosted domain (unsigned, unauthenticated, from outside); kept as it is when not sent.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		in := struct {
 			Enabled         bool     `json:"enabled"`
 			AddHeader       float64  `json:"add_header"`
@@ -91,6 +95,7 @@ func registerSpam(r *actions.Registry, e env) {
 			ConfirmReplace  bool     `json:"confirm_replace"`
 			NoFilterDomains []string `json:"no_filter_domains"`
 			NoJunkDomains   []string `json:"no_junk_domains"`
+			OwnDomainSpoof  *bool    `json:"own_domain_spoof"`
 		}{AddHeader: DefaultSpam().AddHeader, Reject: DefaultSpam().Reject}
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
@@ -108,7 +113,18 @@ func registerSpam(r *actions.Registry, e env) {
 		if err != nil {
 			return nil, actions.Failed("The mail data could not be read.", err.Error())
 		}
+		// Left as it is unless the request says otherwise.
+		s.OwnDomainSpoof = d.Spam.OwnDomainSpoof
+		if in.OwnDomainSpoof != nil {
+			s.OwnDomainSpoof = *in.OwnDomainSpoof
+		}
 		files := rspamdFiles(s)
+		if s.OwnDomainSpoof {
+			files[ownDomainsMap] = ownDomains(d)
+		} else if b, err := e.Root.ReadFile(rspamdLocal + "/" + ownDomainsLua); err == nil && strings.Contains(string(b), spamMarker) {
+			// Turned off: NimVor's rule is emptied, a file of someone else is left alone.
+			files[ownDomainsLua] = spamMarker + "\n"
+		}
 		set := e.Changes("mail-spam")
 		if s.Enabled {
 			if !e.rspamdInstalled() {
@@ -124,6 +140,9 @@ func registerSpam(r *actions.Registry, e env) {
 				return nil, actions.Conflict("Rspamd's local.d already has " + strings.Join(foreign, ", ") + ", not written by NimVor. Confirm to replace (a backup is kept).")
 			}
 			for name, content := range files {
+				if name == ownDomainsMap {
+					continue // staged with the mail data
+				}
 				set.Write(rspamdLocal+"/"+name, []byte(content), 0o644, agentfs.RootOwner)
 			}
 		}

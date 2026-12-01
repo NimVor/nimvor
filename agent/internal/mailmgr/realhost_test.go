@@ -359,12 +359,17 @@ func TestRealHostMail(t *testing.T) {
 	// score (set low here) is filed into Junk; off again restores Postfix.
 	if _, err := os.Stat("/usr/bin/rspamd"); err == nil {
 		t.Cleanup(func() {
-			for _, f := range []string{"actions.conf", "worker-proxy.inc", "milter_headers.conf", "dkim_signing.conf"} {
+			for _, f := range []string{"actions.conf", "worker-proxy.inc", "milter_headers.conf", "dkim_signing.conf", "rspamd.lua", "nimvor-own-domains.map"} {
 				os.Remove("/etc/rspamd/local.d/" + f)
 			}
 			exec.Command("systemctl", "restart", "rspamd").Run()
 		})
-		must("mail.spam_configure", map[string]any{"enabled": true, "add_header": 1, "reject": 15, "confirm_replace": true})
+		// The own-domain rule is loaded too: Rspamd of every distribution must accept it (its mail is local, so
+		// it is never flagged here).
+		must("mail.spam_configure", map[string]any{"enabled": true, "add_header": 1, "reject": 15, "confirm_replace": true, "own_domain_spoof": true})
+		if b, err := os.ReadFile("/etc/rspamd/local.d/" + ownDomainsLua); err != nil || !strings.Contains(string(b), antiSpoofSymbol) {
+			t.Fatalf("own-domain rule not written: %v", err)
+		}
 		if out, _ := exec.Command("postconf", "-h", "smtpd_milters").CombinedOutput(); !strings.Contains(string(out), "127.0.0.1:11332") {
 			t.Fatalf("milters = %s", out)
 		}

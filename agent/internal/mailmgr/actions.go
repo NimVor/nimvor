@@ -160,6 +160,10 @@ func (e env) writeData(set *changeset.Set, d Data) {
 			set.Write(e.M.MailDir+"/"+name, []byte(content), 0o644, agentfs.RootOwner)
 		}
 	}
+	if d.Spam.Enabled && d.Spam.OwnDomainSpoof {
+		// Rspamd re-reads the map by itself: a new or removed domain needs no restart.
+		set.Write(rspamdLocal+"/"+ownDomainsMap, []byte(ownDomains(d)), 0o644, agentfs.RootOwner)
+	}
 	set.Write(e.M.MailDir+"/dkim/TrustedHosts", []byte("127.0.0.1\n::1\nlocalhost\n"), 0o640, e.group("opendkim"))
 }
 
