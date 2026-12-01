@@ -141,4 +141,19 @@ final class ViewTest extends TestCase
         self::assertStringContainsString('aria-label="More information"', $a);
         self::assertSame('', $this->view->hint('   '));
     }
+
+    public function testServiceLogosExistForTheMappedIds(): void
+    {
+        foreach (['dns', 'memcached', 'ssl', 'certbot', 'letsencrypt', 'clamav', 'malware', 'fail2ban', 'nginx', 'redis'] as $id) {
+            $html = $this->view->logo($id, 22, 'nim-logo-tile');
+            self::assertStringContainsString('<img class="nim-logo nim-logo-tile" src="/assets/img/services/', $html, $id);
+            self::assertStringContainsString('width="22" height="22" alt=""', $html, $id);
+        }
+        self::assertStringContainsString('letsencrypt.png', $this->view->logo('ssl'));
+        self::assertStringContainsString('malware.png', $this->view->logo('clamav'));
+        // Without a logo the caller keeps its own icon.
+        foreach (['ftp', 'firewall', 'mail', 'nothing'] as $id) {
+            self::assertSame('', $this->view->logo($id), $id);
+        }
+    }
 }

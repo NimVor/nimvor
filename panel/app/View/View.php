@@ -259,6 +259,8 @@ final class View
         'web' => 'nginx', 'nginx' => 'nginx', 'php' => 'php', 'database' => 'mariadb', 'mariadb' => 'mariadb', 'mysql' => 'mariadb',
         'mongodb' => 'mongodb', 'mongo' => 'mongodb', 'postgres' => 'postgresql', 'postgresql' => 'postgresql', 'redis' => 'redis',
         'nodejs' => 'nodejs', 'python' => 'python',
+        'dns' => 'dns', 'memcached' => 'memcached', 'ssl' => 'letsencrypt', 'certbot' => 'letsencrypt', 'letsencrypt' => 'letsencrypt',
+        'clamav' => 'malware', 'malware' => 'malware', 'fail2ban' => 'fail2ban',
     ];
 
     /**
