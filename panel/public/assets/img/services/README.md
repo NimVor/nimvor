@@ -12,8 +12,11 @@ tiles, chips, application-type cards and window titles, so a card says "Nginx" w
 | dns.png | DNS server | supplied by the project owner (generic icon, not a project mark) |
 | malware.png | Malware scanner (ClamAV) | supplied by the project owner (generic icon, not a project mark) |
 | fail2ban.png | Brute-force protection (fail2ban) | supplied by the project owner (generic icon, not a project mark) |
+| ftp.png | FTP server | supplied by the project owner (generic icon, not a project mark) |
+| mail.png | Mail server | supplied by the project owner (generic icon, not a project mark) |
+| firewall.png | Firewall | supplied by the project owner (generic icon, not a project mark) |
 
-The five files marked "supplied by the project owner" (letsencrypt, memcached, dns, malware, fail2ban) were taken by the project
+The eight files marked "supplied by the project owner" (letsencrypt, memcached, dns, malware, fail2ban, ftp, mail, firewall) were taken by the project
 owner from [Dashboard Icons](https://dashboardicons.com/icons) and [Flaticon](https://www.flaticon.com/), then square-padded and
 scaled to 256 × 256. Two things to keep straight:
 
@@ -24,7 +27,6 @@ scaled to 256 × 256. Two things to keep straight:
   link to its page) and re-check Flaticon's current terms before a release that ships these files.
 
 The marks and names belong to their projects and owners. They are shown only to identify the software NimVor installs and
-manages (nominative use) and say nothing about endorsement. Software without a logo here (Postfix, Dovecot, FTP, the
-firewall and so on) keeps an ordinary icon; add a logo only when its licence allows redistribution, and list it above.
+manages (nominative use) and say nothing about endorsement. Software without a logo here keeps an ordinary icon; add a logo only when its licence allows redistribution, and list it above.
 
 To add one: put `NAME.png` here and map the panel's id for it in `View::LOGOS` (`app/View/View.php`).
