@@ -108,7 +108,7 @@ final class MailController extends Controller
             if ($mark < 1 || $mark > 50 || $reject <= $mark || $reject > 100) {
                 throw new ValidationException(['add_header' => 'Use a marking score of 1–50 and a higher rejection score (at most 100).']);
             }
-            $params = ['enabled' => $request->input('enabled') === '1', 'add_header' => $mark, 'reject' => $reject, 'confirm_replace' => $request->input('confirm_replace') === '1'];
+            $params = ['enabled' => $request->input('enabled') === '1', 'add_header' => $mark, 'reject' => $reject, 'own_domain_spoof' => $request->input('own_domain_spoof') === '1', 'confirm_replace' => $request->input('confirm_replace') === '1'];
             $this->agent->call('mail.spam_configure', $params + $this->mail->spamExceptions(), 120);
             $this->audit->record('mail.spam_configure', 'server', 'mail', AuditLogger::SUCCESS, $params);
             return $params['enabled'] ? 'The spam filter is on.' : 'The spam filter is off.';
