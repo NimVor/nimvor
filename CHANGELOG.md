@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Live kernel patching: provider status in nine states, kernel and restart intelligence, and secret redaction.** Each provider now shows one of nine states (not installed, installed but disabled, enabled but not registered, registered but disconnected, connected and operational, patch available, patch applied, unsupported kernel, provider error), named only from what the provider itself confirmed; when nothing was confirmed it says "status not confirmed" and claims nothing. The Server page shows the **running kernel against the newest installed kernel** (from `/boot`), the **kernel updates waiting**, and whether a restart is **required, optional or not needed** with the reasons, using each operating system's own indicator (`/run/reboot-required` on the Debian family, `needs-restarting -r` on the Red Hat family). A restart is only *optional* when the kernel alone asks for it and a provider confirms patches for the running kernel; any other reason keeps it required, and live patching is never described as replacing a restart. A *Provider information* table lists client version, connection, last check, last patch, CVEs and unapplied updates, each marked **"Not reported by NimVor yet"** where NimVor does not read it (provider-specific reading and the OS support matrix are not yet verified against the vendors' documentation, so nothing is asserted). A token or key is now removed from everything its provider's client prints, from errors and from the job log (`execx.RunRedacted`). NimVor still never installs patching software and never restarts the server by itself. `server.livepatch` returns the new fields; the existing ones are unchanged.
+
 ## [2.11.0] — 2026-11-30
 
 ### Added

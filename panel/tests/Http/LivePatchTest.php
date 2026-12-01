@@ -59,6 +59,76 @@ final class LivePatchTest extends HttpTestCase
         self::assertStringNotContainsString('A restart is required to finish', $body);
     }
 
+    /** @param array<string, mixed> $reboot @param list<array<string, mixed>> $providers @return array<string, mixed> */
+    private static function lp(array $reboot, array $providers, bool $covered = false): array
+    {
+        return ['covered' => $covered, 'provider' => $covered ? 'kernelcare' : '', 'running_kernel' => '6.8.0-60-generic', 'providers' => $providers, 'kernel' => [
+            'running' => '6.8.0-60-generic', 'installed' => ['6.8.0-60-generic', '6.8.0-151-generic'], 'newest_installed' => '6.8.0-151-generic', 'updates_known' => true,
+            'pending_updates' => [['name' => 'linux-image-generic', 'current' => '6.8.0-60', 'new' => '6.8.0-160', 'security' => true]], 'reboot' => $reboot + ['kernel_behind' => true],
+        ]];
+    }
+
+    /** @return array<string, mixed> */
+    private static function provider(string $code, string $label, bool $active = false): array
+    {
+        return ['id' => 'kernelcare', 'label' => 'KernelCare (TuxCare)', 'installed' => $code !== 'not_installed', 'active' => $active, 'state' => '', 'kernel' => $active ? '6.8.0-60-generic' : '', 'can_set_up' => true,
+            'state_code' => $code, 'state_label' => $label, 'state_explain' => 'What this means.', 'unverified' => ['client_version', 'connection', 'last_check', 'last_patch', 'cves', 'unapplied_updates', 'kernel_support']];
+    }
+
+    public function testTheAgentsRestartAssessmentIsShownWithItsReasons(): void
+    {
+        $this->login('admin');
+        $body = $this->page(['reboot_required' => true], self::lp(['level' => 'required', 'reasons' => [['code' => 'kernel_not_running', 'kernel' => true, 'text' => 'A newer kernel (6.8.0-151-generic) is installed; the server is still running 6.8.0-60-generic.'], ['code' => 'package_restart', 'kernel' => false, 'text' => 'These packages were updated and need a restart: libc6.']], 'info' => ['Kernel updates are waiting to be installed (linux-image-generic).']], [self::provider('', 'Installed; status not confirmed by the provider')]));
+        foreach (['A restart is required', 'still running 6.8.0-60-generic', 'libc6', 'waiting to be installed', 'NimVor never restarts the server by itself', 'id="kernel-status"', 'Newest installed kernel', '6.8.0-151-generic', 'not running', 'linux-image-generic'] as $want) {
+            self::assertStringContainsString($want, $body, $want);
+        }
+        self::assertStringNotContainsString('A restart is optional', $body);
+        self::assertStringContainsString('Installed; status not confirmed by the provider', $body, 'an unconfirmed provider is not shown as active');
+    }
+
+    public function testOptionalOnlyWhenTheAgentSaysSoAndConfirmedPatchesAreShown(): void
+    {
+        $this->login('admin');
+        $body = $this->page(['reboot_required' => true], self::lp(['level' => 'optional', 'reasons' => [['code' => 'kernel_not_running', 'kernel' => true, 'text' => 'A newer kernel (6.8.0-151-generic) is installed; the server is still running 6.8.0-60-generic.']], 'info' => ['Live patching applies the security fixes of kernel updates to the running kernel. It does not replace a restart: the new kernel, and any other update that needs one, is only used after one.']], [self::provider('patch_applied', 'Patch applied', true)], true));
+        foreach (['A restart is optional', 'does not replace a restart', 'Optional means only the kernel asks for it', 'Patch applied'] as $want) {
+            self::assertStringContainsString($want, $body, $want);
+        }
+    }
+
+    public function testNothingNimVorDoesNotReadIsShownAsAValue(): void
+    {
+        $this->login('admin');
+        $body = $this->page(['reboot_required' => false], self::lp(['level' => 'none', 'reasons' => []], [self::provider('connected_operational', 'Connected and operational')]));
+        self::assertStringContainsString('Provider information', $body);
+        foreach (['Client version', 'Connection to the provider', 'Last successful check', 'Last applied patch', 'CVEs addressed', 'Security updates not applied or unsupported'] as $label) {
+            self::assertStringContainsString($label, $body, $label);
+        }
+        self::assertGreaterThanOrEqual(6, substr_count($body, 'Not reported by NimVor yet'), 'each field that is not read says so (not "none")');
+        self::assertStringContainsString('has not verified how against the vendor', $body);
+        self::assertStringNotContainsString('A restart is required', $body, 'level none: no restart alert');
+        self::assertStringNotContainsString('A restart is optional', $body);
+    }
+
+    public function testAnUnreadableKernelIsSaidNotShownAsBlank(): void
+    {
+        $this->login('admin');
+        $lp = self::lp(['level' => 'none', 'reasons' => []], [self::provider('', 'Installed; status not confirmed by the provider')]);
+        $lp['running_kernel'] = '';
+        $lp['kernel']['running'] = '';
+        $lp['kernel']['newest_installed'] = '';
+        $body = $this->page(['reboot_required' => false], $lp);
+        self::assertStringContainsString('unknown (not readable)', $body);
+        self::assertStringContainsString('none found in /boot', $body);
+        self::assertStringNotContainsString('kernel ()', $body);
+    }
+
+    public function testAKernelBehindIsShownEvenWhenTheFlagFileIsAbsent(): void
+    {
+        $this->login('admin');
+        $body = $this->page(['reboot_required' => false], self::lp(['level' => 'required', 'reasons' => [['code' => 'kernel_not_running', 'kernel' => true, 'text' => 'A newer kernel (6.8.0-151-generic) is installed; the server is still running 6.8.0-60-generic.']]], [self::provider('', 'Installed; status not confirmed by the provider')]));
+        self::assertStringContainsString('A restart is required', $body);
+    }
+
     public function testEnablingSendsTheTokenOnceAndNeverAuditsIt(): void
     {
         $this->login('admin');

@@ -836,6 +836,44 @@ A service counts as covering the kernel only when its patches are for the runnin
 **optional**. If any other package (libc, systemd ...) asks for it, or the patches are not for this kernel, the
 restart is still shown as needed. The new kernel is used after the next restart either way.
 
+**Provider status in nine states.** Each provider is shown in one of: *Not installed*, *Installed but disabled*, *Enabled but
+not registered*, *Registered but disconnected*, *Connected and operational*, *Patch available*, *Patch applied*,
+*Unsupported kernel* or *Provider error*. A state is only named from facts the provider itself reported
+(`sysmgr.Observation`: a fact that was not read is "unknown" and never counts as true), so NimVor never says patching is
+active, or that a provider is connected, unless something confirmed it. When nothing was confirmed the provider shows
+**"Installed; status not confirmed by the provider"** and protects nothing as far as NimVor is concerned. Only *Patch applied*
+counts as protecting the running kernel.
+
+**Provider-specific reading is not complete, and the page says so.** Today the existing detection (see above) can
+establish *installed* and *patches applied for the running kernel*. The other states, and the provider information rows
+*client version, connection, last successful check, last applied patch, CVEs addressed, unapplied or unsupported security
+updates*, need each client's own output to be read. That has not been implemented or verified against the vendors'
+documentation, so those rows show **"Not reported by NimVor yet"** (never "none") and are listed in each provider's
+`unverified` field. The OS compatibility matrix (Ubuntu 22.04/24.04, AlmaLinux 8/9/10, Rocky Linux 9/10, RHEL 8/9/10) is
+likewise not asserted: no page claims a provider works on a distribution.
+
+**Kernel and restart intelligence** (`server.livepatch` → `kernel`; nothing here restarts the server):
+
+* the **running kernel** (`/proc/sys/kernel/osrelease`) against the **newest installed kernel of the same kind**
+  (`vmlinuz-*` in `/boot`, the same on Debian and Red Hat families; rescue images and `.hmac` files are skipped; "kind" means
+  `-generic` against `-aws`, and a Red Hat z-stream such as `el9_4` → `el9_5` is the same kind);
+* **kernel updates waiting** (kernel packages among the pending updates, not yet installed);
+* the operating system's own **restart indicators**: `/run/reboot-required` and its package list on the Debian family,
+  `needs-restarting -r` (exit status 1) on the Red Hat family;
+* a **restart level**: *none* (nothing asks for one), *optional* or *required*, each with its reasons. It is *optional*
+  only when every reason is the kernel and a provider is in the *Patch applied* state for the running kernel. Any other
+  reason (another package, a restart whose cause the system does not state, `needs-restarting`) makes it *required*, and
+  with no confirmed provider a kernel that is behind is *required*. Live patching closes kernel security holes; it
+  does not replace a restart, and the page says the new kernel is only used after one.
+
+**Credentials.** A token or key is passed only to the provider's own client, as the argument that client takes, through
+`execx.RunRedacted`: whatever the client prints, an error built from it and anything streamed to the job log has every
+copy of the secret replaced with `[hidden]` (also when it is split across two writes). It is never audited (the audit
+record holds the provider only), logged or stored by NimVor, and the form is a password field with autocomplete off.
+**Residual exposure:** while the client runs, the argument is visible to root in the process list and the transient unit.
+Passing it by standard input or an environment variable depends on what each client supports, which has not been
+verified, so it is not done.
+
 Privilege: these commands run as root in a transient unit, like a package transaction, and only in these exact
 shapes: `snap install canonical-livepatch`, `canonical-livepatch status|enable <token>`,
 `kcarectl --info|--update|--uname|--register <key>`, `kpatch list`. A token or key must be letters, digits, `-` and

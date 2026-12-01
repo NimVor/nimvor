@@ -101,6 +101,22 @@ final class OperationsWidgetsTest extends HttpTestCase
         self::assertStringContainsString('A restart is needed', $this->widget('system_updates')['html'], 'libc6 is not covered by a kernel patch');
     }
 
+    public function testTheAgentsRestartLevelDecidesTheTileAndRequiredShowsWhy(): void
+    {
+        $this->agent->succeed('packages.updates', ['count' => 1, 'security' => 1]);
+        $this->agent->succeed('server.settings', ['reboot_required' => true, 'reboot_kernel_only' => true, 'reboot_required_by' => ['linux-image']]);
+        $this->agent->succeed('server.livepatch', ['covered' => false, 'provider' => '', 'providers' => [], 'kernel' => ['reboot' => ['level' => 'required', 'reasons' => [['text' => 'A newer kernel (6.8.0-151-generic) is installed; the server is still running 6.8.0-60-generic.'], ['text' => 'These packages were updated and need a restart: libc6.']]]]]);
+        $this->login('admin');
+        $html = $this->widget('system_updates')['html'];
+        self::assertStringContainsString('A restart is needed', $html);
+        self::assertStringContainsString('still running 6.8.0-60-generic', $html);
+        self::assertStringNotContainsString('a restart is optional', $html);
+        $this->conn->run('DELETE FROM widget_cache');
+        $this->agent->succeed('server.livepatch', ['covered' => true, 'provider' => 'livepatch', 'providers' => [['id' => 'livepatch', 'label' => 'Canonical Livepatch (Ubuntu)', 'installed' => true, 'active' => true]], 'kernel' => ['reboot' => ['level' => 'optional', 'reasons' => [['text' => 'x']]]]]);
+        $html = $this->widget('system_updates')['html'];
+        self::assertStringContainsString('applied live by Canonical Livepatch (Ubuntu); a restart is optional', $html);
+    }
+
     public function testUpdatesThatCannotBeReadAreUnavailableAndAnUnknownRestartIsSaid(): void
     {
         $this->login('admin');

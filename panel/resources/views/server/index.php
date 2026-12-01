@@ -96,6 +96,14 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
             <div class="me-auto">A restart is scheduled for <?= e(substr((string) $settings['scheduled_reboot'], 0, 16)) ?> UTC.</div>
             <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.reboot_cancel')) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary">Cancel restart</button></form><?php endif; ?>
         </div>
+    <?php elseif (($rb = $livepatch['kernel']['reboot'] ?? null) !== null && ($rb['level'] ?? 'none') !== 'none'): ?>
+        <div class="alert alert-<?= $rb['level'] === 'optional' ? 'success' : 'warning' ?> small" id="restart-status">
+            <div class="fw-semibold"><i class="bi bi-<?= $rb['level'] === 'optional' ? 'shield-check' : 'arrow-repeat' ?> me-1"></i><?= $rb['level'] === 'optional' ? 'A restart is optional' : 'A restart is required' ?></div>
+            <ul class="mb-1 ps-3"><?php foreach ((array) $rb['reasons'] as $why): ?><li><?= e((string) $why['text']) ?></li><?php endforeach; ?></ul>
+            <?php foreach ((array) ($rb['info'] ?? []) as $line): ?><div><?= e((string) $line) ?></div><?php endforeach; ?>
+            <?php if ($rb['level'] === 'optional'): ?><div>Optional means only the kernel asks for it and a live patching provider confirms patches for the running kernel. The new kernel is used after the next restart.</div><?php endif; ?>
+            <div class="text-body-secondary mt-1">NimVor never restarts the server by itself.</div>
+        </div>
     <?php elseif (!empty($settings['reboot_required']) && !empty($settings['reboot_kernel_only']) && !empty($livepatch['covered'])): ?>
         <?php $lpName = ''; foreach ((array) ($livepatch['providers'] ?? []) as $lpp) { if (($lpp['id'] ?? '') === ($livepatch['provider'] ?? '')) { $lpName = (string) $lpp['label']; } } ?>
         <div class="alert alert-success small"><i class="bi bi-shield-check me-1"></i>A new kernel is installed (<?= e(implode(', ', (array) $settings['reboot_required_by'])) ?>) and <?= e($lpName) ?> is applying its security fixes to the running kernel, so a restart is optional. The new kernel is used after the next restart.</div>
@@ -106,15 +114,42 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
     <div class="card mb-3" id="livepatch">
         <div class="card-header"><i class="bi bi-shield-check me-1"></i>Live kernel patching<?= !empty($livepatch['covered']) ? ' <span class="badge text-bg-success">active</span>' : ' <span class="badge text-bg-secondary">not active</span>' ?></div>
         <div class="card-body">
-            <p class="small text-body-secondary">A kernel update installed on disk only takes effect after a restart. A live patching service applies the same security fixes to the <em>running</em> kernel (<span class="font-monospace"><?= e((string) ($livepatch['running_kernel'] ?? '')) ?></span>) without one. NimVor uses it to tell you a restart is optional; it never installs a patching tool of its own.</p>
+            <p class="small text-body-secondary">A kernel update installed on disk only takes effect after a restart. A live patching service applies the same security fixes to the <em>running</em> kernel<?= ($livepatch['running_kernel'] ?? '') !== '' ? ' (<span class="font-monospace">' . e((string) $livepatch['running_kernel']) . '</span>)' : '' ?> without one. NimVor uses it to tell you a restart is optional; it never installs a patching tool of its own.</p>
+            <?php if (!empty($livepatch['kernel'])): $kn = $livepatch['kernel']; ?>
+            <div class="row g-2 small mb-3" id="kernel-status">
+                <div class="col-sm-4"><div class="nim-muted">Running kernel</div><div class="font-monospace"><?= ($kn['running'] ?? '') !== '' ? e((string) $kn['running']) : '<span class="nim-muted">unknown (not readable)</span>' ?></div></div>
+                <div class="col-sm-4"><div class="nim-muted">Newest installed kernel</div><div class="font-monospace"><?= ($kn['newest_installed'] ?? '') !== '' ? e((string) $kn['newest_installed']) : '<span class="nim-muted">none found in /boot</span>' ?><?= !empty($kn['reboot']['kernel_behind']) ? ' <span class="badge text-bg-warning">not running</span>' : '' ?></div></div>
+                <div class="col-sm-4"><div class="nim-muted">Kernel updates waiting</div><div><?php if (empty($kn['updates_known'])): ?><span class="nim-muted">not known (the update list could not be read)</span><?php elseif ($kn['pending_updates'] === []): ?>none<?php else: ?><?= e(implode(', ', array_map(static fn ($u): string => (string) $u['name'], (array) $kn['pending_updates']))) ?><?php endif; ?></div></div>
+            </div>
+            <?php endif; ?>
             <div class="list-group list-group-flush">
             <?php foreach ((array) $livepatch['providers'] as $lp): if (!$lp['installed'] && empty($lp['set_up_hint']) && empty($lp['can_set_up'])) { continue; } ?>
                 <div class="list-group-item px-0">
                     <div class="d-flex justify-content-between flex-wrap gap-1">
                         <div class="fw-semibold"><?= e((string) $lp['label']) ?></div>
-                        <div class="small"><?php if (!$lp['installed']): ?><span class="nim-muted">not installed</span><?php elseif ($lp['active']): ?><span class="text-success">covers this kernel</span><?php else: ?><span class="text-warning-emphasis"><?= e((string) ($lp['state'] !== '' ? $lp['state'] : 'not active')) ?></span><?php endif; ?></div>
+                        <div class="small"><?php if (array_key_exists('state_label', $lp)): $sc = (string) ($lp['state_code'] ?? ''); $cls = ['patch_applied' => 'success', 'connected_operational' => 'info', 'patch_available' => 'warning', 'installed_disabled' => 'warning', 'enabled_unregistered' => 'warning', 'registered_disconnected' => 'danger', 'unsupported_kernel' => 'danger', 'provider_error' => 'danger', 'not_installed' => 'secondary'][$sc] ?? 'secondary'; ?><span class="badge text-bg-<?= e($cls) ?>" title="<?= e((string) $lp['state_explain']) ?>"><?= e((string) $lp['state_label']) ?></span><?php elseif (!$lp['installed']): ?><span class="nim-muted">not installed</span><?php elseif ($lp['active']): ?><span class="text-success">covers this kernel</span><?php else: ?><span class="text-warning-emphasis"><?= e((string) ($lp['state'] !== '' ? $lp['state'] : 'not active')) ?></span><?php endif; ?></div>
                     </div>
                     <?php if ($lp['installed'] && $lp['state'] !== '' && $lp['active']): ?><div class="small text-body-secondary"><?= e((string) $lp['state']) ?><?= $lp['kernel'] !== '' ? ' · patches for ' . e((string) $lp['kernel']) : '' ?></div><?php endif; ?>
+                    <?php if (array_key_exists('state_label', $lp) && $lp['installed']): ?>
+                    <div class="small text-body-secondary"><?= e((string) $lp['state_explain']) ?></div>
+                    <details class="small mt-1"><summary>Provider information</summary>
+                        <table class="table table-sm mb-1"><tbody>
+                        <?php $unv = (array) ($lp['unverified'] ?? []); $row = static function (string $label, string $key, string $value, bool $known) use ($unv): string {
+                            $not = in_array($key, $unv, true) && $value === '';
+                            return '<tr><th class="fw-normal nim-muted">' . e($label) . '</th><td>' . ($not ? '<span class="nim-muted" title="NimVor does not read this from the provider yet, and has not verified how against the vendor\'s documentation. It is not shown as none.">Not reported by NimVor yet</span>' : e($value !== '' ? $value : '—')) . '</td></tr>';
+                        }; ?>
+                        <?= $row('Provider', 'provider', (string) $lp['label'], true) ?>
+                        <?= $row('Client version', 'client_version', (string) ($lp['client_version'] ?? ''), false) ?>
+                        <?= $row('Running kernel', 'running_kernel', (string) ($livepatch['running_kernel'] ?? ''), true) ?>
+                        <?= $row('Patches built for kernel', 'kernel_support', (string) ($lp['kernel'] ?? ''), false) ?>
+                        <?= $row('Connection to the provider', 'connection', (string) ($lp['connection'] ?? ''), false) ?>
+                        <?= $row('Last successful check', 'last_check', (string) ($lp['last_check'] ?? ''), false) ?>
+                        <?= $row('Last applied patch', 'last_patch', (string) ($lp['last_patch'] ?? ''), false) ?>
+                        <?= $row('CVEs addressed', 'cves', implode(', ', (array) ($lp['cves'] ?? [])), false) ?>
+                        <?= $row('Security updates not applied or unsupported', 'unapplied_updates', implode(', ', (array) ($lp['unapplied'] ?? [])), false) ?>
+                        </tbody></table>
+                    </details>
+                    <?php endif; ?>
                     <?php if (!empty($lp['detail'])): ?><div class="small text-body-secondary"><?= e((string) $lp['detail']) ?></div><?php endif; ?>
                     <?php if (!empty($lp['set_up_hint']) && !$lp['installed']): ?><div class="small text-body-secondary"><?= e((string) $lp['set_up_hint']) ?></div><?php endif; ?>
                     <?php if ($canManage && !empty($lp['can_set_up']) && in_array($lp['id'], ['livepatch', 'kernelcare'], true) && !$lp['active']): ?>
