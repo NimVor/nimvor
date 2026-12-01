@@ -254,7 +254,7 @@ func TestLivepatchCommandsAreExact(t *testing.T) {
 		id   string
 		args []string
 	}{
-		{"snap", []string{"install", "canonical-livepatch"}}, {"canonical-livepatch", []string{"status"}}, {"canonical-livepatch", []string{"enable", "abcd1234efgh5678"}},
+		{"canonical-livepatch", []string{"status"}}, {"canonical-livepatch", []string{"enable", "abcd1234efgh5678"}},
 		{"kcarectl", []string{"--info"}}, {"kcarectl", []string{"--update"}}, {"kcarectl", []string{"--uname"}}, {"kcarectl", []string{"--register", "ABCD-1234-EFGH"}}, {"kpatch", []string{"list"}},
 	} {
 		if !unconfined(c.id, c.args) {
@@ -265,13 +265,43 @@ func TestLivepatchCommandsAreExact(t *testing.T) {
 		id   string
 		args []string
 	}{
-		{"snap", []string{"install", "chromium"}}, {"snap", []string{"remove", "core"}}, {"snap", []string{"install", "--classic", "canonical-livepatch"}}, {"snap", nil},
+		{"snap", []string{"install", "canonical-livepatch"}}, {"snap", []string{"install", "--classic", "canonical-livepatch"}}, {"snap", []string{"remove", "canonical-livepatch"}}, {"snap", []string{"refresh", "canonical-livepatch"}}, {"snap", nil}, {"kcarectl", []string{"--uninstall"}}, {"kcarectl", []string{"--auto-update"}}, {"kpatch", []string{"install", "x"}}, {"kpatch", []string{"uninstall", "x"}}, {"canonical-livepatch", []string{"refresh"}},
 		{"canonical-livepatch", []string{"disable"}}, {"canonical-livepatch", []string{"enable", "--force"}}, {"canonical-livepatch", []string{"enable", "tok en"}}, {"canonical-livepatch", []string{"enable", "a;rm -rf /"}}, {"canonical-livepatch", []string{"enable", "short"}},
 		{"kcarectl", []string{"--register", "-x"}}, {"kcarectl", []string{"--register", "$(id)abcdefgh"}}, {"kcarectl", []string{"--unregister"}}, {"kcarectl", []string{"--patch-info", "x"}}, {"kcarectl", nil},
 		{"kpatch", []string{"load", "x.ko"}}, {"kpatch", []string{"list", "-a"}},
 	} {
 		if unconfined(c.id, c.args) {
 			t.Errorf("%s %v must not be allowed", c.id, c.args)
+		}
+	}
+}
+
+// The unit's description is what systemctl and the journal show. systemd would use the whole command line, which can hold a
+// token or a password: it is the program's name only, for every kind of unit.
+func TestTransientUnitDescriptionNeverHoldsArguments(t *testing.T) {
+	const token = "abcd1234efgh5678ijkl"
+	for _, as := range []Credential{
+		{Home: "/root", Unconfined: true}, {Home: "/root", Capabilities: []string{"CAP_SYS_ADMIN"}}, {Home: "/root", Package: true}, {UID: 1001, GID: 1001, Home: "/home/x"},
+	} {
+		a := TransientArgs("nimvor-run-x.service", "/bin/sh", "/usr/bin/canonical-livepatch", "/", nil, as, time.Minute, "", "/o", "/e", nil, []string{"enable", token})
+		var desc string
+		for i, arg := range a {
+			if strings.HasPrefix(arg, "--description=") {
+				desc = arg
+			}
+			if arg == "--" {
+				for _, before := range a[:i] {
+					if strings.Contains(before, token) {
+						t.Errorf("the token is in a unit property or option before the command: %q", before)
+					}
+				}
+			}
+		}
+		if desc == "" || strings.Contains(desc, token) || strings.Contains(desc, "enable") {
+			t.Errorf("description %q for %+v", desc, as)
+		}
+		if !as.Package && desc != "--description=NimVor: canonical-livepatch" {
+			t.Errorf("description %q", desc)
 		}
 	}
 }

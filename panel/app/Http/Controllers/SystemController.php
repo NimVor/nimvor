@@ -296,13 +296,19 @@ final class SystemController extends Controller
         });
     }
 
-    /** KernelCare: fetch and apply the newest patches now. */
+    /** KernelCare: ask the installed, registered client to fetch its newest patches now. Says only what the client confirms. */
     public function livepatchUpdate(Request $request): Response
     {
         return $this->act('/server#settings', function (): string {
-            $this->agent->call('server.livepatch_update', [], 150);
-            $this->audit->record('server.livepatch_update', 'server', (string) $this->server->id(), AuditLogger::SUCCESS);
-            return 'KernelCare patches updated.';
+            $res = (array) json_decode((string) json_encode($this->agent->call('server.livepatch_update', [], 150)), true);
+            $up = (array) ($res['update'] ?? []);
+            $confirmed = !empty($up['confirmed']);
+            $this->audit->record('server.livepatch_update', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['confirmed' => $confirmed]);
+            if ($confirmed) {
+                return 'KernelCare finished fetching patches and reports: ' . (string) ($up['state_after'] ?? '') . '.';
+            }
+            $state = (string) ($up['state_after'] ?? '');
+            return 'KernelCare finished the update command, but it does not confirm that patches are applied for the running kernel' . ($state !== '' ? ' (it reports: ' . $state . ')' : '') . '. Nothing is assumed to be applied.';
         });
     }
 

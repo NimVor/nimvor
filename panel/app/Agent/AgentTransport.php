@@ -11,5 +11,5 @@ interface AgentTransport
      *
      * @throws AgentUnavailableException when the agent cannot be reached
      */
-    public function request(string $method, string $path, ?string $body, string $token, int $timeoutSeconds): AgentHttpResponse;
+    public function request(string $method, string $path, #[\SensitiveParameter] ?string $body, #[\SensitiveParameter] string $token, int $timeoutSeconds): AgentHttpResponse;
 }

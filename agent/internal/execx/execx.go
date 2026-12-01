@@ -95,11 +95,10 @@ func unconfined(id string, args []string) bool {
 			return true
 		}
 		return false
-	// Live kernel patching (livepatch.go in sysmgr): reading the state of the patch service, installing Canonical's
-	// Livepatch client and giving it or KernelCare its key. They talk to root-only sockets and snapd, so they run as
-	// root like a package transaction. Only these exact shapes; a key or token must look like one.
-	case "snap":
-		return len(args) == 2 && args[0] == "install" && args[1] == "canonical-livepatch"
+	// Live kernel patching (livepatch.go in sysmgr): reading the state of the patch service and giving it or KernelCare its
+	// key. They talk to root-only sockets, so they run as root like a package transaction. Only these exact shapes; a key or
+	// token must look like one. NimVor never installs, downloads or removes a provider's client (no snap, apt, dnf or
+	// installer script): the administrator does, following the provider's own instructions.
 	case "canonical-livepatch":
 		return (len(args) == 1 && args[0] == "status") || (len(args) == 2 && args[0] == "enable" && livepatchToken.MatchString(args[1]))
 	case "kcarectl":
@@ -184,7 +183,6 @@ var defaultCandidates = map[string][]string{
 	// Live kernel patching: KernelCare, Canonical Livepatch (a snap), kpatch.
 	"kcarectl":            {"/usr/bin/kcarectl"},
 	"canonical-livepatch": {"/snap/bin/canonical-livepatch", "/usr/bin/canonical-livepatch"},
-	"snap":                {"/usr/bin/snap"},
 	"kpatch":              {"/usr/sbin/kpatch", "/usr/bin/kpatch"},
 	"mysqld":              {"/usr/sbin/mysqld", "/usr/bin/mysqld", "/usr/libexec/mysqld"},
 	"mariadbd":            {"/usr/sbin/mariadbd", "/usr/bin/mariadbd", "/usr/libexec/mariadbd"},
@@ -656,7 +654,6 @@ func TransientArgs(unit, sh, bin, dir string, env []string, as Credential, timeo
 	case as.Package:
 		hardening = packageHardening
 		binds = nil
-		a = append(a, "--description=NimVor package transaction")
 	case as.Unconfined:
 		hardening = unconfinedHardening
 		binds = nil
@@ -664,6 +661,14 @@ func TransientArgs(unit, sh, bin, dir string, env []string, as Credential, timeo
 		hardening = PrivilegedHardening(as.Capabilities)
 		binds = nil
 	}
+	// systemd names a transient unit after its whole command line unless told otherwise, and that name is shown by
+	// "systemctl status" and written to the journal for anyone allowed to read them. Arguments can hold a token, a key or a
+	// password, so the name is fixed: the program only, never its arguments.
+	desc := "NimVor: " + filepath.Base(bin)
+	if as.Package {
+		desc = "NimVor package transaction"
+	}
+	a = append(a, "--description="+desc)
 	for _, p := range hardening {
 		a = append(a, "--property="+p)
 	}
