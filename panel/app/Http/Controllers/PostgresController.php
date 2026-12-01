@@ -12,6 +12,7 @@ use NimVor\Http\Session\SessionInterface;
 use NimVor\Repositories\PostgresRepository;
 use NimVor\Repositories\WebsiteRepository;
 use NimVor\Security\Permissions as P;
+use NimVor\Services\DbToolsService;
 use NimVor\Services\JobTracker;
 use NimVor\Services\PostgresService;
 use NimVor\Services\ServerContext;
@@ -35,6 +36,7 @@ final class PostgresController extends Controller
         private readonly WebsiteRepository $sites,
         private readonly ServerContext $server,
         private readonly JobTracker $jobs,
+        private readonly DbToolsService $tools,
     ) {
         parent::__construct($view, $session);
     }
@@ -94,6 +96,7 @@ final class PostgresController extends Controller
             'unmanaged' => $unmanaged, 'prefix' => $this->pg->prefix($user), 'sites' => $siteList,
             'canServer' => $this->view->can(P::POSTGRES_MANAGE), 'isAdmin' => Scope::isAll($user),
             'servers' => Scope::isAll($user) ? $servers : [], 'remoteServers' => $remote, 'sslModes' => PostgresService::SSL_MODES,
+            'adminer' => $this->tools->postgresAdminer(),
         ]);
     }
 
@@ -919,6 +922,28 @@ final class PostgresController extends Controller
             return $this->redirectWithFailure(self::BASE, $e);
         }
         return $this->redirectWithSuccess(self::BASE, 'Access updated.');
+    }
+
+    /**
+     * One-click sign-in of Adminer to one PostgreSQL database, with a role that reaches that database only (the same
+     * rule as the built-in browser: a database this account may use, and managing it, as for MySQL). Only databases
+     * of this server's own PostgreSQL: Adminer is fixed to this machine and never reaches a registered remote server.
+     */
+    public function openTool(Request $request, string $tool): Response
+    {
+        $db = $this->databaseOf($request, $request->input('id'));
+        if ($db === null) {
+            return $this->redirectWithError(self::BASE, 'This database does not exist or you do not have access to it.');
+        }
+        if ((int) $db['pg_server_id'] !== $this->pg->pgServerId()) {
+            return $this->redirectWithError(self::BASE, 'Adminer opens the databases of this server only. ' . (string) $db['name'] . ' is on a registered remote server: use the built-in browser.');
+        }
+        try {
+            $path = $this->tools->signon($tool, (string) $db['name'], 'postgres');
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure(self::BASE, $e);
+        }
+        return Response::redirect($path);
     }
 
     public function dropDatabase(Request $request): Response

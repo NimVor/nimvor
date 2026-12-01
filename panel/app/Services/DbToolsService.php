@@ -69,17 +69,43 @@ final class DbToolsService
     }
 
     /**
-     * One-click sign-in of a tool to one database: the path (with a one-time token) to send the browser to.
+     * Adminer, when it is installed and its PHP can speak to PostgreSQL (the agent says so in its status): the tool
+     * PostgreSQL databases open in. Null otherwise, so the pages offer nothing that would be refused.
+     *
+     * @return array{name: string, path: string}|null
      */
-    public function signon(string $tool, string $database): string
+    public function postgresAdminer(): ?array
+    {
+        foreach ((array) (($this->status() ?? [])['tools'] ?? []) as $t) {
+            $t = (array) $t;
+            if (($t['id'] ?? '') === 'adminer' && !empty($t['installed']) && !empty(((array) ($t['postgres'] ?? []))['supported'])) {
+                return ['name' => (string) $t['name'], 'path' => (string) $t['path']];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * One-click sign-in of a tool to one database: the path (with a one-time token) to send the browser to. The engine
+     * is mysql (MySQL and MariaDB, both tools) or postgres (Adminer only).
+     */
+    public function signon(string $tool, string $database, string $engine = 'mysql'): string
     {
         $this->known($tool);
-        $res = (array) $this->agent->call('dbtools.signon', ['tool' => $tool, 'database' => $database], 60);
+        if (!in_array($engine, ['mysql', 'postgres'], true)) {
+            throw new \NimVor\Support\UserFacingException('Unknown database engine.');
+        }
+        if ($engine === 'postgres' && $tool !== 'adminer') {
+            throw new \NimVor\Support\UserFacingException('PostgreSQL databases open in Adminer; ' . self::TOOLS[$tool] . ' works with MySQL and MariaDB only.');
+        }
+        // A MySQL request is exactly what it always was: the engine is only sent for PostgreSQL.
+        $params = ['tool' => $tool, 'database' => $database] + ($engine === 'postgres' ? ['engine' => 'postgres'] : []);
+        $res = (array) $this->agent->call('dbtools.signon', $params, 60);
         $path = (string) ($res['path'] ?? '');
         if (!preg_match('#^/dbtools/[a-z]+/nimvor-signon\.php\?t=[a-f0-9]{32}$#', $path)) {
             throw new \NimVor\Support\UserFacingException('The database tool did not give a sign-in link.');
         }
-        $this->audit->record('dbtools.signon', 'database', $database, AuditLogger::SUCCESS, ['tool' => $tool]);
+        $this->audit->record('dbtools.signon', 'database', $database, AuditLogger::SUCCESS, ['tool' => $tool] + ($engine === 'postgres' ? ['engine' => 'postgres'] : []));
         return $path;
     }
 
