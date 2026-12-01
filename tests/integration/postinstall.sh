@@ -248,7 +248,15 @@ mv /etc/systemd/system/nimvor-panel.service "$J/nimvor-panel.service.orig"
 out=$("$INSTALLER" --yes 2>&1) && fail "install.sh over an incomplete installation succeeded"
 grep -q "did not finish" <<<"$out" && grep -q -- "--reinstall" <<<"$out" && grep -q "panel.php" <<<"$out" && grep -q "nimvor-panel.service" <<<"$out" \
     || fail "incomplete installation not explained: $out"
-"$INSTALLER" --reinstall --yes >"$J/reinstall.log" 2>&1 || { cat "$J/reinstall.log"; fail "install.sh --reinstall did not complete the installation"; }
+"$INSTALLER" --reinstall --yes >"$J/reinstall.log" 2>&1 || {
+    cat "$J/reinstall.log"
+    # Say which command failed (a bare "install: No such file or directory" does not): the version of the tool, then the same
+    # run again with a trace of every command.
+    echo "--- diagnostics: install is $(command -v install): $(install --version 2>&1 | head -1)"
+    echo "--- diagnostics: bash -x install.sh --reinstall (last 40 lines)"
+    bash -x "$INSTALLER" --reinstall --yes 2>&1 | tail -40
+    fail "install.sh --reinstall did not complete the installation"
+}
 [[ -s /etc/nimvor/panel.php && -f /etc/systemd/system/nimvor-panel.service ]] || fail "--reinstall did not recreate panel.php and the unit"
 [[ $(sha256sum < /etc/nimvor/agent.token) == "$TOKEN" && $(sha256sum < /etc/nimvor/panel.key) == "$KEY" ]] || fail "--reinstall replaced the token or the panel key"
 [[ $("${CLI[@]}" users:count) == "$USERS" ]] || fail "--reinstall changed the users"
