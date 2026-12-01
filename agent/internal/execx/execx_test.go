@@ -275,3 +275,33 @@ func TestLivepatchCommandsAreExact(t *testing.T) {
 		}
 	}
 }
+
+// The unit's description is what systemctl and the journal show. systemd would use the whole command line, which can hold a
+// token or a password: it is the program's name only, for every kind of unit.
+func TestTransientUnitDescriptionNeverHoldsArguments(t *testing.T) {
+	const token = "abcd1234efgh5678ijkl"
+	for _, as := range []Credential{
+		{Home: "/root", Unconfined: true}, {Home: "/root", Capabilities: []string{"CAP_SYS_ADMIN"}}, {Home: "/root", Package: true}, {UID: 1001, GID: 1001, Home: "/home/x"},
+	} {
+		a := TransientArgs("nimvor-run-x.service", "/bin/sh", "/usr/bin/canonical-livepatch", "/", nil, as, time.Minute, "", "/o", "/e", nil, []string{"enable", token})
+		var desc string
+		for i, arg := range a {
+			if strings.HasPrefix(arg, "--description=") {
+				desc = arg
+			}
+			if arg == "--" {
+				for _, before := range a[:i] {
+					if strings.Contains(before, token) {
+						t.Errorf("the token is in a unit property or option before the command: %q", before)
+					}
+				}
+			}
+		}
+		if desc == "" || strings.Contains(desc, token) || strings.Contains(desc, "enable") {
+			t.Errorf("description %q for %+v", desc, as)
+		}
+		if !as.Package && desc != "--description=NimVor: canonical-livepatch" {
+			t.Errorf("description %q", desc)
+		}
+	}
+}

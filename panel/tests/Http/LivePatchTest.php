@@ -118,7 +118,7 @@ final class LivePatchTest extends HttpTestCase
         $lp['kernel']['newest_installed'] = '';
         $body = $this->page(['reboot_required' => false], $lp);
         self::assertStringContainsString('unknown (not readable)', $body);
-        self::assertStringContainsString('none found in /boot', $body);
+        self::assertStringContainsString('no bootable kernel found', $body);
         self::assertStringNotContainsString('kernel ()', $body);
     }
 
@@ -153,5 +153,48 @@ final class LivePatchTest extends HttpTestCase
         self::assertSame(0, $this->calls('server.livepatch_update'));
         $this->post('/server/livepatch/update', []);
         self::assertSame(0, $this->calls('server.livepatch_update'));
+    }
+
+    public function testCaveatsAndInventoryNotesAreShownNotHidden(): void
+    {
+        $this->login('admin');
+        $caveat = 'update-notifier-common is not installed, so this server never writes /run/reboot-required and restarts needed for reasons other than the kernel cannot be detected.';
+        $lp = self::lp(['level' => 'required', 'reasons' => [['code' => 'kernel_not_running', 'kernel' => true, 'text' => 'A newer kernel (6.8.0-151-generic) is installed; the server is still running 6.8.0-60-generic.'], ['code' => 'other_causes_unknown', 'kernel' => false, 'text' => 'Restarts needed for reasons other than the kernel cannot be detected on this server, so the kernel cannot be assumed to be the only reason.']], 'caveats' => [$caveat]], [self::provider('patch_applied', 'Patch applied', true)], true);
+        $lp['kernel']['inventory'] = ['source' => 'boot_only', 'confirmed' => false, 'notes' => ['The package database could not confirm any kernel, so the kernel files in /boot are shown unconfirmed: one of them may be a leftover of a removed kernel.']];
+        $body = $this->page(['reboot_required' => false], $lp);
+        self::assertStringContainsString('A restart is required', $body);
+        self::assertStringNotContainsString('A restart is optional', $body);
+        self::assertStringContainsString('cannot be assumed to be the only reason', $body);
+        self::assertStringContainsString($caveat, $body);
+        self::assertStringContainsString('unconfirmed', $body);
+        self::assertStringContainsString('id="kernel-notes"', $body);
+        self::assertStringContainsString('may be a leftover of a removed kernel', $body);
+    }
+
+    public function testACaveatIsShownEvenWhenNothingIsFlagged(): void
+    {
+        $this->login('admin');
+        $lp = self::lp(['level' => 'none', 'reasons' => [], 'caveats' => ['needs-restarting is not installed (it comes with dnf-utils / yum-utils), so restarts needed for reasons other than the kernel cannot be detected on this server.']], [self::provider('', 'Installed; status not confirmed by the provider')]);
+        $lp['kernel']['reboot']['kernel_behind'] = false;
+        $body = $this->page(['reboot_required' => false], $lp);
+        self::assertStringContainsString('dnf-utils', $body);
+    }
+
+    public function testCredentialHandlingIsDescribedWithoutOverclaiming(): void
+    {
+        $this->login('admin');
+        $prov = self::provider('', 'Installed; status not confirmed by the provider') + ['credential' => ['method' => 'argument', 'verified' => false, 'detail' => 'The key is passed to the client as a command argument. Whether the client can read it from standard input or a file was not verified.']];
+        $lp = self::lp(['level' => 'none', 'reasons' => []], [$prov]);
+        $lp['credentials'] = ['process_list_hidden' => false, 'notes' => ['Root can always read a running command and the service manager\'s record of it; NimVor does not claim a credential is protected from root-level inspection.']];
+        $body = $this->page(['reboot_required' => false], $lp);
+        self::assertStringContainsString('id="credential-notes"', $body);
+        self::assertStringContainsString('was not verified', $body);
+        self::assertStringContainsString('does not claim a credential is protected from root-level inspection', $body);
+        self::assertStringContainsString('process list is not hidden', $body);
+        self::assertStringNotContainsString('never stored or logged', $body);
+        $lp['credentials']['process_list_hidden'] = null;
+        self::assertStringContainsString('could not be read', $this->page(['reboot_required' => false], $lp));
+        $lp['credentials']['process_list_hidden'] = true;
+        self::assertStringNotContainsString('process list is not hidden', $this->page(['reboot_required' => false], $lp));
     }
 }

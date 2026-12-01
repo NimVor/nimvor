@@ -127,6 +127,7 @@ func flagRestartForKernel(t *testing.T, h *testhost.Host) {
 	os.WriteFile(filepath.Join(h.Base, "run/reboot-required.pkgs"), []byte("linux-image-6.8.0-151-generic\nlinux-base\n"), 0o644)
 	for _, k := range []string{"6.8.0-45-generic", "6.8.0-151-generic"} {
 		os.WriteFile(filepath.Join(h.Base, "boot", "vmlinuz-"+k), nil, 0o644)
+		os.WriteFile(filepath.Join(h.Base, "boot", "initrd.img-"+k), nil, 0o644)
 	}
 }
 
@@ -206,5 +207,135 @@ func TestPatchesForAnotherKernelDoNotCountAsProtection(t *testing.T) {
 	lp := res.(LivePatch)
 	if lp.Covered || lp.Kernel.Reboot.Level != RebootRequired {
 		t.Errorf("%+v", lp.Kernel.Reboot)
+	}
+}
+
+func TestProcessListHiddenReadsTheMountInEffect(t *testing.T) {
+	for _, c := range []struct {
+		name, mounts string
+		want         string // "hidden", "visible" or "unknown"
+	}{
+		{"plain", "proc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\n", "visible"},
+		{"hidepid 2", "proc /proc proc rw,nosuid,hidepid=2,gid=999 0 0\n", "hidden"},
+		{"hidepid invisible", "proc /proc proc rw,hidepid=invisible 0 0\n", "hidden"},
+		{"hidepid 1", "proc /proc proc rw,hidepid=1 0 0\n", "hidden"},
+		{"hidepid 0 is off", "proc /proc proc rw,hidepid=0 0 0\n", "visible"},
+		{"the last mount wins", "proc /proc proc rw,hidepid=2 0 0\nproc /proc proc rw 0 0\n", "visible"},
+		{"another proc mount is not /proc", "proc /run/x/proc proc rw,hidepid=2 0 0\n", "unknown"},
+		{"nothing readable", "", "unknown"},
+	} {
+		got := "unknown"
+		if v := ProcessListHidden(c.mounts); v != nil {
+			got = map[bool]string{true: "hidden", false: "visible"}[*v]
+		}
+		if got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
+// Nothing is claimed that was not verified: every provider says how the credential is passed and whether that was confirmed.
+func TestProvidersSayHowTheyGetACredentialAndWhatIsNotVerified(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-45-generic", func(id string, a []string) (string, error, bool) { return "", nil, false })
+	os.WriteFile(filepath.Join(h.Base, "proc/mounts"), []byte("proc /proc proc rw 0 0\n"), 0o644)
+	res, _ := call(t, r, "server.livepatch", `{}`)
+	lp := res.(LivePatch)
+	for _, p := range lp.Providers {
+		c := p.Credential
+		switch p.ID {
+		case "livepatch", "kernelcare":
+			if c.Method != "argument" || c.Verified || !strings.Contains(c.Detail, "not verified") {
+				t.Errorf("%s: nothing about a safer way may be claimed: %+v", p.ID, c)
+			}
+		case "kpatch":
+			if c.Method != "none" || !strings.Contains(c.Detail, "no credential") {
+				t.Errorf("kpatch: %+v", c)
+			}
+		}
+	}
+	if lp.Credentials == nil || lp.Credentials.ProcessListHidden == nil || *lp.Credentials.ProcessListHidden {
+		t.Fatalf("/proc without hidepid: %+v", lp.Credentials)
+	}
+	joined := strings.Join(lp.Credentials.Notes, " ")
+	if !strings.Contains(joined, "every account on this server can read") || !strings.Contains(joined, "does not claim a credential is protected from root-level inspection") {
+		t.Errorf("%s", joined)
+	}
+}
+
+func TestSameKernelOnTheRedHatFamilyComparesTheWholeRelease(t *testing.T) {
+	if sameKernel("5.14.0-427.13.1.el9_4.x86_64", "5.14.0-427.20.1.el9_4.x86_64") {
+		t.Error("two different Red Hat family kernels were treated as one")
+	}
+	if !sameKernel("5.14.0-427.13.1.el9_4", "5.14.0-427.13.1.el9_4.x86_64") || sameKernel("5.14.0-427.13.1.el9_4.x86_64", "5.14.0-503.1.el9_5.x86_64") {
+		t.Error("the same release, with or without the architecture")
+	}
+}
+
+func provider(lp LivePatch, id string) LiveProvider {
+	for _, p := range lp.Providers {
+		if p.ID == id {
+			return p
+		}
+	}
+	return LiveProvider{}
+}
+
+// A provider that is installed but gives no usable status is never reported as protecting the server.
+func TestMissingProviderStatusIsNeverProtection(t *testing.T) {
+	for name, c := range map[string]struct {
+		id, out string
+		err     error
+	}{
+		"livepatch client prints nothing":  {"canonical-livepatch", "", nil},
+		"livepatch client fails":           {"canonical-livepatch", "", errors.New("exit status 1")},
+		"kernelcare prints nothing":        {"kcarectl", "", nil},
+		"kernelcare fails with no output":  {"kcarectl", "", errors.New("exit status 1")},
+		"kernelcare says no patch applied": {"kcarectl", "kpatch-state: patch is not applied\nkpatch-for: Linux version 6.8.0-45-generic\n", nil},
+	} {
+		h, r := lpHost(t, "6.8.0-45-generic", func(id string, a []string) (string, error, bool) {
+			if id == c.id {
+				return c.out, c.err, true
+			}
+			return "", nil, false
+		})
+		flagRestartForKernel(t, h)
+		res, err := call(t, r, "server.livepatch", `{}`)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		lp := res.(LivePatch)
+		p := provider(lp, map[string]string{"canonical-livepatch": "livepatch", "kcarectl": "kernelcare"}[c.id])
+		if !p.Installed || p.Active || p.StateCode.Protecting() || lp.Covered || lp.Kernel.Reboot.LivePatchConfirmed || lp.Kernel.Reboot.Level != RebootRequired {
+			t.Errorf("%s: %+v covered=%v reboot=%+v", name, p, lp.Covered, lp.Kernel.Reboot)
+		}
+		if p.StateLabel == "" || strings.Contains(strings.ToLower(p.StateLabel), "applied") && !strings.Contains(strings.ToLower(p.StateLabel), "not") {
+			t.Errorf("%s: the state must not read as protection: %q", name, p.StateLabel)
+		}
+	}
+}
+
+func TestKernelCarePatchForAnotherKernelIsNotProtection(t *testing.T) {
+	h, r := lpHost(t, "6.8.0-60-generic", func(id string, a []string) (string, error, bool) {
+		if id == "kcarectl" {
+			return "kpatch-state: patch is applied\nkpatch-for: Linux version 6.8.0-45-generic\n", nil, true
+		}
+		return "", nil, false
+	})
+	flagRestartForKernel(t, h)
+	res, _ := call(t, r, "server.livepatch", `{}`)
+	lp := res.(LivePatch)
+	if p := provider(lp, "kernelcare"); p.Active || lp.Covered || lp.Kernel.Reboot.Level != RebootRequired || lp.Kernel.Reboot.LivePatchConfirmed {
+		t.Errorf("%+v covered=%v %+v", p, lp.Covered, lp.Kernel.Reboot)
+	}
+	// And for the kernel actually running, it is.
+	_, r2 := lpHost(t, "6.8.0-45-generic", func(id string, a []string) (string, error, bool) {
+		if id == "kcarectl" {
+			return "kpatch-state: patch is applied\nkpatch-for: Linux version 6.8.0-45-generic\n", nil, true
+		}
+		return "", nil, false
+	})
+	res, _ = call(t, r2, "server.livepatch", `{}`)
+	if lp := res.(LivePatch); !lp.Covered || lp.Provider != "kernelcare" {
+		t.Errorf("%+v", lp)
 	}
 }

@@ -49,20 +49,29 @@ func (r *redactWriter) Write(p []byte) (int, error) {
 		}
 		r.buf = r.buf[i+1:]
 	}
-	// A very long line without a newline is cut, so the buffer cannot grow without bound; the cut keeps the longest secret's length.
+	// A very long line without a newline is not held for ever. Everything up to the last (longest secret - 1) bytes is
+	// written, after the whole buffer was redacted: a secret that straddles the cut is replaced first (so it can never be
+	// written in two halves), and what stays back is shorter than any secret, so it can only be the start of one that the
+	// next write completes.
 	if len(r.buf) > 64<<10 {
 		keep := 0
-		for _, s := range r.secrets {
-			if len(s) > keep {
-				keep = len(s)
+		for _, sec := range r.secrets {
+			if len(sec) >= MinSecret && len(sec) > keep {
+				keep = len(sec)
 			}
 		}
-		cut := len(r.buf) - keep
-		if cut > 0 {
-			if _, err := r.w.Write(redactBytes(append([]byte(nil), r.buf[:cut]...), r.secrets)); err != nil {
+		clean := redactBytes(append([]byte(nil), r.buf...), r.secrets)
+		hold := keep - 1
+		if hold < 0 {
+			hold = 0
+		}
+		if cut := len(clean) - hold; cut > 0 {
+			if _, err := r.w.Write(clean[:cut]); err != nil {
 				return len(p), err
 			}
-			r.buf = r.buf[cut:]
+			r.buf = append([]byte(nil), clean[cut:]...)
+		} else {
+			r.buf = clean
 		}
 	}
 	return len(p), nil

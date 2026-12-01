@@ -854,25 +854,49 @@ likewise not asserted: no page claims a provider works on a distribution.
 
 **Kernel and restart intelligence** (`server.livepatch` → `kernel`; nothing here restarts the server):
 
-* the **running kernel** (`/proc/sys/kernel/osrelease`) against the **newest installed kernel of the same kind**
-  (`vmlinuz-*` in `/boot`, the same on Debian and Red Hat families; rescue images and `.hmac` files are skipped; "kind" means
-  `-generic` against `-aws`, and a Red Hat z-stream such as `el9_4` → `el9_5` is the same kind);
+* the **running kernel** (`/proc/sys/kernel/osrelease`) against the **newest bootable kernel of the same kind**. A kernel
+  counts only when the **package database** lists it as installed (`dpkg-query` state `ii`: `rc` and `iU` entries are
+  ignored; `rpm -q kernel-core kernel`) **and** its image (`vmlinuz-*`) and initial ramdisk are in `/boot`. A leftover image
+  of a removed kernel, a package whose image is missing and a kernel without a ramdisk are listed with a note and are never
+  "the newest". Rescue images, `.hmac`/`.old`/`.sig`/`.dpkg-*` files and anything not named like a kernel version are
+  skipped. "Kind" means `-generic` against `-aws` against `-lowlatency`; a Red Hat z-stream (`el9_4` → `el9_5`) is the same
+  kind. If the package database lists no kernel at all (a kernel that is not a package), the `/boot` files are shown
+  **marked unconfirmed**. The running kernel not being provided by an installed package is reported;
 * **kernel updates waiting** (kernel packages among the pending updates, not yet installed);
 * the operating system's own **restart indicators**: `/run/reboot-required` and its package list on the Debian family,
-  `needs-restarting -r` (exit status 1) on the Red Hat family;
+  `needs-restarting -r` (exit status 1) on the Red Hat family. Each indicator says whether it **could be read**. On the
+  Debian family the file is written by `update-notifier-common`'s hooks: Ubuntu has it, plain Debian and minimal images may
+  not, and then a missing file proves nothing. On the Red Hat family `needs-restarting` comes with `dnf-utils` and may be
+  absent. When no indicator that covers causes other than the kernel could be read, a kernel-only picture is **not trusted**:
+  the reason *other_causes_unknown* is added and the restart is *required*, never *optional*; and when nothing is flagged
+  the page lists the caveat instead of implying everything was checked;
 * a **restart level**: *none* (nothing asks for one), *optional* or *required*, each with its reasons. It is *optional*
   only when every reason is the kernel and a provider is in the *Patch applied* state for the running kernel. Any other
   reason (another package, a restart whose cause the system does not state, `needs-restarting`) makes it *required*, and
   with no confirmed provider a kernel that is behind is *required*. Live patching closes kernel security holes; it
   does not replace a restart, and the page says the new kernel is only used after one.
 
+**What was and was not verified (review of this feature).** Verified on a real Ubuntu 24.04 host: the `dpkg-query` output
+format and its exit status (1 when one pattern matches nothing, still printing the others; `rc`/`iU` listed), and that a
+transient unit named after its command line would expose arguments in the journal (now fixed, see below). Covered by
+simulated host fixtures only, **not run on real hosts**: Debian, AlmaLinux 8/9/10, Rocky Linux 9/10, RHEL 8/9/10 (the
+`rpm -q` version format, `needs-restarting -r` exit status 1 = restart needed, which package provides the kernel on each),
+and Ubuntu 22.04. **Not read:** the GRUB default entry, so "newest bootable kernel" is the newest one installed, which is
+not always the one the next start picks; a custom kernel that is not a package is only seen in `/boot`. Provider-specific
+output (what each client prints, supported kernels per provider) and all vendor support claims remain unverified.
+
 **Credentials.** A token or key is passed only to the provider's own client, as the argument that client takes, through
 `execx.RunRedacted`: whatever the client prints, an error built from it and anything streamed to the job log has every
 copy of the secret replaced with `[hidden]` (also when it is split across two writes). It is never audited (the audit
 record holds the provider only), logged or stored by NimVor, and the form is a password field with autocomplete off.
-**Residual exposure:** while the client runs, the argument is visible to root in the process list and the transient unit.
-Passing it by standard input or an environment variable depends on what each client supports, which has not been
-verified, so it is not done.
+The transient unit gets a fixed description so the argument never appears there or in the journal's unit message, and
+the panel marks the agent client's parameters `#[\SensitiveParameter]` so a token is replaced in stack traces it logs.
+**Residual exposure (not protected against):** while the client runs, the argument is in `/proc/<pid>/cmdline` and in the
+unit's `ExecStart` property; **root can always read both**, and other accounts can read the command line unless `/proc` is
+mounted with `hidepid` (the page shows what the server does, and says when it cannot tell). Reading the key from standard
+input, a file or an environment variable depends on what each client supports; none is verified from vendor documentation
+or real client output, so none is used, and each provider's `credential` field says `verified: false`. kpatch handles no
+credential. NimVor does not claim a credential is protected from root-level inspection.
 
 Privilege: these commands run as root in a transient unit, like a package transaction, and only in these exact
 shapes: `snap install canonical-livepatch`, `canonical-livepatch status|enable <token>`,

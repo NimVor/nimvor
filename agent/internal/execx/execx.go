@@ -656,7 +656,6 @@ func TransientArgs(unit, sh, bin, dir string, env []string, as Credential, timeo
 	case as.Package:
 		hardening = packageHardening
 		binds = nil
-		a = append(a, "--description=NimVor package transaction")
 	case as.Unconfined:
 		hardening = unconfinedHardening
 		binds = nil
@@ -664,6 +663,14 @@ func TransientArgs(unit, sh, bin, dir string, env []string, as Credential, timeo
 		hardening = PrivilegedHardening(as.Capabilities)
 		binds = nil
 	}
+	// systemd names a transient unit after its whole command line unless told otherwise, and that name is shown by
+	// "systemctl status" and written to the journal for anyone allowed to read them. Arguments can hold a token, a key or a
+	// password, so the name is fixed: the program only, never its arguments.
+	desc := "NimVor: " + filepath.Base(bin)
+	if as.Package {
+		desc = "NimVor package transaction"
+	}
+	a = append(a, "--description="+desc)
 	for _, p := range hardening {
 		a = append(a, "--property="+p)
 	}

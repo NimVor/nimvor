@@ -102,6 +102,7 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
             <ul class="mb-1 ps-3"><?php foreach ((array) $rb['reasons'] as $why): ?><li><?= e((string) $why['text']) ?></li><?php endforeach; ?></ul>
             <?php foreach ((array) ($rb['info'] ?? []) as $line): ?><div><?= e((string) $line) ?></div><?php endforeach; ?>
             <?php if ($rb['level'] === 'optional'): ?><div>Optional means only the kernel asks for it and a live patching provider confirms patches for the running kernel. The new kernel is used after the next restart.</div><?php endif; ?>
+            <?php foreach ((array) ($rb['caveats'] ?? []) as $line): ?><div class="mt-1"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) $line) ?></div><?php endforeach; ?>
             <div class="text-body-secondary mt-1">NimVor never restarts the server by itself.</div>
         </div>
     <?php elseif (!empty($settings['reboot_required']) && !empty($settings['reboot_kernel_only']) && !empty($livepatch['covered'])): ?>
@@ -118,9 +119,11 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
             <?php if (!empty($livepatch['kernel'])): $kn = $livepatch['kernel']; ?>
             <div class="row g-2 small mb-3" id="kernel-status">
                 <div class="col-sm-4"><div class="nim-muted">Running kernel</div><div class="font-monospace"><?= ($kn['running'] ?? '') !== '' ? e((string) $kn['running']) : '<span class="nim-muted">unknown (not readable)</span>' ?></div></div>
-                <div class="col-sm-4"><div class="nim-muted">Newest installed kernel</div><div class="font-monospace"><?= ($kn['newest_installed'] ?? '') !== '' ? e((string) $kn['newest_installed']) : '<span class="nim-muted">none found in /boot</span>' ?><?= !empty($kn['reboot']['kernel_behind']) ? ' <span class="badge text-bg-warning">not running</span>' : '' ?></div></div>
+                <div class="col-sm-4"><div class="nim-muted">Newest installed kernel</div><div class="font-monospace"><?= ($kn['newest_installed'] ?? '') !== '' ? e((string) $kn['newest_installed']) : '<span class="nim-muted">no bootable kernel found</span>' ?><?= ($kn['newest_installed'] ?? '') !== '' && empty($kn['inventory']['confirmed']) ? ' <span class="badge text-bg-secondary" title="The package database could not confirm the kernels, so this comes from the files in /boot only.">unconfirmed</span>' : '' ?><?= !empty($kn['reboot']['kernel_behind']) ? ' <span class="badge text-bg-warning">not running</span>' : '' ?></div></div>
                 <div class="col-sm-4"><div class="nim-muted">Kernel updates waiting</div><div><?php if (empty($kn['updates_known'])): ?><span class="nim-muted">not known (the update list could not be read)</span><?php elseif ($kn['pending_updates'] === []): ?>none<?php else: ?><?= e(implode(', ', array_map(static fn ($u): string => (string) $u['name'], (array) $kn['pending_updates']))) ?><?php endif; ?></div></div>
             </div>
+            <?php $knLines = (array) ($kn['inventory']['notes'] ?? []); if (($kn['reboot']['level'] ?? 'none') === 'none') { $knLines = array_merge($knLines, (array) ($kn['reboot']['caveats'] ?? [])); } ?>
+            <?php if ($knLines !== []): ?><ul class="small text-body-secondary ps-3" id="kernel-notes"><?php foreach ($knLines as $line): ?><li><?= e((string) $line) ?></li><?php endforeach; ?></ul><?php endif; ?>
             <?php endif; ?>
             <div class="list-group list-group-flush">
             <?php foreach ((array) $livepatch['providers'] as $lp): if (!$lp['installed'] && empty($lp['set_up_hint']) && empty($lp['can_set_up'])) { continue; } ?>
@@ -165,7 +168,17 @@ $gOn = !empty($graphical['active']) || ($graphical['default_target'] ?? '') === 
                 </div>
             <?php endforeach; ?>
             </div>
-            <p class="small text-body-secondary mt-2 mb-0">The token or key is sent to the server once, handed to the service's own client and never stored or logged by NimVor. KernelCare is a paid TuxCare service that you install with their installer; Canonical Livepatch is free for up to five machines with an Ubuntu Pro token.</p>
+            <?php $cred = (array) ($livepatch['credentials'] ?? []); ?>
+            <div class="small text-body-secondary mt-2" id="credential-notes">
+                <div class="fw-semibold">How a token or key is handled</div>
+                <ul class="ps-3 mb-1">
+                    <li>It is sent to the server once and is not stored or written to the logs by NimVor; it is removed from any output NimVor shows or records.</li>
+                    <?php foreach ((array) ($livepatch['providers'] ?? []) as $lpc): if (empty($lpc['credential']['detail'])) { continue; } ?><li><strong><?= e((string) $lpc['label']) ?>:</strong> <?= e((string) $lpc['credential']['detail']) ?></li><?php endforeach; ?>
+                    <?php foreach ((array) ($cred['notes'] ?? []) as $line): ?><li><?= e((string) $line) ?></li><?php endforeach; ?>
+                    <?php if (array_key_exists('process_list_hidden', $cred) && $cred['process_list_hidden'] === false): ?><li>Other accounts on this server can read a command's arguments while it runs: the process list is not hidden from them.</li><?php elseif (!array_key_exists('process_list_hidden', $cred) || $cred['process_list_hidden'] === null): ?><li>Whether the process list is hidden from other accounts could not be read.</li><?php endif; ?>
+                </ul>
+            </div>
+            <p class="small text-body-secondary mb-0">KernelCare is a paid TuxCare service that you install with their installer; Canonical Livepatch is free for up to five machines with an Ubuntu Pro token.</p>
         </div>
     </div>
     <?php endif; ?>

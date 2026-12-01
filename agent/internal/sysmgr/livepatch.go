@@ -35,6 +35,10 @@ type LiveProvider struct {
 	// The provider's status in the nine-state model (empty: installed, but nothing was confirmed) and what was read from it.
 	// Anything that is empty was not reported: NimVor's provider-specific reading of these is not implemented or not yet
 	// verified against the vendor's documentation (see Unverified), so an empty field never means "none".
+	// How a token or key reaches this provider's client. Verified is false unless the way was confirmed by the vendor's
+	// documentation or the client's real behaviour: nothing is claimed about a safer way (standard input, a file).
+	Credential CredentialMethod `json:"credential"`
+
 	StateCode     LiveState `json:"state_code"`
 	StateLabel    string    `json:"state_label"`
 	StateExplain  string    `json:"state_explain"`
@@ -45,6 +49,66 @@ type LiveProvider struct {
 	CVEs          []string  `json:"cves,omitempty"`
 	Unapplied     []string  `json:"unapplied,omitempty"`
 	Unverified    []string  `json:"unverified"`
+}
+
+// CredentialMethod says how NimVor hands a credential to a provider's own client, and how far that is verified.
+type CredentialMethod struct {
+	Method   string `json:"method"`   // argument, or none
+	Verified bool   `json:"verified"` // confirmed by the vendor's documentation or by the client's own behaviour
+	Detail   string `json:"detail"`
+}
+
+// credentialMethods: what the code does, and what is not known. Nothing here claims a safer mechanism exists.
+var credentialMethods = map[string]CredentialMethod{
+	"livepatch":  {Method: "argument", Verified: false, Detail: "NimVor passes the token as the argument of the client's enable command. That command shape comes from NimVor's own implementation and has not been checked against Canonical's documentation or a real client in this review, and whether the client can read the token from standard input or a file is not verified."},
+	"kernelcare": {Method: "argument", Verified: false, Detail: "NimVor passes the key as the argument of the client's register option. That command shape has not been checked against TuxCare's documentation or a real client in this review, and whether the client can read the key from standard input or a file is not verified."},
+	"kpatch":     {Method: "none", Verified: true, Detail: "NimVor handles no credential for kpatch: patch modules come from the distribution's own subscription, which is managed outside NimVor."},
+}
+
+// CredentialExposure is what NimVor can say about who could read a credential while a provider's client runs.
+type CredentialExposure struct {
+	// ProcessListHidden: /proc is mounted so that other accounts cannot read command lines (hidepid). nil: it could not be read.
+	ProcessListHidden *bool    `json:"process_list_hidden"`
+	Notes             []string `json:"notes"`
+}
+
+// ProcessListHidden reads /proc/mounts: true when the /proc mount in effect hides other accounts' processes.
+func ProcessListHidden(mounts string) *bool {
+	var opts []string
+	found := false
+	for _, line := range strings.Split(mounts, "\n") {
+		f := strings.Fields(line)
+		if len(f) >= 4 && f[1] == "/proc" && f[2] == "proc" {
+			opts, found = strings.Split(f[3], ","), true // the last /proc entry is the one in effect
+		}
+	}
+	if !found {
+		return nil
+	}
+	for _, o := range opts {
+		switch o {
+		case "hidepid=1", "hidepid=2", "hidepid=4", "hidepid=noaccess", "hidepid=invisible", "hidepid=ptraceable":
+			return True()
+		}
+	}
+	return False()
+}
+
+// readCredentialExposure states, without overclaiming, where a token is visible while the client runs.
+func readCredentialExposure(env *host.Env) CredentialExposure {
+	ce := CredentialExposure{Notes: []string{}}
+	b, _ := env.Root.ReadFile("/proc/mounts")
+	ce.ProcessListHidden = ProcessListHidden(string(b))
+	switch {
+	case ce.ProcessListHidden == nil:
+		ce.Notes = append(ce.Notes, "Whether other accounts can read command lines (hidepid) could not be determined.")
+	case *ce.ProcessListHidden:
+		ce.Notes = append(ce.Notes, "/proc hides other accounts' processes (hidepid), except for any group allowed to see all of them. This does not hide a command line from root.")
+	default:
+		ce.Notes = append(ce.Notes, "/proc is not mounted with hidepid: while a provider's client runs (usually a few seconds) every account on this server can read its command line, which holds the token or key. The Security page can hide other accounts' processes.")
+	}
+	ce.Notes = append(ce.Notes, "Root can always read a running command's arguments. The unit that runs the command carries them too, readable through systemd. NimVor does not claim a credential is protected from root-level inspection.")
+	return ce
 }
 
 // unverifiedFields are what a provider's client could tell us that NimVor does not read yet. They are listed per provider so
@@ -58,6 +122,7 @@ func (p *LiveProvider) finalize() {
 	if p.Active {
 		o.PatchApplied = True()
 	}
+	p.Credential = credentialMethods[p.ID]
 	p.StateCode = Classify(o)
 	p.StateLabel, p.StateExplain = p.StateCode.Label(), p.StateCode.Explain()
 	p.Unverified = append([]string{}, unverifiedFields...)
@@ -72,6 +137,8 @@ type LivePatch struct {
 	// Kernel is the kernel and restart picture: running and installed kernels, kernel updates waiting, and whether a restart
 	// is required, optional or not needed.
 	Kernel *KernelStatus `json:"kernel,omitempty"`
+	// Credentials says who could read a token while a provider's client runs.
+	Credentials *CredentialExposure `json:"credentials,omitempty"`
 }
 
 var (
@@ -155,6 +222,18 @@ func sameKernel(a, b string) bool {
 	a, b = strings.TrimSpace(a), strings.TrimSpace(b)
 	if a == "" || b == "" {
 		return false
+	}
+	// Red Hat family kernels differ in the whole release ("5.14.0-427.13.1.el9_4" is not "5.14.0-427.20.1.el9_4"): compare it all,
+	// without the architecture.
+	if strings.Contains(a, ".el") || strings.Contains(b, ".el") {
+		trim := func(v string) string {
+			v = strings.TrimPrefix(v, "kernel-")
+			for _, arch := range []string{".x86_64", ".aarch64", ".ppc64le", ".s390x"} {
+				v = strings.TrimSuffix(v, arch)
+			}
+			return v
+		}
+		return trim(a) == trim(b)
 	}
 	// "6.8.0-45.45-generic" (Livepatch) and "6.8.0-45-generic" (uname -r) are the same kernel.
 	re := regexp.MustCompile(`^([0-9]+\.[0-9]+\.[0-9]+)-([0-9]+)`)
@@ -242,6 +321,8 @@ func ReadLivePatchWithKernel(ctx context.Context, env *host.Env) LivePatch {
 	}
 	ks := ReadKernelStatus(ctx, env, lp.Running, protecting, lp.Provider)
 	lp.Kernel = &ks
+	ce := readCredentialExposure(env)
+	lp.Credentials = &ce
 	return lp
 }
 
