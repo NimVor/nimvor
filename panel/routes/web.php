@@ -514,6 +514,7 @@ return static function (Router $r): void {
     $r->post('/postgres/adopt', [\NimVor\Http\Controllers\PostgresController::class, 'adopt'], ['name' => 'postgres.adopt', 'permission' => P::POSTGRES_MANAGE]);
     $r->post('/postgres/service', [\NimVor\Http\Controllers\PostgresController::class, 'service'], ['name' => 'postgres.service', 'permission' => P::POSTGRES_MANAGE]);
     $r->post('/postgres/databases', [\NimVor\Http\Controllers\PostgresController::class, 'createDatabase'], ['name' => 'postgres.database_create', 'permission' => P::DATABASES_MANAGE]);
+    $r->post('/postgres/tools/{tool}/open', [\NimVor\Http\Controllers\PostgresController::class, 'openTool'], ['name' => 'postgres.tools.open', 'permission' => P::DATABASES_MANAGE]);
     $r->post('/postgres/databases/drop', [\NimVor\Http\Controllers\PostgresController::class, 'dropDatabase'], ['name' => 'postgres.database_drop', 'permission' => P::DATABASES_MANAGE]);
     $r->post('/postgres/users', [\NimVor\Http\Controllers\PostgresController::class, 'createUser'], ['name' => 'postgres.user_create', 'permission' => P::DATABASES_MANAGE]);
     $r->post('/postgres/users/password', [\NimVor\Http\Controllers\PostgresController::class, 'password'], ['name' => 'postgres.user_password', 'permission' => P::DATABASES_MANAGE]);

@@ -11,6 +11,7 @@
  * @var list<array<string, mixed>> $unmanaged
  * @var list<array<string, mixed>> $sites
  * @var string $prefix
+ * @var array{name: string, path: string}|null $adminer Adminer, when it is installed and its PHP can open PostgreSQL
  * @var bool $canServer
  * @var bool $isAdmin
  */
@@ -134,6 +135,12 @@ $levels = PostgresService::LEVELS;
                         <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('postgres.browse') . '?db=' . (int) $d['id']) ?>" title="Browse tables and rows"><i class="bi bi-table"></i></a>
                         <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('postgres.sql') . '?db=' . (int) $d['id']) ?>" title="SQL editor"><i class="bi bi-terminal"></i></a>
                         <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('postgres.backups') . '?db=' . (int) $d['id']) ?>" title="Backups"><i class="bi bi-cloud-arrow-down"></i></a>
+                        <?php if ($canManage && !empty($adminer) && empty($d['remote'])): ?>
+                            <form class="d-inline" method="post" action="<?= e($this->url('postgres.tools.open', ['tool' => 'adminer'])) ?>" target="_blank">
+                                <?= $this->csrfField() ?><input type="hidden" name="id" value="<?= (int) $d['id'] ?>">
+                                <button class="btn btn-sm btn-outline-secondary" title="Open <?= e((string) $adminer['name']) ?> signed in to <?= e((string) $d['name']) ?>"><i class="bi bi-box-arrow-up-right"></i></button>
+                            </form>
+                        <?php endif; ?>
                         <?php if ($canManage): ?>
                             <button class="btn btn-sm btn-outline-secondary" type="button" title="Give a user access" data-bs-toggle="modal" data-bs-target="#pg-grant" data-database="<?= (int) $d['id'] ?>" data-name="<?= e((string) $d['name']) ?>"><i class="bi bi-person-check"></i></button>
                             <form class="d-inline" method="post" action="<?= e($this->url('postgres.database_drop')) ?>" data-nim-confirm="Delete the database “<?= e((string) $d['name']) ?>” and everything in it? This cannot be undone.">

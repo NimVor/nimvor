@@ -2480,6 +2480,34 @@ install **phpMyAdmin** and **Adminer** under *Databases → Database tools*. Use
   hours (`dbtools.signon_sweep`), and removing the last tool locks all of them. Opening the tool again from the same
   database gives a new password and ends the earlier window's session. Only databases the user may manage in NimVor can
   be opened; the tools never get the database server's root account.
+- **PostgreSQL in Adminer.** Adminer also opens the databases of **this server's own PostgreSQL** (the one NimVor
+  manages, see *PostgreSQL*): next to *Browse*, *SQL* and *Backups* on the PostgreSQL page a database's row has an
+  *Open Adminer* button (for people who manage the database; it opens in a new browser tab). phpMyAdmin is MySQL and MariaDB only and is
+  never offered for PostgreSQL. MySQL and MariaDB behave exactly as before.
+  - *Requirement:* Adminer's PHP version needs the **PostgreSQL extension** (`pgsql`). NimVor does not install anything
+    for this: turn on *PostgreSQL (pgsql, PDO)* for that PHP version under *PHP → version → Extensions*. The *Database
+    tools* page says whether Adminer can open PostgreSQL (`dbtools.status` → `postgres.supported`, with the reason
+    when not), and the button only appears when it can.
+  - *The sign-in role:* like the MySQL account, a role of its own per database, `nimvor_t_<hash>`, created or
+    refreshed at each sign-in with a fresh random password, `LOGIN`, `VALID UNTIL` two hours ahead (so it expires even if
+    the scheduler never runs) and at most six connections; the scheduler locks it (`NOLOGIN`, new password, sessions
+    ended) after two hours. It is not a superuser and has no createdb, createrole, replication or bypassrls right. It
+    may connect to **that one database only**: `CONNECT` is granted on it alone, so another database - even one of
+    the same owner - is refused. Inside that database it **acts as the database's owner**: it is a member of the owner
+    without inheriting its rights (`INHERIT FALSE, SET TRUE`) and `ALTER ROLE … IN DATABASE … SET role` starts each
+    session as the owner, so what Adminer creates belongs to the owner, as if the owner had created it. It cannot become
+    another role, create roles, run server programs or read server files. The password is never the owner's and never
+    NimVor's provisioning role; the one-time link token and Adminer's session work as for MySQL, and the audit log
+    records the database and that it was PostgreSQL, never the token.
+  - *Refused:* a maintenance database (`postgres`, `template0`, `template1`), a database whose owner is a superuser,
+    has createdb, createrole, replication or bypassrls, belongs to one of PostgreSQL's server roles
+    (`pg_read_server_files`, `pg_execute_server_program` …) or is a NimVor role: such an identity must not be borrowed.
+    Use the built-in browser for those. A database on a **registered remote server** is not opened in Adminer either (the
+    tool is fixed to this machine); use the built-in browser.
+  - *Agent:* `dbtools.signon` takes `engine` (`mysql`, the default, or `postgres`); `pgmgr.ToolSignon` and
+    `pgmgr.LockToolAccount` prepare and end the role. The sign-in roles are hidden from the role lists and from the list of
+    users who may connect to a database. *Not verified:* Adminer itself (its PostgreSQL driver and sign-in form) was not
+    run against a real server in this change; the page, the role and the sign-in token were tested.
 - The tools' Nginx snippet and PHP-FPM pool are kept up to date by the scheduler's sweep: when a release changes what
   NimVor writes for them, the next sweep (within minutes of an update) rewrites them, validated and rolled back on
   failure, so a tool does not have to be installed again.
@@ -2497,6 +2525,12 @@ indexes and `CREATE` statement, and an SQL console that runs several
 statements and shows each result. Customers can browse the databases of
 their own websites; administrators can also open databases NimVor does not
 manage.
+
+**PostgreSQL** has the same kind of built-in browser (*PostgreSQL → Browse / SQL*): the databases and their owners, tables,
+partitioned tables, views, materialized views and foreign tables (views and foreign tables are browse-only), columns,
+indexes, constraints and triggers, sequences and routines, rows with sort, filter, paging and CSV export, row insert,
+update and delete on tables with a primary key, a SQL console with cancel, structure changes with a preview, backups, and
+database, user (role) and access-level management. It is separate from the MySQL browser and from Adminer.
 
 Rows can also be searched in every column at once (the text is matched
 literally). The side bar shows the database's size, character set and
