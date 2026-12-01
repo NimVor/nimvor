@@ -123,7 +123,7 @@ func registerSpam(r *actions.Registry, e env) {
 			files[ownDomainsMap] = ownDomains(d)
 		} else if b, err := e.Root.ReadFile(rspamdLocal + "/" + ownDomainsLua); err == nil && strings.Contains(string(b), spamMarker) {
 			// Turned off: NimVor's rule is emptied, a file of someone else is left alone.
-			files[ownDomainsLua] = spamMarker + "\n"
+			files[ownDomainsLua] = luaMarker + "\n"
 		}
 		set := e.Changes("mail-spam")
 		if s.Enabled {

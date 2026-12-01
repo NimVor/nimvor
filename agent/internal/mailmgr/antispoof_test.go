@@ -20,6 +20,10 @@ func TestOwnDomainsListsOnlyLocalDomains(t *testing.T) {
 
 func TestAntiSpoofRuleKeepsItsGuards(t *testing.T) {
 	lua := antiSpoofLua()
+	// Lua comments start with "--"; a "#" line is a syntax error for Rspamd's loader (seen on a real host).
+	if !strings.HasPrefix(lua, "-- "+spamMarker+"\n") {
+		t.Errorf("the rule must start with a Lua comment: %.60q", lua)
+	}
 	for _, want := range []string{
 		spamMarker, antiSpoofSymbol, "/etc/rspamd/local.d/" + ownDomainsMap,
 		"task:get_user()", "ip:is_local()", "DKIM_TRACE", "score = 8.0",
@@ -78,7 +82,7 @@ func TestSpamConfigureOwnDomainSpoof(t *testing.T) {
 	if _, err := call(t, r, "mail.spam_configure", map[string]any{"enabled": true, "add_header": 5, "reject": 15, "own_domain_spoof": false}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(read(ownDomainsLua), antiSpoofSymbol) || !strings.HasPrefix(read(ownDomainsLua), spamMarker) {
+	if strings.Contains(read(ownDomainsLua), antiSpoofSymbol) || !strings.HasPrefix(read(ownDomainsLua), "-- "+spamMarker) {
 		t.Errorf("rule not switched off:\n%s", read(ownDomainsLua))
 	}
 }
