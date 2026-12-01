@@ -100,6 +100,7 @@ final class Navigation
                 ['Health', 'heart-pulse', 'server.health', P::SERVER_VIEW, '/server/health', 'Is anything wrong? Every check in one place'],
                 ['Disk usage', 'hdd', 'server.disk', P::SERVER_VIEW, '/server/disk', 'Where the disk space goes, per website, and the biggest files'],
                 ['Swap', 'layers', 'server.swap', P::SERVER_VIEW, '/server/swap', 'Swap memory: create, resize or remove the swap file'],
+                ['Secure Kernel', 'motherboard', 'server.kernel', P::SERVER_VIEW, '/server/kernel', 'Running kernel, restart needed or not, and live kernel patching'],
                 ['Setup wizard', 'magic', 'setup', P::SERVER_MANAGE, '/setup', 'Server profile, what is done and what is left'],
                 ['Components', 'puzzle', 'components', P::SERVER_VIEW, '/components', 'Web, PHP, email, DNS, FTP, caches, security: what each needs'],
                 ['PHP Manager', 'filetype-php', 'php.manager', P::PACKAGES_MANAGE, '/php/manager', 'Choose the PHP versions and extensions, review, apply'],

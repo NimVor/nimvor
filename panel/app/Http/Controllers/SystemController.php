@@ -287,7 +287,7 @@ final class SystemController extends Controller
     /** Switches live kernel patching on (Canonical Livepatch token or KernelCare key). The token is never audited or kept. */
     public function livepatchEnable(Request $request): Response
     {
-        return $this->act('/server#settings', function () use ($request): array {
+        return $this->act('/server/kernel#kernel-tab-livepatch', function () use ($request): array {
             $provider = $request->string('provider');
             $job = (string) ((array) $this->agent->call('server.livepatch_enable', ['provider' => $provider, 'token' => trim($request->string('token'))]))['job_id'];
             $this->jobs->track($job, 'Live kernel patching (' . $provider . ')', 'server', (string) $this->server->id(), $this->userId($request));
@@ -299,7 +299,7 @@ final class SystemController extends Controller
     /** KernelCare: ask the installed, registered client to fetch its newest patches now. Says only what the client confirms. */
     public function livepatchUpdate(Request $request): Response
     {
-        return $this->act('/server#settings', function (): string {
+        return $this->act('/server/kernel#kernel-tab-livepatch', function (): string {
             $res = (array) json_decode((string) json_encode($this->agent->call('server.livepatch_update', [], 150)), true);
             $up = (array) ($res['update'] ?? []);
             $confirmed = !empty($up['confirmed']);
