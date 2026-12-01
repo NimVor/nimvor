@@ -140,7 +140,7 @@ final class TerminalTest extends HttpTestCase
     {
         $this->login('admin');
         $page = $this->request('GET', '/terminal')->body();
-        foreach (['Open sessions', 'cust (#3)', '4 KB out', 'Root shells are <strong>off</strong>', '"terminal_root": true'] as $want) {
+        foreach (['Open sessions', 'cust (#3)', '4 KB out', 'Root shells are <strong>off</strong>', 'Root shell for administrators', 'Enable root shell', 'term-tab-sessions', 'term-tab-terminal', 'data-nim-hash-tabs'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         self::assertStringNotContainsString('terminal.js', $page, 'no console while root shells are off');
@@ -156,6 +156,29 @@ final class TerminalTest extends HttpTestCase
         $this->json('/terminal/unlock', ['password' => 'a-long-test-password']);
         self::assertSame(200, $this->json('/terminal/root/open')->status());
         self::assertTrue($this->lastCall('terminal.open')['root']);
+    }
+
+    public function testAdministratorsTurnTheTerminalAndRootShellsOnAndOff(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('terminal.configure', ['enabled' => true, 'root_allowed' => true, 'closed' => 0]);
+        // The password is confirmed first; a wrong one changes nothing.
+        $this->post('/terminal/settings', ['enabled' => '1', 'root' => '1', 'password' => 'wrong']);
+        self::assertSame(0, $this->calls('terminal.configure'));
+        $this->post('/terminal/settings', ['enabled' => '1', 'root' => '1', 'password' => 'a-long-test-password']);
+        self::assertSame(['enabled' => true, 'root' => true], $this->lastCall('terminal.configure'));
+        self::assertSame('The web terminal is on.', $this->flash('success'));
+        // Off ends root shells too, whatever the box says.
+        $this->post('/terminal/settings', ['root' => '1', 'password' => 'a-long-test-password']);
+        self::assertSame(['enabled' => false, 'root' => false], $this->lastCall('terminal.configure'));
+        self::assertSame('The web terminal is off.', $this->flash('success'));
+        // Quick access in the top bar, before the feedback button.
+        $page = $this->request('GET', '/terminal')->body();
+        self::assertLessThan(strpos($page, 'data-bs-target="#nim-feedback"'), strpos($page, 'aria-label="Web terminal"'));
+        // Not for anyone else.
+        $this->switchTo('cust');
+        $this->post('/terminal/settings', ['enabled' => '1', 'password' => 'a-long-test-password']);
+        self::assertSame(2, $this->calls('terminal.configure'));
     }
 
     public function testOnlyAdministratorsReachRootAndTheSessionList(): void

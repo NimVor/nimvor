@@ -6,7 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Web terminal on by default, with a switch.** After an HTTPS install the terminal is on; root shells stay off until an administrator turns them on. *Web terminal* (now with the tabs *Open sessions* and *Terminal*) has switches for the terminal and for root shells, saved after the administrator confirms the password; turning one off closes the sessions that depend on it. A terminal icon at the top of the panel, before the feedback button, opens it. New agent action `terminal.configure`.
+
 ### Changed
+- **New sign-in and password-reset screens.** A split layout with the brand and a short description on the left, the form on the right, the NimVor version at the bottom left and links to News, Documentation, Donation and the API reference at the bottom right. The reset page now names the command as `sudo nimvor user:password <username>`.
 - **A website's PHP settings page is organised in tabs.** *Website → PHP & settings* showed five sections one under the other; they are now tabs: *Version and limits*, *PHP directives*, *Process profile* and *Configuration files* (the address follows the tab, so a reload or a link such as `…/php#php-config` returns to it, and a refused directive reopens its own tab). The version, limits and directives are still one form with one **Save and apply** button, shown on both of its tabs.
 
 ## [2.12.0] — 2026-12-01

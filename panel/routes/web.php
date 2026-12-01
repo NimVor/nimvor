@@ -408,6 +408,7 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/terminal/open', [\NimVor\Http\Controllers\TerminalController::class, 'openSite'], ['name' => 'sites.terminal.open', 'permission' => P::FILES_MANAGE]);
     $r->post('/terminal/unlock', [\NimVor\Http\Controllers\TerminalController::class, 'unlock'], ['name' => 'sites.terminal.unlock', 'permission' => P::FILES_MANAGE]);
     $r->get('/terminal', [\NimVor\Http\Controllers\TerminalController::class, 'index'], ['name' => 'terminal', 'permission' => P::SECURITY_MANAGE]);
+    $r->post('/terminal/settings', [\NimVor\Http\Controllers\TerminalController::class, 'configure'], ['name' => 'terminal.configure', 'permission' => P::SECURITY_MANAGE]);
     $r->post('/terminal/root/open', [\NimVor\Http\Controllers\TerminalController::class, 'openRoot'], ['name' => 'terminal.root', 'permission' => P::SECURITY_MANAGE]);
     $r->post('/terminal/sessions/{id}/close', [\NimVor\Http\Controllers\TerminalController::class, 'close'], ['name' => 'terminal.close', 'permission' => P::SECURITY_MANAGE]);
     $r->get('/redis/browser', [RedisBrowserController::class, 'browse'], ['name' => 'redis.browser', 'permission' => P::REDIS_MANAGE]);

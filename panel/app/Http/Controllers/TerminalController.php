@@ -152,6 +152,17 @@ final class TerminalController extends Controller
         ]);
     }
 
+    public function configure(Request $request): Response
+    {
+        $enabled = $request->input('enabled') === '1';
+        try {
+            $this->terminal->configure($this->user($request), (string) $request->input('password', ''), trim((string) $request->input('code', '')), $enabled, $request->input('root') === '1');
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/terminal#term-tab-terminal', $e);
+        }
+        return $this->redirectWithSuccess('/terminal#term-tab-terminal', $enabled ? 'The web terminal is on.' : 'The web terminal is off.');
+    }
+
     public function openRoot(Request $request): Response
     {
         [$cols, $rows] = $this->size($request);

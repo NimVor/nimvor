@@ -16,7 +16,7 @@
 
 ### I cannot sign in
 - After 5 failures for a user (or 10 from an IP) sign-in is locked for 15 minutes.
-- Reset a password: `sudo -u nimvor NIMVOR_CONFIG=/etc/nimvor/panel.php php /opt/nimvor/panel/bin/nimvor user:password <user>`.
+- Reset a password: `sudo nimvor user:password <user>`.
 - Signing in over plain HTTP from a non-localhost address with
   `secure_cookie => true` fails silently in browsers — use the SSH tunnel or HTTPS.
 

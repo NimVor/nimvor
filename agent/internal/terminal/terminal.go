@@ -217,8 +217,8 @@ func (m *Manager) spec(p OpenParams) (Spec, error) {
 		return Spec{ID: s.ID, User: name, Mode: ModeSimulation, Program: "/bin/sh", Home: os.TempDir()}, nil
 	}
 	if p.Root {
-		if !e.Cfg.TerminalRoot {
-			return s, actions.Conflict("Root shells are turned off in the web terminal. Only the server's root user can turn them on (terminal_root in /etc/nimvor/agent.json).")
+		if !m.RootAllowed() {
+			return s, actions.Conflict("Root shells are turned off in the web terminal. An administrator turns them on under Web terminal, or the server's root user sets terminal_root in /etc/nimvor/agent.json.")
 		}
 		s.User, s.Mode, s.Program, s.Args, s.Home = "root", ModeRoot, "/bin/bash", []string{"-l"}, "/root"
 		return s, nil
@@ -262,6 +262,9 @@ func (m *Manager) spec(p OpenParams) (Spec, error) {
 func (m *Manager) Open(p OpenParams) (map[string]any, error) {
 	if !m.Enabled {
 		return nil, actions.Conflict("The web terminal is not enabled on this server. It needs the panel served by Nginx (install.sh --public-https), which sets terminal_listen in /etc/nimvor/agent.json.")
+	}
+	if !m.On() {
+		return nil, actions.Conflict("The web terminal is turned off. An administrator turns it on under Web terminal.")
 	}
 	if p.Root == (p.User != "") {
 		return nil, actions.InvalidParams("give either user or root")

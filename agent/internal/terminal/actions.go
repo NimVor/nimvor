@@ -24,9 +24,10 @@ func Register(r *actions.Registry, e *host.Env) {
 // RegisterWith adds the actions of manager m.
 func RegisterWith(r *actions.Registry, m *Manager) {
 	r.Register(actions.Action{Name: "terminal.status", Description: "Web terminal: whether it is enabled, whether root shells are allowed (terminal_root), and the open sessions.", Handler: func(context.Context, json.RawMessage) (any, error) {
-		return map[string]any{"enabled": m.Enabled, "root_allowed": m.Env.Cfg.TerminalRoot && m.Enabled, "simulation": m.Env.Cfg.SimulateCommands,
+		return map[string]any{"enabled": m.On(), "available": m.Enabled, "root_allowed": m.RootAllowed(), "simulation": m.Env.Cfg.SimulateCommands,
 			"sessions": m.List(), "max_sessions": maxSessions, "max_per_account": maxPerAccount}, nil
 	}})
+	registerSwitch(r, m)
 	r.Register(actions.Action{Name: "terminal.open", Mutating: true, Description: "Prepare a web terminal session for a website account (its shell access must be jailed or normal) or, when terminal_root is on, a root shell. Returns a single-use ticket valid for a minute, which the browser sends over the WebSocket together with the account's Linux password (checked by the agent with PAM's unix_chkpwd; the panel never sees it). Accounts in privileged groups are refused.", Handler: func(_ context.Context, raw json.RawMessage) (any, error) {
 		var p OpenParams
 		if err := host.Decode(raw, &p); err != nil {
