@@ -19,7 +19,11 @@ import (
 // Stats is what a running streaming server says about itself. Fields the server does not report stay at their
 // zero value and Known says which were read, so the panel shows "Unavailable" rather than a made-up number.
 type Stats struct {
-	ID        string `json:"id"`
+	ID string `json:"id"`
+	// User is the account the stream belongs to, and Active whether its service is running: the panel keeps both with
+	// each sample (plan quotas count by account, and a stream that stopped is told apart from one without a source).
+	User      string `json:"user"`
+	Active    bool   `json:"active"`
 	Reachable bool   `json:"reachable"`
 	// Online: a broadcaster is connected to the stream.
 	Online      bool   `json:"online"`
@@ -169,8 +173,9 @@ func registerStats(r *actions.Registry, env *host.Env) {
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, 8)
 		for i, s := range st.Streams {
-			if !env.UnitActive(ctx, s.Unit()) && !env.Cfg.SimulateCommands {
-				out[i] = Stats{ID: s.ID, Known: []string{}, Error: "The stream is stopped."}
+			active := env.UnitActive(ctx, s.Unit()) || env.Cfg.SimulateCommands
+			if !active {
+				out[i] = Stats{ID: s.ID, User: s.User, Known: []string{}, Error: "The stream is stopped."}
 				continue
 			}
 			wg.Add(1)
@@ -179,6 +184,7 @@ func registerStats(r *actions.Registry, env *host.Env) {
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				out[i] = collect(ctx, s)
+				out[i].User, out[i].Active = s.User, true
 			}(i, s)
 		}
 		wg.Wait()

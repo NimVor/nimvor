@@ -231,6 +231,10 @@ final class StreamingController extends Controller
             if ($listeners < 1 || $listeners > 10000) {
                 throw new ValidationException(['max_listeners' => 'Use 1 to 10000 listeners.']);
             }
+            $cap = $this->radio->listenerCap($account);
+            if ($cap > 0 && $listeners > $cap) {
+                throw new ValidationException(['max_listeners' => 'The customer\'s plan allows up to ' . $cap . ' listeners per stream.']);
+            }
             $format = $request->string('format', 'mp3');
             $bitrate = (int) $request->input('bitrate_kbps', 128);
             $mount = strtolower(trim($request->string('mount')));
@@ -295,6 +299,14 @@ final class StreamingController extends Controller
             }
             if ($request->input('rotate_passwords') === '1') {
                 $params['rotate_passwords'] = true;
+            }
+            if (isset($params['max_listeners'])) {
+                foreach ((array) ($this->status()['streams'] ?? []) as $st) {
+                    $cap = ($st['id'] ?? '') === $id ? $this->radio->listenerCap((string) $st['user']) : 0;
+                    if ($cap > 0 && $params['max_listeners'] > $cap) {
+                        throw new ValidationException(['max_listeners' => 'The customer\'s plan allows up to ' . $cap . ' listeners per stream.']);
+                    }
+                }
             }
             $mount = strtolower(trim($request->string('mount')));
             if ($mount !== '') {

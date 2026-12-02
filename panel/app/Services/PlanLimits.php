@@ -106,6 +106,8 @@ final class PlanLimits
             'parked_domains' => "SELECT COUNT(*) FROM domains d JOIN websites w ON w.id = d.website_id WHERE d.is_primary = 0 AND w.owner_id IN ({$in})",
             'email_accounts' => "SELECT COUNT(*) FROM mail_mailboxes m JOIN mail_domains d ON d.id = m.domain_id WHERE d.owner_id IN ({$in})",
             'ftp_accounts' => '0',
+            // What the owners' radio streams sent this month (the samples record the account of each stream).
+            'radio_traffic_mb' => "SELECT COALESCE(SUM(r.bytes_delta), 0) / 1048576 FROM radio_samples r WHERE r.sampled_at >= " . (int) strtotime(gmdate('Y-m-01') . ' 00:00:00 UTC') . " AND r.account IN (SELECT w.system_user FROM websites w WHERE w.owner_id IN ({$in}))",
             'bandwidth_mb' => "SELECT COALESCE(SUM(u.bw_bytes), 0) / 1048576 FROM website_usage u JOIN websites w ON w.id = u.website_id WHERE u.bw_month = '" . gmdate('Y-m') . "' AND w.owner_id IN ({$in})",
             // Where disk quotas are on, what the quota counts for the owners'
             // system users (what is enforced); elsewhere their website folders.
@@ -172,6 +174,9 @@ final class PlanLimits
         $out = [];
         $out[] = ['key' => 'disk', 'label' => 'Disk space (MB)', 'used' => $this->count('disk_mb', $owners), 'limit' => (int) ($plan['disk_quota_mb'] ?? 0)];
         $out[] = ['key' => 'bandwidth', 'label' => 'Bandwidth this month (MB)', 'used' => $this->count('bandwidth_mb', $owners), 'limit' => (int) ($plan['bandwidth_mb'] ?? 0)];
+        if ((int) ($plan['radio_traffic_mb'] ?? 0) > 0) {
+            $out[] = ['key' => 'radio_traffic', 'label' => 'Radio traffic this month (MB)', 'used' => $this->count('radio_traffic_mb', $owners), 'limit' => (int) $plan['radio_traffic_mb']];
+        }
         foreach (self::RESOURCES as $res => [$column, $label]) {
             if (in_array($res, self::EXTERNAL, true) && !isset($external[$res])) {
                 continue;

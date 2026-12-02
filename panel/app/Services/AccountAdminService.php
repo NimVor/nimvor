@@ -116,7 +116,7 @@ final class AccountAdminService
         foreach ($this->limits->usage((int) $account['id']) as $u) {
             $usage[$u['key']] = (int) $u['used'];
         }
-        $usageKey = ['disk_quota_mb' => 'disk', 'bandwidth_mb' => 'bandwidth'];
+        $usageKey = ['disk_quota_mb' => 'disk', 'bandwidth_mb' => 'bandwidth', 'radio_traffic_mb' => 'radio_traffic'];
         foreach (PlanLimits::RESOURCES as $res => [$col]) {
             $usageKey[$col] = $res;
         }

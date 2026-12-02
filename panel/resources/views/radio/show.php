@@ -98,10 +98,29 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
             </dl>
             <form method="post" action="<?= e($this->url('radio.secrets', ['id' => $sid])) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-key me-1" aria-hidden="true"></i>Show the source password</button><span class="small text-body-secondary ms-2">recorded in the audit log</span></form>
         </div></div></div>
-        <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+        <div class="col-lg-5"><div class="card"><div class="card-body">
             <h2 class="h6 mb-2">Listeners over the last 24 hours</h2>
             <?= $this->partial('monitoring/_chart', ['series' => $series, 'lines' => [['listeners', 'Listeners', 'is-c']], 'max' => null, 'fmt' => static fn (float $v): string => number_format($v, 0)]) ?>
-        </div></div></div>
+        </div></div>
+        <div class="card mt-3"><div class="card-body">
+            <h2 class="h6 mb-3">Monthly traffic</h2>
+            <?php $q = (array) ($quota ?? ['used' => 0, 'limit' => 0, 'percent' => 0]); $pct = max(0, min(100, (int) $q['percent'])); ?>
+            <?php if ((int) $q['limit'] > 0): ?>
+            <div class="d-flex align-items-center gap-3">
+                <svg class="nim-ring<?= (int) $q['percent'] >= 100 ? ' is-over' : ((int) $q['percent'] >= 80 ? ' is-warn' : '') ?>" viewBox="0 0 36 36" width="84" height="84" role="img" aria-label="<?= (int) $q['percent'] ?>% of the monthly radio traffic used">
+                    <circle class="nim-ring-track" cx="18" cy="18" r="15.9155" fill="none" stroke-width="3.5"/>
+                    <circle class="nim-ring-bar" cx="18" cy="18" r="15.9155" fill="none" stroke-width="3.5" stroke-dasharray="<?= $pct ?> <?= 100 - $pct ?>" transform="rotate(-90 18 18)"/>
+                    <text class="nim-ring-text" x="18" y="20.5" text-anchor="middle"><?= (int) $q['percent'] ?>%</text>
+                </svg>
+                <div class="small"><div class="fw-semibold"><?= number_format((int) $q['used']) ?> MB of <?= number_format((int) $q['limit']) ?> MB</div>
+                    <div class="text-body-secondary">sent by all your radio streams this month</div>
+                    <?php if ((int) $q['percent'] >= 100): ?><div class="text-danger mt-1">Over the plan's traffic. Your streams keep running; ask your hosting provider for a larger plan.</div><?php endif; ?></div>
+            </div>
+            <?php else: ?>
+            <div class="small"><?= (int) $q['used'] > 0 ? '<span class="fw-semibold">' . number_format((int) $q['used']) . ' MB</span> sent this month. ' : '' ?><span class="text-body-secondary">Your plan sets no limit on radio traffic.</span></div>
+            <?php endif; ?>
+        </div></div>
+        </div>
     </div>
 </div>
 

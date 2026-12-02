@@ -258,6 +258,71 @@ final class RadioTest extends HttpTestCase
         self::assertSame(1, $this->calls('streams.stats'));
     }
 
+    private function givePlan(string $username, int $listeners, int $trafficMb): void
+    {
+        $db = $this->app->container->get(Connection::class);
+        $db->run("INSERT INTO plans (name, radio_listeners, radio_traffic_mb, created_at, updated_at) VALUES ('Radio', ?, ?, '2026-01-01', '2026-01-01')", [$listeners, $trafficMb]);
+        $db->run('UPDATE users SET plan_id = ? WHERE username = ?', [$db->lastInsertId(), $username]);
+    }
+
+    public function testThePlansRadioTrafficIsCountedByAccountAndWarnsAt80And100(): void
+    {
+        $this->givePlan('cust', 0, 10); // 10 MB a month
+        $svc = $this->svc();
+        $mb = 1048576;
+        $known = ['online', 'listeners', 'bytes_sent'];
+        $sample = static fn (string $id, string $user, int $bytes): array => [['id' => $id, 'user' => $user, 'active' => true, 'reachable' => true, 'online' => true, 'listeners' => 2, 'peak_listeners' => 0, 'bitrate_kbps' => 0, 'bytes_sent' => $bytes, 'known' => $known]];
+        $now = time();
+        $svc->record($sample(self::MINE, $this->myAccount, 0), $now - 700);
+        $svc->record($sample(self::THEIRS, $this->otherAccount, 0), $now - 700);
+        $svc->record($sample(self::MINE, $this->myAccount, 8 * $mb + 1), $now - 400);       // +8 MB: 80%
+        $svc->record($sample(self::THEIRS, $this->otherAccount, 50 * $mb), $now - 400);     // another customer: not counted
+        self::assertSame(['used' => 8, 'limit' => 10, 'percent' => 80], $svc->quotaOf($this->myAccount));
+        self::assertSame(['used' => 50, 'limit' => 0, 'percent' => 0], $svc->quotaOf($this->otherAccount), 'a customer without a limit has no percentage');
+        self::assertSame(1, $svc->alerts());
+        self::assertSame(0, $svc->alerts(), 'recorded once');
+        $db = $this->app->container->get(Connection::class);
+        self::assertSame('warning', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-quota80:%'"));
+        $svc->record($sample(self::MINE, $this->myAccount, 12 * $mb), $now - 100);          // 12 MB: over
+        self::assertSame(1, $svc->alerts());
+        self::assertSame('error', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-quota100:%'"));
+        // The customer sees their usage against the limit on their page.
+        $this->login('cust');
+        $page = $this->request('GET', '/radio-services/' . self::MINE)->body();
+        self::assertStringContainsString('12 MB', $page);
+        self::assertStringContainsString('120%', $page);
+    }
+
+    public function testAStreamThatStopsOrLosesItsSourceRaisesAnAlert(): void
+    {
+        $svc = $this->svc();
+        $db = $this->app->container->get(Connection::class);
+        $row = static fn (bool $active, bool $online): array => [['id' => self::MINE, 'user' => 'acct', 'active' => $active, 'reachable' => $active, 'online' => $online, 'listeners' => 0, 'known' => ['online', 'listeners']]];
+        $now = time();
+        $svc->record($row(true, true), $now - 600);
+        $svc->record($row(true, false), $now - 300); // lost the broadcaster
+        self::assertSame(1, $svc->alerts());
+        self::assertSame('warning', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-offair:%'"));
+        $svc->record($row(false, false), $now - 10); // stopped
+        self::assertSame(1, $svc->alerts());
+        self::assertSame('error', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-stopped:%'"));
+    }
+
+    public function testThePlansListenerLimitCapsWhatAnAdministratorCanSet(): void
+    {
+        $this->givePlan('cust', 200, 0);
+        $this->login('admin');
+        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'Big', 'max_listeners' => '5000']);
+        self::assertSame('The customer\'s plan allows up to 200 listeners per stream.', ((array) $this->flash('errors'))['max_listeners'] ?? null);
+        self::assertSame(0, $this->calls('streams.create'));
+        $this->agent->succeed('streams.create', ['id' => self::MINE, 'port' => 8100, 'ports' => '8100']);
+        $this->agent->succeed('firewall.allow_ports', ['changed' => false]);
+        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'Fine', 'max_listeners' => '200']);
+        self::assertSame(1, $this->calls('streams.create'));
+        $this->post('/streaming/' . self::MINE . '/update', ['max_listeners' => '201']);
+        self::assertSame(0, $this->calls('streams.update'));
+    }
+
     public function testTheLogIsOnlyLoadedOnRequest(): void
     {
         $this->login('cust');

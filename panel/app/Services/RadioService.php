@@ -36,6 +36,8 @@ final class RadioService
         private readonly Connection $db,
         private readonly ServerContext $server,
         private readonly WebsiteRepository $sites,
+        private readonly PlanLimits $limits,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -207,12 +209,13 @@ final class RadioService
                 $delta = $prev === null || $prev === false ? 0 : ($total >= (int) $prev ? $total - (int) $prev : $total);
             }
             $this->db->run(
-                'INSERT INTO radio_samples (server_id, stream_id, sampled_at, reachable, online, listeners, peak, bitrate, bytes_total, bytes_delta)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO radio_samples (server_id, stream_id, sampled_at, reachable, online, listeners, peak, bitrate, bytes_total, bytes_delta, account, active)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $sid, $id, $now, !empty($st['reachable']) ? 1 : 0, !empty($st['online']) ? 1 : 0,
                     $has('listeners') ? (int) $st['listeners'] : null, $has('peak_listeners') || $has('peak') ? (int) ($st['peak_listeners'] ?? 0) : null,
                     $has('bitrate') ? (int) $st['bitrate_kbps'] : null, $total, $delta,
+                    preg_match('/^[a-z][a-z0-9_-]{1,30}$/', (string) ($st['user'] ?? '')) ? (string) $st['user'] : '', array_key_exists('active', $st) && !$st['active'] ? 0 : 1,
                 ],
             );
         }
@@ -226,9 +229,87 @@ final class RadioService
             return [];
         }
         $ok = $this->refresh(0);
+        try {
+            $this->alerts();
+        } catch (\Throwable) {
+            // an alert that cannot be recorded never fails the pass
+        }
         $this->db->run('DELETE FROM radio_samples WHERE sampled_at < ?', [time() - self::KEEP_DAYS * 86400]);
         $this->db->run('DELETE FROM radio_hits WHERE minute < ?', [intdiv(time(), 60) - 10]);
         return [$ok ? 'radio: ' . count((array) $status['streams']) . ' stream(s) sampled' : 'radio: the streaming servers could not be asked'];
+    }
+
+    /** @return array{owner_id: int|null, website_id: int|null} the customer an account belongs to */
+    private function ownerOf(string $account): array
+    {
+        $row = $this->db->fetch('SELECT id, owner_id FROM websites WHERE server_id = ? AND system_user = ? ORDER BY id LIMIT 1', [$this->server->id(), $account]);
+        return ['owner_id' => $row && $row['owner_id'] !== null ? (int) $row['owner_id'] : null, 'website_id' => $row ? (int) $row['id'] : null];
+    }
+
+    /**
+     * What a customer's radio streams sent this month against the plan, in MB: ['used' => int, 'limit' => int (0 = none), 'percent' => int].
+     *
+     * @return array{used: int, limit: int, percent: int}
+     */
+    public function quotaOf(string $account): array
+    {
+        $owner = $this->ownerOf($account)['owner_id'];
+        if ($owner === null) {
+            return ['used' => 0, 'limit' => 0, 'percent' => 0];
+        }
+        $limit = $this->limits->value($owner, 'radio_traffic_mb');
+        $used = $this->limits->count('radio_traffic_mb', $this->limits->owners($owner));
+        return ['used' => $used, 'limit' => $limit, 'percent' => $limit > 0 ? (int) min(999, round($used * 100 / $limit)) : 0];
+    }
+
+    /** The most listeners the plan of an account's owner allows one stream (0 = no limit). */
+    public function listenerCap(string $account): int
+    {
+        $owner = $this->ownerOf($account)['owner_id'];
+        return $owner === null ? 0 : $this->limits->value($owner, 'radio_listeners');
+    }
+
+    /**
+     * Notifications from the newest samples: a stream that stopped, one that lost its broadcaster, and a plan's monthly
+     * radio traffic reaching 80% and 100%. Each is recorded once per hour (stopped, off air) or month (quota).
+     */
+    public function alerts(): int
+    {
+        $n = 0;
+        $hour = gmdate('YmdH');
+        $accounts = [];
+        foreach ($this->db->fetchAll('SELECT DISTINCT stream_id FROM radio_samples WHERE server_id = ? AND sampled_at > ?', [$this->server->id(), time() - 1800]) as $r) {
+            $id = (string) $r['stream_id'];
+            $rows = $this->db->fetchAll('SELECT online, active, account FROM radio_samples WHERE server_id = ? AND stream_id = ? ORDER BY sampled_at DESC, id DESC LIMIT 2', [$this->server->id(), $id]);
+            if (count($rows) < 2) {
+                continue;
+            }
+            [$cur, $prev] = $rows;
+            $account = (string) $cur['account'];
+            $accounts[$account] = true;
+            $who = $this->ownerOf($account);
+            $opts = ['owner_id' => $who['owner_id'], 'website_id' => $who['website_id'], 'link' => '/radio-services/' . $id];
+            if (!(int) $cur['active'] && (int) $prev['active']) {
+                $n += $this->notifications->notify("radio-stopped:{$id}:{$hour}", 'radio', 'error', 'A radio stream stopped', $opts + ['body' => 'The stream ' . $id . ' is not running. Its listeners were disconnected. Start it from its page.']) !== null ? 1 : 0;
+            } elseif ((int) $cur['active'] && !(int) $cur['online'] && (int) $prev['online']) {
+                $n += $this->notifications->notify("radio-offair:{$id}:{$hour}", 'radio', 'warning', 'A radio station went off air', $opts + ['body' => 'The broadcaster of the stream ' . $id . ' disconnected. The station plays nothing until it connects again.']) !== null ? 1 : 0;
+            }
+        }
+        $month = gmdate('Ym');
+        foreach (array_keys($accounts) as $account) {
+            $q = $this->quotaOf($account);
+            if ($q['limit'] <= 0) {
+                continue;
+            }
+            $who = $this->ownerOf($account);
+            foreach ([100 => 'error', 80 => 'warning'] as $pct => $sev) {
+                if ($q['percent'] >= $pct) {
+                    $n += $this->notifications->notify("radio-quota{$pct}:{$account}:{$month}", 'radio', $sev, $pct >= 100 ? 'Monthly radio traffic used up' : 'Monthly radio traffic at ' . $pct . '%', ['owner_id' => $who['owner_id'], 'website_id' => $who['website_id'], 'link' => '/radio-services', 'body' => sprintf('The radio streams of %s sent %d MB this month, %d%% of the plan\'s %d MB. Streams keep running; ask your hosting provider for a larger plan.', $account, $q['used'], $q['percent'], $q['limit'])]) !== null ? 1 : 0;
+                    break;
+                }
+            }
+        }
+        return $n;
     }
 
     /**

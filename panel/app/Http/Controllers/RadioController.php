@@ -75,7 +75,7 @@ final class RadioController extends Controller
             'stream' => $stream, 'settings' => $settings, 'origin' => $origin, 'admin' => ($user['role_scope'] ?? 'all') !== 'own',
             'streamUrl' => $this->radio->streamUrl($origin, $stream), 'playerUrl' => $this->radio->playerUrl($origin, $stream),
             'embed' => $this->radio->embed($origin, $stream, $settings), 'history' => $this->radio->history($id), 'uptime' => $this->radio->uptime($id),
-            'proxyReady' => (bool) ($agentStatus['proxy_ready'] ?? false), 'host' => (string) ($agentStatus['hostname'] ?? 'localhost'), 'logs' => $logs, 'revealed' => $request->attribute('revealed'),
+            'quota' => $this->radio->quotaOf((string) $stream['user']), 'proxyReady' => (bool) ($agentStatus['proxy_ready'] ?? false), 'host' => (string) ($agentStatus['hostname'] ?? 'localhost'), 'logs' => $logs, 'revealed' => $request->attribute('revealed'),
         ]);
     }
 
