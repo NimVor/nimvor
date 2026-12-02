@@ -76,7 +76,7 @@ func Readiness(env *host.Env, apacheInstalled bool) []Check {
 	for _, c := range []Check{
 		{ID: "ssl_renewal", Name: "Certificate renewal works with Apache", Detail: "The renewal hook, the challenge path and the certificate pages are ready; the panel and host-name certificates are not, and no renewal has been run against Apache."},
 		{ID: "snippets", Name: "Webmail, database tools and stream proxies are served by Apache", Detail: "Database tools, radio-stream addresses, webmail and the mail names are translated and staged; the panel's host-name site is not."},
-		{ID: "protection", Name: "ModSecurity, traffic limits, web protection and real-IP are carried over", Detail: "Password, WordPress and hotlink protection are translated; allow and deny lists, country restrictions, traffic limits and ModSecurity are not."},
+		{ID: "protection", Name: "ModSecurity, traffic limits and allow/deny lists are carried over", Detail: "Password, WordPress and hotlink protection and the real visitor address are translated; allow and deny lists, country restrictions, traffic limits and ModSecurity are not."},
 		{ID: "backup", Name: "The Nginx configuration is backed up before the switch", Detail: "The switch is not built yet."},
 		{ID: "rollback", Name: "A failed switch restores Nginx and its configuration automatically", Detail: "The switch is not built yet."},
 	} {

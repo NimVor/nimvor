@@ -19,6 +19,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/pkgs"
+	"github.com/NimVor/nimvor/agent/internal/realip"
 	"github.com/NimVor/nimvor/agent/internal/systemd"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
@@ -140,6 +141,7 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	if anySSL || panel {
 		b.WriteString("SSLSessionCache none\n")
 	}
+	b.WriteString("IncludeOptional /etc/nimvor-apache/realip.conf\n")
 	b.WriteString("IncludeOptional /etc/nimvor-apache/sites/*.conf\n")
 	return b.String(), nil
 }
@@ -181,7 +183,7 @@ func (m *Manager) stageStatus(ctx context.Context) map[string]any {
 
 func (m *Manager) registerApacheStage(r *actions.Registry) {
 	e := m.Env
-	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns, StageDir, StageDir+"/*", StageDir+"/sites/*", StageDir+"/panel.d", StageDir+"/panel.d/*", stageUnitPath(e), "/run/nimvor-apache", "/var/log/nimvor-apache")
+	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns, StageDir, StageDir+"/*", StageDir+"/sites/*", StageDir+"/panel.d", StageDir+"/panel.d/*", StageDir+"/realip.conf", stageUnitPath(e), "/run/nimvor-apache", "/var/log/nimvor-apache")
 
 	r.Register(actions.Action{Name: "webserver.stage_status", Description: "The Apache staging instance: whether Apache is installed, whether the websites are staged and the instance runs (loopback only).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return m.stageStatus(ctx), nil
@@ -314,6 +316,17 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				}
 			}
 		}
+		// The visitor's address behind Cloudflare is global, as it is in Nginx.
+		realConf, realMods := realip.ApacheConf(e)
+		realPath := filepath.Join(StageDir, "realip.conf")
+		if realConf != "" {
+			set.Write(realPath, []byte(realConf), 0o644, agentfs.RootOwner)
+			for _, mod := range realMods {
+				modset[mod] = true
+			}
+		} else if e.Root.Exists(realPath) {
+			set.Remove(realPath)
+		}
 		var mods []string
 		for mod := range modset {
 			mods = append(mods, mod)
@@ -358,7 +371,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			// What was compared belongs to the previous staging.
 			ev.ProbedAt, ev.ProbeSites, ev.ProbeSame, ev.PanelSame = "", 0, 0, nil
 		})
-		return map[string]any{"staged": n, "panel_staged": panelStaged, "panel_findings": panelFindings, "extra_vhosts": extras, "extra_findings": extraFindings, "previews": previews, "status": m.stageStatus(ctx)}, nil
+		return map[string]any{"staged": n, "panel_staged": panelStaged, "panel_findings": panelFindings, "extra_vhosts": extras, "realip": realConf != "", "extra_findings": extraFindings, "previews": previews, "status": m.stageStatus(ctx)}, nil
 	}})
 
 	r.Register(actions.Action{Name: "webserver.stage_control", Mutating: true, Description: "Start, stop or restart the Apache staging instance (loopback only; ports 80 and 443 are never used).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
@@ -399,6 +412,9 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			}
 		}
 		set.Remove(filepath.Join(StageDir, "httpd.conf"))
+		if e.Root.Exists(filepath.Join(StageDir, "realip.conf")) {
+			set.Remove(filepath.Join(StageDir, "realip.conf"))
+		}
 		set.Remove(stageUnitPath(e))
 		if _, err := set.Apply(); err != nil {
 			return nil, actions.Failed("The staging configuration could not be removed.", err.Error())

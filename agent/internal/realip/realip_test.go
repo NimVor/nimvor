@@ -192,3 +192,29 @@ func TestExistingRealIPSettingsAreFoundAndNamedInTheError(t *testing.T) {
 		}
 	}
 }
+
+func TestTheApacheFormTrustsTheHeaderOnlyFromTheListedNetworks(t *testing.T) {
+	h := testhost.New(t)
+	if conf, mods := ApacheConf(h.Env); conf != "" || mods != nil {
+		t.Errorf("switched off: nothing is rendered: %q %v", conf, mods)
+	}
+	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "realip.json")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p, []byte(`{"enabled":true,"ranges":["203.0.113.0/24","2001:db8::/32"]}`), 0o600)
+	conf, mods := ApacheConf(h.Env)
+	for _, want := range []string{"RemoteIPHeader CF-Connecting-IP", "RemoteIPTrustedProxy 203.0.113.0/24", "RemoteIPTrustedProxy 2001:db8::/32"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("lacks %q:\n%s", want, conf)
+		}
+	}
+	if strings.Contains(conf, "RemoteIPInternalProxy") || strings.Count(conf, "RemoteIPTrustedProxy") != 2 {
+		t.Errorf("only the listed networks are trusted:\n%s", conf)
+	}
+	if len(mods) != 1 || mods[0] != "remoteip" {
+		t.Errorf("modules: %v", mods)
+	}
+	os.WriteFile(p, []byte(`{"enabled":true}`), 0o600)
+	if conf, _ := ApacheConf(h.Env); strings.Count(conf, "RemoteIPTrustedProxy") != len(Defaults) {
+		t.Error("without a saved list Cloudflare's published networks are used")
+	}
+}

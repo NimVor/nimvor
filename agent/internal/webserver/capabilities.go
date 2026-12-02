@@ -44,7 +44,7 @@ var Capabilities = []Capability{
 	{"modsecurity", "ModSecurity web application firewall", Native, NotTranslated, NotIntegrated, "Nginx loads it as a module; Apache's mod_security2 is configured differently."},
 	{"ratelimit", "Traffic limits, IP/browser/URL lists, country rules", Native, NotTranslated, NotIntegrated, "Allow-wins and most-specific-network rules, request limiting and country maps have no Apache equivalent yet; the preview counts what a website would lose."},
 	{"protect", "Password, hotlink and WordPress protection", Native, NotTranslated, NotIntegrated, ""},
-	{"realip", "Real visitor address behind a CDN or proxy", Native, NotTranslated, NotIntegrated, "Apache would use mod_remoteip."},
+	{"realip", "Real visitor address behind a CDN or proxy", Native, Translated, NotIntegrated, "mod_remoteip trusts CF-Connecting-IP only from the listed networks; checked on Apache 2.4.58 (trusted, untrusted and off)."},
 	{"cache", "Browser-cache rules, page cache, Brotli", Native, NotTranslated, NotIntegrated, ""},
 	{"headers", "Security-header policy (CSP, framing, permissions)", Native, NotTranslated, NotIntegrated, ""},
 	{"htaccess", ".htaccess files", NotAvailable, NotAvailable, NotIntegrated, "NimVor turns them off on Apache (AllowOverride None) so a website behaves as it does on Nginx; Nginx does not read them."},

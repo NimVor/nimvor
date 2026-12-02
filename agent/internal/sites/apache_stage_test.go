@@ -326,3 +326,32 @@ func TestWebmailAndMailNamesAreStagedAsExtraVirtualHostsAndAreNotCountedAsWebsit
 		t.Error("a virtual host that is no longer rendered must not stay staged")
 	}
 }
+
+func TestTheVisitorAddressSettingIsStagedGloballyAndRemovedWhenItIsOff(t *testing.T) {
+	h, r := stageHost(t)
+	os.WriteFile(filepath.Join(h.Base, "usr/lib/apache2/modules/mod_remoteip.so"), nil, 0o644)
+	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "realip.json")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p, []byte(`{"enabled":true,"ranges":["203.0.113.0/24"]}`), 0o600)
+	res, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.(map[string]any)["realip"] != true {
+		t.Errorf("%v", res)
+	}
+	main := h.Read("etc/nimvor-apache/httpd.conf")
+	if !strings.Contains(main, "LoadModule remoteip_module") || !strings.Contains(main, "IncludeOptional /etc/nimvor-apache/realip.conf") {
+		t.Errorf("httpd.conf:\n%s", main)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache/realip.conf"), "RemoteIPTrustedProxy 203.0.113.0/24") {
+		t.Error("the trusted network must be staged")
+	}
+	os.WriteFile(p, []byte(`{"enabled":false}`), 0o600)
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/nimvor-apache/realip.conf") || strings.Contains(h.Read("etc/nimvor-apache/httpd.conf"), "remoteip_module") {
+		t.Error("switched off: neither the file nor the module may stay")
+	}
+}

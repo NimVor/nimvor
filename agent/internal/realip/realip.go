@@ -248,3 +248,21 @@ func Register(r *actions.Registry, e *host.Env) {
 		return Status(e), nil
 	}})
 }
+
+// ApacheConf is the Apache form of the setting ("" while it is off): mod_remoteip takes the visitor's address from
+// CF-Connecting-IP, and only when the connection comes from one of the listed networks. It is global (every virtual host),
+// like the http-level Nginx file. The second value are the modules it needs.
+func ApacheConf(e *host.Env) (string, []string) {
+	st := Load(e)
+	if !st.Enabled {
+		return "", nil
+	}
+	var b strings.Builder
+	b.WriteString("# Managed by NimVor: the visitor's address behind Cloudflare. Only connections from\n")
+	b.WriteString("# Cloudflare's networks may set it; edit it under Server > Cloudflare, not here.\n")
+	fmt.Fprintf(&b, "RemoteIPHeader %s\n", Header)
+	for _, r := range st.effective() {
+		fmt.Fprintf(&b, "RemoteIPTrustedProxy %s\n", r)
+	}
+	return b.String(), []string{"remoteip"}
+}
