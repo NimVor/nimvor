@@ -414,6 +414,45 @@ func (h HeaderPolicy) headerLines() string {
 	return b.String()
 }
 
+// apacheString quotes a value for an Apache directive argument.
+func apacheString(s string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+}
+
+// apacheHeaderLines is headerLines for Apache (mod_headers): the same headers, each name once; X-Content-Type-Options and HSTS are
+// written by RenderApache.
+func (h HeaderPolicy) apacheHeaderLines() string {
+	var b strings.Builder
+	add := func(name, value string) {
+		if value != "" {
+			// mod_headers reads % as a format code (%t, %{x}e ...): %% is a literal one.
+			fmt.Fprintf(&b, "    Header always set %s %s\n", name, apacheString(strings.ReplaceAll(value, "%", "%%")))
+		}
+	}
+	if h.Clickjacking == "sameorigin" {
+		add("X-Frame-Options", "SAMEORIGIN")
+	} else if h.Clickjacking == "deny" {
+		add("X-Frame-Options", "DENY")
+	}
+	fa := h.frameAncestors()
+	switch {
+	case h.CSP != "" && !h.CSPReportOnly && fa != "":
+		add("Content-Security-Policy", h.CSP+"; "+fa)
+	case h.CSP != "" && !h.CSPReportOnly:
+		add("Content-Security-Policy", h.CSP)
+	default:
+		add("Content-Security-Policy", fa)
+	}
+	if h.CSP != "" && h.CSPReportOnly {
+		add("Content-Security-Policy-Report-Only", h.CSP)
+	}
+	if h.Referrer != "off" {
+		add("Referrer-Policy", h.Referrer)
+	}
+	add("Permissions-Policy", h.permissions())
+	return b.String()
+}
+
 // siteVar is a variable name unique to the website.
 func siteVar(domain, kind string) string {
 	sum := sha1.Sum([]byte(domain))

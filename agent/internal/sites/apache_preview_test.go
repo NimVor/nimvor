@@ -98,10 +98,49 @@ func TestNginxOnlySettingsAreReportedNeverDroppedSilently(t *testing.T) {
 	s.BandwidthExceeded = true
 	p := preview(t, h, s)
 	got := strings.Join(findings(p, "unsupported"), ",")
-	for _, want := range []string{"Security headers", "Browser cache rules", "Page cache", "Nginx tuning", "Bandwidth limit page"} {
+	for _, want := range []string{"Page cache", "Nginx tuning", "Bandwidth limit page"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("an unsupported %q must be reported, got %s", want, got)
 		}
+	}
+}
+
+func TestACustomHeaderPolicyIsTranslatedEachHeaderOnce(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.HTTPS, s.HSTS = true, true
+	s.CertFile, s.KeyFile = "/etc/letsencrypt/live/new.test/fullchain.pem", "/etc/letsencrypt/live/new.test/privkey.pem"
+	s.Headers = &HeaderPolicy{Clickjacking: "deny", Referrer: "no-referrer", Permissions: "off", CSP: "default-src 'self'", HSTS: HSTSPolicy{Enabled: true, MaxAge: 600, IncludeSubdomains: true}}
+	p := preview(t, h, s)
+	https := p.Conf[strings.Index(p.Conf, "<VirtualHost *:443>"):]
+	for _, want := range []string{
+		`Header always set X-Frame-Options "DENY"`,
+		`Header always set Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"`,
+		`Header always set Referrer-Policy "no-referrer"`,
+		`Header always set Strict-Transport-Security "max-age=600; includeSubDomains"`,
+		`Header always set X-Content-Type-Options "nosniff"`,
+	} {
+		if strings.Count(https, want) != 1 {
+			t.Errorf("want %q exactly once in the HTTPS site:\n%s", want, https)
+		}
+	}
+	if strings.Contains(https, "Permissions-Policy") || strings.Contains(https, "max-age=31536000") {
+		t.Errorf("the customer's choices replace the defaults:\n%s", p.Conf)
+	}
+	if got := findings(p, "unsupported"); len(got) != 0 {
+		t.Errorf("a header policy is translated, not reported lost: %v", got)
+	}
+}
+
+func TestAPercentSignInAHeaderIsNotReadAsAFormatCode(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.HTTPS = true
+	s.CertFile, s.KeyFile = "/etc/letsencrypt/live/new.test/fullchain.pem", "/etc/letsencrypt/live/new.test/privkey.pem"
+	s.Headers = &HeaderPolicy{Clickjacking: "off", Referrer: "off", Permissions: "off", CSP: "img-src https://a.example/x%20y"}
+	p := preview(t, h, s)
+	if !strings.Contains(p.Conf, `"img-src https://a.example/x%%20y"`) {
+		t.Errorf("a literal percent sign must be written %%%%:\n%s", p.Conf)
 	}
 }
 
@@ -180,4 +219,33 @@ func snapshot(t *testing.T, base string) string {
 		return nil
 	})
 	return b.String()
+}
+
+func TestBrowserCacheRulesAreTranslatedWithTheSamePrivatePageRules(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.Cache = &CachePolicy{StaticTTL: 3600, DynamicMode: "public", DynamicTTL: 120, BypassPaths: []string{"/members.area"}}
+	p := preview(t, h, s)
+	for _, want := range []string{
+		`ExpiresDefault "access plus 3600 seconds"`,
+		`Header set Cache-Control "private, no-store" "expr=`,
+		`Header setifempty Cache-Control "public, max-age=120" "expr=`,
+		`-n %{HTTP:Authorization}`, `-n %{resp:Set-Cookie}`, `wp-admin`, `members\.area`, `%{REQUEST_METHOD} in {'GET', 'HEAD'}`,
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("conf lacks %q", want)
+		}
+	}
+	if !strings.Contains(strings.Join(p.Modules, ","), "expires") {
+		t.Errorf("mod_expires is needed for the static lifetime: %v", p.Modules)
+	}
+	for _, f := range findings(p, "unsupported") {
+		if f == "Browser cache rules" {
+			t.Error("browser-cache rules are translated, not reported lost")
+		}
+	}
+	s.Cache = &CachePolicy{DynamicMode: "app"}
+	if q := preview(t, h, s); strings.Contains(q.Conf, "Cache-Control") || strings.Contains(q.Conf, "Expires") {
+		t.Errorf("leaving caching to the application writes nothing:\n%s", q.Conf)
+	}
 }

@@ -87,7 +87,9 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 		find("TLS settings", "review", "The server-wide TLS protocol and cipher policy is an Nginx include and is not carried over: Apache uses its own SSL configuration, so check its protocols and ciphers before switching.")
 		switch {
 		case s.Headers != nil:
-			// the customer's header policy is reported below
+			if v := s.Headers.hstsValue(); v != "" {
+				fmt.Fprintf(&b, "    Header always set Strict-Transport-Security %s\n", apacheString(v))
+			}
 		case s.HSTS:
 			b.WriteString("    Header always set Strict-Transport-Security \"max-age=31536000\"\n")
 		}
@@ -136,13 +138,17 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		fmt.Fprintf(b, "    LimitRequestBody %d\n", s.ClientMaxBodyMB*1024*1024)
 	}
 	b.WriteString("    Header always set X-Content-Type-Options \"nosniff\"\n")
-	if s.Headers == nil && s.SecurityHeaders {
+	if s.Headers != nil {
+		// The customer's choices replace the bundle: no header twice.
+		b.WriteString(s.Headers.apacheHeaderLines())
+	} else if s.SecurityHeaders {
 		b.WriteString("    Header always set Referrer-Policy \"strict-origin-when-cross-origin\"\n    Header always set X-Frame-Options \"SAMEORIGIN\"\n")
 		b.WriteString("    Header always set Permissions-Policy \"camera=(), microphone=(), geolocation=(), payment=(), usb=()\"\n")
 		if s.HTTPS {
 			b.WriteString("    Header always set Content-Security-Policy \"upgrade-insecure-requests\"\n")
 		}
 	}
+	apacheCache(b, s, mods)
 	b.WriteString("    <LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n    </LocationMatch>\n")
 	b.WriteString("    <FilesMatch \"^php\\.ini$\">\n        Require all denied\n    </FilesMatch>\n")
 	apacheAcme(b, l)
@@ -164,11 +170,8 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	}
 
 	// What Nginx does for this website that has no translation: said, never dropped.
-	if s.Headers != nil {
-		find("Security headers", "unsupported", "This website has its own header policy (clickjacking, CSP, referrer, permissions, HSTS). It is not translated yet: Apache would send only X-Content-Type-Options"+hstsNote(s)+".")
-	}
-	if s.Cache != nil && (s.Cache.StaticTTL > 0 || (s.Cache.DynamicMode != "" && s.Cache.DynamicMode != "app") || len(s.Cache.BypassPaths) > 0) {
-		find("Browser cache rules", "unsupported", "The website's browser-cache rules (static lifetime, dynamic mode, bypass paths) are not translated yet; Apache would leave caching to the application.")
+	if s.Cache != nil && s.Cache.DynamicMode != "" && s.Cache.DynamicMode != "app" {
+		find("Browser cache rules", "review", "Nginx adds a second Cache-Control header next to the application's own on private pages; Apache replaces it, so each response carries one.")
 	}
 	if s.Cache != nil && s.Cache.PageCache != nil && s.Cache.PageCache.Enabled {
 		find("Page cache", "unsupported", "Nginx's page cache for PHP pages has no Apache equivalent in NimVor; the website would be slower under load.")
@@ -201,13 +204,6 @@ func orDefault(v, d string) string {
 	return v
 }
 
-func hstsNote(s Spec) string {
-	if s.HSTS {
-		return " and HSTS"
-	}
-	return ""
-}
-
 func apacheAcme(b *strings.Builder, l Layout) {
 	root := strings.TrimRight(l.ACMERoot, "/")
 	fmt.Fprintf(b, "    Alias \"/.well-known/acme-challenge/\" \"%s/.well-known/acme-challenge/\"\n", root)
@@ -216,3 +212,43 @@ func apacheAcme(b *strings.Builder, l Layout) {
 // regexpQuote escapes the characters of a redirect path that mean something in a regular expression. Normalize allows
 // only letters, digits and . _ ~ / - in a path, so only the dot needs it.
 func regexpQuote(p string) string { return strings.ReplaceAll(p, ".", "\\.") }
+
+// apacheCache translates the website's browser-cache rules (the Nginx maps of webpolicy.go) into mod_headers conditions and
+// mod_expires: static assets get the static lifetime unless the request is signed in or the path is sensitive; every other
+// response gets the dynamic mode's Cache-Control, "private, no-store" for sensitive paths, signed-in visitors, responses that set
+// a cookie and anything but GET/HEAD, and nothing when the application sent its own.
+func apacheCache(b *strings.Builder, s Spec, mods map[string]bool) {
+	c := s.Cache
+	if c == nil || (c.StaticTTL == 0 && c.DynamicMode == "app") {
+		return
+	}
+	sensitive := `%{REQUEST_URI} =~ m#^/(?:` + sensitivePaths + `)(?:/|\.|-|$)#i`
+	if len(c.BypassPaths) > 0 {
+		esc := make([]string, len(c.BypassPaths))
+		for i, p := range c.BypassPaths {
+			esc[i] = strings.ReplaceAll(p, ".", `\.`)
+		}
+		sensitive += ` || %{REQUEST_URI} =~ m#^(?:` + strings.Join(esc, "|") + `)(?:/|\.|$)#i`
+	}
+	static := `!(` + sensitive + `) && %{REQUEST_URI} =~ m#\.(?:` + staticExt + `)$#i`
+	readOnly := `%{REQUEST_METHOD} in {'GET', 'HEAD'}`
+	if c.StaticTTL > 0 {
+		mods["expires"] = true
+		fmt.Fprintf(b, "    <If \"%s && %s && -z %%{HTTP:Authorization}\">\n        ExpiresActive On\n        ExpiresDefault \"access plus %d seconds\"\n    </If>\n", static, readOnly, c.StaticTTL)
+	}
+	if c.DynamicMode == "app" {
+		return
+	}
+	var value string
+	switch c.DynamicMode {
+	case "revalidate":
+		value = "no-cache"
+	case "no-store":
+		value = "no-store"
+	case "public":
+		value = fmt.Sprintf("public, max-age=%d", c.DynamicTTL)
+	}
+	private := `(` + sensitive + `) || -n %{HTTP:Authorization} || %{HTTP_COOKIE} =~ m#(?:` + sessionCookies + `)#i || -n %{resp:Set-Cookie} || !(` + readOnly + `)`
+	fmt.Fprintf(b, "    Header set Cache-Control \"private, no-store\" \"expr=!(%s) && (%s)\"\n", static, private)
+	fmt.Fprintf(b, "    Header setifempty Cache-Control \"%s\" \"expr=!(%s) && !(%s)\"\n", value, static, private)
+}

@@ -45,7 +45,8 @@ var Capabilities = []Capability{
 	{"ratelimit", "Traffic limits, IP/browser/URL lists, country rules", Native, NotTranslated, NotIntegrated, "Allow-wins and most-specific-network rules, request limiting and country maps have no Apache equivalent yet; the preview counts what a website would lose."},
 	{"protect", "Password, hotlink and WordPress protection", Native, NotTranslated, NotIntegrated, ""},
 	{"realip", "Real visitor address behind a CDN or proxy", Native, Translated, NotIntegrated, "mod_remoteip trusts CF-Connecting-IP only from the listed networks; checked on Apache 2.4.58 (trusted, untrusted and off)."},
-	{"cache", "Browser-cache rules, page cache, Brotli", Native, NotTranslated, NotIntegrated, ""},
-	{"headers", "Security-header policy (CSP, framing, permissions)", Native, NotTranslated, NotIntegrated, ""},
+	{"cache", "Browser-cache rules", Native, Translated, NotIntegrated, "Static lifetime (mod_expires) and the dynamic mode with the same private-page rules; checked on Apache 2.4.58 for static files, pages, signed-in visitors, cookies, sensitive paths, POST and errors. Nginx adds a second Cache-Control on private pages; Apache replaces the application's."},
+	{"pagecache", "Page cache and Brotli per website", Native, NotTranslated, NotIntegrated, "Nginx's own cache of PHP pages and its per-website Brotli switch have no Apache equivalent in NimVor."},
+	{"headers", "Security-header policy (CSP, framing, permissions)", Native, Translated, NotIntegrated, "Each header once, as on Nginx; a literal % is written %% (mod_headers reads it as a format code). Checked on Apache 2.4.58."},
 	{"htaccess", ".htaccess files", NotAvailable, NotAvailable, NotIntegrated, "NimVor turns them off on Apache (AllowOverride None) so a website behaves as it does on Nginx; Nginx does not read them."},
 }
