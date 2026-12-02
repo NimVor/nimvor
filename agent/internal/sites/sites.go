@@ -368,6 +368,11 @@ func (m *Manager) reload(ctx context.Context, t fpmTargets) error {
 	if err := m.reloadFPM(ctx, t); err != nil {
 		return err
 	}
+	if webserver.Active(m.Env).ID() == "apache" {
+		// A website's change can need what only the whole instance carries (the addresses and ports Apache listens on, the
+		// modules): everything is rendered again from the saved websites, tested and reloaded.
+		return m.refreshLive(ctx)
+	}
 	return m.Env.WebReload(ctx)
 }
 

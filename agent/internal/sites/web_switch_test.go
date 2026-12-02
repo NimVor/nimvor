@@ -570,3 +570,29 @@ func sameSet(a, b string) bool {
 	}
 	return true
 }
+
+func TestAWebsiteThatGainsHTTPSWhileApacheServesIsListenedForOn443(t *testing.T) {
+	h, m, _ := liveHost(t)
+	hostLiveRefresh(t, m)
+	if strings.Contains(h.Read("etc/nimvor-apache-live/httpd.conf"), "Listen 443") {
+		t.Fatal("no website uses HTTPS yet: port 443 must be closed")
+	}
+	s := spec()
+	s.HTTPS = true
+	s.CertFile, s.KeyFile = "/etc/letsencrypt/live/new.test/fullchain.pem", "/etc/letsencrypt/live/new.test/privkey.pem"
+	for _, f := range []string{s.CertFile, s.KeyFile} {
+		os.MkdirAll(filepath.Join(h.Base, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(h.Base, f), []byte("x"), 0o644)
+	}
+	m.saveSpec(s) // what applying a website records
+	if err := m.reload(context.Background(), newFPMTargets()); err != nil {
+		t.Fatal(err)
+	}
+	conf := h.Read("etc/nimvor-apache-live/httpd.conf")
+	if !strings.Contains(conf, "Listen 443") && !strings.Contains(conf, ":443") {
+		t.Errorf("the site now has an HTTPS virtual host, so Apache must listen for it:\n%s", conf)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache-live/sites/nimvor-new.test.conf"), ":443>") {
+		t.Error("the website's HTTPS virtual host")
+	}
+}
