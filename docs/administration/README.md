@@ -1482,6 +1482,40 @@ members of the `nimvor-jail` group (jailed accounts) can run; the agent
 refreshes the copy whenever shell access changes. Other accounts and
 programs keep the restriction.
 
+## Streaming servers
+
+*Hosting → Streaming* runs internet-radio servers for website accounts. It has
+one tab per server software:
+
+- **Icecast** is installed from the distribution's packages (`icecast2`; on
+  AlmaLinux, Rocky Linux and RHEL the `icecast` package from EPEL).
+- **SHOUTcast DNAS** is proprietary software that is not in any distribution.
+  *Install SHOUTcast Server* downloads it from `shoutcast.com` over HTTPS,
+  refuses any other host (redirects included), caps the size, unpacks only
+  the `sc_serv` program into `/opt/nimvor-shoutcast` and shows its SHA-256
+  (shoutcast.com publishes no checksum to compare with). It asks you to
+  accept SHOUTcast's licence first. The download could not be tried from the
+  development environment, so report it if it fails on your network.
+
+A **stream** is one systemd service, `nimvor-stream-<id>.service`, that runs as
+the website account with the same sandbox as NimVor's other per-account
+services (no new privileges, private `/tmp`, read-only system, write access
+to its own folder only) and inside the account's resource-limit slice. It gets
+a port of its own from 8100 to 8998 (SHOUTcast uses the next port too),
+generated broadcaster and administration passwords, a listener limit and its
+own log folder `/var/lib/nimvor-streams/<id>`. The configuration file in
+`/etc/nimvor-streams` is written by NimVor, root-owned and readable by the
+account only, because it holds the passwords. An account may have two streams.
+
+On the page, administrators start, stop and restart a stream, show its
+passwords (each view is recorded in the audit log), give it new passwords
+(the broadcaster is disconnected until it uses them), open its port in the
+firewall (the usual change that is undone unless you confirm it) and delete it
+(configuration and logs go; the firewall rule stays until you remove it).
+Customers do not see the page. Broadcasting software connects to
+`host:port` with the source password; Icecast's own administration pages are at
+`http://host:port/admin/` with the user `admin`.
+
 ## Web terminal
 
 A shell in the browser, on the website's **Terminal** page (and a tile on

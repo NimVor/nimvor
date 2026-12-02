@@ -42,6 +42,7 @@ final class Navigation
                 ['WordPress', 'wordpress', 'wordpress', P::WEBSITES_VIEW, '/wordpress', 'WordPress Toolkit: updates, security, staging'],
                 ['Cron Jobs', 'clock-history', 'cron', P::CRON_VIEW, '/cron', 'Scheduled tasks of the websites'],
                 ['Workers', 'gear-wide-connected', 'workers', P::WORKERS_MANAGE, '/workers', 'Background processes kept running'],
+                ['Streaming', 'broadcast', 'streaming', P::STREAMING_MANAGE, '/streaming', 'Icecast and SHOUTcast servers for accounts'],
                 ['Redis', 'lightning', 'redis', P::REDIS_MANAGE, '/redis', 'Redis server and key browser'],
                 ['Memcached', 'memory', 'memcached', P::REDIS_MANAGE, '/memcached', 'Memcached server'],
                 ['DNS', 'signpost', 'dns', P::DNS_MANAGE, '/dns', 'DNS zones and records'],

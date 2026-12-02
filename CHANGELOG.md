@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Streaming Manager.** A new *Streaming* page (Hosting) installs and runs internet-radio servers for website accounts, in the tabs *SHOUTcast Server* and *Icecast Server*. Icecast comes from your distribution's packages (EPEL on AlmaLinux and Rocky Linux). SHOUTcast DNAS is proprietary: NimVor downloads it from shoutcast.com only after you accept its licence, over HTTPS, and unpacks only the server program. Each stream is one service running as the account, with its own port (8100–8998), passwords, listener limit, configuration file and log folder; administrators start, stop, restart, give new passwords, open the port in the firewall and delete it. Passwords are shown only on request and each view is recorded in the audit log. New agent actions `streams.status`, `streams.create`, `streams.update`, `streams.control`, `streams.remove`, `streams.secrets` and `streams.install_shoutcast`; new permission `streaming.manage`.
+
 ## [2.13.0] — 2026-12-01
 
 ### Added

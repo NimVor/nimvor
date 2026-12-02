@@ -60,6 +60,15 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		filepath.Join(m.PoolDir("*"), "nimvor-*.conf"),
 		filepath.Join(m.CronDir, "nimvor-*"),
 		filepath.Join(m.UnitDir, "nimvor-worker-*.service"),
+		// Streaming servers (streammgr): units, configuration files with the stream passwords, the accounts' log
+		// folders and the SHOUTcast program.
+		filepath.Join(m.UnitDir, "nimvor-stream-*.service"),
+		"/etc/nimvor-streams",
+		"/etc/nimvor-streams/**",
+		"/var/lib/nimvor-streams",
+		"/var/lib/nimvor-streams/**",
+		"/opt/nimvor-shoutcast",
+		"/opt/nimvor-shoutcast/**",
 		filepath.Join(m.UnitDir, "nimvor-fpm-*.service"),
 		// The sandbox drop-in of the PHP-FPM services (EnsureFPMSandbox).
 		filepath.Join(m.UnitDir, fmt.Sprintf(m.PHPFPMUnit, "*")+".d"),

@@ -42,6 +42,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/sites"
 	"github.com/NimVor/nimvor/agent/internal/sslmgr"
 	"github.com/NimVor/nimvor/agent/internal/statsmgr"
+	"github.com/NimVor/nimvor/agent/internal/streammgr"
 	"github.com/NimVor/nimvor/agent/internal/swapmgr"
 	"github.com/NimVor/nimvor/agent/internal/sysmgr"
 	"github.com/NimVor/nimvor/agent/internal/telemetry"
@@ -78,6 +79,7 @@ func All() []Module {
 		limits.Register,
 		quota.Register,
 		workers.Register,
+		streammgr.Register,
 		deploy.Register,
 		redismgr.Register,
 		mcmgr.Register,

@@ -1,0 +1,214 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NimVor\Http\Controllers;
+
+use NimVor\Agent\AgentClient;
+use NimVor\Agent\AgentException;
+use NimVor\Http\Request;
+use NimVor\Http\Response;
+use NimVor\Http\Session\SessionInterface;
+use NimVor\Repositories\WebsiteRepository;
+use NimVor\Services\AuditLogger;
+use NimVor\Services\JobTracker;
+use NimVor\Services\ServerContext;
+use NimVor\Support\UserFacingException;
+use NimVor\Support\ValidationException;
+use NimVor\View\View;
+
+/**
+ * Streaming servers (Icecast, SHOUTcast) for website accounts. The agent runs each one as the account on a port of its
+ * own and keeps its passwords; the panel lists them, starts, stops and deletes them, opens their port in the firewall
+ * and shows the passwords to administrators on request (every time is recorded in the audit log).
+ */
+final class StreamingController extends Controller
+{
+    public function __construct(
+        View $view,
+        SessionInterface $session,
+        private readonly AgentClient $agent,
+        private readonly AuditLogger $audit,
+        private readonly JobTracker $jobs,
+        private readonly WebsiteRepository $sites,
+        private readonly ServerContext $server,
+    ) {
+        parent::__construct($view, $session);
+    }
+
+    /** @return array<string, mixed>|null */
+    private function status(): ?array
+    {
+        try {
+            return (array) json_decode((string) json_encode($this->agent->call('streams.status')), true);
+        } catch (AgentException) {
+            return null;
+        }
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function page(Request $request, array $extra = []): Response
+    {
+        $accounts = [];
+        foreach ($this->sites->all($this->server->id(), $this->user($request)) as $site) {
+            $u = (string) ($site['system_user'] ?? '');
+            if ($u !== '') {
+                $accounts[$u] = $u . ' (' . $site['domain'] . ')';
+            }
+        }
+        return $this->render('streaming/index', ['status' => $this->status(), 'accounts' => $accounts] + $extra);
+    }
+
+    public function index(Request $request): Response
+    {
+        return $this->page($request);
+    }
+
+    private function act(Request $request, callable $fn): Response
+    {
+        try {
+            return $this->redirectWithSuccess('/streaming', $fn());
+        } catch (ValidationException $e) {
+            return $this->backWithErrors('/streaming', $e, $request->all());
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/streaming', $e);
+        }
+    }
+
+    private function streamId(string $id): string
+    {
+        if (!preg_match('/^(ic|sc)-[0-9a-f]{8}$/', $id)) {
+            throw new UserFacingException('That is not a stream.', status: 404);
+        }
+        return $id;
+    }
+
+    public function installIcecast(Request $request): Response
+    {
+        try {
+            $res = (array) $this->agent->call('packages.install', ['names' => ['icecast2']]);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/streaming', $e);
+        }
+        $this->jobs->track((string) $res['job_id'], 'Install Icecast', 'server', (string) $this->server->id(), $this->userId($request));
+        $this->audit->record('packages.install', 'server', 'streaming', AuditLogger::SUCCESS, ['names' => ['icecast2']]);
+        $this->flashJob((string) $res['job_id']);
+        return $this->redirectWithSuccess('/streaming', 'Installing Icecast. Then create a stream below.');
+    }
+
+    public function installShoutcast(Request $request): Response
+    {
+        return $this->act($request, function () use ($request): string {
+            if ($request->input('confirm_licence') !== '1') {
+                throw new ValidationException(['confirm_licence' => 'Confirm that you accept the SHOUTcast licence.']);
+            }
+            $res = (array) $this->agent->call('streams.install_shoutcast', ['confirm_licence' => true], 240);
+            $this->audit->record('streams.install_shoutcast', 'server', 'streaming', AuditLogger::SUCCESS, ['sha256' => $res['sha256'] ?? null]);
+            return 'SHOUTcast was downloaded from shoutcast.com and installed.' . (isset($res['sha256']) ? ' SHA-256 of the program: ' . $res['sha256'] . '.' : '');
+        });
+    }
+
+    public function create(Request $request): Response
+    {
+        return $this->act($request, function () use ($request): string {
+            $kind = $request->string('kind');
+            $account = $request->string('user');
+            $name = trim($request->string('name'));
+            $listeners = (int) $request->input('max_listeners', 100);
+            if (!in_array($kind, ['icecast', 'shoutcast'], true)) {
+                throw new ValidationException(['kind' => 'Choose Icecast or SHOUTcast.']);
+            }
+            if ($account === '') {
+                throw new ValidationException(['user' => 'Choose the account the stream is for.']);
+            }
+            if ($name === '' || mb_strlen($name) > 60) {
+                throw new ValidationException(['name' => 'Give the stream a name of up to 60 characters.']);
+            }
+            if ($listeners < 1 || $listeners > 10000) {
+                throw new ValidationException(['max_listeners' => 'Use 1 to 10000 listeners.']);
+            }
+            $res = (array) $this->agent->call('streams.create', ['kind' => $kind, 'user' => $account, 'name' => $name, 'max_listeners' => $listeners], 60);
+            $this->audit->record('streams.create', 'stream', (string) ($res['id'] ?? ''), AuditLogger::SUCCESS, ['kind' => $kind, 'user' => $account, 'port' => $res['port'] ?? null]);
+            return 'Stream created on port ' . (int) ($res['port'] ?? 0) . '. Open its port in the firewall below, then give the passwords to the broadcaster.';
+        });
+    }
+
+    public function control(Request $request, string $id): Response
+    {
+        return $this->act($request, function () use ($request, $id): string {
+            $action = $request->string('action');
+            if (!in_array($action, ['start', 'stop', 'restart'], true)) {
+                throw new ValidationException(['action' => 'Choose start, stop or restart.']);
+            }
+            $this->agent->call('streams.control', ['id' => $this->streamId($id), 'action' => $action], 60);
+            $this->audit->record('streams.' . $action, 'stream', $id);
+            return ['start' => 'Stream started.', 'stop' => 'Stream stopped.', 'restart' => 'Stream restarted.'][$action];
+        });
+    }
+
+    public function update(Request $request, string $id): Response
+    {
+        return $this->act($request, function () use ($request, $id): string {
+            $params = ['id' => $this->streamId($id)];
+            if ($request->input('max_listeners') !== null && $request->input('max_listeners') !== '') {
+                $n = (int) $request->input('max_listeners');
+                if ($n < 1 || $n > 10000) {
+                    throw new ValidationException(['max_listeners' => 'Use 1 to 10000 listeners.']);
+                }
+                $params['max_listeners'] = $n;
+            }
+            if ($request->input('rotate_passwords') === '1') {
+                $params['rotate_passwords'] = true;
+            }
+            if (count($params) === 1) {
+                throw new UserFacingException('Nothing to change.');
+            }
+            $this->agent->call('streams.update', $params, 60);
+            $this->audit->record('streams.update', 'stream', $id, AuditLogger::SUCCESS, ['rotated' => isset($params['rotate_passwords']), 'max_listeners' => $params['max_listeners'] ?? null]);
+            return isset($params['rotate_passwords']) ? 'The stream has new passwords and was restarted.' : 'The stream was updated and restarted.';
+        });
+    }
+
+    /** Shows the passwords once, on the page that answers this request (nothing is stored in the session). */
+    public function secrets(Request $request, string $id): Response
+    {
+        try {
+            $secrets = (array) json_decode((string) json_encode($this->agent->call('streams.secrets', ['id' => $this->streamId($id)])), true);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/streaming', $e);
+        }
+        $this->audit->record('streams.secrets', 'stream', $id);
+        return $this->page($request, ['revealed' => $secrets]);
+    }
+
+    public function firewall(Request $request, string $id): Response
+    {
+        return $this->act($request, function () use ($id): string {
+            $this->streamId($id);
+            $status = $this->status() ?? throw new UserFacingException('The server did not answer.');
+            $ports = null;
+            foreach ((array) ($status['streams'] ?? []) as $s) {
+                if (($s['id'] ?? '') === $id) {
+                    $ports = (string) $s['ports'];
+                }
+            }
+            if ($ports === null) {
+                throw new UserFacingException('That stream does not exist.', status: 404);
+            }
+            $res = (array) $this->agent->call('firewall.allow_ports', ['ports' => [['port' => $ports, 'proto' => 'tcp']], 'comment' => 'Stream ' . $id], 90);
+            $this->audit->record('firewall.allow_ports', 'server', 'security', AuditLogger::SUCCESS, ['ports' => [$ports], 'via' => 'streaming', 'pending' => ((array) ($res['pending'] ?? []))['id'] ?? null]);
+            return empty($res['changed'])
+                ? 'The port is already allowed.'
+                : 'Opened ' . $ports . '/tcp. Check that you can still connect, then click Keep change within 2 minutes — otherwise it is undone automatically.';
+        });
+    }
+
+    public function delete(Request $request, string $id): Response
+    {
+        return $this->act($request, function () use ($id): string {
+            $res = (array) $this->agent->call('streams.remove', ['id' => $this->streamId($id)], 60);
+            $this->audit->record('streams.remove', 'stream', $id);
+            return 'The stream was deleted. Its port ' . (string) ($res['ports'] ?? '') . ' is still open in the firewall if you opened it: remove that rule under Security → Firewall.';
+        });
+    }
+}
