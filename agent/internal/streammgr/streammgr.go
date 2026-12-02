@@ -33,6 +33,10 @@ const (
 	Shoutcast = "shoutcast"
 )
 
+// MaxPerAccount is the most streams one account may have: a ceiling for the agent; a hosting plan sets the number
+// a customer actually gets (the panel checks it). A variable so that a test can lower it.
+var MaxPerAccount = 20
+
 // MaxExtraMounts is how many mountpoints a stream may have besides its main one.
 const MaxExtraMounts = 4
 
@@ -41,9 +45,8 @@ const (
 	// so every stream reserves two.
 	PortFirst = 8100
 	PortLast  = 8998
-	// MaxPerAccount and MaxTotal limit how many streams there are.
-	MaxPerAccount = 2
-	MaxTotal      = 100
+	// MaxTotal limits how many streams there are.
+	MaxTotal = 100
 
 	confDir    = "/etc/nimvor-streams"
 	dataDir    = "/var/lib/nimvor-streams"
@@ -66,6 +69,9 @@ type Stream struct {
 	// the broadcaster sends (Icecast and SHOUTcast take whatever arrives; they are shown to listeners and used by
 	// the player, not enforced). Token is the public id of the stream's player and its proxied address.
 	Mount string `json:"mount"`
+	// Hostname is the stream's own domain or subdomain ("" = the server's host name). It is what listeners and
+	// broadcasters are told to connect to and what Icecast reports; its DNS record is the administrator's to make.
+	Hostname string `json:"hostname,omitempty"`
 	// ExtraMounts are further Icecast mountpoints of the same server (up to MaxExtraMounts); each is a separate
 	// stream that a broadcaster can feed, with the stream's listener limit. They have no HTTPS address.
 	ExtraMounts []string `json:"extra_mounts,omitempty"`
@@ -166,6 +172,9 @@ func xmlEscape(v string) string {
 
 // config renders the server's configuration file.
 func (s Stream) config(env *host.Env, hostname string) string {
+	if s.Hostname != "" {
+		hostname = s.Hostname
+	}
 	dir := s.runDir()
 	if s.Kind == Shoutcast {
 		var b strings.Builder
@@ -235,6 +244,48 @@ func nextPort(env *host.Env, st state) (int, error) {
 	return 0, actions.Conflict("There is no free streaming port left.")
 }
 
+// portsOf returns the ports a stream really uses (SHOUTcast uses the next one too).
+func (s Stream) portsOf() []int {
+	if s.Kind == Shoutcast {
+		return []int{s.Port, s.Port + 1}
+	}
+	return []int{s.Port}
+}
+
+// validatePort checks a port an administrator chose for stream self (empty ID for a new one): in the range, not used by
+// another stream and, outside tests, free on this machine. It may be the stream's own current port.
+func validatePort(env *host.Env, st state, self Stream, port int) error {
+	need := []int{port}
+	if self.Kind == Shoutcast {
+		need = append(need, port+1)
+	}
+	for _, p := range need {
+		if p < PortFirst || p > PortLast {
+			return &validate.Error{Field: "port", Message: fmt.Sprintf("%d to %d", PortFirst, PortLast)}
+		}
+	}
+	for _, other := range st.Streams {
+		if other.ID == self.ID {
+			continue
+		}
+		for _, used := range other.portsOf() {
+			for _, p := range need {
+				if used == p {
+					return &validate.Error{Field: "port", Message: fmt.Sprintf("port %d is used by another stream", p)}
+				}
+			}
+		}
+	}
+	if !env.Cfg.SimulateCommands && port != self.Port {
+		for _, p := range need {
+			if !portFree(p) {
+				return &validate.Error{Field: "port", Message: fmt.Sprintf("port %d is in use on this server", p)}
+			}
+		}
+	}
+	return nil
+}
+
 func portFree(p int) bool {
 	l, err := net.Listen("tcp", fmt.Sprintf(":%d", p))
 	if err != nil {
@@ -257,7 +308,7 @@ func hostName(env *host.Env) string {
 func public(env *host.Env, s Stream) map[string]any {
 	return map[string]any{
 		"id": s.ID, "kind": s.Kind, "user": s.User, "name": s.Name, "port": s.Port, "ports": s.Ports(),
-		"max_listeners": s.Listeners, "mount": s.Mount, "extra_mounts": append([]string{}, s.ExtraMounts...), "format": s.Format, "bitrate_kbps": s.Bitrate, "token": s.Token, "unit": s.Unit(), "active": env.UnitActive(context.Background(), s.Unit()),
+		"max_listeners": s.Listeners, "mount": s.Mount, "hostname": s.Hostname, "extra_mounts": append([]string{}, s.ExtraMounts...), "format": s.Format, "bitrate_kbps": s.Bitrate, "token": s.Token, "unit": s.Unit(), "active": env.UnitActive(context.Background(), s.Unit()),
 		"program_present": s.program(env) != "",
 	}
 }

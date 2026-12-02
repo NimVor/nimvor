@@ -68,6 +68,8 @@ func Register(r *actions.Registry, env *host.Env) {
 			Name      string `json:"name"`
 			Listeners int    `json:"max_listeners"`
 			Mount     string `json:"mount"`
+			Hostname  string `json:"hostname"`
+			Port      int    `json:"port"`
 			Format    string `json:"format"`
 			Bitrate   int    `json:"bitrate_kbps"`
 		}
@@ -95,6 +97,12 @@ func Register(r *actions.Registry, env *host.Env) {
 		if err := validateMedia(in.Kind, in.Mount, in.Format, in.Bitrate); err != nil {
 			return nil, host.Invalid(err)
 		}
+		in.Hostname = strings.ToLower(strings.TrimSpace(in.Hostname))
+		if in.Hostname != "" {
+			if err := validate.Domain("hostname", in.Hostname); err != nil {
+				return nil, host.Invalid(err)
+			}
+		}
 		cred, _, err := env.Credential(in.User)
 		if err != nil {
 			return nil, actions.InvalidParams("user: " + err.Error())
@@ -114,16 +122,21 @@ func Register(r *actions.Registry, env *host.Env) {
 		if n >= MaxPerAccount {
 			return nil, actions.Conflict("This account already has the most streams it may have.")
 		}
-		port, err := nextPort(env, st)
-		if err != nil {
-			return nil, err
+		port := in.Port
+		if port == 0 {
+			var err error
+			if port, err = nextPort(env, st); err != nil {
+				return nil, err
+			}
+		} else if err := validatePort(env, st, Stream{Kind: in.Kind}, port); err != nil {
+			return nil, host.Invalid(err)
 		}
 		prefix := "ic-"
 		if in.Kind == Shoutcast {
 			prefix = "sc-"
 		}
 		s := Stream{ID: prefix + randomHex(4), Kind: in.Kind, User: in.User, Name: in.Name, Port: port, Listeners: in.Listeners,
-			Mount: in.Mount, Format: in.Format, Bitrate: in.Bitrate, Token: randomHex(8),
+			Mount: in.Mount, Hostname: in.Hostname, Format: in.Format, Bitrate: in.Bitrate, Token: randomHex(8),
 			SourcePassword: randomHex(12), AdminPassword: randomHex(12)}
 		prog := s.program(env)
 		if prog == "" {
@@ -193,6 +206,8 @@ func Register(r *actions.Registry, env *host.Env) {
 			Listeners *int      `json:"max_listeners"`
 			Mount     *string   `json:"mount"`
 			Extra     *[]string `json:"extra_mounts"`
+			Hostname  *string   `json:"hostname"`
+			Port      *int      `json:"port"`
 			Format    *string   `json:"format"`
 			Bitrate   *int      `json:"bitrate_kbps"`
 			Rotate    bool      `json:"rotate_passwords"`
@@ -207,7 +222,7 @@ func Register(r *actions.Registry, env *host.Env) {
 		if !ok {
 			return nil, actions.NotFound("There is no stream " + in.ID + ".")
 		}
-		if in.Listeners == nil && in.Name == nil && in.Mount == nil && in.Extra == nil && in.Format == nil && in.Bitrate == nil && !in.Rotate {
+		if in.Listeners == nil && in.Name == nil && in.Mount == nil && in.Hostname == nil && in.Port == nil && in.Extra == nil && in.Format == nil && in.Bitrate == nil && !in.Rotate {
 			return nil, actions.InvalidParams("give something to change: name, max_listeners, mount, format, bitrate_kbps or rotate_passwords")
 		}
 		s := st.Streams[i]
@@ -219,6 +234,22 @@ func Register(r *actions.Registry, env *host.Env) {
 		}
 		if in.Mount != nil && s.Kind == Icecast {
 			s.Mount = *in.Mount
+		}
+		if in.Hostname != nil {
+			h := strings.ToLower(strings.TrimSpace(*in.Hostname))
+			if h != "" {
+				if err := validate.Domain("hostname", h); err != nil {
+					return nil, host.Invalid(err)
+				}
+			}
+			s.Hostname = h
+		}
+		oldPort := s.Port
+		if in.Port != nil && *in.Port != s.Port {
+			if err := validatePort(env, st, s, *in.Port); err != nil {
+				return nil, host.Invalid(err)
+			}
+			s.Port = *in.Port
 		}
 		if in.Extra != nil {
 			s.ExtraMounts = append([]string{}, *in.Extra...)
@@ -263,7 +294,11 @@ func Register(r *actions.Registry, env *host.Env) {
 				return nil, actions.Failed("The stream did not restart with the change. The previous settings were restored.", err.Error())
 			}
 		}
-		return withProxy(ctx, env, st, public(env, s)), nil
+		res := public(env, s)
+		if s.Port != oldPort {
+			res["old_ports"] = Stream{Kind: s.Kind, Port: oldPort}.Ports()
+		}
+		return withProxy(ctx, env, st, res), nil
 	}})
 
 	r.Register(actions.Action{Name: "streams.control", Mutating: true, Description: "Start, stop or restart a stream (stop also keeps it from starting at boot).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {

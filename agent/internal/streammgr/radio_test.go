@@ -363,3 +363,72 @@ func TestExtraMountpointsAreConfiguredAndCounted(t *testing.T) {
 		t.Errorf("only extra: %+v", st)
 	}
 }
+
+func TestAStreamHasItsOwnHostnameAndPort(t *testing.T) {
+	h, r := setup(t)
+	h.Env.Cfg.SimulateCommands = true
+	res, err := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "A", "hostname": "Radio.Customer.example", "port": 8300})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := res["id"].(string)
+	if res["hostname"] != "radio.customer.example" || res["port"].(float64) != 8300 || res["ports"] != "8300" {
+		t.Fatalf("%v", res)
+	}
+	conf := h.Read("/etc/nimvor-streams/" + id + ".xml")
+	if !strings.Contains(conf, "<hostname>radio.customer.example</hostname>") || !strings.Contains(conf, "<port>8300</port>") {
+		t.Errorf("config:\n%s", conf)
+	}
+	// Broadcasters must be able to connect from outside: the listen socket names no address to bind, so Icecast
+	// listens on every interface of the server.
+	if strings.Contains(conf, "bind-address") || strings.Contains(conf, "shoutcast-mount") {
+		t.Errorf("the listen socket is restricted:\n%s", conf)
+	}
+	// Without a name of its own the server's host name is used.
+	res2, _ := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "B"})
+	if res2["hostname"] != "" || res2["port"].(float64) != PortFirst {
+		t.Errorf("defaults: %v", res2)
+	}
+	if conf2 := h.Read("/etc/nimvor-streams/" + res2["id"].(string) + ".xml"); !strings.Contains(conf2, "<hostname>radio.example.net</hostname>") {
+		t.Errorf("fallback host name:\n%s", conf2)
+	}
+	// Checks.
+	for name, p := range map[string]map[string]any{
+		"bad host":      {"hostname": "not a host"},
+		"a url":         {"hostname": "http://radio.example"},
+		"underscore":    {"hostname": "bad_host.example"},
+		"port too low":  {"port": 80},
+		"port too high": {"port": 9000},
+		"port in use":   {"port": 8300},
+	} {
+		in := map[string]any{"kind": "icecast", "user": "example", "name": "X"}
+		for k, v := range p {
+			in[k] = v
+		}
+		if _, err := call(t, r, "streams.create", in); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+	// Change the port and the host name; the old port is reported so the firewall can be closed.
+	up, err := call(t, r, "streams.update", map[string]any{"id": id, "port": 8400, "hostname": "live.customer.example"})
+	if err != nil || up["port"].(float64) != 8400 || up["old_ports"] != "8300" || up["hostname"] != "live.customer.example" {
+		t.Fatalf("update: %v %v", up, err)
+	}
+	if _, err := call(t, r, "streams.update", map[string]any{"id": id, "port": PortFirst}); err == nil {
+		t.Error("another stream's port was accepted")
+	}
+	cleared, err := call(t, r, "streams.update", map[string]any{"id": id, "hostname": ""})
+	if err != nil || cleared["hostname"] != "" || !strings.Contains(h.Read("/etc/nimvor-streams/"+id+".xml"), "<hostname>radio.example.net</hostname>") {
+		t.Errorf("clearing the host name: %v %v", cleared, err)
+	}
+	// SHOUTcast uses the next port too: it cannot sit next to the end of the range or on another stream's port.
+	os.MkdirAll(filepath.Join(h.Base, "opt/nimvor-shoutcast"), 0o755)
+	os.WriteFile(filepath.Join(h.Base, "opt/nimvor-shoutcast/sc_serv"), nil, 0o755)
+	call(t, r, "streams.remove", map[string]any{"id": res2["id"]})
+	if _, err := call(t, r, "streams.create", map[string]any{"kind": "shoutcast", "user": "example", "name": "S", "port": PortLast}); err == nil {
+		t.Error("a SHOUTcast port without its second port was accepted")
+	}
+	if _, err := call(t, r, "streams.create", map[string]any{"kind": "shoutcast", "user": "example", "name": "S", "port": 8399}); err == nil {
+		t.Error("a SHOUTcast pair overlapping another stream's port was accepted")
+	}
+}
