@@ -62,6 +62,7 @@ type customReq struct {
 // Register adds certificate actions.
 func Register(r *actions.Registry, env *host.Env) {
 	registerServices(r, env)
+	webserver.RegisterExtraVhosts("hostname", ApacheHostnameVhost)
 	env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, DeployHook)
 	registerKeys(r, env)
 	registerStore(r, env)
