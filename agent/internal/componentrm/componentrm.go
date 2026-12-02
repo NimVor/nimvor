@@ -175,7 +175,7 @@ func plan(ctx context.Context, env *host.Env, s *spec) Plan {
 		d, err := s.data(ctx, env)
 		switch {
 		case err != nil:
-			p.DataError = err.Error()
+			p.DataError = strings.TrimPrefix(err.Error(), "conflict: ")
 		case len(d) > 0:
 			p.Data = d
 		}

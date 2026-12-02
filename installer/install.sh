@@ -912,6 +912,12 @@ if [[ -n $PUBLIC_HTTPS ]]; then
             ok "keeping the panel's chosen certificate ($PANEL_CERT)"
         fi
     fi
+    # An earlier NimVor installation set /etc/ssl/private to 0700, which stops
+    # the daemons of the ssl-cert group (PostgreSQL) from reading the default
+    # key and so from starting: put the Debian mode back.
+    if [[ $PKG != dnf && $DRY_RUN -eq 0 && -d /etc/ssl/private && $(stat -c '%a %G' /etc/ssl/private 2>/dev/null) == "700 ssl-cert" ]]; then
+        chmod 0710 /etc/ssl/private && ok "restored /etc/ssl/private to 0710 (the ssl-cert group could not read the default key)"
+    fi
     if [[ ! -s $PANEL_CERT || ! -s $PANEL_CERT_KEY ]]; then
         fqdn=$(hostname -f 2>/dev/null || hostname)
         san="DNS:${fqdn}"
@@ -923,7 +929,10 @@ if [[ -n $PUBLIC_HTTPS ]]; then
         [[ -n $cn && ${#cn} -le 64 ]] || cn="NimVor panel"
         for ip in $(hostname -I 2>/dev/null); do san="${san},IP:${ip}"; done
         run install -d -m 0755 "$(dirname "$PANEL_CERT")"
-        run install -d -m 0700 "$(dirname "$PANEL_CERT_KEY")"
+        # The private-key directory is a system directory (Debian's ssl-cert
+        # package sets it to 0710 root:ssl-cert): create it when missing and
+        # never tighten an existing one.
+        [[ -d $(dirname "$PANEL_CERT_KEY") ]] || run install -d -m 0700 "$(dirname "$PANEL_CERT_KEY")"
         if [[ $DRY_RUN -eq 1 ]]; then
             echo "    [dry-run] openssl req -x509 ... -addext subjectAltName=${san} -out $PANEL_CERT"
         else
