@@ -26,7 +26,7 @@ func (m *Manager) PreviewApache(specs []Spec) []ApachePreview {
 		l := m.layout(s)
 		l.ModSecActive = e.Root.Exists(modsec.SitePath(e, s.Domain))
 		l.ProtectActive = e.Root.Exists(webprotect.SitePath(e, s.Domain))
-		out = append(out, RenderApache(s, l))
+		out = append(out, RenderApache(s, m.withProtection(l, s.Domain)))
 	}
 	return out
 }

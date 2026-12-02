@@ -98,6 +98,12 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 		find("IPv6 listeners", "review", "Nginx listens on [::] for this website; the Apache virtual host listens on every address of the ports Apache is configured for.")
 	}
 
+	for _, m := range l.ApacheProtectModules {
+		mods[m] = true
+	}
+	for _, f := range l.ApacheProtectFindings {
+		find(f.Feature, f.Level, f.Message)
+	}
 	switch s.Kind {
 	case "php":
 		mods["proxy"], mods["proxy_fcgi"], mods["setenvif"] = true, true, true
@@ -140,6 +146,7 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	b.WriteString("    <LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n    </LocationMatch>\n")
 	b.WriteString("    <FilesMatch \"^php\\.ini$\">\n        Require all denied\n    </FilesMatch>\n")
 	apacheAcme(b, l)
+	b.WriteString(l.ApacheProtect)
 	for _, r := range s.Redirects {
 		fmt.Fprintf(b, "    RedirectMatch %d \"^%s$\" \"%s\"\n", r.Code, regexpQuote(r.From), r.To)
 	}
@@ -174,9 +181,6 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	}
 	if l.ModSecActive {
 		find("ModSecurity", "unsupported", "ModSecurity rules written for Nginx are not translated: protect the website with Apache's own mod_security setup.")
-	}
-	if l.ProtectActive {
-		find("Website protection", "unsupported", "The website's password, hotlink and WordPress protection rules are Nginx rules and are not translated: the website would be open without them.")
 	}
 	if s.BandwidthExceeded {
 		find("Bandwidth limit page", "unsupported", "The page shown (HTTP 509) when the account has used its monthly transfer is not translated: the website would be served normally.")

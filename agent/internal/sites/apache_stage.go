@@ -247,7 +247,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			l.ModSecActive = e.Root.Exists(modsec.SitePath(e, s.Domain))
 			l.ProtectActive = e.Root.Exists(webprotect.SitePath(e, s.Domain))
 			l.ApacheAddr, l.ApacheHTTPPort, l.ApacheHTTPSPort = StageAddr, StageHTTP, StageHTTPS
-			pv := RenderApache(s, l)
+			pv := RenderApache(s, m.withProtection(l, s.Domain))
 			previews = append(previews, pv)
 			if !s.Enabled {
 				continue

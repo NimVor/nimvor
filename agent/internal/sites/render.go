@@ -3,6 +3,7 @@ package sites
 import (
 	"fmt"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 	"html"
 	"path/filepath"
 	"strings"
@@ -39,6 +40,11 @@ type Layout struct {
 	// than 80 and 443 (the Apache staging instance listens on the loopback address only). Empty keeps the website's own
 	// addresses and the standard ports.
 	ApacheAddr, ApacheHTTPPort, ApacheHTTPSPort string
+	// ApacheProtect is the website's protection (passwords, WordPress hardening, hotlinks) in Apache form, written inside each of
+	// its virtual hosts; ApacheProtectModules and ApacheProtectFindings come with it (see webprotect.Apache).
+	ApacheProtect         string
+	ApacheProtectModules  []string
+	ApacheProtectFindings []webserver.Finding
 	// BrotliModule is true while the Nginx Brotli module is loaded: "brotli off;" is only written then (it is an
 	// unknown directive otherwise).
 	BrotliModule bool

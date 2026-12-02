@@ -42,7 +42,7 @@ var Capabilities = []Capability{
 	{"ssl", "Websites' certificates: issue, renewal hook, certificate pages", Native, Translated, NotIntegrated, "Apache answers the challenge path; the renewal hook reloads whichever web server runs; the certificate pages read Apache's virtual hosts. Renewal itself has not been run against Apache."},
 	{"ssl_services", "Certificates of the panel and the server's host name", Native, NotTranslated, NotIntegrated, "Edits the panel's and the host-name Nginx site."},
 	{"modsecurity", "ModSecurity web application firewall", Native, NotTranslated, NotIntegrated, "Nginx loads it as a module; Apache's mod_security2 is configured differently."},
-	{"ratelimit", "Traffic limits, IP/browser/URL lists, country rules", Native, NotTranslated, NotIntegrated, ""},
+	{"ratelimit", "Traffic limits, IP/browser/URL lists, country rules", Native, NotTranslated, NotIntegrated, "Allow-wins and most-specific-network rules, request limiting and country maps have no Apache equivalent yet; the preview counts what a website would lose."},
 	{"protect", "Password, hotlink and WordPress protection", Native, NotTranslated, NotIntegrated, ""},
 	{"realip", "Real visitor address behind a CDN or proxy", Native, NotTranslated, NotIntegrated, "Apache would use mod_remoteip."},
 	{"cache", "Browser-cache rules, page cache, Brotli", Native, NotTranslated, NotIntegrated, ""},

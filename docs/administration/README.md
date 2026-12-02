@@ -1504,8 +1504,9 @@ website configuration for**; installations and websites work exactly as before. 
 - **Migration preview:** *Preview the Apache translation* shows, for every website, the Apache virtual host it would get (Event MPM,
   PHP through PHP-FPM with `proxy_fcgi` on the website's own socket, redirects, HTTPS with the redirect that leaves certificate checks
   alone, reverse proxies with WebSocket support) and the modules it needs, and lists what cannot be carried over: the website's own
-  security-header policy, browser-cache rules, page cache, Brotli setting, Nginx tuning, ModSecurity rules, password, hotlink and
-  WordPress protection, the bandwidth-limit page and the response-time log are reported as *Not translated*; the server-wide TLS
+  security-header policy, browser-cache rules, page cache, Brotli setting, Nginx tuning, ModSecurity rules, allow and deny lists,
+  country restrictions, traffic limits, the bandwidth-limit page and the response-time log are reported as *Not translated* (password,
+  hotlink and WordPress protection are translated); the server-wide TLS
   policy is reported for review. Nothing is dropped silently. The preview only renders text: nothing is written, installed or
   switched, and your websites keep running on Nginx (agent action `sites.apache_preview`, read-only).
 - **Apache staging instance:** a private Apache of NimVor's own for checking the translation for real. *Install Apache* installs the

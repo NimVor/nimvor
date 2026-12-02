@@ -7,6 +7,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/changeset"
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
+	"github.com/NimVor/nimvor/agent/internal/webprotect"
 )
 
 // vhostBackend writes and removes a website's virtual host for the active web engine. Only what differs between engines
@@ -87,7 +88,7 @@ func (b apacheBackend) file(s Spec) (string, string) {
 func (b apacheBackend) write(cfg *changeset.Set, s Spec, l Layout) {
 	e := b.m.Env
 	file, link := b.file(s)
-	pv := RenderApache(s, l)
+	pv := RenderApache(s, b.m.withProtection(l, s.Domain))
 	conf := apacheModuleLoads(e, pv.Modules) + pv.Conf
 	cfg.Write(file, []byte(conf), ConfigMode, agentfs.RootOwner)
 	if s.Enabled {
@@ -129,4 +130,11 @@ func apacheModuleLoads(e *host.Env, modules []string) string {
 		out = "# Modules this website needs, loaded only when Apache does not have them yet.\n" + out + "\n"
 	}
 	return out
+}
+
+// withProtection fills the Layout's Apache protection fields from the website's saved protection.
+func (m *Manager) withProtection(l Layout, domain string) Layout {
+	p := webprotect.Apache(m.Env, domain)
+	l.ApacheProtect, l.ApacheProtectModules, l.ApacheProtectFindings = p.Conf, p.Modules, p.Findings
+	return l
 }

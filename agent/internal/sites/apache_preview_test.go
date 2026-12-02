@@ -105,7 +105,7 @@ func TestNginxOnlySettingsAreReportedNeverDroppedSilently(t *testing.T) {
 	}
 }
 
-func TestModSecurityAndProtectionRulesAreReportedOnlyWhenTheSiteHasThem(t *testing.T) {
+func TestModSecurityIsReportedOnlyWhenTheSiteHasRules(t *testing.T) {
 	h := testhost.New(t)
 	s := spec()
 	if got := findings(preview(t, h, s), "unsupported"); len(got) != 0 {
@@ -113,10 +113,26 @@ func TestModSecurityAndProtectionRulesAreReportedOnlyWhenTheSiteHasThem(t *testi
 	}
 	m := &Manager{Env: h.Env}
 	l := m.layout(s)
-	l.ModSecActive, l.ProtectActive = true, true
-	got := strings.Join(findings(RenderApache(s, l), "unsupported"), ",")
-	if !strings.Contains(got, "ModSecurity") || !strings.Contains(got, "Website protection") {
+	l.ModSecActive = true
+	if got := strings.Join(findings(RenderApache(s, l), "unsupported"), ","); !strings.Contains(got, "ModSecurity") {
 		t.Errorf("rules the site has must be reported: %s", got)
+	}
+}
+
+func TestProtectionThatCannotBeTranslatedIsReportedAndTheRestIsTranslated(t *testing.T) {
+	h := testhost.New(t)
+	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "webprotect.json")
+	os.MkdirAll(filepath.Dir(p), 0o755)
+	os.WriteFile(p, []byte(`{"sites":{"new.test":{"password":[{"path":"/admin/","realm":"Staff","user":"a","hash":"x"}],"limits":[{"name":"login","match":"exact","path":"/wp-login.php","rate":5,"unit":"m","burst":2,"enabled":true}],"access":[{"kind":"ip","value":"1.2.3.4","action":"deny"}],"countries":{"mode":"deny","codes":["XX"]}}}}`), 0o600)
+	pv := preview(t, h, spec())
+	got := strings.Join(findings(pv, "unsupported"), ",")
+	for _, want := range []string{"Traffic limits", "Allow and deny list", "Country restriction"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%s must be reported as not translated, got %s", want, got)
+		}
+	}
+	if !strings.Contains(pv.Conf, `<LocationMatch "^/admin/">`) || !strings.Contains(pv.Conf, "AuthType Basic") || !strings.Contains(strings.Join(pv.Modules, ","), "auth_basic") {
+		t.Errorf("the password protection is translated:\n%s", pv.Conf)
 	}
 }
 
