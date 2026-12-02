@@ -1507,14 +1507,75 @@ own log folder `/var/lib/nimvor-streams/<id>`. The configuration file in
 `/etc/nimvor-streams` is written by NimVor, root-owned and readable by the
 account only, because it holds the passwords. An account may have two streams.
 
-On the page, administrators start, stop and restart a stream, show its
-passwords (each view is recorded in the audit log), give it new passwords
-(the broadcaster is disconnected until it uses them), open its port in the
-firewall (the usual change that is undone unless you confirm it) and delete it
-(configuration and logs go; the firewall rule stays until you remove it).
-Customers do not see the page. Broadcasting software connects to
-`host:port` with the source password; Icecast's own administration pages are at
-`http://host:port/admin/` with the user `admin`.
+### Radio services: administrators and customers
+
+*Hosting → Streaming* (administrators) shows what is running at a glance:
+cards for the number of services (SHOUTcast, Icecast), how many have a
+broadcaster connected, the listeners now and the traffic of the month, and a
+table of every stream with its customer, server type, host, port, mount,
+format, bitrate, listeners, traffic and status. It can be searched, sorted and
+filtered by server type, account and status. Per stream, administrators start,
+stop (with a confirmation) and restart it, show its passwords (each view is in
+the audit log), open its port in the firewall (the usual change that is undone
+unless you confirm it) and delete it (configuration, logs, settings and history
+go; the firewall rule stays until you remove it). Deleting a website does not
+delete its streams: remove them here.
+
+*Radio* (customers; the plan feature *Internet radio*) lists the streams of the
+customer's own accounts and nothing else; every request is checked against the
+accounts of the customer's websites. A stream's page shows the listeners now,
+the peak of the last 24 hours, the bitrate and format, how long it has been on
+air, the traffic of the month and a 24-hour listener chart, and lets the
+customer start, stop and restart it, change its name, format and declared
+bitrate, show the **source password** for their broadcasting software (the
+administration password stays with the administrator; each view is audited),
+and read the last lines of the server's own log (listener addresses are never
+part of it). The maximum number of listeners, the mount and the port are the
+administrator's.
+
+**Figures are real or "Unavailable".** The page reads what the streaming server
+itself reports (Icecast's statistics, SHOUTcast's statistics document). A
+figure a server does not report is shown as *Unavailable*, never as a made-up
+number. Traffic is how far the stream's sent-bytes counter moved between
+samples, added up for the month; a stream that reports no counter has no
+traffic figure. Samples are taken on every scheduler pass (a few minutes) and,
+for a page that is open, at most once a minute (20 seconds for a stream's own
+page, 15 for the public player), so any number of viewers costs the streaming
+server one question per interval. History is kept for 62 days.
+
+**Stream URL and the HTTPS address.** A browser blocks audio from
+`http://host:8100` on an HTTPS page, so with the panel served by Nginx
+(`install.sh --public-https`; an existing installation gets it when the first
+stream is created) each stream also has an HTTPS address,
+`https://panel-address/radio/<token>`, that Nginx forwards to the stream. The
+token is random and public; it is not the stream id and gives no other access.
+The agent writes the forwarding rules into `/etc/nginx/nimvor-streams.d`,
+checks Nginx's configuration and restores the previous files if it is
+rejected. Without Nginx, listeners connect to `http://host:port/mount` and the
+embeddable player cannot play.
+
+**Player and embed code.** On a stream's *Player and embed* tab the customer
+sets the player's title, theme (dark or light), width and height and whether it
+shows the station name, listener count, bitrate and volume control; the page
+shows a preview and an iframe to copy:
+
+```html
+<iframe src="https://panel-address/player/<token>" width="100%" height="120"
+        frameborder="0" allow="autoplay" loading="lazy" title="My Radio"></iframe>
+```
+
+`/player/<token>` is a public page that needs no sign-in and can be framed by
+any website. It shows the station name, whether it is on air, the listener
+count and bitrate (when the owner chose to), a play/pause button and volume.
+It never starts by itself (browsers block sound that starts without a click),
+shows a loading indicator, and says so when the station is off air or the
+stream cannot be reached. It loads only the panel's own script and the stream;
+it exposes no account, path or password. Each client is limited per minute
+(60 page loads, 30 status requests) and the status document is built from
+stored samples. A live stream has no playback progress and the streaming
+servers send no album artwork, so those options are not offered.
+
+Customers do not see the *Streaming* page.
 
 ## Web terminal
 

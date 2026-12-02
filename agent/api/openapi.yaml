@@ -556,8 +556,10 @@ paths:
               - streams.control
               - streams.create
               - streams.install_shoutcast
+              - streams.logs
               - streams.remove
               - streams.secrets
+              - streams.stats
               - streams.status
               - streams.update
               - swap.remove
@@ -1188,10 +1190,12 @@ x-nimvor-actions:
   streams.control: { mutating: true, description: "Start, stop or restart a stream (stop also keeps it from starting at boot)." }
   streams.create: { mutating: true, description: "Create a streaming server (Icecast or SHOUTcast) for a website account: its own port, passwords, listener limit, configuration file and systemd service running as the account, started at once." }
   streams.install_shoutcast: { mutating: true, description: "Download SHOUTcast DNAS from shoutcast.com (https only, size-limited, only the server program is unpacked) into /opt/nimvor-shoutcast. SHOUTcast is proprietary software under its own licence: confirm_licence must be true." }
+  streams.logs: { mutating: false, description: "The last lines of a stream's own log (Icecast's error log, SHOUTcast's server log). Read-only; listener addresses (the access log) are never returned." }
   streams.remove: { mutating: true, description: "Stop and delete a stream: its service, configuration and logs. The listeners' port is not touched in the firewall." }
   streams.secrets: { mutating: false, description: "The passwords of one stream (for the broadcasting software and the server's administration page). Read-only; the panel shows them to the people allowed to manage the stream and records that it did." }
+  streams.stats: { mutating: false, description: "What each running streaming server reports: whether a broadcaster is connected, current and peak listeners, bitrate, uptime and the total sent since it started. Asked on the loopback address; a figure the server does not report is left out of 'known'." }
   streams.status: { mutating: false, description: "Streaming servers: whether Icecast and SHOUTcast are installed, and every stream with its account, port and whether it runs (read-only; no passwords)." }
-  streams.update: { mutating: true, description: "Change a stream's listener limit and/or give it new passwords (rotate_passwords); the stream restarts with the new file." }
+  streams.update: { mutating: true, description: "Change a stream's name, listener limit, mount (Icecast), audio format, declared bitrate and/or give it new passwords (rotate_passwords); the stream restarts with the new file." }
   swap.remove: { mutating: true, description: "Turn off and delete the swap file NimVor manages (/swapfile or /swap.img) and remove its /etc/fstab line. Refused when memory is too tight to turn it off. Swap partitions are never touched." }
   swap.set: { mutating: true, description: "Create NimVor's swap file (/swapfile) or change the size of the swap file in use (/swapfile or /swap.img). The new file is built beside the old one, the swap is switched over, /etc/fstab is updated and the result is verified; on failure the previous swap is put back. Refused when the file system cannot hold swap, the disk is too full, or memory is too tight to turn the old swap off." }
   swap.status: { mutating: false, description: "Swap memory: the active swap areas, memory and swap use, the file system, and the size a change may ask for (read-only)." }

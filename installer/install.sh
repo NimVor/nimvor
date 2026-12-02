@@ -959,6 +959,9 @@ ${listen6}
     # Database tools (phpMyAdmin, Adminer), when an administrator installed them: NimVor's agent writes the
     # snippet. A glob, so this works with the folder empty or missing.
     include /etc/nginx/nimvor-dbtools.d/*.conf;
+    # Radio streams (Icecast, SHOUTcast): the agent writes one location per stream, so players on this HTTPS address
+    # can play them. A glob, so this works with the folder empty or missing.
+    include /etc/nginx/nimvor-streams.d/*.conf;
     # Web terminal: WebSockets to the agent's loopback listener
     # (terminal_listen in agent.json).
     location = /terminal/ws {

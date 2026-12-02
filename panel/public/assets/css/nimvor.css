@@ -1555,3 +1555,12 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-ce-merge { height: 60vh; }
 .nim-ce-kbd { font-family: var(--bs-font-monospace); font-size: .78rem; background: var(--bs-tertiary-bg); border: 1px solid var(--nim-card-border); border-radius: 4px; padding: 0 .35rem; }
 @media (max-width: 768px) { .nim-ce-side { position: absolute; z-index: 10; top: 0; bottom: 0; left: 0; max-width: 85%; } .nim-ce-side.is-collapsed { display: none; } }
+
+/* ---- Radio streaming ---- */
+.nim-stat-card { display: flex; align-items: center; gap: .85rem; height: 100%; padding: .9rem 1rem; background: var(--bs-body-bg); border: 1px solid var(--nim-card-border); border-radius: .75rem; }
+.nim-stat-card > i { font-size: 1.5rem; color: var(--nim-accent); }
+.nim-stat-label { font-size: .75rem; color: var(--bs-secondary-color); }
+.nim-stat-value { font-size: 1.25rem; font-weight: 600; line-height: 1.2; }
+.nim-stat-note { font-size: .72rem; color: var(--bs-secondary-color); }
+.radio-preview { display: block; max-width: 100%; border: 1px solid var(--nim-card-border); border-radius: .5rem; }
+.radio-log { max-height: 24rem; overflow: auto; white-space: pre-wrap; word-break: break-word; }

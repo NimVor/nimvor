@@ -64,6 +64,8 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		// folders and the SHOUTcast program.
 		filepath.Join(m.UnitDir, "nimvor-stream-*.service"),
 		"/etc/nimvor-streams",
+		"/etc/nginx/nimvor-streams.d",
+		"/etc/nginx/nimvor-streams.d/*",
 		"/etc/nimvor-streams/**",
 		"/var/lib/nimvor-streams",
 		"/var/lib/nimvor-streams/**",

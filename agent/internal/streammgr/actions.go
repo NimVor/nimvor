@@ -3,6 +3,8 @@ package streammgr
 import (
 	"context"
 	"encoding/json"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
@@ -13,6 +15,7 @@ import (
 
 // Register adds the streaming actions.
 func Register(r *actions.Registry, env *host.Env) {
+	registerStats(r, env)
 	r.Register(actions.Action{Name: "streams.status", Description: "Streaming servers: whether Icecast and SHOUTcast are installed, and every stream with its account, port and whether it runs (read-only; no passwords).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		st := load(env)
 		list := make([]map[string]any, 0, len(st.Streams))
@@ -25,7 +28,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			"streams":             list,
 			"port_first":          PortFirst, "port_last": PortLast,
 			"max_per_account": MaxPerAccount, "hostname": hostName(env),
-			"shoutcast_url": shoutcastURL,
+			"shoutcast_url": shoutcastURL, "proxy_ready": proxyReady(env),
 		}, nil
 	}})
 
@@ -62,8 +65,11 @@ func Register(r *actions.Registry, env *host.Env) {
 			User      string `json:"user"`
 			Name      string `json:"name"`
 			Listeners int    `json:"max_listeners"`
+			Mount     string `json:"mount"`
+			Format    string `json:"format"`
+			Bitrate   int    `json:"bitrate_kbps"`
 		}
-		in.Listeners = 100
+		in.Listeners, in.Format, in.Bitrate = 100, "mp3", 128
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
 		}
@@ -77,6 +83,14 @@ func Register(r *actions.Registry, env *host.Env) {
 			return nil, host.Invalid(err)
 		}
 		if err := validateListeners(in.Listeners); err != nil {
+			return nil, host.Invalid(err)
+		}
+		if in.Kind == Shoutcast {
+			in.Mount = "/stream"
+		} else if in.Mount == "" {
+			in.Mount = "/live"
+		}
+		if err := validateMedia(in.Kind, in.Mount, in.Format, in.Bitrate); err != nil {
 			return nil, host.Invalid(err)
 		}
 		cred, _, err := env.Credential(in.User)
@@ -107,6 +121,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			prefix = "sc-"
 		}
 		s := Stream{ID: prefix + randomHex(4), Kind: in.Kind, User: in.User, Name: in.Name, Port: port, Listeners: in.Listeners,
+			Mount: in.Mount, Format: in.Format, Bitrate: in.Bitrate, Token: randomHex(8),
 			SourcePassword: randomHex(12), AdminPassword: randomHex(12)}
 		prog := s.program(env)
 		if prog == "" {
@@ -144,14 +159,37 @@ func Register(r *actions.Registry, env *host.Env) {
 		if err := env.Systemctl(ctx, "restart", s.Unit()); err != nil {
 			return rollback("The stream did not start. Check its log.", err)
 		}
-		return public(env, s), nil
+		return withProxy(ctx, env, st, public(env, s)), nil
 	}})
 
-	r.Register(actions.Action{Name: "streams.update", Mutating: true, Description: "Change a stream's listener limit and/or give it new passwords (rotate_passwords); the stream restarts with the new file.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "streams.logs", Description: "The last lines of a stream's own log (Icecast's error log, SHOUTcast's server log). Read-only; listener addresses (the access log) are never returned.", Handler: func(_ context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
-			ID        string `json:"id"`
-			Listeners *int   `json:"max_listeners"`
-			Rotate    bool   `json:"rotate_passwords"`
+			ID    string `json:"id"`
+			Lines int    `json:"lines"`
+		}
+		in.Lines = 100
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if in.Lines < 1 || in.Lines > 500 {
+			return nil, actions.InvalidParams("lines: 1 to 500")
+		}
+		s, err := find(env, in.ID)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"id": s.ID, "lines": tailLog(env, s, in.Lines)}, nil
+	}})
+
+	r.Register(actions.Action{Name: "streams.update", Mutating: true, Description: "Change a stream's name, listener limit, mount (Icecast), audio format, declared bitrate and/or give it new passwords (rotate_passwords); the stream restarts with the new file.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID        string  `json:"id"`
+			Name      *string `json:"name"`
+			Listeners *int    `json:"max_listeners"`
+			Mount     *string `json:"mount"`
+			Format    *string `json:"format"`
+			Bitrate   *int    `json:"bitrate_kbps"`
+			Rotate    bool    `json:"rotate_passwords"`
 		}
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
@@ -163,10 +201,28 @@ func Register(r *actions.Registry, env *host.Env) {
 		if !ok {
 			return nil, actions.NotFound("There is no stream " + in.ID + ".")
 		}
-		if in.Listeners == nil && !in.Rotate {
-			return nil, actions.InvalidParams("give max_listeners and/or rotate_passwords")
+		if in.Listeners == nil && in.Name == nil && in.Mount == nil && in.Format == nil && in.Bitrate == nil && !in.Rotate {
+			return nil, actions.InvalidParams("give something to change: name, max_listeners, mount, format, bitrate_kbps or rotate_passwords")
 		}
 		s := st.Streams[i]
+		if in.Name != nil {
+			if err := validateName(*in.Name); err != nil {
+				return nil, host.Invalid(err)
+			}
+			s.Name = *in.Name
+		}
+		if in.Mount != nil && s.Kind == Icecast {
+			s.Mount = *in.Mount
+		}
+		if in.Format != nil {
+			s.Format = *in.Format
+		}
+		if in.Bitrate != nil {
+			s.Bitrate = *in.Bitrate
+		}
+		if err := validateMedia(s.Kind, s.Mount, s.Format, s.Bitrate); err != nil {
+			return nil, host.Invalid(err)
+		}
 		if in.Listeners != nil {
 			if err := validateListeners(*in.Listeners); err != nil {
 				return nil, host.Invalid(err)
@@ -195,7 +251,7 @@ func Register(r *actions.Registry, env *host.Env) {
 				return nil, actions.Failed("The stream did not restart with the change. The previous settings were restored.", err.Error())
 			}
 		}
-		return public(env, s), nil
+		return withProxy(ctx, env, st, public(env, s)), nil
 	}})
 
 	r.Register(actions.Action{Name: "streams.control", Mutating: true, Description: "Start, stop or restart a stream (stop also keeps it from starting at boot).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -266,7 +322,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			return nil, host.FailWithValidation("The stream was not removed", err)
 		}
 		_ = env.DaemonReload(ctx)
-		return map[string]any{"removed": s.ID, "ports": s.Ports()}, nil
+		return withProxy(ctx, env, st, map[string]any{"removed": s.ID, "ports": s.Ports()}), nil
 	}})
 }
 
@@ -283,3 +339,61 @@ func find(env *host.Env, id string) (Stream, error) {
 }
 
 func filepathJoin(parts ...string) string { return strings.Join(parts, "/") }
+
+// withProxy brings Nginx's stream addresses in line with st and adds the outcome to res. A failure does not undo the
+// change: the stream still works on its own port; "proxy_error" says why its HTTPS address does not.
+func withProxy(ctx context.Context, env *host.Env, st state, res map[string]any) map[string]any {
+	ok, err := syncProxy(ctx, env, st)
+	res["proxy_ready"] = ok
+	if err != nil {
+		res["proxy_error"] = err.Error()
+	}
+	return res
+}
+
+// proxyReady reports whether the panel's Nginx site serves the stream addresses.
+func proxyReady(env *host.Env) bool {
+	site, err := env.Root.ReadFile(siteFile(env))
+	return err == nil && strings.Contains(string(site), proxyInclude) && env.Root.Exists(snippetFile())
+}
+
+// tailLog returns the last n lines of the stream's own log, reading at most the final 64 KB.
+func tailLog(env *host.Env, s Stream, n int) []string {
+	name := "/logs/error.log"
+	if s.Kind == Shoutcast {
+		name = "/sc_serv.log"
+	}
+	real, err := env.Root.Path(s.runDir() + name)
+	if err != nil {
+		return []string{}
+	}
+	f, err := os.Open(real)
+	if err != nil {
+		return []string{}
+	}
+	defer f.Close()
+	const max = 64 << 10
+	info, err := f.Stat()
+	if err != nil {
+		return []string{}
+	}
+	off := info.Size() - max
+	if off < 0 {
+		off = 0
+	}
+	buf := make([]byte, info.Size()-off)
+	if _, err := f.ReadAt(buf, off); err != nil && err != io.EOF {
+		return []string{}
+	}
+	lines := strings.Split(strings.TrimRight(string(buf), "\n"), "\n")
+	if off > 0 && len(lines) > 0 {
+		lines = lines[1:] // the first line is cut
+	}
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	if len(lines) == 1 && lines[0] == "" {
+		return []string{}
+	}
+	return lines
+}

@@ -28,6 +28,10 @@ final class SecurityHeaders implements Middleware
         if ($request->isSecure()) {
             $headers['Strict-Transport-Security'] = 'max-age=31536000';
         }
+        // A page that declares itself embeddable (the public radio player's frame-ancestors) is not also forbidden here.
+        if (str_contains((string) $response->header('Content-Security-Policy'), 'frame-ancestors *')) {
+            unset($headers['X-Frame-Options']);
+        }
         foreach ($headers as $k => $v) {
             if ($response->header($k) === null) {
                 $response = $response->withHeader($k, $v);

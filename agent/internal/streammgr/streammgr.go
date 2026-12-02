@@ -59,6 +59,13 @@ type Stream struct {
 	Name      string `json:"name"`
 	Port      int    `json:"port"`
 	Listeners int    `json:"max_listeners"`
+	// Mount is the stream's path on the server (Icecast: chosen; SHOUTcast: fixed), Format and Bitrate describe what
+	// the broadcaster sends (Icecast and SHOUTcast take whatever arrives; they are shown to listeners and used by
+	// the player, not enforced). Token is the public id of the stream's player and its proxied address.
+	Mount   string `json:"mount"`
+	Format  string `json:"format"`
+	Bitrate int    `json:"bitrate_kbps"`
+	Token   string `json:"token"`
 	// Passwords: the one the broadcasting software uses, and the administration one.
 	SourcePassword string `json:"source_password"`
 	AdminPassword  string `json:"admin_password"`
@@ -169,6 +176,7 @@ func (s Stream) config(env *host.Env, hostname string) string {
 	fmt.Fprintf(&b, "  <authentication>\n    <source-password>%s</source-password>\n    <relay-password>%s</relay-password>\n    <admin-user>admin</admin-user>\n    <admin-password>%s</admin-password>\n  </authentication>\n", s.SourcePassword, s.AdminPassword, s.AdminPassword)
 	fmt.Fprintf(&b, "  <hostname>%s</hostname>\n  <listen-socket>\n    <port>%d</port>\n  </listen-socket>\n  <fileserve>1</fileserve>\n", xmlEscape(hostname), s.Port)
 	fmt.Fprintf(&b, "  <paths>\n    <basedir>%s</basedir>\n    <logdir>%s/logs</logdir>\n    <webroot>%s/web</webroot>\n    <adminroot>%s/admin</adminroot>\n    <pidfile>%s/icecast.pid</pidfile>\n    <alias source=\"/\" destination=\"/status.xsl\"/>\n  </paths>\n", share, dir, share, share, dir)
+	fmt.Fprintf(&b, "  <mount type=\"normal\">\n    <mount-name>%s</mount-name>\n    <max-listeners>%d</max-listeners>\n    <stream-name>%s</stream-name>\n    <public>0</public>\n  </mount>\n", xmlEscape(s.Mount), s.Listeners, xmlEscape(s.Name))
 	b.WriteString("  <logging>\n    <accesslog>access.log</accesslog>\n    <errorlog>error.log</errorlog>\n    <loglevel>3</loglevel>\n  </logging>\n  <security>\n    <chroot>0</chroot>\n  </security>\n</icecast>\n")
 	return b.String()
 }
@@ -232,7 +240,7 @@ func hostName(env *host.Env) string {
 func public(env *host.Env, s Stream) map[string]any {
 	return map[string]any{
 		"id": s.ID, "kind": s.Kind, "user": s.User, "name": s.Name, "port": s.Port, "ports": s.Ports(),
-		"max_listeners": s.Listeners, "unit": s.Unit(), "active": env.UnitActive(context.Background(), s.Unit()),
+		"max_listeners": s.Listeners, "mount": s.Mount, "format": s.Format, "bitrate_kbps": s.Bitrate, "token": s.Token, "unit": s.Unit(), "active": env.UnitActive(context.Background(), s.Unit()),
 		"program_present": s.program(env) != "",
 	}
 }
@@ -240,6 +248,27 @@ func public(env *host.Env, s Stream) map[string]any {
 func validateName(name string) error {
 	if len(name) == 0 || len(name) > 60 || strings.ContainsAny(name, "\n\r\x00<>&\"'") {
 		return &validate.Error{Field: "name", Message: "1–60 characters on one line, without < > & or quotes"}
+	}
+	return nil
+}
+
+var mountRe = regexp.MustCompile(`^/[a-z0-9][a-z0-9._-]{0,39}$`)
+
+// Formats the player and the stream list know.
+var formats = map[string]string{"mp3": "audio/mpeg", "aac": "audio/aac", "ogg": "audio/ogg", "opus": "audio/ogg"}
+
+// ContentType is the media type a browser plays the stream as.
+func (s Stream) ContentType() string { return formats[s.Format] }
+
+func validateMedia(kind, mount, format string, bitrate int) error {
+	if kind == Icecast && !mountRe.MatchString(mount) {
+		return &validate.Error{Field: "mount", Message: "a path such as /live: lowercase letters, digits, '.', '_' or '-', up to 40 characters"}
+	}
+	if _, ok := formats[format]; !ok || (kind == Shoutcast && format != "mp3" && format != "aac") {
+		return &validate.Error{Field: "format", Message: "mp3, aac, ogg or opus (SHOUTcast: mp3 or aac)"}
+	}
+	if bitrate < 0 || bitrate > 512 {
+		return &validate.Error{Field: "bitrate_kbps", Message: "0 (unknown) to 512"}
 	}
 	return nil
 }
