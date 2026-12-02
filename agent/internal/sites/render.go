@@ -45,6 +45,9 @@ type Layout struct {
 	ApacheProtect         string
 	ApacheProtectModules  []string
 	ApacheProtectFindings []webserver.Finding
+	// ApacheModSec is the website's ModSecurity switch and rule removals in Apache form ("" when it has none or mod_security2 is
+	// not installed, which the preview then reports).
+	ApacheModSec string
 	// BrotliModule is true while the Nginx Brotli module is loaded: "brotli off;" is only written then (it is an
 	// unknown directive otherwise).
 	BrotliModule bool

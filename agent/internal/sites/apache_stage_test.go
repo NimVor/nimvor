@@ -14,6 +14,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/execx"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
@@ -353,5 +354,44 @@ func TestTheVisitorAddressSettingIsStagedGloballyAndRemovedWhenItIsOff(t *testin
 	}
 	if h.Exists("etc/nimvor-apache/realip.conf") || strings.Contains(h.Read("etc/nimvor-apache/httpd.conf"), "remoteip_module") {
 		t.Error("switched off: neither the file nor the module may stay")
+	}
+}
+
+func TestAWebsiteWithModSecurityIsStagedWithTheSameRulesWhenTheModuleIsInstalled(t *testing.T) {
+	h, r := stageHost(t)
+	mods := filepath.Join(h.Base, "usr/lib/apache2/modules")
+	for _, m := range []string{"security2", "unique_id"} {
+		os.WriteFile(filepath.Join(mods, "mod_"+m+".so"), nil, 0o644)
+	}
+	put := func(p, text string) {
+		os.MkdirAll(filepath.Join(h.Base, filepath.Dir(p)), 0o755)
+		os.WriteFile(filepath.Join(h.Base, p), []byte(text), 0o644)
+	}
+	put("/var/lib/nimvor-agent/modsec.json", `{"config":{"enabled":true}}`)
+	put("/etc/nginx/nimvor-modsec/main.conf", "SecRuleEngine On\n")
+	put(modsec.SitePath(h.Env, "new.test"), modsec.RenderSite(modsec.Site{Mode: modsec.ModeDetect, Disabled: []int{942100}}))
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
+	if !strings.Contains(site, "SecRuleEngine DetectionOnly") || !strings.Contains(site, "SecRuleRemoveById 942100") {
+		t.Errorf("the website's switches:\n%s", site)
+	}
+	if g := h.Read("etc/nimvor-apache/modsec.conf"); !strings.Contains(g, "Include /etc/nginx/nimvor-modsec/main.conf\nSecRuleEngine Off\n") {
+		t.Errorf("the rules are loaded once, engine off:\n%s", g)
+	}
+	conf := h.Read("etc/nimvor-apache/httpd.conf")
+	for _, want := range []string{"LoadModule security2_module", "LoadModule unique_id_module", "IncludeOptional /etc/nimvor-apache/modsec.conf"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("httpd.conf lacks %q:\n%s", want, conf)
+		}
+	}
+	// Turned off for every website: the global file goes again.
+	os.Remove(filepath.Join(h.Base, modsec.SitePath(h.Env, "new.test")))
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/nimvor-apache/modsec.conf") {
+		t.Error("no website uses ModSecurity any more: the global file must be removed")
 	}
 }

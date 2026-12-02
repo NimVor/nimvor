@@ -6,6 +6,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/changeset"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
@@ -131,5 +132,8 @@ func apacheModuleLoads(e *host.Env, modules []string) string {
 func (m *Manager) withProtection(l Layout, domain string) Layout {
 	p := webprotect.Apache(m.Env, domain)
 	l.ApacheProtect, l.ApacheProtectModules, l.ApacheProtectFindings = p.Conf, p.Modules, p.Findings
+	if l.ModSecActive && modsec.ModuleInstalled(m.Env) {
+		l.ApacheModSec = modsec.ApacheSite(m.Env, domain)
+	}
 	return l
 }

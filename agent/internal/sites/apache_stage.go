@@ -153,7 +153,7 @@ func instanceConf(env *host.Env, ctx context.Context, bin string, modules []stri
 	if anySSL {
 		b.WriteString("SSLSessionCache none\n")
 	}
-	fmt.Fprintf(&b, "IncludeOptional %s/realip.conf\nIncludeOptional %s/sites/*.conf\n", root, root)
+	fmt.Fprintf(&b, "IncludeOptional %s/realip.conf\nIncludeOptional %s/modsec.conf\nIncludeOptional %s/sites/*.conf\n", root, root, root)
 	return b.String(), nil
 }
 
@@ -341,6 +341,16 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			}
 		} else if e.Root.Exists(realPath) {
 			set.Remove(realPath)
+		}
+		modsecPath := filepath.Join(StageDir, "modsec.conf")
+		if modset["security2"] {
+			if mc := modsec.ApacheGlobal(e); mc != "" {
+				set.Write(modsecPath, []byte(mc), 0o644, agentfs.RootOwner)
+			} else {
+				return nil, actions.Conflict("A website uses ModSecurity but its rules are not written: turn ModSecurity on under Security first.")
+			}
+		} else if e.Root.Exists(modsecPath) {
+			set.Remove(modsecPath)
 		}
 		var mods []string
 		for mod := range modset {

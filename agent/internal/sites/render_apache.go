@@ -153,6 +153,10 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	b.WriteString("    <FilesMatch \"^php\\.ini$\">\n        Require all denied\n    </FilesMatch>\n")
 	apacheAcme(b, l)
 	b.WriteString(l.ApacheProtect)
+	if l.ApacheModSec != "" {
+		mods["security2"], mods["unique_id"] = true, true
+		b.WriteString(l.ApacheModSec)
+	}
 	for _, r := range s.Redirects {
 		fmt.Fprintf(b, "    RedirectMatch %d \"^%s$\" \"%s\"\n", r.Code, regexpQuote(r.From), r.To)
 	}
@@ -182,8 +186,11 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	if s.Nginx != nil {
 		find("Nginx tuning", "unsupported", "The administrator's per-website Nginx tuning (timeouts, buffers, limits) is not translated; Apache's defaults would apply.")
 	}
-	if l.ModSecActive {
-		find("ModSecurity", "unsupported", "ModSecurity rules written for Nginx are not translated: protect the website with Apache's own mod_security setup.")
+	if l.ModSecActive && l.ApacheModSec == "" {
+		find("ModSecurity", "unsupported", "ModSecurity is on for this website, but Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed: the website would not be protected.")
+	}
+	if l.ApacheModSec != "" {
+		find("ModSecurity", "review", "The same rule files run in Apache's mod_security2 (ModSecurity 2) instead of Nginx's libmodsecurity 3; rules can behave slightly differently between the two, so watch the audit log after the switch.")
 	}
 	if s.BandwidthExceeded {
 		find("Bandwidth limit page", "unsupported", "The page shown (HTTP 509) when the account has used its monthly transfer is not translated: the website would be served normally.")

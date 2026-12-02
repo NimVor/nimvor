@@ -21,6 +21,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/execx"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/realip"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
@@ -257,9 +258,9 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 		if err := s.Normalize(e.Cfg.SitesRoot, e.Cfg.StateDir); err != nil {
 			return 0, nil, actions.InvalidParams("website " + s.Domain + ": " + err.Error())
 		}
-		l := m.withProtection(m.layout(s), s.Domain)
-		l.ModSecActive = e.Root.Exists(modsecPath(e, s.Domain))
-		pv := RenderApache(s, l)
+		l := m.layout(s)
+		l.ModSecActive = e.Root.Exists(modsec.SitePath(e, s.Domain))
+		pv := RenderApache(s, m.withProtection(l, s.Domain))
 		for _, f := range pv.Findings {
 			if f.Level == "unsupported" || f.Level == "invalid" {
 				lost = append(lost, s.Domain+": "+f.Feature)
@@ -333,6 +334,17 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	} else if e.Root.Exists(realPath) {
 		set.Remove(realPath)
 	}
+	// ModSecurity's rules are global, as they are in Nginx; only websites that turned it on inspect anything.
+	modsecConf := filepath.Join(dir, "modsec.conf")
+	if mods["security2"] {
+		if mc := modsec.ApacheGlobal(e); mc != "" {
+			set.Write(modsecConf, []byte(mc), 0o644, agentfs.RootOwner)
+		} else {
+			return 0, nil, actions.Conflict("A website uses ModSecurity but its rules are not written: turn ModSecurity on under Security first.")
+		}
+	} else if e.Root.Exists(modsecConf) {
+		set.Remove(modsecConf)
+	}
 	var modList []string
 	for mod := range mods {
 		modList = append(modList, mod)
@@ -356,11 +368,6 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	}
 	_ = e.DaemonReload(ctx)
 	return panelPort, lost, nil
-}
-
-func modsecPath(e *host.Env, domain string) string {
-	// ModSecurity's per-website file (the Nginx rules); its presence means the website relies on it.
-	return filepath.Join(filepath.Dir(e.M.NginxAvailable), "nimvor-modsec", domain+".conf")
 }
 
 // savedSpecs are the websites NimVor has applied, with their last settings.
