@@ -119,7 +119,7 @@ final class RadioService
     /** @param list<array<string, mixed>> $streams @return array<string, int|string> */
     public function summary(array $streams): array
     {
-        $sum = ['total' => count($streams), 'shoutcast' => 0, 'icecast' => 0, 'shoutcast_online' => 0, 'icecast_online' => 0, 'running' => 0, 'broadcasting' => 0, 'listeners' => 0, 'traffic' => 0, 'listeners_known' => 0];
+        $sum = ['total' => count($streams), 'shoutcast' => 0, 'icecast' => 0, 'shoutcast_online' => 0, 'icecast_online' => 0, 'today' => 0, 'shoutcast_listeners' => 0, 'icecast_listeners' => 0, 'shoutcast_today' => 0, 'icecast_today' => 0, 'running' => 0, 'broadcasting' => 0, 'listeners' => 0, 'traffic' => 0, 'listeners_known' => 0];
         foreach ($streams as $s) {
             $k = $s['kind'] === 'shoutcast' ? 'shoutcast' : 'icecast';
             $sum[$k]++;
@@ -131,7 +131,13 @@ final class RadioService
                 $sum['listeners_known']++;
             }
             $sum['traffic'] += (int) ($s['month_bytes'] ?? 0);
+            $sum['today'] += (int) ($s['today_bytes'] ?? 0);
+            $sum[$k . '_listeners'] += (int) ($s['listeners'] ?? 0);
+            $sum[$k . '_today'] += (int) ($s['today_bytes'] ?? 0);
         }
+        $sum['listeners_trend'] = $this->trend(null);
+        $sum['shoutcast_trend'] = $this->trend('sc');
+        $sum['icecast_trend'] = $this->trend('ic');
         return $sum;
     }
 
@@ -147,6 +153,7 @@ final class RadioService
         $row = $this->db->fetch('SELECT * FROM radio_samples WHERE server_id = ? AND stream_id = ? ORDER BY sampled_at DESC, id DESC LIMIT 1', [$this->server->id(), $id]);
         $month = $this->db->scalar('SELECT SUM(bytes_delta) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, $this->monthStart()]);
         $peak = $this->db->scalar('SELECT MAX(listeners) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, time() - 86400]);
+        $today = $this->db->scalar('SELECT SUM(bytes_delta) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, (int) strtotime(gmdate('Y-m-d') . ' 00:00:00 UTC')]);
         $since = $this->db->scalar('SELECT MIN(sampled_at) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, $this->monthStart()]);
         return [
             'sampled_at' => $row ? (int) $row['sampled_at'] : null,
@@ -157,6 +164,7 @@ final class RadioService
             'peak_24h' => $peak !== null && $peak !== false ? (int) $peak : null,
             'live_bitrate' => $row && $row['bitrate'] !== null ? (int) $row['bitrate'] : null,
             'month_bytes' => $month !== null && $month !== false ? (int) $month : null,
+            'today_bytes' => $today !== null && $today !== false ? (int) $today : null,
             'month_since' => $since !== null && $since !== false ? (int) $since : null,
         ];
     }
@@ -219,6 +227,29 @@ final class RadioService
                 ],
             );
         }
+    }
+
+    /**
+     * How the average number of listeners of the last 24 hours compares with the 24 hours before, in percent (null when
+     * there is nothing to compare). $prefix limits it to 'ic' or 'sc' streams.
+     */
+    public function trend(?string $prefix): ?int
+    {
+        $like = $prefix === null ? '%' : $prefix . '-%';
+        $avg = function (int $from, int $to) use ($like): ?float {
+            $v = $this->db->scalar(
+                'SELECT AVG(t) FROM (SELECT SUM(listeners) AS t FROM radio_samples WHERE server_id = ? AND stream_id LIKE ? AND sampled_at >= ? AND sampled_at < ? AND listeners IS NOT NULL GROUP BY sampled_at)',
+                [$this->server->id(), $like, $from, $to],
+            );
+            return $v === null || $v === false ? null : (float) $v;
+        };
+        $now = time();
+        $current = $avg($now - 86400, $now + 1);
+        $before = $avg($now - 172800, $now - 86400);
+        if ($current === null || $before === null || $before <= 0.0) {
+            return null;
+        }
+        return (int) round(($current - $before) * 100 / $before);
     }
 
     /** One scheduler pass: refresh the figures and drop what is too old. @return list<string> */

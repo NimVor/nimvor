@@ -458,6 +458,7 @@ return static function (Router $r): void {
     $r->post('/streaming/icecast/install', [\NimVor\Http\Controllers\StreamingController::class, 'installIcecast'], ['name' => 'streaming.icecast.install', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/shoutcast/install', [\NimVor\Http\Controllers\StreamingController::class, 'installShoutcast'], ['name' => 'streaming.shoutcast.install', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/create', [\NimVor\Http\Controllers\StreamingController::class, 'create'], ['name' => 'streaming.create', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/kind/{kind}/control', [\NimVor\Http\Controllers\StreamingController::class, 'controlKind'], ['name' => 'streaming.kind.control', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/control', [\NimVor\Http\Controllers\StreamingController::class, 'control'], ['name' => 'streaming.control', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/update', [\NimVor\Http\Controllers\StreamingController::class, 'update'], ['name' => 'streaming.update', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/secrets', [\NimVor\Http\Controllers\StreamingController::class, 'secrets'], ['name' => 'streaming.secrets', 'permission' => P::STREAMING_MANAGE]);

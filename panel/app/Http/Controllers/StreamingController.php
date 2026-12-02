@@ -279,6 +279,35 @@ final class StreamingController extends Controller
         });
     }
 
+    /** Starts or stops every stream of one server software (all SHOUTcast or all Icecast streams). */
+    public function controlKind(Request $request, string $kind): Response
+    {
+        return $this->act($request, function () use ($request, $kind): string {
+            $action = $request->string('action');
+            if (!in_array($kind, ['icecast', 'shoutcast'], true) || !in_array($action, ['start', 'stop'], true)) {
+                throw new ValidationException(['action' => 'Choose start or stop.']);
+            }
+            $done = 0;
+            $failed = [];
+            foreach ((array) ($this->status()['streams'] ?? []) as $s) {
+                if (($s['kind'] ?? '') !== $kind || (($action === 'start') === !empty($s['active']))) {
+                    continue;
+                }
+                try {
+                    $this->agent->call('streams.control', ['id' => (string) $s['id'], 'action' => $action], 60);
+                    $this->audit->record('streams.' . $action, 'stream', (string) $s['id'], AuditLogger::SUCCESS, ['via' => 'all']);
+                    $done++;
+                } catch (AgentException | UserFacingException $e) {
+                    $failed[] = (string) $s['name'];
+                }
+            }
+            if ($failed !== []) {
+                throw new UserFacingException(($done > 0 ? $done . ' stream(s) changed, but ' : '') . 'these did not ' . $action . ': ' . implode(', ', $failed) . '. Open one for the reason.');
+            }
+            return $done === 0 ? 'Nothing to ' . $action . '.' : ($action === 'start' ? 'Started ' : 'Stopped ') . $done . ' stream(s).';
+        });
+    }
+
     public function update(Request $request, string $id): Response
     {
         if ($request->input('back') === 'detail' && preg_match('/^(ic|sc)-[0-9a-f]{8}$/', $id)) {

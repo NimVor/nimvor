@@ -274,6 +274,53 @@ final class RadioTest extends HttpTestCase
         self::assertStringContainsString('img-src \'self\' data: https:', (string) $res->header('Content-Security-Policy'));
     }
 
+    public function testTrendTodaysTrafficAndPerServerCards(): void
+    {
+        $svc = $this->svc();
+        $at = static fn (int $l, int $bytes): array => [['id' => self::MINE, 'user' => 'a', 'active' => true, 'reachable' => true, 'online' => true, 'listeners' => $l, 'bytes_sent' => $bytes, 'known' => ['online', 'listeners', 'bytes_sent']]];
+        $now = time();
+        // The day before: about 10 listeners; the last 24 hours: about 15 (+50 %).
+        $svc->record($at(10, 0), $now - 100000);
+        $svc->record($at(10, 100), $now - 90000);
+        $svc->record($at(15, 600), $now - 3000);
+        $svc->record($at(15, 1600), $now - 100);
+        self::assertSame(50, $svc->trend(null));
+        self::assertSame(50, $svc->trend('ic'));
+        self::assertNull($svc->trend('sc'), 'nothing to compare for SHOUTcast');
+        self::assertGreaterThanOrEqual(1000, $svc->figures(self::MINE)['today_bytes']); // the last 100 seconds, whatever the time of day
+        $this->login('admin');
+        $page = $this->request('GET', '/streaming')->body();
+        foreach (['Icecast Server', 'SHOUTcast Server', 'Start all', 'Stop all', 'Traffic today', 'Manage streams', 'vs the day before', 'title="Listeners in the last 24 hours'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+    }
+
+    public function testStartAndStopAllStreamsOfAKind(): void
+    {
+        $this->login('admin');
+        $this->post('/streaming/kind/icecast/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+        self::assertSame('Stopped 2 stream(s).', $this->flash('success'));
+        // Streams that already run are left alone when starting.
+        $this->post('/streaming/kind/icecast/control', ['action' => 'start']);
+        self::assertSame(2, $this->calls('streams.control'));
+        self::assertSame('Nothing to start.', $this->flash('success'));
+        $this->post('/streaming/kind/shoutcast/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+        $this->post('/streaming/kind/winamp/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+        $this->switchToCustomer();
+        $this->post('/streaming/kind/icecast/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+    }
+
+    private function switchToCustomer(): void
+    {
+        $this->session = new \NimVor\Http\Session\ArraySession();
+        $this->app = $this->makeApp();
+        $this->login('cust');
+    }
+
     private function givePlan(string $username, int $listeners, int $trafficMb): void
     {
         $db = $this->app->container->get(Connection::class);
