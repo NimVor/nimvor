@@ -517,6 +517,7 @@ return static function (Router $r): void {
     $r->post('/apps-manager/installer', [\NimVor\Http\Controllers\AppManagerController::class, 'installer'], ['name' => 'apps.manager.installer', 'permission' => P::SETTINGS_MANAGE]);
     $r->post('/apps-manager/category', [\NimVor\Http\Controllers\AppManagerController::class, 'category'], ['name' => 'apps.manager.category', 'permission' => P::SETTINGS_MANAGE]);
     $r->post('/apps-manager/app', [\NimVor\Http\Controllers\AppManagerController::class, 'app'], ['name' => 'apps.manager.app', 'permission' => P::SETTINGS_MANAGE]);
+    $r->get('/server/web-server', [\NimVor\Http\Controllers\WebServerController::class, 'index'], ['name' => 'server.webserver', 'permission' => P::SERVER_VIEW]);
     $r->get('/nginx', [\NimVor\Http\Controllers\NginxController::class, 'index'], ['name' => 'nginx', 'permission' => P::SERVER_VIEW]);
     $r->get('/nginx/modal', [\NimVor\Http\Controllers\NginxController::class, 'modal'], ['name' => 'nginx.modal', 'permission' => P::SERVER_VIEW]);
     $r->post('/nginx/test', [\NimVor\Http\Controllers\NginxController::class, 'test'], ['name' => 'nginx.test', 'permission' => P::SERVER_VIEW]);

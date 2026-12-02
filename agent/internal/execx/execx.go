@@ -177,7 +177,12 @@ var defaultCandidates = map[string][]string{
 	"strace":       {"/usr/bin/strace"},
 	"journalctl":   {"/usr/bin/journalctl", "/bin/journalctl"},
 	"nginx":        {"/usr/sbin/nginx", "/usr/bin/nginx"},
-	"ip":           {"/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"},
+	// Web servers other than Nginx: version probes only (webserver package).
+	"apache2": {"/usr/sbin/apache2"},
+	"httpd":   {"/usr/sbin/httpd"},
+	// Which process listens on a port (read-only).
+	"ss": {"/usr/bin/ss", "/usr/sbin/ss", "/bin/ss", "/sbin/ss"},
+	"ip": {"/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"},
 	// PAM's password checker (web terminal sign-in; password on stdin).
 	"unix_chkpwd": {"/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd"},
 	// Live kernel patching: KernelCare, Canonical Livepatch (a snap), kpatch.

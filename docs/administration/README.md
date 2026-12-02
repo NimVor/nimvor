@@ -1482,6 +1482,27 @@ members of the `nimvor-jail` group (jailed accounts) can run; the agent
 refreshes the copy whenever shell access changes. Other accounts and
 programs keep the restriction.
 
+## Web server
+
+*Server → Web Server* shows which web server runs your websites. **Nginx is the default and the only web server NimVor builds
+website configuration for**; installations and websites work exactly as before. The page has four parts:
+
+- **Overview:** the active web server (Nginx) with its state, version, memory and whether its configuration is valid, and a table of
+  who owns ports 80 and 443 (read from the listening sockets). Only one web server may own those ports on an address: if another
+  one (for example an Apache installed by hand) is listening, the page says so, and NimVor refuses to start Nginx while another web
+  server holds a port, with a message naming it.
+- **Engines:** Nginx, Apache HTTP Server and OpenLiteSpeed, each with installed, running, version and memory. Apache and OpenLiteSpeed
+  are **only detected**: NimVor does not install, configure or start them in this version, and no website configuration is ever
+  written for them. There is no switch yet.
+- **Websites:** each website, the web server serving it and its runtime (PHP-FPM version, reverse-proxy target or static files).
+- **Java (Tomcat):** Tomcat is an application runtime of its own, behind the web server as a reverse proxy. The page shows whether it is
+  installed and running, the connector it found (`http://127.0.0.1:8080`) and warns when a connector is reachable from other hosts
+  (it should listen on `127.0.0.1` only). Create a website of the reverse-proxy kind that points at the connector to publish an
+  application. NimVor does not install or configure Tomcat; once installed its service can be started and stopped under Services.
+
+Agent actions: `webserver.status` and `tomcat.status` (read-only). Nginx's configuration test, reload and tuning stay on the Nginx
+page, and start, stop and restart on Services, with the same validation as before.
+
 ## Streaming servers
 
 *Hosting → Streaming* runs internet-radio servers for website accounts. It has

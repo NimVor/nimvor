@@ -47,9 +47,11 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/sysmgr"
 	"github.com/NimVor/nimvor/agent/internal/telemetry"
 	"github.com/NimVor/nimvor/agent/internal/terminal"
+	"github.com/NimVor/nimvor/agent/internal/tomcatmgr"
 	"github.com/NimVor/nimvor/agent/internal/usage"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
 	"github.com/NimVor/nimvor/agent/internal/webreport"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 	"github.com/NimVor/nimvor/agent/internal/wordpress"
 	"github.com/NimVor/nimvor/agent/internal/workers"
 )
@@ -108,6 +110,8 @@ func All() []Module {
 		mongomgr.Register,
 		pgmgr.Register,
 		nginxmgr.Register,
+		webserver.Register,
+		tomcatmgr.Register,
 		telemetry.Register,
 	}
 }

@@ -12,13 +12,14 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/systemd"
 	"github.com/NimVor/nimvor/agent/internal/validate"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // controllable lists unit patterns NimVor may operate on.
 var controllable = []string{
 	"nginx.service", "php*-fpm.service", "php*-php-fpm.service", "mariadb.service", "mysql.service", "mysqld.service",
 	"redis-server.service", "redis.service", "valkey.service", "memcached.service", "mongod.service", "nimvor-ftpd.service", "named.service", "postfix.service", "dovecot.service", "nimvor-opendkim.service", "rspamd.service", "cron.service", "crond.service", "fail2ban.service", "ssh.service", "sshd.service",
-	"clamav-freshclam.service", "nimvor-worker-*.service", "nimvor-panel.service",
+	"clamav-freshclam.service", "tomcat10.service", "tomcat9.service", "tomcat.service", "nimvor-worker-*.service", "nimvor-panel.service",
 }
 
 // neverStop protects remote access and the panel itself.
@@ -69,6 +70,12 @@ func Register(r *actions.Registry, env *host.Env) {
 		if in.Unit == env.M.NginxUnit && (in.Op == "reload" || in.Op == "restart" || in.Op == "start") {
 			if err := env.NginxTest(ctx); err != nil {
 				return nil, host.FailWithValidation("Nginx was not "+in.Op+"ed", err)
+			}
+		}
+		// Only one web server may own ports 80 and 443.
+		if in.Unit == env.M.NginxUnit && (in.Op == "start" || in.Op == "restart") {
+			if err := webserver.CheckStart(ctx, env, "nginx"); err != nil {
+				return nil, err
 			}
 		}
 		if in.Unit == "ssh.service" || in.Unit == "sshd.service" {

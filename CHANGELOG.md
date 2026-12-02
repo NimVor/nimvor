@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Server → Web Server.** A page that shows which web server runs the websites (Nginx, still the default and the only one NimVor builds website configuration for), who owns ports 80 and 443, the state, version and memory of Nginx, Apache HTTP Server and OpenLiteSpeed (the last two are only detected, never installed or configured), each website's web server and runtime, and Tomcat as an independent Java runtime behind a reverse proxy, with a warning when its connector is reachable from outside. NimVor now refuses to start Nginx while another web server holds port 80 or 443. New read-only agent actions `webserver.status` and `tomcat.status`; Tomcat's service can be started and stopped under Services. Existing websites are untouched. Switching web server and the migration wizard are not part of this release.
+
 ## [2.14.0] — 2026-12-02
 
 Internet radio hosting grows up: streams get their own host names and ports, plans decide what customers may do with them and how much, and the website gains a page for every feature and supported service, six new guides and a Releases page that is easy to scan.
