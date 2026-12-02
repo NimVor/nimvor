@@ -377,3 +377,43 @@ func UpgradeNative(ctx context.Context, env *host.Env, log io.Writer, pkgs []str
 		return env.Runner.RunWith(ctx, "apt-get", opts, args...)
 	})
 }
+
+// InstalledMatching returns the installed packages (this system's own names)
+// whose names match any of the shell-style patterns ("postgresql-[0-9]*"),
+// sorted. Only these patterns' packages are found; nothing else is queried.
+func InstalledMatching(ctx context.Context, env *host.Env, patterns []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(n string) {
+		if n != "" && !seen[n] && validate.Package("package", n) == nil {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	for _, p := range patterns {
+		if p == "" || strings.ContainsAny(p, " \t\r\n;|&$`<>(){}'\"\\") {
+			continue
+		}
+		if dnf(env) {
+			if !env.Runner.Available("rpm") {
+				return nil
+			}
+			b, _ := env.Runner.Run(ctx, "rpm", "-qa", "--qf", `%{NAME}\n`, "--", p)
+			for _, l := range strings.Split(string(b), "\n") {
+				add(strings.TrimSpace(l))
+			}
+			continue
+		}
+		if !env.Runner.Available("dpkg-query") {
+			return nil
+		}
+		b, _ := env.Runner.Run(ctx, "dpkg-query", "-W", `-f=${Package}\t${db:Status-Abbrev}\n`, "--", p)
+		for _, l := range strings.Split(string(b), "\n") {
+			if f := strings.Split(l, "\t"); len(f) == 2 && strings.HasPrefix(f[1], "ii") {
+				add(f[0])
+			}
+		}
+	}
+	sort.Strings(out)
+	return out
+}

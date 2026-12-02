@@ -3,6 +3,7 @@ package pgmgr
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -371,4 +372,31 @@ func (s *session) grantsOf(ctx context.Context, db string) ([]string, error) {
 		out = append(out, n)
 	}
 	return out, rows.Err()
+}
+
+// UserDatabases lists the databases besides the maintenance ones ("postgres").
+// It fails when the server cannot be asked.
+func UserDatabases(ctx context.Context, env *host.Env) ([]string, error) {
+	var names []string
+	err := withSession(ctx, env, nil, "postgres", func(s *session) error {
+		dbs, err := s.databases(ctx)
+		if err != nil {
+			return err
+		}
+		for _, d := range dbs {
+			if d.Name != "postgres" {
+				names = append(names, d.Name)
+			}
+		}
+		return nil
+	})
+	return names, err
+}
+
+// Forget removes NimVor's saved credentials for the local server, which is
+// gone. The data and the server's own configuration stay.
+func Forget(env *host.Env) {
+	if p, err := env.Root.Path(AdminFile); err == nil {
+		_ = os.Remove(p)
+	}
 }

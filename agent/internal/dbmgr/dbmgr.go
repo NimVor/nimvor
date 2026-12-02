@@ -496,3 +496,19 @@ func (c Client) hasGrant(ctx context.Context, user, h, db string) (bool, error) 
 	rows, err := c.Query(ctx, fmt.Sprintf("SELECT COUNT(*) FROM information_schema.schema_privileges WHERE grantee = %s AND table_schema = %s;", Quote("'"+user+"'@'"+h+"'"), Quote(db)))
 	return err == nil && len(rows) == 1 && rows[0][0] != "0", err
 }
+
+// UserDatabases lists the databases customers created (the server's own
+// schemas excluded). It fails when the server cannot be asked.
+func UserDatabases(ctx context.Context, env *host.Env) ([]string, error) {
+	rows, err := Client{Env: env}.Query(ctx, `SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('mysql','information_schema','performance_schema','sys') ORDER BY schema_name;`)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if len(r) > 0 {
+			names = append(names, r[0])
+		}
+	}
+	return names, nil
+}

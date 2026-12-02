@@ -33,6 +33,9 @@ final class ComponentsController extends Controller
         'fail2ban' => 'security.fail2ban', 'clamav' => 'security.malware', 'certbot' => 'ssl.autossl',
     ];
 
+    /** The services that can be removed here (the agent's list). */
+    public const REMOVABLE = ['mongodb', 'postgresql', 'database', 'redis', 'memcached', 'ftp', 'dns', 'tomcat', 'clamav', 'fail2ban'];
+
     public function __construct(
         View $view,
         SessionInterface $session,
@@ -149,5 +152,45 @@ final class ComponentsController extends Controller
         } catch (AgentException $e) {
             return $this->redirectWithFailure($back, $e);
         }
+    }
+
+    /** The plan for removing one service: what goes, what the server holds, what stays. */
+    public function removeForm(Request $request, string $id): Response
+    {
+        if (!in_array($id, self::REMOVABLE, true)) {
+            return $this->redirectWithError('/components', 'This component cannot be removed here.');
+        }
+        try {
+            $plan = (array) json_decode((string) json_encode($this->agent->call('components.remove_plan', ['id' => $id], 60)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure('/components', $e);
+        }
+        if (empty($plan['installed'])) {
+            return $this->redirectWithSuccess('/components', (string) ($plan['name'] ?? $id) . ' is not installed.');
+        }
+        return $this->render('components/remove', ['plan' => $plan]);
+    }
+
+    /** Removes the service's packages (the agent checks the plan again and refuses what is not allowed). */
+    public function remove(Request $request, string $id): Response
+    {
+        $back = '/components/' . rawurlencode($id) . '/remove';
+        if (!in_array($id, self::REMOVABLE, true)) {
+            return $this->redirectWithError('/components', 'This component cannot be removed here.');
+        }
+        try {
+            $res = (array) $this->agent->call('components.remove', [
+                'id' => $id,
+                'confirm' => trim($request->string('confirm')),
+                'accept_data' => $request->string('accept_data') === '1',
+            ], 60);
+            $job = (string) ($res['job_id'] ?? '');
+            $this->jobs->track($job, 'Remove ' . $id, 'server', (string) $this->server->id(), $this->userId($request));
+            $this->audit->record('components.remove', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['component' => $id, 'accepted_data' => $request->string('accept_data') === '1']);
+            $this->flashJob($job);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure($back, $e);
+        }
+        return $this->redirectWithSuccess('/components', 'Removing ' . $id . '… Its data and settings stay on disk.');
     }
 }

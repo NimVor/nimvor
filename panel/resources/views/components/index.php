@@ -70,6 +70,7 @@ $expected ??= [];
                 </ul>
                 <div class="d-flex flex-wrap gap-2 px-3 pb-3 small">
                     <?php if ($page !== null && $c['installed'] && $this->hasRoute($page) && $this->routeAllowed($page)): ?><a href="<?= e($this->url($page)) ?>"><i class="bi bi-gear me-1" aria-hidden="true"></i>Settings</a><?php endif; ?>
+                    <?php if ($c['installed'] && in_array($id, ComponentsController::REMOVABLE, true) && $this->can(P::PACKAGES_MANAGE)): ?><a class="text-danger" href="<?= e($this->url('components.remove.show', ['id' => $id])) ?>"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Remove…</a><?php endif; ?>
                     <?php if ((array) $c['units'] !== []): ?><span class="nim-muted font-monospace text-truncate"><?= e(implode(' ', (array) $c['units'])) ?></span><?php endif; ?>
                     <?php if (!$isUsed && $c['installed']): ?><span class="nim-muted">Installed, though not marked as needed.</span><?php endif; ?>
                 </div>

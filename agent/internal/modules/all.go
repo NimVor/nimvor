@@ -5,6 +5,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/apps"
 	"github.com/NimVor/nimvor/agent/internal/avmgr"
 	"github.com/NimVor/nimvor/agent/internal/backup"
+	"github.com/NimVor/nimvor/agent/internal/componentrm"
 	"github.com/NimVor/nimvor/agent/internal/components"
 	"github.com/NimVor/nimvor/agent/internal/cronmgr"
 	"github.com/NimVor/nimvor/agent/internal/dbmgr"
@@ -73,6 +74,7 @@ func All() []Module {
 		statsmgr.Register,
 		avmgr.Register,
 		components.Register,
+		componentrm.Register,
 		ffmpegmgr.Register,
 		hardening.Register,
 		intrusion.Register,

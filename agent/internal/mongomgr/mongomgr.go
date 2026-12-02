@@ -1556,3 +1556,25 @@ func trimToJSON(b []byte) []byte {
 	}
 	return []byte(s[best:])
 }
+
+// UserDatabases lists the databases customers created (not admin, local or
+// config). It fails when the server cannot be asked.
+func UserDatabases(ctx context.Context, env *host.Env) ([]string, error) {
+	dbs, err := Client{Env: env}.databases(ctx)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(dbs))
+	for _, d := range dbs {
+		names = append(names, d.Name)
+	}
+	return names, nil
+}
+
+// Forget removes what NimVor keeps to reach the server it no longer has
+// (the administrator's connection file). Data and configuration stay.
+func Forget(env *host.Env) {
+	if p, err := env.Root.Path(AdminURIFile); err == nil {
+		_ = os.Remove(p)
+	}
+}

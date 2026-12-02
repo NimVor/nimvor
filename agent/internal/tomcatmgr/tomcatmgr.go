@@ -306,3 +306,28 @@ func Register(r *actions.Registry, env *host.Env) {
 		return map[string]any{"changed": changed}, nil
 	}})
 }
+
+// UnitName is Tomcat's service on this server ("" when not installed).
+func UnitName(ctx context.Context, env *host.Env) string { return installedUnit(ctx, env) }
+
+// Webapps lists the web applications deployed in Tomcat besides its own
+// ROOT, docs, examples and manager pages: what removing Tomcat would leave
+// unreachable.
+func Webapps(env *host.Env) []string {
+	var out []string
+	for _, pat := range []string{"/var/lib/tomcat*/webapps/*", "/usr/share/tomcat*/webapps/*"} {
+		p, err := env.Root.Path(pat)
+		if err != nil {
+			continue
+		}
+		m, _ := filepath.Glob(p)
+		for _, f := range m {
+			switch n := filepath.Base(f); n {
+			case "ROOT", "docs", "examples", "manager", "host-manager":
+			default:
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}

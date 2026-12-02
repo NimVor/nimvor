@@ -269,6 +269,7 @@ $owner = static function (int $port) use ($listeners): ?array {
             <?php if (empty($tomcat['installed'])): ?><span class="badge text-bg-secondary">Not installed</span>
             <?php else: ?><span class="badge <?= !empty($tomcat['running']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($tomcat['running']) ? 'Running' : 'Installed, not running' ?></span>
                 <span class="small text-body-secondary">Service <code><?= e((string) $tomcat['unit']) ?></code></span>
+                <?php if ($this->can(\NimVor\Security\Permissions::PACKAGES_MANAGE)): ?><a class="btn btn-sm btn-outline-danger ms-2" href="<?= e($this->url('components.remove.show', ['id' => 'tomcat'])) ?>"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Remove…</a><?php endif; ?>
                 <?php if (isset($tomcat['memory_bytes'])): ?><span class="small text-body-secondary">Memory <?= e(format_bytes((int) $tomcat['memory_bytes'])) ?></span><?php endif; ?>
             <?php endif; ?>
         </div>

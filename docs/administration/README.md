@@ -1223,6 +1223,33 @@ installed or removed from there. Every other page (Packages, Services,
 Firewall, PHP, Email, DNS, FTP …) stays as it was; Components links to
 them.
 
+### Removing a service
+
+MongoDB, PostgreSQL, MariaDB, Redis, Memcached, the FTP server, BIND, Tomcat,
+ClamAV and Fail2ban show **Remove…** (needs *Install and update packages*;
+also on the MongoDB, PostgreSQL and Web Server pages). The web server, PHP,
+email and the firewall are not removed from here: the web server is changed
+on Web Server → Engines, PHP versions on the PHP page.
+
+The page lists, before anything happens: the services that will be stopped
+and disabled, the packages (every MongoDB or PostgreSQL package of the
+server, not the client tools), the databases the server holds, and the data
+and configuration paths that stay on disk. Then:
+
+- Packages are **removed, not purged**. Data (`/var/lib/mongodb`,
+  `/var/lib/postgresql`, `/var/lib/mysql` …) and configuration stay, so
+  installing the service again finds them. Delete them yourself when you are
+  sure.
+- A server that holds databases (or that could not be asked what it holds)
+  is removed only after you tick *I have a backup, and I accept that the
+  data stays on disk but cannot be used* **and** type the component's name.
+  The agent checks both; the page cannot skip them.
+- If other packages need the ones being removed, nothing is removed and they
+  are named. If the removal fails, the services that were running are
+  started again.
+- NimVor forgets its saved connection to MongoDB or PostgreSQL (the
+  administrator file); installing again creates a new one.
+
 ## PHP Manager
 
 **Server → PHP Manager** (also a button on the PHP page; needs *Install and

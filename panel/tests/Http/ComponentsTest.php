@@ -95,4 +95,51 @@ final class ComponentsTest extends HttpTestCase
         $this->post('/components/profile', []);
         self::assertStringContainsString('Not used on this server (3)', $this->request('GET', '/components')->body());
     }
+
+    private const PLAN = ['id' => 'mongodb', 'name' => 'MongoDB', 'installed' => true, 'packages' => ['mongodb-org', 'mongodb-org-server'], 'units' => ['mongod.service'],
+        'data' => ['shop'], 'kept' => ['/var/lib/mongodb'], 'blockers' => [], 'needs_acceptance' => true];
+
+    public function testRemovalPageShowsWhatGoesWhatStaysAndWhatTheServerHolds(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('components.remove_plan', self::PLAN);
+        $page = $this->request('GET', '/components/mongodb/remove')->body();
+        self::assertStringContainsString('mongodb-org-server', $page);
+        self::assertStringContainsString('holds:</strong> shop', $page);
+        self::assertStringContainsString('/var/lib/mongodb', $page);
+        self::assertStringContainsString('name="accept_data"', $page);
+        self::assertStringContainsString('action="/components/mongodb/remove"', $page);
+        self::assertSame(['id' => 'mongodb'], $this->lastCall('components.remove_plan'));
+    }
+
+    public function testRemovalSendsTheTypedConfirmationAndTheAcceptanceToTheAgent(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('components.remove', ['job_id' => 'aaaabbbbccccdddd']);
+        $this->post('/components/mongodb/remove', ['confirm' => 'mongodb', 'accept_data' => '1']);
+        self::assertSame(['id' => 'mongodb', 'confirm' => 'mongodb', 'accept_data' => true], $this->lastCall('components.remove'));
+        self::assertStringContainsString('Removing mongodb', (string) $this->flash('success'));
+        // Without the box the agent is told so (it decides, not the page).
+        $this->post('/components/mongodb/remove', ['confirm' => 'mongodb']);
+        self::assertFalse($this->lastCall('components.remove')['accept_data']);
+    }
+
+    public function testOnlyListedServicesCanBeRemovedAndOnlyWithThePackagesPermission(): void
+    {
+        $this->login('admin');
+        $this->post('/components/web/remove', ['confirm' => 'web']);
+        $this->post('/components/php/remove', ['confirm' => 'php']);
+        self::assertSame(0, $this->calls('components.remove'));
+        $this->login('oper');
+        $this->agent->succeed('components.remove', ['job_id' => 'aaaabbbbccccdddd']);
+        $this->post('/components/redis/remove', ['confirm' => 'redis']);
+        self::assertSame(0, $this->calls('components.remove'), 'operators may not remove packages');
+    }
+
+    public function testTheInstalledServicesOfferARemoveLink(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('components.status', [['id' => 'redis', 'name' => 'Redis', 'description' => 'Cache', 'installed' => true, 'ready' => true, 'packages' => ['redis-server'], 'units' => ['redis-server.service'], 'steps' => [['id' => 'installed', 'status' => 'ok']]]]);
+        self::assertStringContainsString('href="/components/redis/remove"', $this->request('GET', '/components')->body());
+    }
 }

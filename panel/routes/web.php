@@ -608,6 +608,8 @@ return static function (Router $r): void {
     $r->post('/runtimes/remove', [\NimVor\Http\Controllers\RuntimeController::class, 'remove'], ['name' => 'runtimes.remove', 'permission' => P::SERVER_MANAGE]);
     $r->get('/components', [\NimVor\Http\Controllers\ComponentsController::class, 'index'], ['name' => 'components', 'permission' => P::SERVER_VIEW]);
     $r->post('/components/profile', [\NimVor\Http\Controllers\ComponentsController::class, 'profile'], ['name' => 'components.profile', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/components/{id}/remove', [\NimVor\Http\Controllers\ComponentsController::class, 'removeForm'], ['name' => 'components.remove.show', 'permission' => P::PACKAGES_MANAGE]);
+    $r->post('/components/{id}/remove', [\NimVor\Http\Controllers\ComponentsController::class, 'remove'], ['name' => 'components.remove', 'permission' => P::PACKAGES_MANAGE]);
     $r->post('/components/{id}/{step}', [\NimVor\Http\Controllers\ComponentsController::class, 'fix'], ['name' => 'components.fix', 'permission' => P::SERVER_VIEW]);
     $r->get('/ffmpeg', [\NimVor\Http\Controllers\FfmpegController::class, 'index'], ['name' => 'ffmpeg', 'permission' => P::SERVER_VIEW]);
     $r->post('/ffmpeg/install', [\NimVor\Http\Controllers\FfmpegController::class, 'install'], ['name' => 'ffmpeg.install', 'permission' => P::PACKAGES_MANAGE]);

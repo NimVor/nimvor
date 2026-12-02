@@ -72,6 +72,7 @@ $levels = PostgresService::LEVELS;
                 <button class="btn btn-sm btn-outline-secondary"><?= e($label) ?></button>
             </form>
         <?php endforeach; ?>
+        <?php if ($canServer && $this->can(\NimVor\Security\Permissions::PACKAGES_MANAGE)): ?><a class="btn btn-sm btn-outline-danger" href="<?= e($this->url('components.remove.show', ['id' => 'postgresql'])) ?>"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Remove…</a><?php endif; ?>
     </div></div>
 <?php endif; ?>
 

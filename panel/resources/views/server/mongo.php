@@ -87,6 +87,7 @@ $base = $this->url('mongo');
 <div class="nim-infobar mb-3">
     <i class="bi bi-database-check" aria-hidden="true"></i>
     <span class="me-auto">MongoDB <?= e($status['version'] !== '' ? $status['version'] : '(version unknown)') ?> · <?= $status['running'] ? 'running' : 'stopped' ?><?= $status['auth'] ? ' · authentication on' : '' ?></span>
+    <?php if ($this->can(P::PACKAGES_MANAGE)): ?><a class="btn btn-sm btn-outline-danger" href="<?= e($this->url('components.remove.show', ['id' => 'mongodb'])) ?>"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>Remove…</a><?php endif; ?>
     <?php if ($canServices && $status['running']): ?>
         <div class="d-flex gap-2">
             <form method="post" action="<?= e($this->url('mongo.service')) ?>" data-nim-busy data-nim-confirm="Restart the MongoDB service?">
