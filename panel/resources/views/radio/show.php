@@ -56,6 +56,7 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
         <div class="small text-body-secondary"><code><?= e($sid) ?></code> · <?= $s['kind'] === 'icecast' ? 'Icecast' : 'SHOUTcast' ?></div>
     </div>
     <div class="d-flex flex-wrap gap-2">
+        <?php if ($proxyReady && !empty($s['online'])): ?><button class="btn btn-sm btn-primary" type="button" data-radio-listen="<?= e('/radio/' . (string) $s['token']) ?>" data-radio-name="<?= e((string) $s['name']) ?>"><i class="bi bi-play-fill me-1" aria-hidden="true"></i><span>Listen</span></button><?php endif; ?>
         <?php foreach (['start' => ['Start', 'play-fill'], 'restart' => ['Restart', 'arrow-repeat'], 'stop' => ['Stop', 'stop-fill']] as $op => [$text, $icon]): if ($op === 'start' && !empty($s['active'])) { continue; } if ($op !== 'start' && empty($s['active'])) { continue; } ?>
             <form method="post" action="<?= e($this->url('radio.control', ['id' => $sid])) ?>" data-nim-busy<?= $op === 'stop' ? ' data-nim-confirm="Stop this stream? Your listeners are disconnected until you start it again."' : '' ?>><?= $this->csrfField() ?><input type="hidden" name="action" value="<?= e($op) ?>"><button class="btn btn-sm <?= $op === 'stop' ? 'btn-outline-danger' : 'btn-outline-secondary' ?>" type="submit"><i class="bi bi-<?= e($icon) ?> me-1" aria-hidden="true"></i><?= e($text) ?></button></form>
         <?php endforeach; ?>
@@ -102,7 +103,7 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
         </div></div></div>
         <div class="col-lg-5"><div class="card"><div class="card-body">
             <h2 class="h6 mb-2">Listeners over the last 24 hours</h2>
-            <?= $this->partial('monitoring/_chart', ['series' => $series, 'lines' => [['listeners', 'Listeners', 'is-c']], 'max' => null, 'fmt' => static fn (float $v): string => number_format($v, 0)]) ?>
+            <?= $this->partial('radio/_bars', ['history' => $history]) ?>
         </div></div>
         <div class="card mt-3"><div class="card-body">
             <h2 class="h6 mb-3">Monthly traffic</h2>
@@ -205,3 +206,4 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
 
 </div>
 </div>
+<script src="<?= e($this->asset('assets/js/radio-listen.js')) ?>"></script>

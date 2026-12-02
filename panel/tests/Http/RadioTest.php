@@ -314,6 +314,18 @@ final class RadioTest extends HttpTestCase
         self::assertSame(2, $this->calls('streams.control'));
     }
 
+    public function testListenButtonsAppearOnlyForStationsOnAir(): void
+    {
+        $this->login('admin');
+        $page = $this->request('GET', '/streaming')->body();
+        self::assertStringContainsString('data-radio-listen="/radio/' . self::TOKEN . '"', $page);
+        self::assertStringNotContainsString('data-radio-listen="/radio/' . self::OTHER_TOKEN . '"', $page, 'their stream has no broadcaster');
+        self::assertStringContainsString('radio-listen.js', $page);
+        self::assertStringContainsString('data-radio-listen="/radio/' . self::TOKEN . '"', $this->request('GET', '/radio-services/' . self::MINE)->body());
+        // The listener chart is bars, one per hour with samples.
+        self::assertStringContainsString('class="nim-bar"', $this->request('GET', '/radio-services/' . self::MINE)->body());
+    }
+
     private function switchToCustomer(): void
     {
         $this->session = new \NimVor\Http\Session\ArraySession();

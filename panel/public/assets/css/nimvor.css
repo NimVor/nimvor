@@ -1569,3 +1569,6 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-ring.is-warn .nim-ring-bar { stroke: #d97706; }
 .nim-ring.is-over .nim-ring-bar { stroke: #dc2626; }
 .nim-ring-text { font-size: 7px; font-weight: 700; fill: currentColor; }
+.nim-bar { fill: var(--nim-accent); opacity: .85; }
+.nim-bar:hover { opacity: 1; }
+.nim-bar-label { font-size: 9px; fill: var(--bs-secondary-color); }

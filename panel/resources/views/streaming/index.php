@@ -133,6 +133,7 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
                         <td><?= $s['month_bytes'] !== null ? e(format_bytes((int) $s['month_bytes'])) : $unavailable ?></td>
                         <td><?= empty($s['active']) ? $this->statusBadge('inactive', 'stopped') : (!empty($s['online']) ? $this->statusBadge('active', 'on air') : $this->statusBadge('warning', 'no source')) ?></td>
                         <td class="text-end text-nowrap">
+                            <?php if (!empty($status['proxy_ready']) && !empty($s['online'])): ?><button class="btn btn-sm btn-outline-primary" type="button" data-radio-listen="<?= e('/radio/' . (string) $s['token']) ?>" data-radio-name="<?= e((string) $s['name']) ?>" aria-label="Listen to <?= e((string) $s['name']) ?>"><i class="bi bi-play-fill" aria-hidden="true"></i></button><?php endif; ?>
                             <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('radio.show', ['id' => $sid])) ?>">Details</a>
                             <?php if (empty($s['active'])): ?>
                                 <form class="d-inline" method="post" action="<?= e($this->url('streaming.control', ['id' => $sid])) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="action" value="start"><button class="btn btn-sm btn-outline-success" type="submit"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start</button></form>
@@ -226,3 +227,4 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
 
 </div>
 </div>
+<script src="<?= e($this->asset('assets/js/radio-listen.js')) ?>"></script>
