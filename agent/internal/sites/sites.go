@@ -44,6 +44,7 @@ func Register(r *actions.Registry, env *host.Env) {
 	m.registerFPMStatus(r)
 	m.registerTiming(r)
 	m.registerApachePreview(r)
+	m.registerApacheStage(r)
 	r.Register(actions.Action{Name: "sites.delete", Mutating: true, Description: "Remove a NimVor website's configuration; optionally move its files to the trash.", Handler: m.handleDelete})
 	r.Register(actions.Action{Name: "sites.page_cache_purge", Mutating: true, Description: "Empty a website's Nginx page cache (cached PHP pages).", Handler: m.handlePageCachePurge})
 	r.Register(actions.Action{Name: "sites.inspect", Description: "State of a NimVor website on disk.", Handler: m.handleInspect})

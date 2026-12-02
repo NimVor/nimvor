@@ -35,6 +35,10 @@ type Layout struct {
 	// ModSecActive and ProtectActive say whether those two includes match a file (the website has ModSecurity rules or
 	// protection). Only the Apache preview reads them: it must report what it cannot translate.
 	ModSecActive, ProtectActive bool
+	// ApacheAddr, ApacheHTTPPort and ApacheHTTPSPort place the website's Apache virtual hosts on other addresses and ports
+	// than 80 and 443 (the Apache staging instance listens on the loopback address only). Empty keeps the website's own
+	// addresses and the standard ports.
+	ApacheAddr, ApacheHTTPPort, ApacheHTTPSPort string
 	// BrotliModule is true while the Nginx Brotli module is loaded: "brotli off;" is only written then (it is an
 	// unknown directive otherwise).
 	BrotliModule bool

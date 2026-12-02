@@ -10,6 +10,7 @@ use NimVor\Http\Request;
 use NimVor\Http\Response;
 use NimVor\Http\Session\SessionInterface;
 use NimVor\Repositories\WebsiteRepository;
+use NimVor\Services\AuditLogger;
 use NimVor\Services\ServerContext;
 use NimVor\Services\WebsiteService;
 use NimVor\View\View;
@@ -28,11 +29,12 @@ final class WebServerController extends Controller
         private readonly AgentClient $agent,
         private readonly WebsiteRepository $sites,
         private readonly ServerContext $server,
+        private readonly AuditLogger $audit,
     ) {
         parent::__construct($view, $session);
     }
 
-    public function index(Request $request, ?array $preview = null): Response
+    public function index(Request $request, ?array $preview = null, ?array $probe = null): Response
     {
         $status = null;
         try {
@@ -45,8 +47,15 @@ final class WebServerController extends Controller
             $tomcat = (array) json_decode((string) json_encode($this->agent->call('tomcat.status', [], 30)), true);
         } catch (AgentException) {
         }
+        $stage = null;
+        try {
+            $stage = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_status', [], 30)), true);
+        } catch (AgentException) {
+        }
         return $this->render('server/webserver', [
             'status' => $status,
+            'stage' => $stage,
+            'probe' => $probe,
             'tomcat' => $tomcat,
             'preview' => $preview,
             'runtimes' => $this->runtimes($this->user($request)),
@@ -75,6 +84,90 @@ final class WebServerController extends Controller
             return $this->redirectWithFailure('/server/web-server', $e);
         }
         return $this->index($request, ['sites' => $previews]);
+    }
+
+    private const BACK = '/server/web-server#ws-tab-migration';
+
+    /** @return list<array<string, mixed>> the agent specs of the enabled websites */
+    private function enabledSpecs(Request $request): array
+    {
+        $specs = [];
+        foreach ($this->sites->all($this->server->id(), $this->user($request)) as $site) {
+            if (!empty($site['enabled'])) {
+                $specs[] = WebsiteService::spec($site, false);
+            }
+        }
+        return $specs;
+    }
+
+    /** Installs Apache (program and modules only; no Apache service is started or enabled). A background task. */
+    public function stageInstall(Request $request): Response
+    {
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.apache_install', [], 60)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        $this->audit->record('webserver.apache_install', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
+        if (!empty($res['job_id'])) {
+            $this->flashJob((string) $res['job_id']);
+            return $this->redirectWithSuccess(self::BACK, 'Installing Apache. It is not started: Nginx keeps ports 80 and 443.');
+        }
+        return $this->redirectWithSuccess(self::BACK, 'Apache is already installed.');
+    }
+
+    /** Writes the translated virtual hosts into the staging instance (validated by Apache's own test, rolled back if refused). */
+    public function stageApply(Request $request): Response
+    {
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_apply', ['sites' => $this->enabledSpecs($request)], 120)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        $this->audit->record('webserver.stage_apply', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['staged' => (int) ($res['staged'] ?? 0)], $this->userId($request));
+        return $this->redirectWithSuccess(self::BACK, (int) ($res['staged'] ?? 0) . ' website(s) staged on Apache (loopback only). Nginx still serves every website.');
+    }
+
+    public function stageControl(Request $request): Response
+    {
+        $op = (string) $request->input('op', '');
+        if (!in_array($op, ['start', 'stop', 'restart'], true)) {
+            return $this->redirectWithError(self::BACK, 'Choose start, stop or restart.');
+        }
+        try {
+            $this->agent->call('webserver.stage_control', ['op' => $op], 60);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        $this->audit->record('webserver.stage_' . $op, 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
+        return $this->redirectWithSuccess(self::BACK, 'The staging Apache was ' . ($op === 'stop' ? 'stopped' : ($op === 'start' ? 'started' : 'restarted')) . '.');
+    }
+
+    public function stageRemove(Request $request): Response
+    {
+        try {
+            $this->agent->call('webserver.stage_remove', [], 60);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        $this->audit->record('webserver.stage_remove', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
+        return $this->redirectWithSuccess(self::BACK, 'The Apache staging configuration was removed.');
+    }
+
+    /** Requests every staged website from Apache (staging) and from Nginx, both on the loopback address, and compares the answers. */
+    public function stageProbe(Request $request): Response
+    {
+        try {
+            $st = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_status', [], 30)), true);
+            $domains = array_values(array_map('strval', (array) ($st['sites'] ?? [])));
+            if ($domains === []) {
+                return $this->redirectWithError(self::BACK, 'Nothing is staged yet. Stage the websites first.');
+            }
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_probe', ['domains' => $domains], 120)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        return $this->index($request, null, ['results' => array_map(static fn ($r): array => (array) $r, (array) ($res['results'] ?? []))]);
     }
 
     /**

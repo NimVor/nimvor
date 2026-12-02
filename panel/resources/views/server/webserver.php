@@ -8,11 +8,16 @@
  * @var array<string, mixed>|null $status
  * @var array<string, mixed>|null $tomcat
  * @var array{sites: list<array<string, mixed>>}|null $preview the Apache preview just asked for
+ * @var array<string, mixed>|null $stage the Apache staging instance
+ * @var array{results: list<array<string, mixed>>}|null $probe the comparison just asked for
  * @var list<array{domain: string, kind: string, runtime: string, detail: string}> $runtimes
  */
 $status = is_array($status ?? null) ? $status : null;
 $tomcat = is_array($tomcat ?? null) ? $tomcat : null;
 $preview = is_array($preview ?? null) ? $preview : null;
+$stage = is_array($stage ?? null) ? $stage : null;
+$probe = is_array($probe ?? null) ? $probe : null;
+$migrationOpen = $preview !== null || $probe !== null;
 $canManage = $this->can(\NimVor\Security\Permissions::SERVER_MANAGE);
 $levels = ['invalid' => ['danger', 'Invalid'], 'unsupported' => ['danger', 'Not translated'], 'changed' => ['warning', 'Changed'], 'review' => ['info', 'Review']];
 $engines = [];
@@ -39,16 +44,16 @@ $owner = static function (int $port) use ($listeners): ?array {
 <?php else: ?>
 <div data-nim-hash-tabs>
 <div class="nim-subtabs" role="tablist">
-    <button class="<?= $preview === null ? 'active' : '' ?>" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-overview" aria-controls="ws-tab-overview" aria-selected="<?= $preview === null ? 'true' : 'false' ?>"><i class="bi bi-speedometer2 me-1"></i>Overview</button>
+    <button class="<?= !$migrationOpen ? 'active' : '' ?>" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-overview" aria-controls="ws-tab-overview" aria-selected="<?= !$migrationOpen ? 'true' : 'false' ?>"><i class="bi bi-speedometer2 me-1"></i>Overview</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-engines" aria-controls="ws-tab-engines" aria-selected="false"><i class="bi bi-hdd-network me-1"></i>Engines</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-websites" aria-controls="ws-tab-websites" aria-selected="false"><i class="bi bi-globe me-1"></i>Websites <span class="badge text-bg-light"><?= count($runtimes) ?></span></button>
-    <button class="<?= $preview !== null ? 'active' : '' ?>" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-migration" aria-controls="ws-tab-migration" aria-selected="<?= $preview !== null ? 'true' : 'false' ?>"><i class="bi bi-arrow-left-right me-1"></i>Migration preview</button>
+    <button class="<?= $migrationOpen ? 'active' : '' ?>" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-migration" aria-controls="ws-tab-migration" aria-selected="<?= $migrationOpen ? 'true' : 'false' ?>"><i class="bi bi-arrow-left-right me-1"></i>Migration preview</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-java" aria-controls="ws-tab-java" aria-selected="false"><i class="bi bi-cup-hot me-1"></i>Java (Tomcat)</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-logs" aria-controls="ws-tab-logs" aria-selected="false"><i class="bi bi-journal-text me-1"></i>Logs</button>
 </div>
 <div class="tab-content">
 
-<div class="tab-pane fade <?= $preview === null ? 'show active' : '' ?>" id="ws-tab-overview" role="tabpanel">
+<div class="tab-pane fade <?= !$migrationOpen ? 'show active' : '' ?>" id="ws-tab-overview" role="tabpanel">
     <?php foreach ($conflicts as $c): ?>
         <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) $c) ?> Only one web server may own ports 80 and 443 on an address; NimVor will not start Nginx while another web server holds them.</div>
     <?php endforeach; ?>
@@ -125,8 +130,55 @@ $owner = static function (int $port) use ($listeners): ?array {
     <p class="small text-body-secondary mt-2 mb-0">Every website is served by the active web server. PHP websites run on PHP-FPM through a Unix socket, one pool per website; reverse-proxy websites forward to the address shown.</p>
 </div>
 
-<div class="tab-pane fade <?= $preview !== null ? 'show active' : '' ?>" id="ws-tab-migration" role="tabpanel">
+<div class="tab-pane fade <?= $migrationOpen ? 'show active' : '' ?>" id="ws-tab-migration" role="tabpanel">
     <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>This shows what each website's configuration would look like on <strong>Apache HTTP Server</strong> (Event MPM, PHP through PHP-FPM with <code>proxy_fcgi</code>) and which Nginx settings cannot be carried over. It is a preview only: nothing is written, installed or switched, and your websites keep running on Nginx. Switching the web server is not available in this version.</div>
+    <div class="card mb-3"><div class="card-header fw-semibold">Apache staging instance</div><div class="card-body">
+        <?php if ($stage === null): ?>
+            <p class="small text-body-secondary mb-0">The staging state is not available: the agent did not answer, or it is older than this page expects.</p>
+        <?php else: ?>
+            <p class="small text-body-secondary">A private Apache of NimVor's own that serves the translated websites on <code><?= e((string) $stage['address']) ?>:<?= e((string) $stage['http_port']) ?></code> and <code><?= e((string) $stage['address']) ?>:<?= e((string) $stage['https_port']) ?></code> only, so you can check them for real. It never uses port 80 or 443, is not reachable from outside, and does not replace Apache's own service. Nginx keeps serving every website.</p>
+            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                <span class="badge <?= !empty($stage['apache_installed']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['apache_installed']) ? 'Apache installed' : 'Apache not installed' ?></span>
+                <span class="badge <?= !empty($stage['staged']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['staged']) ? count((array) $stage['sites']) . ' website(s) staged' : 'Nothing staged' ?></span>
+                <span class="badge <?= !empty($stage['running']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['running']) ? 'Staging Apache running' : 'Staging Apache stopped' ?></span>
+            </div>
+            <?php if ($canManage): ?>
+            <div class="d-flex flex-wrap gap-2">
+                <?php if (empty($stage['apache_installed'])): ?>
+                    <form method="post" action="<?= e($this->url('server.webserver.install')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-download me-1"></i>Install Apache (<?= e(implode(', ', array_map('strval', (array) $stage['packages']))) ?>)</button></form>
+                <?php else: ?>
+                    <form method="post" action="<?= e($this->url('server.webserver.stage')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-box-arrow-in-down me-1"></i><?= !empty($stage['staged']) ? 'Stage the websites again' : 'Stage the websites' ?></button></form>
+                    <?php if (!empty($stage['staged'])): ?>
+                        <?php if (empty($stage['running'])): ?>
+                            <form method="post" action="<?= e($this->url('server.webserver.control')) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="op" value="start"><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-play-fill me-1"></i>Start</button></form>
+                        <?php else: ?>
+                            <form method="post" action="<?= e($this->url('server.webserver.control')) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="op" value="stop"><button class="btn btn-outline-secondary btn-sm" type="submit"><i class="bi bi-stop-fill me-1"></i>Stop</button></form>
+                            <form method="post" action="<?= e($this->url('server.webserver.probe')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-check2-circle me-1"></i>Compare with Nginx</button></form>
+                        <?php endif; ?>
+                        <form method="post" action="<?= e($this->url('server.webserver.remove')) ?>" data-nim-busy data-nim-confirm="Stop the staging Apache and remove its configuration? Nginx and your websites are not touched."><?= $this->csrfField() ?><button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash me-1"></i>Remove staging</button></form>
+                    <?php endif; ?>
+                <?php endif; ?>
+            </div>
+            <?php endif; ?>
+        <?php endif; ?>
+    </div></div>
+    <?php if ($probe !== null): $rows = (array) $probe['results']; $same = count(array_filter($rows, static fn ($r): bool => !empty($r['same']))); ?>
+        <div class="card mb-3"><div class="card-header fw-semibold">Apache (staging) against Nginx: <?= $same ?> of <?= count($rows) ?> answer the same</div>
+        <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+            <thead><tr><th>Website</th><th>Nginx</th><th>Apache</th><th></th></tr></thead>
+            <tbody>
+            <?php foreach ($rows as $r): $ng = (array) $r['nginx']; $ap = (array) $r['apache']; ?>
+                <tr>
+                    <td><?= e((string) $r['domain']) ?></td>
+                    <td><?= ($ng['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $ng['error']) . '</span>' : (int) $ng['status'] ?></td>
+                    <td><?= ($ap['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $ap['error']) . '</span>' : (int) $ap['status'] ?></td>
+                    <td><?= !empty($r['same']) ? '<span class="badge text-bg-success">Same</span>' : '<span class="badge text-bg-warning">Differs</span>' ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table></div>
+        <div class="card-footer small text-body-secondary">Each website's home page is requested over HTTP on the loopback address, without following redirects, so a website that forces HTTPS answers with its redirect on both. A difference is a reason to look, not proof of a fault.</div></div>
+    <?php endif; ?>
     <?php if ($canManage): ?>
         <form method="post" action="<?= e($this->url('server.webserver.preview')) ?>" data-nim-busy class="mb-3"><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-eye me-1"></i><?= $preview === null ? 'Preview the Apache translation' : 'Preview again' ?></button></form>
     <?php endif; ?>

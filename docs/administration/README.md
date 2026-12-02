@@ -1502,6 +1502,15 @@ website configuration for**; installations and websites work exactly as before. 
   WordPress protection, the bandwidth-limit page and the response-time log are reported as *Not translated*; the server-wide TLS
   policy is reported for review. Nothing is dropped silently. The preview only renders text: nothing is written, installed or
   switched, and your websites keep running on Nginx (agent action `sites.apache_preview`, read-only).
+- **Apache staging instance:** a private Apache of NimVor's own for checking the translation for real. *Install Apache* installs the
+  program and its modules only (`apache2-bin` on Debian and Ubuntu, `httpd`, `mod_ssl` and `mod_http2` on AlmaLinux and Rocky), starts
+  nothing and switches off any Apache service of the distribution, so it cannot take port 80 or 443. *Stage the websites* writes each
+  enabled website's virtual host to `/etc/nimvor-apache/sites/`, tests it with Apache's own configuration test and puts the previous
+  files back if it is refused. *Start* runs `nimvor-apache-stage.service`, which listens on `127.0.0.1:8088` and `127.0.0.1:8443`
+  only. *Compare with Nginx* requests each website's home page from both servers on the loopback address (no redirects followed) and
+  shows where the status codes differ. *Remove staging* stops it and deletes its files. Nginx serves every website throughout; none of
+  your websites' configuration is touched. Agent actions: `webserver.apache_install`, `webserver.stage_status`, `webserver.stage_apply`,
+  `webserver.stage_control`, `webserver.stage_remove`, `webserver.stage_probe`.
 - **Java (Tomcat):** Tomcat is an application runtime of its own, behind the web server as a reverse proxy. The page shows whether it is
   installed and running, the connector it found (`http://127.0.0.1:8080`) and warns when a connector is reachable from other hosts
   (it should listen on `127.0.0.1` only). Create a website of the reverse-proxy kind that points at the connector to publish an

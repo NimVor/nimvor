@@ -15,7 +15,20 @@ final class WebServerTest extends HttpTestCase
         $this->seedUser('admin', 'admin');
         $this->seedUser('cust', 'customer');
         $this->agent->succeed('webserver.status', $this->wsStatus());
+        $this->agent->succeed('webserver.stage_status', $this->stage());
         $this->agent->succeed('tomcat.status', ['installed' => true, 'running' => true, 'unit' => 'tomcat10.service', 'ports' => [8080], 'exposed' => false, 'exposed_ports' => [], 'listeners_known' => true, 'proxy_target' => 'http://127.0.0.1:8080', 'memory_bytes' => 209715200]);
+    }
+
+    /** @return array<string, mixed> */
+    private function stage(array $over = []): array
+    {
+        return $over + ['apache_installed' => true, 'packages' => ['apache2-bin'], 'staged' => true, 'running' => true, 'sites' => ['shop.test'], 'address' => '127.0.0.1', 'http_port' => '8088', 'https_port' => '8443'];
+    }
+
+    private function addSite(string $domain = 'shop.test'): void
+    {
+        $db = $this->app->container->get(\NimVor\Database\Connection::class);
+        $db->run("INSERT INTO websites (server_id, domain, system_user, root, document_root, kind, php_version, enabled, created_at, updated_at) VALUES (1, ?, 'shop', '/var/www/shop', '/var/www/shop/public', 'php', '8.3', 1, '2026-01-01', '2026-01-01')", [$domain]);
     }
 
     /** @return array<string, mixed> */
@@ -186,5 +199,82 @@ final class WebServerTest extends HttpTestCase
         $r = $this->post('/server/web-server/preview');
         self::assertDoesNotMatchRegularExpression('#<\/strong> websites? previewed#', $r->body());
         self::assertSame(0, $this->calls('sites.apply'));
+    }
+
+    public function testTheStagingCardSaysItIsLoopbackOnlyAndNeverOnTheWebPorts(): void
+    {
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Apache staging instance', $page);
+        self::assertStringContainsString('127.0.0.1:8088', $page);
+        self::assertStringContainsString('It never uses port 80 or 443', $page);
+        self::assertStringContainsString('1 website(s) staged', $page);
+        self::assertStringContainsString('Compare with Nginx', $page, 'the comparison is offered while the staging Apache runs');
+    }
+
+    public function testApacheCanBeInstalledWithoutBeingStarted(): void
+    {
+        $this->agent->succeed('webserver.stage_status', $this->stage(['apache_installed' => false, 'staged' => false, 'running' => false, 'sites' => []]));
+        $this->agent->succeed('webserver.apache_install', ['job_id' => 'abcdefabcdefabcd']);
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Install Apache (apache2-bin)', $page);
+        $this->post('/server/web-server/apache/install');
+        self::assertSame(1, $this->calls('webserver.apache_install'));
+        self::assertSame(0, $this->calls('services.control'), 'installing must not start any service');
+        self::assertStringContainsString('Nginx keeps ports 80 and 443', (string) $this->flash('success'));
+    }
+
+    public function testStagingSendsOnlyTheEnabledWebsitesAndChangesNoLiveConfiguration(): void
+    {
+        $this->addSite('shop.test');
+        $this->addSite('off.test');
+        $db = $this->app->container->get(\NimVor\Database\Connection::class);
+        $db->run("UPDATE websites SET enabled = 0 WHERE domain = 'off.test'");
+        $this->agent->succeed('webserver.stage_apply', ['staged' => 1, 'previews' => []]);
+        $this->login('admin');
+        $this->post('/server/web-server/apache/stage');
+        $sent = $this->lastCall('webserver.stage_apply');
+        self::assertSame(['shop.test'], array_column($sent['sites'], 'domain'));
+        self::assertSame(0, $this->calls('sites.apply') + $this->calls('nginx.reload') + $this->calls('services.control'));
+        self::assertStringContainsString('1 website(s) staged on Apache', (string) $this->flash('success'));
+    }
+
+    public function testStartStopAndRemoveOnlyTouchTheStagingInstance(): void
+    {
+        $this->agent->succeed('webserver.stage_control', $this->stage());
+        $this->agent->succeed('webserver.stage_remove', $this->stage(['staged' => false]));
+        $this->login('admin');
+        $this->post('/server/web-server/apache/control', ['op' => 'start']);
+        self::assertSame('start', $this->lastCall('webserver.stage_control')['op']);
+        $this->post('/server/web-server/apache/control', ['op' => 'reload; rm -rf /']);
+        self::assertSame(1, $this->calls('webserver.stage_control'), 'an unknown operation never reaches the agent');
+        $this->post('/server/web-server/apache/remove');
+        self::assertSame(1, $this->calls('webserver.stage_remove'));
+        self::assertSame(0, $this->calls('services.control') + $this->calls('nginx.reload'));
+    }
+
+    public function testTheComparisonShowsWhereApacheAndNginxDiffer(): void
+    {
+        $this->agent->succeed('webserver.stage_probe', ['results' => [
+            ['domain' => 'shop.test', 'apache' => ['status' => 200], 'nginx' => ['status' => 200], 'same' => true],
+            ['domain' => 'blog.test', 'apache' => ['status' => 500], 'nginx' => ['status' => 200], 'same' => false],
+            ['domain' => 'old.test', 'apache' => ['status' => 0, 'error' => 'no answer'], 'nginx' => ['status' => 301], 'same' => false],
+        ]]);
+        $this->login('admin');
+        $page = $this->post('/server/web-server/apache/probe')->body();
+        self::assertStringContainsString('1 of 3 answer the same', $page);
+        self::assertStringContainsString('Differs', $page);
+        self::assertStringContainsString('no answer', $page);
+        self::assertStringContainsString('without following redirects', $page);
+    }
+
+    public function testACustomerCannotUseAnyStagingAction(): void
+    {
+        $this->login('cust');
+        foreach (['install', 'stage', 'control', 'remove', 'probe'] as $a) {
+            self::assertContains($this->post('/server/web-server/apache/' . $a, ['op' => 'start'])->status(), [302, 403], $a);
+        }
+        self::assertSame(0, $this->calls('webserver.apache_install') + $this->calls('webserver.stage_apply') + $this->calls('webserver.stage_control') + $this->calls('webserver.stage_remove') + $this->calls('webserver.stage_probe'));
     }
 }

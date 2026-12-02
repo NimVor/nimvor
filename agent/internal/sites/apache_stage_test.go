@@ -1,0 +1,220 @@
+package sites
+
+import (
+	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/execx"
+	"github.com/NimVor/nimvor/agent/internal/testhost"
+)
+
+// stageHost is a host with Apache's program and every module a staged PHP website needs.
+func stageHost(t *testing.T) (*testhost.Host, *actions.Registry) {
+	t.Helper()
+	h := testhost.New(t)
+	dir := filepath.Join(h.Base, "usr/lib/apache2/modules")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range append(append([]string{}, baseModules...), "proxy", "proxy_fcgi", "proxy_http", "proxy_wstunnel", "ssl", "http2") {
+		os.WriteFile(filepath.Join(dir, "mod_"+m+".so"), nil, 0o644)
+	}
+	r := actions.NewRegistry(true)
+	Register(r, h.Env)
+	return h, r
+}
+
+func call(t *testing.T, r *actions.Registry, name string, params any) (any, error) {
+	t.Helper()
+	a, err := r.Lookup(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(params)
+	return a.Handler(context.Background(), b)
+}
+
+func TestStagingListensOnTheLoopbackOnlyNeverOn80Or443(t *testing.T) {
+	h, r := stageHost(t)
+	s := spec()
+	s.HTTPS, s.ForceHTTPS = true, true
+	s.CertFile, s.KeyFile = "/etc/letsencrypt/live/new.test/fullchain.pem", "/etc/letsencrypt/live/new.test/privkey.pem"
+	for _, f := range []string{s.CertFile, s.KeyFile} {
+		os.MkdirAll(filepath.Join(h.Base, filepath.Dir(f)), 0o755)
+		os.WriteFile(filepath.Join(h.Base, f), []byte("x"), 0o644)
+	}
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{s}}); err != nil {
+		t.Fatal(err)
+	}
+	conf := h.Read("etc/nimvor-apache/httpd.conf")
+	for _, want := range []string{"Listen 127.0.0.1:8088", "Listen 127.0.0.1:8443", "LoadModule proxy_fcgi_module", "LoadModule ssl_module", "IncludeOptional /etc/nimvor-apache/sites/*.conf", "<Directory />\n    AllowOverride None\n    Require all denied"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("httpd.conf lacks %q:\n%s", want, conf)
+		}
+	}
+	for _, bad := range []string{"Listen 80", "Listen 443", "Listen *", "Listen 0.0.0.0"} {
+		if strings.Contains(conf, bad) {
+			t.Errorf("the staging instance must never %q:\n%s", bad, conf)
+		}
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
+	if !strings.Contains(site, "<VirtualHost 127.0.0.1:8088>") || !strings.Contains(site, "<VirtualHost 127.0.0.1:8443>") || strings.Contains(site, ":80>") || strings.Contains(site, ":443>") {
+		t.Errorf("the virtual hosts must be on the staging ports:\n%s", site)
+	}
+	unit := h.Read("etc/systemd/system/nimvor-apache-stage.service")
+	if !strings.Contains(unit, "-f /etc/nimvor-apache/httpd.conf -DFOREGROUND") || strings.Contains(unit, "apache2.service") {
+		t.Errorf("unit:\n%s", unit)
+	}
+	if !h.Runner.Called("apache2 -t -f /etc/nimvor-apache/httpd.conf") {
+		t.Error("the configuration must be tested before it is kept")
+	}
+	for _, c := range []string{"systemctl start", "systemctl enable", "systemctl restart -- apache2.service", "systemctl reload -- nginx.service"} {
+		if h.Runner.Called(c) {
+			t.Errorf("staging must not run %q", c)
+		}
+	}
+}
+
+func TestAnHTTPOnlyStageLoadsNoSSLAndUsesNoSSLDirective(t *testing.T) {
+	h, r := stageHost(t)
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	conf := h.Read("etc/nimvor-apache/httpd.conf")
+	if strings.Contains(conf, "ssl_module") || strings.Contains(conf, "SSL") || strings.Contains(conf, ":8443") {
+		t.Errorf("without HTTPS the instance must not load or configure SSL (Apache rejects SSL directives without the module):\n%s", conf)
+	}
+}
+
+func TestARefusedConfigurationLeavesNothingBehind(t *testing.T) {
+	h, r := stageHost(t)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "apache2" && len(args) > 0 && args[0] == "-t" {
+			return "AH00526: Syntax error", os.ErrInvalid, true
+		}
+		return "", nil, false
+	}
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err == nil {
+		t.Fatal("a configuration Apache refuses must be refused")
+	}
+	for _, f := range []string{"etc/nimvor-apache/httpd.conf", "etc/nimvor-apache/sites/nimvor-new.test.conf", "etc/systemd/system/nimvor-apache-stage.service"} {
+		if h.Exists(f) {
+			t.Errorf("%s must have been rolled back", f)
+		}
+	}
+}
+
+func TestAMissingModuleIsNamedAndNothingIsWritten(t *testing.T) {
+	h, r := stageHost(t)
+	os.Remove(filepath.Join(h.Base, "usr/lib/apache2/modules/mod_proxy_fcgi.so"))
+	_, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}})
+	if err == nil || !strings.Contains(err.Error(), "proxy_fcgi") {
+		t.Fatalf("the missing module must be named: %v", err)
+	}
+	if h.Exists("etc/nimvor-apache/httpd.conf") {
+		t.Error("nothing may be written")
+	}
+}
+
+func TestRestagingRemovesWebsitesThatAreGoneOrDisabled(t *testing.T) {
+	h, r := stageHost(t)
+	other := spec()
+	other.Domain, other.Aliases, other.User = "other.test", nil, "other"
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec(), other}}); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Exists("etc/nimvor-apache/sites/nimvor-other.test.conf") {
+		t.Fatal("both websites are staged")
+	}
+	off := spec()
+	off.Enabled = false
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{off}}); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/nimvor-apache/sites/nimvor-other.test.conf") || h.Exists("etc/nimvor-apache/sites/nimvor-new.test.conf") {
+		t.Error("a website that is gone or disabled must not stay staged")
+	}
+}
+
+func TestStagingWithoutApacheIsRefusedAndControlNeedsAStagedConfiguration(t *testing.T) {
+	h := testhost.New(t)
+	h.Runner.Unavailable = map[string]bool{"apache2": true, "httpd": true}
+	r := actions.NewRegistry(true)
+	Register(r, h.Env)
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err == nil || !strings.Contains(err.Error(), "not installed") {
+		t.Errorf("stage without Apache: %v", err)
+	}
+	if _, err := call(t, r, "webserver.stage_control", map[string]any{"op": "start"}); err == nil {
+		t.Error("starting with nothing staged must be refused")
+	}
+	if _, err := call(t, r, "webserver.stage_control", map[string]any{"op": "reload; rm -rf /"}); err == nil {
+		t.Error("an unknown operation must be refused")
+	}
+	if h.Runner.Called("systemctl start") {
+		t.Error("nothing may be started")
+	}
+}
+
+func TestInstallingNeverStartsOrEnablesADistributionApacheService(t *testing.T) {
+	h := testhost.New(t)
+	h.Runner.Unavailable = map[string]bool{"apache2": true, "httpd": true}
+	r := actions.NewRegistry(true)
+	Register(r, h.Env)
+	if !strings.Contains(strings.Join(apachePackages(h.Env), ","), "apache2-bin") {
+		t.Errorf("Debian family installs apache2-bin (no service of its own): %v", apachePackages(h.Env))
+	}
+	for _, p := range apachePackages(h.Env) {
+		if p == "apache2" {
+			t.Error("the apache2 package starts a service on port 80 when it is installed")
+		}
+	}
+	a, err := r.Lookup("webserver.apache_install")
+	if err != nil || !a.Mutating {
+		t.Fatal("installing is a changing action")
+	}
+	st, err := call(t, r, "webserver.stage_status", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := st.(map[string]any)
+	if m["apache_installed"] != false || m["staged"] != false || m["running"] != false {
+		t.Errorf("status: %v", m)
+	}
+}
+
+func TestTheProbeComparesStatusCodesAndOnlyEverTalksToTheLoopback(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host == "moved.test" {
+			http.Redirect(w, r, "https://moved.test/", http.StatusMovedPermanently)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	addr := strings.TrimPrefix(srv.URL, "http://")
+	if got := probeSite(context.Background(), addr, "site.test"); got.Status != 200 || got.Error != "" {
+		t.Errorf("200 expected: %+v", got)
+	}
+	if got := probeSite(context.Background(), addr, "moved.test"); got.Status != 301 || got.Location != "https://moved.test/" {
+		t.Errorf("a redirect must be reported, not followed: %+v", got)
+	}
+	if got := probeSite(context.Background(), "203.0.113.7:80", "site.test"); got.Error == "" || got.Status != 0 {
+		t.Errorf("a non-loopback address must be refused: %+v", got)
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	dead := ln.Addr().String()
+	ln.Close()
+	if got := probeSite(context.Background(), dead, "site.test"); got.Error == "" {
+		t.Errorf("a closed port is an error, not a status: %+v", got)
+	}
+}
+
+var _ = execx.Opts{}

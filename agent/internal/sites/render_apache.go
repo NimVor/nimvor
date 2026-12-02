@@ -40,13 +40,17 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n# Website: %s (translated from its Nginx configuration)\n\n", header, s.Domain)
 
+	httpPort, httpsPort := orDefault(l.ApacheHTTPPort, "80"), orDefault(l.ApacheHTTPSPort, "443")
 	listen := func(port string) string {
 		addr := "*"
 		if s.IPv4 != "" {
 			addr = s.IPv4
 		}
+		if l.ApacheAddr != "" {
+			addr = l.ApacheAddr
+		}
 		out := fmt.Sprintf("<VirtualHost %s:%s", addr, port)
-		if s.IPv6 != "" {
+		if s.IPv6 != "" && l.ApacheAddr == "" {
 			out += fmt.Sprintf(" [%s]:%s", s.IPv6, port)
 		}
 		return out + ">\n"
@@ -64,7 +68,7 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 	}
 
 	// Port 80: the site itself, or a redirect to HTTPS that leaves certificate checks alone.
-	b.WriteString(listen("80"))
+	b.WriteString(listen(httpPort))
 	head()
 	if s.HTTPS && s.ForceHTTPS {
 		acme()
@@ -77,7 +81,7 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 	if s.HTTPS {
 		mods["ssl"] = true
 		mods["http2"] = true
-		b.WriteString("\n" + listen("443"))
+		b.WriteString("\n" + listen(httpsPort))
 		head()
 		fmt.Fprintf(&b, "    SSLEngine on\n    SSLCertificateFile %s\n    SSLCertificateKeyFile %s\n    Protocols h2 http/1.1\n", s.CertFile, s.KeyFile)
 		find("TLS settings", "review", "The server-wide TLS protocol and cipher policy is an Nginx include and is not carried over: Apache uses its own SSL configuration, so check its protocols and ciphers before switching.")
@@ -184,6 +188,13 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		find("PHP-FPM", "review", "PHP stays on the website's own PHP-FPM pool, reached through proxy_fcgi on the same socket; the pool is not changed.")
 	}
 	_ = mods
+}
+
+func orDefault(v, d string) string {
+	if v == "" {
+		return d
+	}
+	return v
 }
 
 func hstsNote(s Spec) string {

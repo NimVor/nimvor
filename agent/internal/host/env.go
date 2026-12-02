@@ -293,6 +293,16 @@ func (e *Env) NginxTest(ctx context.Context) error {
 	return nil
 }
 
+// ApacheTest runs the Apache configuration test ("apache2 -t -f file") on a configuration of NimVor's own and returns a
+// ValidationError on failure.
+func (e *Env) ApacheTest(ctx context.Context, bin, file string) error {
+	out, err := e.Runner.Run(ctx, bin, "-t", "-f", file)
+	if err != nil {
+		return &changeset.ValidationError{Step: bin + " -t", Output: Output(out), Err: err}
+	}
+	return nil
+}
+
 // FPMTest validates the PHP-FPM configuration of version v.
 func (e *Env) FPMTest(ctx context.Context, v string) error {
 	id := fmt.Sprintf(e.M.PHPFPMBinary, v)
