@@ -576,6 +576,8 @@ paths:
               - terminal.open
               - terminal.status
               - tls.audit
+              - tomcat.install
+              - tomcat.restrict_to_loopback
               - tomcat.status
               - webreport.site
               - webserver.apache_install
@@ -1220,6 +1222,8 @@ x-nimvor-actions:
   terminal.open: { mutating: true, description: "Prepare a web terminal session for a website account (its shell access must be jailed or normal) or, when terminal_root is on, a root shell. Returns a single-use ticket valid for a minute, which the browser sends over the WebSocket together with the account's Linux password (checked by the agent with PAM's unix_chkpwd; the panel never sees it). Accounts in privileged groups are refused." }
   terminal.status: { mutating: false, description: "Web terminal: whether it is enabled, whether root shells are allowed (terminal_root), and the open sessions." }
   tls.audit: { mutating: false, description: "Probe this server's own TLS endpoints and report weak protocols (TLS 1.0/1.1 accepted), weak cipher suites, and certificate problems (SHA-1, expired, untrusted chain, host-name mismatch). Read-only; it never changes any configuration. The panel passes the website and mail endpoints to check; each is dialed on this server (loopback), with the given name used for SNI and host-name verification." }
+  tomcat.install: { mutating: true, description: "Install Apache Tomcat from the distribution's packages as a job, keep its connectors on 127.0.0.1 only and start it. Websites reach it as a reverse-proxy target." }
+  tomcat.restrict_to_loopback: { mutating: true, description: "Make Tomcat's connectors listen on 127.0.0.1 only: server.xml is changed in one validated step and Tomcat restarted; the previous file is put back if it does not come up." }
   tomcat.status: { mutating: false, description: "Apache Tomcat (the Java runtime behind a reverse proxy): installed, running, its connector ports and whether any is reachable from outside the host." }
   webreport.site: { mutating: false, description: "Summary of a website's access log for a window of up to 7 days: requests over time, status classes, refused requests (403, 429, 444), the busiest and most refused addresses and URLs (without query strings) and the browsers most refused. Reads the website's own access log only." }
   webserver.apache_install: { mutating: true, description: "Install the Apache program and modules without starting any Apache service (a job). Apache never takes port 80 or 443 from this." }

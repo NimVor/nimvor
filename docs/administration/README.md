@@ -1534,9 +1534,14 @@ website configuration for**; installations and websites work exactly as before. 
 - **Java (Tomcat):** Tomcat is an application runtime of its own, behind the web server as a reverse proxy. The page shows whether it is
   installed and running, the connector it found (`http://127.0.0.1:8080`) and warns when a connector is reachable from other hosts
   (it should listen on `127.0.0.1` only). Create a website of the reverse-proxy kind that points at the connector to publish an
-  application. NimVor does not install or configure Tomcat; once installed its service can be started and stopped under Services.
+  application. *Install Tomcat* installs the distribution's package (Tomcat 10, or 9 where 10 is not offered; `tomcat` on the Red Hat
+  family) as a job and sets every connector in `server.xml` to `127.0.0.1` before Tomcat is started; the package may start it on all
+  addresses for the moment before that, so on a server where that matters block 8080 until the job has finished. *Listen on
+  127.0.0.1 only* does the same for a Tomcat that is already running and reachable from outside: the file is checked as XML,
+  changed in one step (owner and mode kept, commented-out connectors untouched), Tomcat is restarted, and the previous file is put
+  back if it does not come up. Nothing else in Tomcat's configuration is changed; start, stop and restart are on Services.
 
-Agent actions: `webserver.status` and `tomcat.status` (read-only). Nginx's configuration test, reload and tuning stay on the Nginx
+Agent actions: `webserver.status` and `tomcat.status` (read-only); `tomcat.install` and `tomcat.restrict_to_loopback` (write). Nginx's configuration test, reload and tuning stay on the Nginx
 page, and start, stop and restart on Services, with the same validation as before.
 
 ## Streaming servers

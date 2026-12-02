@@ -168,6 +168,34 @@ final class WebServerController extends Controller
         return $this->redirectWithSuccess(self::BACK, 'The staging Apache was ' . ($op === 'stop' ? 'stopped' : ($op === 'start' ? 'started' : 'restarted')) . '.');
     }
 
+    /** Installs Tomcat from the distribution's packages (a job); its connectors end up on 127.0.0.1 only. */
+    public function tomcatInstall(Request $request): Response
+    {
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('tomcat.install', [], 60)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        $this->audit->record('tomcat.install', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
+        if (!empty($res['job_id'])) {
+            $this->flashJob((string) $res['job_id']);
+            return $this->redirectWithSuccess(self::BACK, 'Installing Tomcat. Its connectors will listen on 127.0.0.1 only.');
+        }
+        return $this->redirectWithSuccess(self::BACK, 'Tomcat is already installed.');
+    }
+
+    /** Makes Tomcat's connectors listen on 127.0.0.1 only (server.xml is changed in one validated step and Tomcat restarted). */
+    public function tomcatRestrict(Request $request): Response
+    {
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('tomcat.restrict_to_loopback', [], 90)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK, $e);
+        }
+        $this->audit->record('tomcat.restrict_to_loopback', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['changed' => !empty($res['changed'])], $this->userId($request));
+        return $this->redirectWithSuccess(self::BACK, !empty($res['changed']) ? 'Tomcat now listens on 127.0.0.1 only.' : 'Tomcat already listened on 127.0.0.1 only.');
+    }
+
     public function stageRemove(Request $request): Response
     {
         try {

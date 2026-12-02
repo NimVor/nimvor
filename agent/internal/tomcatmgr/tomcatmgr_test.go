@@ -2,8 +2,13 @@ package tomcatmgr
 
 import (
 	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
+	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 )
 
@@ -53,5 +58,116 @@ func TestNothingListeningIsNotAnError(t *testing.T) {
 	}
 	if _, has := st["proxy_target"]; has {
 		t.Error("no proxy target without a listener")
+	}
+}
+
+const serverXML = `<?xml version="1.0" encoding="UTF-8"?>
+<Server port="8005" shutdown="SHUTDOWN">
+  <Service name="Catalina">
+    <!--
+    <Connector port="8081" protocol="HTTP/1.1" connectionTimeout="20000" />
+    -->
+    <Connector port="8080" protocol="HTTP/1.1"
+               connectionTimeout="20000"
+               redirectPort="8443" />
+    <Connector port="8082" protocol="HTTP/1.1" address="0.0.0.0"/>
+    <Connector port="8083" protocol="HTTP/1.1" address="::1"/>
+    <Connector port="8009" protocol="AJP/1.3" address="127.0.0.1" secretRequired="true"></Connector>
+  </Service>
+</Server>
+`
+
+func TestEveryRealConnectorGetsTheLoopbackAddressAndCommentsAreLeftAlone(t *testing.T) {
+	out, changed, err := Loopback(serverXML)
+	if err != nil || !changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
+	}
+	for _, want := range []string{
+		`redirectPort="8443" address="127.0.0.1"/>`, `<Connector port="8082" protocol="HTTP/1.1" address="127.0.0.1"/>`,
+		`address="::1"/>`, `<Connector port="8081" protocol="HTTP/1.1" connectionTimeout="20000" />`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Count(out, `address="127.0.0.1"`) != 3 { // 8080, 8082 and the AJP one that already had it
+		t.Errorf("addresses:\n%s", out)
+	}
+	if strings.Contains(out, `port="8081" protocol="HTTP/1.1" connectionTimeout="20000" address`) {
+		t.Error("a commented-out connector must not be changed")
+	}
+	again, changed, err := Loopback(out)
+	if err != nil || changed || again != out {
+		t.Errorf("a second run changes nothing: changed=%v err=%v", changed, err)
+	}
+}
+
+func TestAServerXMLThatIsNotXMLIsRefusedUntouched(t *testing.T) {
+	if _, _, err := Loopback(`<Server><Service></Server>`); err == nil {
+		t.Error("malformed XML must be refused")
+	}
+}
+
+func allowWrites(h *testhost.Host) {
+	Register(actions.NewRegistry(true), h.Env)
+}
+
+func TestRestrictRewritesServerXMLKeepingItsModeAndRestartsTomcat(t *testing.T) {
+	h := testhost.New(t)
+	path := filepath.Join(h.Base, "etc/tomcat10/server.xml")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte(serverXML), 0o640)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "systemctl" && len(args) > 0 && args[0] == "is-active" {
+			return "active", nil, true
+		}
+		return "", nil, false
+	}
+	allowWrites(h)
+	changed, err := restrict(context.Background(), h.Env, "tomcat10.service")
+	if err != nil || !changed {
+		t.Fatalf("changed=%v err=%v", changed, err)
+	}
+	if got := h.Read("/etc/tomcat10/server.xml"); !strings.Contains(got, `redirectPort="8443" address="127.0.0.1"`) {
+		t.Errorf("server.xml not rewritten:\n%s", got)
+	}
+	if st, _ := os.Stat(path); st.Mode().Perm() != 0o640 {
+		t.Errorf("mode: %v", st.Mode())
+	}
+	if !h.Runner.Called("systemctl restart -- tomcat10.service") {
+		t.Error("Tomcat must be restarted to listen on the new address")
+	}
+	if changed, err := restrict(context.Background(), h.Env, "tomcat10.service"); err != nil || changed {
+		t.Errorf("already restricted: changed=%v err=%v", changed, err)
+	}
+}
+
+func TestIfTomcatDoesNotComeBackTheOldServerXMLIsPutBack(t *testing.T) {
+	h := testhost.New(t)
+	path := filepath.Join(h.Base, "etc/tomcat10/server.xml")
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	os.WriteFile(path, []byte(serverXML), 0o640)
+	restarted := false
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "systemctl" && len(args) > 0 {
+			switch args[0] {
+			case "is-active":
+				if restarted {
+					return "failed", fmt.Errorf("inactive"), true
+				}
+				return "active", nil, true
+			case "restart":
+				restarted = true
+				return "", fmt.Errorf("start failed"), true
+			}
+		}
+		return "", nil, false
+	}
+	allowWrites(h)
+	if _, err := restrict(context.Background(), h.Env, "tomcat10.service"); err == nil {
+		t.Fatal("a Tomcat that does not start is an error")
+	}
+	if got := h.Read("/etc/tomcat10/server.xml"); got != serverXML {
+		t.Errorf("the previous configuration must be back:\n%s", got)
 	}
 }

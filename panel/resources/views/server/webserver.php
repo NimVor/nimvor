@@ -259,7 +259,8 @@ $owner = static function (int $port) use ($listeners): ?array {
         <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Tomcat's state is not available: the agent did not answer, or it is older than this page expects.</div>
     <?php else: ?>
     <?php if (!empty($tomcat['exposed'])): ?>
-        <div class="alert alert-danger small"><i class="bi bi-shield-exclamation me-1"></i>Tomcat is reachable from other hosts on port <?= e(implode(', ', array_map('intval', (array) $tomcat['exposed_ports']))) ?>. Behind a web server it should listen on 127.0.0.1 only: set <code>address="127.0.0.1"</code> on its HTTP connector in <code>server.xml</code> and restart it, or block the port in the firewall. NimVor does not change Tomcat's configuration.</div>
+        <div class="alert alert-danger small"><i class="bi bi-shield-exclamation me-1"></i>Tomcat is reachable from other hosts on port <?= e(implode(', ', array_map('intval', (array) $tomcat['exposed_ports']))) ?>. Behind a web server it should listen on 127.0.0.1 only.
+            <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.webserver.tomcat.restrict')) ?>" class="d-inline ms-2" data-nim-busy data-nim-confirm="Change Tomcat's server.xml so every connector listens on 127.0.0.1 and restart Tomcat? If it does not start, the old file is put back."><?= $this->csrfField() ?><button class="btn btn-danger btn-sm" type="submit"><i class="bi bi-shield-lock me-1"></i>Listen on 127.0.0.1 only</button></form><?php endif; ?></div>
     <?php endif; ?>
     <div class="card mb-3"><div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-3">
@@ -273,7 +274,12 @@ $owner = static function (int $port) use ($listeners): ?array {
         <p class="small text-body-secondary mt-3 mb-1">Tomcat is a Java application runtime of its own, separate from the web server. A web server reaches it as a reverse proxy: create a website of the <em>reverse proxy</em> kind and point it at Tomcat's connector.</p>
         <?php if (!empty($tomcat['proxy_target'])): ?><p class="small mb-1">Connector found: <code><?= e((string) $tomcat['proxy_target']) ?></code></p>
         <?php elseif (!empty($tomcat['installed'])): ?><p class="small mb-1 text-body-secondary">No Java listener was found on port 8080 or 8081<?= empty($tomcat['listeners_known']) ? ' (the listening sockets could not be read)' : '' ?>.</p><?php endif; ?>
-        <p class="small text-body-secondary mb-0">NimVor does not install or configure Tomcat in this version: install it with your distribution's packages. Once installed, it can be started and stopped on <a href="<?= e($this->url('services')) ?>">Services</a>.</p>
+        <?php if (empty($tomcat['installed'])): ?>
+            <p class="small text-body-secondary mb-2">NimVor installs Tomcat from your distribution's packages and sets its connectors to listen on 127.0.0.1 only, so it is reachable through the web server and nowhere else.</p>
+            <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.webserver.tomcat.install')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-download me-1"></i>Install Tomcat</button></form><?php endif; ?>
+        <?php else: ?>
+            <p class="small text-body-secondary mb-0">Start and stop it on <a href="<?= e($this->url('services')) ?>">Services</a>. NimVor only changes the connector addresses in <code>server.xml</code>; the rest of Tomcat's configuration is yours.</p>
+        <?php endif; ?>
     </div></div>
     <?php endif; ?>
 </div>

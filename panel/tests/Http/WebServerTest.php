@@ -148,14 +148,29 @@ final class WebServerTest extends HttpTestCase
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
         self::assertStringContainsString('Tomcat is reachable from other hosts on port 8080', $page);
-        self::assertStringContainsString('NimVor does not change Tomcat', $page);
+        self::assertStringContainsString('Listen on 127.0.0.1 only', $page);
+        self::assertStringContainsString('/server/web-server/tomcat/restrict', $page);
     }
 
     public function testTomcatNotInstalledIsSaidPlainly(): void
     {
         $this->agent->succeed('tomcat.status', ['installed' => false, 'running' => false, 'unit' => '', 'ports' => [], 'exposed' => false, 'exposed_ports' => [], 'listeners_known' => true]);
         $this->login('admin');
-        self::assertStringContainsString('Not installed', $this->request('GET', '/server/web-server')->body());
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Not installed', $page);
+        self::assertStringContainsString('/server/web-server/tomcat/install', $page);
+    }
+
+    public function testInstallingAndRestrictingTomcatCallTheAgentAndAreAudited(): void
+    {
+        $this->agent->succeed('tomcat.install', ['job_id' => 'job-1']);
+        $this->agent->succeed('tomcat.restrict_to_loopback', ['changed' => true]);
+        $this->login('admin');
+        $this->post('/server/web-server/tomcat/install');
+        self::assertNotNull($this->lastCall('tomcat.install'));
+        $this->post('/server/web-server/tomcat/restrict');
+        self::assertNotNull($this->lastCall('tomcat.restrict_to_loopback'));
+        self::assertStringContainsString('listens on 127.0.0.1 only', (string) $this->flash('success'));
     }
 
     public function testThePreviewShowsWhatCannotBeTranslatedAndWritesNothing(): void
