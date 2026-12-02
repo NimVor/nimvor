@@ -181,6 +181,15 @@ func (s Stream) config(env *host.Env, hostname string) string {
 	return b.String()
 }
 
+// command is the program's command line: Icecast takes its configuration file with -c (without it, it prints its
+// usage and exits); SHOUTcast takes the file as its only argument.
+func (s Stream) command(prog string) string {
+	if s.Kind == Shoutcast {
+		return prog + " " + s.confPath()
+	}
+	return prog + " -c " + s.confPath()
+}
+
 // unit renders the systemd unit; slice is the account's resource-limit slice ("" when it has none).
 func (s Stream) unit(prog, slice string) string {
 	var b strings.Builder
@@ -189,7 +198,7 @@ func (s Stream) unit(prog, slice string) string {
 		label = "SHOUTcast"
 	}
 	fmt.Fprintf(&b, "# Managed by NimVor. Do not edit.\n[Unit]\nDescription=NimVor %s stream %s (%s)\nAfter=network.target\nStartLimitIntervalSec=60\nStartLimitBurst=10\n\n", label, s.ID, s.User)
-	fmt.Fprintf(&b, "[Service]\nType=simple\nUser=%s\nGroup=%s\nExecStart=%s %s\nRestart=on-failure\nRestartSec=5s\n", s.User, s.User, prog, s.confPath())
+	fmt.Fprintf(&b, "[Service]\nType=simple\nUser=%s\nGroup=%s\nExecStart=%s\nRestart=on-failure\nRestartSec=5s\n", s.User, s.User, s.command(prog))
 	b.WriteString("NoNewPrivileges=yes\nPrivateTmp=yes\nProtectSystem=full\nProtectHome=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nLockPersonality=yes\nUMask=0027\n")
 	fmt.Fprintf(&b, "ReadWritePaths=%s\n", s.runDir())
 	if slice != "" {

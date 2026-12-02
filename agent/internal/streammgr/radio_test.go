@@ -282,3 +282,22 @@ func TestAStreamThatStartsAndExitsIsReportedWithItsLog(t *testing.T) {
 		t.Errorf("the failed stream is still listed: %v", status["streams"])
 	}
 }
+
+func TestAnOutOfDateServiceFileIsRewrittenOnStart(t *testing.T) {
+	h, r := setup(t)
+	h.Env.Cfg.SimulateCommands = true
+	res, _ := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "Old"})
+	id := res["id"].(string)
+	unitPath := filepath.Join(h.Base, "etc/systemd/system/nimvor-stream-"+id+".service")
+	// What an earlier version wrote: no -c.
+	old := strings.Replace(h.Read("/etc/systemd/system/nimvor-stream-"+id+".service"), "icecast2 -c ", "icecast2 ", 1)
+	if err := os.WriteFile(unitPath, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, r, "streams.control", map[string]any{"id": id, "action": "restart"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := h.Read("/etc/systemd/system/nimvor-stream-" + id + ".service"); !strings.Contains(got, "ExecStart=/usr/bin/icecast2 -c /etc/nimvor-streams/"+id+".xml") {
+		t.Errorf("not rewritten:\n%s", got)
+	}
+}

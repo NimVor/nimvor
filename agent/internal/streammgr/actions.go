@@ -271,6 +271,12 @@ func Register(r *actions.Registry, env *host.Env) {
 		if err != nil {
 			return nil, err
 		}
+		if in.Action != "stop" {
+			// A service file written by an earlier version is brought up to date first.
+			if err := refreshUnit(ctx, env, s); err != nil {
+				return nil, actions.Failed("The stream's service file could not be updated.", err.Error())
+			}
+		}
 		switch in.Action {
 		case "start":
 			if err := env.Systemctl(ctx, "enable", s.Unit()); err != nil {
@@ -448,4 +454,23 @@ func unitState(ctx context.Context, env *host.Env, s Stream) string {
 		b.WriteString("Last lines of its log:\n" + strings.TrimSpace(host.Output(out)))
 	}
 	return b.String()
+}
+
+// refreshUnit rewrites the stream's service file when it differs from what this version would write, and tells systemd.
+func refreshUnit(ctx context.Context, env *host.Env, s Stream) error {
+	prog := s.program(env)
+	if prog == "" {
+		return nil // the program is gone: starting says so
+	}
+	want := s.unit(prog, env.AccountSlice(s.User))
+	path := filepathJoin(env.M.UnitDir, s.Unit())
+	if b, err := env.Root.ReadFile(path); err == nil && string(b) == want {
+		return nil
+	}
+	set := env.Changes("stream-unit-" + s.ID)
+	set.Write(path, []byte(want), 0o644, agentfs.RootOwner)
+	if _, err := set.Apply(); err != nil {
+		return err
+	}
+	return env.DaemonReload(ctx)
 }
