@@ -54,7 +54,7 @@ final class WebServerTest extends HttpTestCase
         $page = $this->request('GET', '/server/web-server')->body();
         self::assertStringContainsString('Switching to Apache or OpenLiteSpeed is not available in this version', $page);
         $from = (int) strpos($page, 'id="ws-tab-overview"');
-        $tabs = substr($page, $from, (int) strpos($page, 'id="ws-tab-logs"') - $from + 600);
+        $tabs = substr($page, $from, (int) strpos($page, 'id="ws-tab-engines"') - $from);
         self::assertStringNotContainsString('<form', $tabs, 'the page offers no action');
         self::assertSame(0, $this->calls('services.control') + $this->calls('nginx.reload'));
     }
@@ -141,5 +141,50 @@ final class WebServerTest extends HttpTestCase
         $this->agent->succeed('tomcat.status', ['installed' => false, 'running' => false, 'unit' => '', 'ports' => [], 'exposed' => false, 'exposed_ports' => [], 'listeners_known' => true]);
         $this->login('admin');
         self::assertStringContainsString('Not installed', $this->request('GET', '/server/web-server')->body());
+    }
+
+    public function testThePreviewShowsWhatCannotBeTranslatedAndWritesNothing(): void
+    {
+        $db = $this->app->container->get(\NimVor\Database\Connection::class);
+        $now = '2026-01-01';
+        $db->run("INSERT INTO websites (server_id, domain, system_user, root, document_root, kind, php_version, created_at, updated_at) VALUES (1, 'shop.test', 'shop', '/var/www/shop.test', '/var/www/shop.test/public', 'php', '8.3', ?, ?)", [$now, $now]);
+        $this->agent->succeed('sites.apache_preview', ['previews' => [[
+            'domain' => 'shop.test', 'modules' => ['proxy_fcgi', 'rewrite'], 'conf' => "<VirtualHost *:80>\n    ServerName shop.test\n</VirtualHost>\n",
+            'findings' => [
+                ['domain' => 'shop.test', 'feature' => 'Page cache', 'level' => 'unsupported', 'message' => 'Nginx page cache has no Apache equivalent.'],
+                ['domain' => 'shop.test', 'feature' => 'TLS settings', 'level' => 'review', 'message' => 'Check Apache TLS.'],
+            ],
+        ]]]);
+        $this->login('admin');
+        $r = $this->post('/server/web-server/preview');
+        self::assertSame(200, $r->status());
+        $page = $r->body();
+        self::assertStringContainsString('1</strong> website previewed', $page);
+        self::assertStringContainsString('1</strong> setting that would be lost', $page);
+        self::assertStringContainsString('Page cache:', $page);
+        self::assertStringContainsString('Not translated', $page);
+        self::assertStringContainsString('&lt;VirtualHost *:80&gt;', $page);
+        self::assertStringContainsString('Switching the web server is not available', $page);
+        $sent = $this->lastCall('sites.apache_preview');
+        self::assertSame('shop.test', $sent['sites'][0]['domain']);
+        self::assertSame(0, $this->calls('sites.apply') + $this->calls('services.control') + $this->calls('nginx.reload'), 'a preview changes nothing');
+    }
+
+    public function testACustomerCannotAskForAPreview(): void
+    {
+        $this->login('cust');
+        self::assertContains($this->post('/server/web-server/preview')->status(), [302, 403]);
+        self::assertSame(0, $this->calls('sites.apache_preview'));
+    }
+
+    public function testAnAgentThatDoesNotKnowThePreviewIsSaidPlainly(): void
+    {
+        $db = $this->app->container->get(\NimVor\Database\Connection::class);
+        $db->run("INSERT INTO websites (server_id, domain, system_user, root, document_root, kind, php_version, created_at, updated_at) VALUES (1, 'shop.test', 'shop', '/var/www/shop.test', '/var/www/shop.test/public', 'php', '8.3', '2026-01-01', '2026-01-01')");
+        $this->agent->fail('sites.apache_preview', 404, 'not_found', 'unknown action');
+        $this->login('admin');
+        $r = $this->post('/server/web-server/preview');
+        self::assertDoesNotMatchRegularExpression('#<\/strong> websites? previewed#', $r->body());
+        self::assertSame(0, $this->calls('sites.apply'));
     }
 }

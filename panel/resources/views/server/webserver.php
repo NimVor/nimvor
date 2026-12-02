@@ -7,10 +7,14 @@
  * @var \NimVor\View\View $this
  * @var array<string, mixed>|null $status
  * @var array<string, mixed>|null $tomcat
+ * @var array{sites: list<array<string, mixed>>}|null $preview the Apache preview just asked for
  * @var list<array{domain: string, kind: string, runtime: string, detail: string}> $runtimes
  */
 $status = is_array($status ?? null) ? $status : null;
 $tomcat = is_array($tomcat ?? null) ? $tomcat : null;
+$preview = is_array($preview ?? null) ? $preview : null;
+$canManage = $this->can(\NimVor\Security\Permissions::SERVER_MANAGE);
+$levels = ['invalid' => ['danger', 'Invalid'], 'unsupported' => ['danger', 'Not translated'], 'changed' => ['warning', 'Changed'], 'review' => ['info', 'Review']];
 $engines = [];
 foreach ((array) ($status['engines'] ?? []) as $e) {
     $engines[(string) $e['id']] = (array) $e;
@@ -35,15 +39,16 @@ $owner = static function (int $port) use ($listeners): ?array {
 <?php else: ?>
 <div data-nim-hash-tabs>
 <div class="nim-subtabs" role="tablist">
-    <button class="active" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-overview" aria-controls="ws-tab-overview" aria-selected="true"><i class="bi bi-speedometer2 me-1"></i>Overview</button>
+    <button class="<?= $preview === null ? 'active' : '' ?>" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-overview" aria-controls="ws-tab-overview" aria-selected="<?= $preview === null ? 'true' : 'false' ?>"><i class="bi bi-speedometer2 me-1"></i>Overview</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-engines" aria-controls="ws-tab-engines" aria-selected="false"><i class="bi bi-hdd-network me-1"></i>Engines</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-websites" aria-controls="ws-tab-websites" aria-selected="false"><i class="bi bi-globe me-1"></i>Websites <span class="badge text-bg-light"><?= count($runtimes) ?></span></button>
+    <button class="<?= $preview !== null ? 'active' : '' ?>" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-migration" aria-controls="ws-tab-migration" aria-selected="<?= $preview !== null ? 'true' : 'false' ?>"><i class="bi bi-arrow-left-right me-1"></i>Migration preview</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-java" aria-controls="ws-tab-java" aria-selected="false"><i class="bi bi-cup-hot me-1"></i>Java (Tomcat)</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#ws-tab-logs" aria-controls="ws-tab-logs" aria-selected="false"><i class="bi bi-journal-text me-1"></i>Logs</button>
 </div>
 <div class="tab-content">
 
-<div class="tab-pane fade show active" id="ws-tab-overview" role="tabpanel">
+<div class="tab-pane fade <?= $preview === null ? 'show active' : '' ?>" id="ws-tab-overview" role="tabpanel">
     <?php foreach ($conflicts as $c): ?>
         <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) $c) ?> Only one web server may own ports 80 and 443 on an address; NimVor will not start Nginx while another web server holds them.</div>
     <?php endforeach; ?>
@@ -118,6 +123,33 @@ $owner = static function (int $port) use ($listeners): ?array {
         </tbody>
     </table></div></div>
     <p class="small text-body-secondary mt-2 mb-0">Every website is served by the active web server. PHP websites run on PHP-FPM through a Unix socket, one pool per website; reverse-proxy websites forward to the address shown.</p>
+</div>
+
+<div class="tab-pane fade <?= $preview !== null ? 'show active' : '' ?>" id="ws-tab-migration" role="tabpanel">
+    <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>This shows what each website's configuration would look like on <strong>Apache HTTP Server</strong> (Event MPM, PHP through PHP-FPM with <code>proxy_fcgi</code>) and which Nginx settings cannot be carried over. It is a preview only: nothing is written, installed or switched, and your websites keep running on Nginx. Switching the web server is not available in this version.</div>
+    <?php if ($canManage): ?>
+        <form method="post" action="<?= e($this->url('server.webserver.preview')) ?>" data-nim-busy class="mb-3"><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-eye me-1"></i><?= $preview === null ? 'Preview the Apache translation' : 'Preview again' ?></button></form>
+    <?php endif; ?>
+    <?php if ($preview !== null): $list = (array) $preview['sites']; $bad = 0; foreach ($list as $p) { foreach ((array) $p['findings'] as $f) { if (in_array($f['level'], ['unsupported', 'invalid'], true)) { $bad++; } } } ?>
+        <p class="small mb-2"><strong><?= count($list) ?></strong> website<?= count($list) === 1 ? '' : 's' ?> previewed<?= $bad > 0 ? ', <strong class="text-danger">' . $bad . '</strong> setting' . ($bad === 1 ? '' : 's') . ' that would be lost' : ', nothing that would be lost' ?>.</p>
+        <?php foreach ($list as $p): $fs = (array) $p['findings']; ?>
+            <div class="card mb-3"><div class="card-header d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold"><?= e((string) $p['domain']) ?></span>
+                <?php if ($p['conf'] === ''): ?><span class="badge text-bg-danger">Cannot be translated</span><?php endif; ?></div>
+            <div class="card-body">
+                <?php if ($fs === []): ?><p class="small text-body-secondary mb-2">Everything this website uses can be translated.</p><?php endif; ?>
+                <?php foreach ($fs as $f): [$cls, $label] = $levels[$f['level']] ?? ['secondary', (string) $f['level']]; ?>
+                    <div class="small mb-1"><span class="badge text-bg-<?= e($cls) ?> me-1"><?= e($label) ?></span><strong><?= e((string) $f['feature']) ?>:</strong> <?= e((string) $f['message']) ?></div>
+                <?php endforeach; ?>
+                <?php if ($p['conf'] !== ''): ?>
+                    <details class="mt-2"><summary class="small">Apache virtual host and modules</summary>
+                        <p class="small text-body-secondary mt-2 mb-1">Modules needed: <code><?= e(implode(', ', array_map('strval', (array) $p['modules']))) ?></code></p>
+                        <pre class="nim-pre small mb-0"><?= e((string) $p['conf']) ?></pre>
+                    </details>
+                <?php endif; ?>
+            </div></div>
+        <?php endforeach; ?>
+        <?php if ($list === []): ?><p class="text-body-secondary">There are no websites to preview.</p><?php endif; ?>
+    <?php endif; ?>
 </div>
 
 <div class="tab-pane fade" id="ws-tab-java" role="tabpanel">

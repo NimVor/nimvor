@@ -32,6 +32,9 @@ type Layout struct {
 	// ProtectInclude is the website's protection include (password,
 	// hotlink, WordPress rules; a glob that matches nothing without any).
 	ProtectInclude string
+	// ModSecActive and ProtectActive say whether those two includes match a file (the website has ModSecurity rules or
+	// protection). Only the Apache preview reads them: it must report what it cannot translate.
+	ModSecActive, ProtectActive bool
 	// BrotliModule is true while the Nginx Brotli module is loaded: "brotli off;" is only written then (it is an
 	// unknown directive otherwise).
 	BrotliModule bool

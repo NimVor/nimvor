@@ -11,6 +11,7 @@ use NimVor\Http\Response;
 use NimVor\Http\Session\SessionInterface;
 use NimVor\Repositories\WebsiteRepository;
 use NimVor\Services\ServerContext;
+use NimVor\Services\WebsiteService;
 use NimVor\View\View;
 
 /**
@@ -31,7 +32,7 @@ final class WebServerController extends Controller
         parent::__construct($view, $session);
     }
 
-    public function index(Request $request): Response
+    public function index(Request $request, ?array $preview = null): Response
     {
         $status = null;
         try {
@@ -47,8 +48,33 @@ final class WebServerController extends Controller
         return $this->render('server/webserver', [
             'status' => $status,
             'tomcat' => $tomcat,
+            'preview' => $preview,
             'runtimes' => $this->runtimes($this->user($request)),
         ]);
+    }
+
+    /**
+     * Previews the Apache virtual hosts the websites would get, with what cannot be translated. Read-only: the agent
+     * renders text and writes nothing, and nothing is stored.
+     */
+    public function preview(Request $request): Response
+    {
+        $specs = [];
+        foreach ($this->sites->all($this->server->id(), $this->user($request)) as $site) {
+            $specs[] = WebsiteService::spec($site, false);
+        }
+        $previews = [];
+        try {
+            foreach (array_chunk($specs, 100) as $chunk) {
+                $res = (array) json_decode((string) json_encode($this->agent->call('sites.apache_preview', ['sites' => $chunk], 60)), true);
+                foreach ((array) ($res['previews'] ?? []) as $p) {
+                    $previews[] = (array) $p;
+                }
+            }
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure('/server/web-server', $e);
+        }
+        return $this->index($request, ['sites' => $previews]);
     }
 
     /**

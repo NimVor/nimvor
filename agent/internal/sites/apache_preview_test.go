@@ -1,0 +1,167 @@
+package sites
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/testhost"
+)
+
+func preview(t *testing.T, h *testhost.Host, s Spec) ApachePreview {
+	t.Helper()
+	m := &Manager{Env: h.Env}
+	ps := m.PreviewApache([]Spec{s})
+	if len(ps) != 1 {
+		t.Fatalf("one preview expected: %+v", ps)
+	}
+	return ps[0]
+}
+
+func findings(p ApachePreview, level string) []string {
+	var out []string
+	for _, f := range p.Findings {
+		if f.Level == level {
+			out = append(out, f.Feature)
+		}
+	}
+	return out
+}
+
+func TestAPHPSiteBecomesAnEventMPMVirtualHostOnItsOwnPHPFPMPool(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.Redirects = []Redirect{{From: "/old.html", To: "/new", Code: 301}}
+	p := preview(t, h, s)
+	for _, want := range []string{
+		"<VirtualHost *:80>", "ServerName new.test", "ServerAlias www.new.test",
+		`SetHandler "proxy:unix:`, "nimvor-new.test.sock|fcgi://localhost\"", "FallbackResource /index.php",
+		"AllowOverride None", "-Indexes +SymLinksIfOwnerMatch", `RedirectMatch 301 "^/old\.html$" "/new"`,
+		`<LocationMatch "/\.(?!well-known)">`, `Header always set X-Content-Type-Options "nosniff"`,
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("conf lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	if strings.Contains(p.Conf, "SSLEngine") {
+		t.Error("an HTTP-only site must not get an SSL virtual host")
+	}
+	if strings.Join(p.Modules, ",") != "alias,headers,mpm_event,proxy,proxy_fcgi,rewrite,setenvif" {
+		t.Errorf("modules: %v", p.Modules)
+	}
+}
+
+func TestHTTPSForcesTheRedirectButKeepsCertificateChecksWorking(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.HTTPS, s.ForceHTTPS, s.HSTS = true, true, true
+	s.CertFile, s.KeyFile = "/etc/letsencrypt/live/new.test/fullchain.pem", "/etc/letsencrypt/live/new.test/privkey.pem"
+	p := preview(t, h, s)
+	for _, want := range []string{
+		"<VirtualHost *:443>", "SSLEngine on", "SSLCertificateFile /etc/letsencrypt/live/new.test/fullchain.pem", "Protocols h2 http/1.1",
+		"RewriteCond %{REQUEST_URI} !^/\\.well-known/acme-challenge/", "RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]",
+		`Header always set Strict-Transport-Security "max-age=31536000"`,
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("conf lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	if !strings.Contains(strings.Join(findings(p, "review"), ","), "TLS settings") {
+		t.Error("the server-wide TLS policy is Nginx's: the preview must say it is not carried over")
+	}
+}
+
+func TestAProxySiteKeepsItsTargetAndWebSockets(t *testing.T) {
+	h := testhost.New(t)
+	s := Spec{Domain: "app.test", User: "app", Kind: "proxy", ProxyPass: "http://127.0.0.1:8080", Enabled: true}
+	p := preview(t, h, s)
+	for _, want := range []string{"ProxyPass / http://127.0.0.1:8080/", "ProxyPassReverse / http://127.0.0.1:8080/", "ProxyPreserveHost On", "RewriteRule ^/?(.*) ws://127.0.0.1:8080/$1 [P,L]"} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("conf lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	if !strings.Contains(strings.Join(p.Modules, ","), "proxy_wstunnel") {
+		t.Errorf("modules: %v", p.Modules)
+	}
+}
+
+func TestNginxOnlySettingsAreReportedNeverDroppedSilently(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.Headers = &HeaderPolicy{Clickjacking: "sameorigin", Referrer: "off", Permissions: "off"}
+	s.Cache = &CachePolicy{StaticTTL: 3600, PageCache: &PageCache{Enabled: true, TTL: 300}}
+	s.Nginx = &NginxTuning{}
+	s.BandwidthExceeded = true
+	p := preview(t, h, s)
+	got := strings.Join(findings(p, "unsupported"), ",")
+	for _, want := range []string{"Security headers", "Browser cache rules", "Page cache", "Nginx tuning", "Bandwidth limit page"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("an unsupported %q must be reported, got %s", want, got)
+		}
+	}
+}
+
+func TestModSecurityAndProtectionRulesAreReportedOnlyWhenTheSiteHasThem(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	if got := findings(preview(t, h, s), "unsupported"); len(got) != 0 {
+		t.Errorf("a plain site has nothing unsupported: %v", got)
+	}
+	m := &Manager{Env: h.Env}
+	l := m.layout(s)
+	l.ModSecActive, l.ProtectActive = true, true
+	got := strings.Join(findings(RenderApache(s, l), "unsupported"), ",")
+	if !strings.Contains(got, "ModSecurity") || !strings.Contains(got, "Website protection") {
+		t.Errorf("rules the site has must be reported: %s", got)
+	}
+}
+
+func TestAnInvalidSiteIsReportedNotSkipped(t *testing.T) {
+	h := testhost.New(t)
+	p := preview(t, h, Spec{Domain: "not a domain", User: "x", Kind: "php"})
+	if len(p.Findings) != 1 || p.Findings[0].Level != "invalid" || p.Conf != "" {
+		t.Errorf("%+v", p)
+	}
+}
+
+func TestThePreviewActionIsReadOnlyAndWritesNothing(t *testing.T) {
+	h := testhost.New(t)
+	r := actions.NewRegistry(true)
+	Register(r, h.Env)
+	a, err := r.Lookup("sites.apache_preview")
+	if err != nil || a.Mutating {
+		t.Fatalf("sites.apache_preview must exist and be read-only: %v", err)
+	}
+	before := snapshot(t, h.Base)
+	body, _ := json.Marshal(map[string]any{"sites": []Spec{spec()}})
+	res, err := a.Handler(context.Background(), body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m, ok := res.(map[string]any); !ok || len(m["previews"].([]ApachePreview)) != 1 {
+		t.Fatalf("result: %#v", res)
+	}
+	if after := snapshot(t, h.Base); after != before {
+		t.Errorf("the preview changed the host:\nbefore %s\nafter  %s", before, after)
+	}
+	if h.Runner.Called("systemctl reload -- nginx.service") || h.Runner.Called("nginx -t") {
+		t.Error("the preview must not reload or test anything")
+	}
+}
+
+// snapshot lists every file under base with its size, so a test can tell nothing was written.
+func snapshot(t *testing.T, base string) string {
+	t.Helper()
+	var b strings.Builder
+	filepath.Walk(base, func(p string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() {
+			b.WriteString(p + ":" + string(rune('0'+info.Size()%10)) + "|")
+		}
+		return nil
+	})
+	return b.String()
+}

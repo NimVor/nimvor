@@ -1495,6 +1495,13 @@ website configuration for**; installations and websites work exactly as before. 
   are **only detected**: NimVor does not install, configure or start them in this version, and no website configuration is ever
   written for them. There is no switch yet.
 - **Websites:** each website, the web server serving it and its runtime (PHP-FPM version, reverse-proxy target or static files).
+- **Migration preview:** *Preview the Apache translation* shows, for every website, the Apache virtual host it would get (Event MPM,
+  PHP through PHP-FPM with `proxy_fcgi` on the website's own socket, redirects, HTTPS with the redirect that leaves certificate checks
+  alone, reverse proxies with WebSocket support) and the modules it needs, and lists what cannot be carried over: the website's own
+  security-header policy, browser-cache rules, page cache, Brotli setting, Nginx tuning, ModSecurity rules, password, hotlink and
+  WordPress protection, the bandwidth-limit page and the response-time log are reported as *Not translated*; the server-wide TLS
+  policy is reported for review. Nothing is dropped silently. The preview only renders text: nothing is written, installed or
+  switched, and your websites keep running on Nginx (agent action `sites.apache_preview`, read-only).
 - **Java (Tomcat):** Tomcat is an application runtime of its own, behind the web server as a reverse proxy. The page shows whether it is
   installed and running, the connector it found (`http://127.0.0.1:8080`) and warns when a connector is reachable from other hosts
   (it should listen on `127.0.0.1` only). Create a website of the reverse-proxy kind that points at the connector to publish an

@@ -1,0 +1,203 @@
+package sites
+
+import (
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// ApacheFinding is one thing the translation of a website to Apache could not carry over exactly. Nothing is dropped
+// silently: every Nginx-specific setting a website uses is reported, with how serious it is.
+//
+//	unsupported: the setting has no translation yet; Apache would serve the website without it.
+//	changed:     translated with a different behaviour; read the message.
+//	review:      translated, but worth a look before switching.
+type ApacheFinding struct {
+	Domain  string `json:"domain"`
+	Feature string `json:"feature"`
+	Level   string `json:"level"`
+	Message string `json:"message"`
+}
+
+// ApachePreview is the translation of one website: the virtual host Apache would use, the modules it needs and the
+// findings. It is only text: rendering it changes nothing on the host.
+type ApachePreview struct {
+	Domain   string          `json:"domain"`
+	Conf     string          `json:"conf"`
+	Modules  []string        `json:"modules"`
+	Findings []ApacheFinding `json:"findings"`
+}
+
+// RenderApache translates a website to an Apache HTTP Server virtual host (Event MPM, PHP through PHP-FPM with
+// mod_proxy_fcgi). All values were validated by Spec.Normalize, so none can break out of a directive.
+func RenderApache(s Spec, l Layout) ApachePreview {
+	p := ApachePreview{Domain: s.Domain, Findings: []ApacheFinding{}}
+	mods := map[string]bool{"mpm_event": true, "alias": true, "headers": true, "rewrite": true}
+	find := func(feature, level, msg string) {
+		p.Findings = append(p.Findings, ApacheFinding{Domain: s.Domain, Feature: feature, Level: level, Message: msg})
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s\n# Website: %s (translated from its Nginx configuration)\n\n", header, s.Domain)
+
+	listen := func(port string) string {
+		addr := "*"
+		if s.IPv4 != "" {
+			addr = s.IPv4
+		}
+		out := fmt.Sprintf("<VirtualHost %s:%s", addr, port)
+		if s.IPv6 != "" {
+			out += fmt.Sprintf(" [%s]:%s", s.IPv6, port)
+		}
+		return out + ">\n"
+	}
+	names := s.Names()
+	head := func() {
+		fmt.Fprintf(&b, "    ServerName %s\n", names[0])
+		if len(names) > 1 {
+			fmt.Fprintf(&b, "    ServerAlias %s\n", strings.Join(names[1:], " "))
+		}
+	}
+	acme := func() {
+		fmt.Fprintf(&b, "    Alias \"/.well-known/acme-challenge/\" \"%s/.well-known/acme-challenge/\"\n", strings.TrimRight(l.ACMERoot, "/"))
+		fmt.Fprintf(&b, "    <Directory \"%s/.well-known/acme-challenge/\">\n        Require all granted\n        AllowOverride None\n        Options None\n    </Directory>\n", strings.TrimRight(l.ACMERoot, "/"))
+	}
+
+	// Port 80: the site itself, or a redirect to HTTPS that leaves certificate checks alone.
+	b.WriteString(listen("80"))
+	head()
+	if s.HTTPS && s.ForceHTTPS {
+		acme()
+		b.WriteString("    RewriteEngine On\n    RewriteCond %{REQUEST_URI} !^/\\.well-known/acme-challenge/\n    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n</VirtualHost>\n")
+	} else {
+		apacheBody(&b, s, l, mods, find)
+		b.WriteString("</VirtualHost>\n")
+	}
+
+	if s.HTTPS {
+		mods["ssl"] = true
+		mods["http2"] = true
+		b.WriteString("\n" + listen("443"))
+		head()
+		fmt.Fprintf(&b, "    SSLEngine on\n    SSLCertificateFile %s\n    SSLCertificateKeyFile %s\n    Protocols h2 http/1.1\n", s.CertFile, s.KeyFile)
+		find("TLS settings", "review", "The server-wide TLS protocol and cipher policy is an Nginx include and is not carried over: Apache uses its own SSL configuration, so check its protocols and ciphers before switching.")
+		switch {
+		case s.Headers != nil:
+			// the customer's header policy is reported below
+		case s.HSTS:
+			b.WriteString("    Header always set Strict-Transport-Security \"max-age=31536000\"\n")
+		}
+		apacheBody(&b, s, l, mods, find)
+		b.WriteString("</VirtualHost>\n")
+	}
+	if l.IPv6 && s.IPv6 == "" {
+		find("IPv6 listeners", "review", "Nginx listens on [::] for this website; the Apache virtual host listens on every address of the ports Apache is configured for.")
+	}
+
+	switch s.Kind {
+	case "php":
+		mods["proxy"], mods["proxy_fcgi"], mods["setenvif"] = true, true, true
+	case "proxy":
+		mods["proxy"], mods["proxy_http"], mods["proxy_wstunnel"] = true, true, true
+	}
+	for m := range mods {
+		p.Modules = append(p.Modules, m)
+	}
+	sort.Strings(p.Modules)
+	p.Conf = b.String()
+	return p
+}
+
+func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find func(feature, level, msg string)) {
+	fmt.Fprintf(b, "    DocumentRoot %s\n", s.DocumentRoot)
+	fmt.Fprintf(b, "    ErrorLog %s\n    CustomLog %s combined\n", filepath.Join(l.LogDir, "error.log"), filepath.Join(l.LogDir, "access.log"))
+	if s.Kind == "php" {
+		b.WriteString("    DirectoryIndex index.php index.html index.htm\n")
+	} else {
+		b.WriteString("    DirectoryIndex index.html index.htm\n")
+	}
+	// Nginx reads no .htaccess and follows a link only when its owner matches: keep both.
+	opts := "-Indexes +SymLinksIfOwnerMatch"
+	if s.Autoindex && s.Kind != "proxy" {
+		opts = "+Indexes +SymLinksIfOwnerMatch"
+	}
+	fmt.Fprintf(b, "    <Directory %s>\n        AllowOverride None\n        Options %s\n        Require all granted\n    </Directory>\n", s.DocumentRoot, opts)
+	if s.ClientMaxBodyMB > 0 {
+		fmt.Fprintf(b, "    LimitRequestBody %d\n", s.ClientMaxBodyMB*1024*1024)
+	}
+	b.WriteString("    Header always set X-Content-Type-Options \"nosniff\"\n")
+	if s.Headers == nil && s.SecurityHeaders {
+		b.WriteString("    Header always set Referrer-Policy \"strict-origin-when-cross-origin\"\n    Header always set X-Frame-Options \"SAMEORIGIN\"\n")
+		b.WriteString("    Header always set Permissions-Policy \"camera=(), microphone=(), geolocation=(), payment=(), usb=()\"\n")
+		if s.HTTPS {
+			b.WriteString("    Header always set Content-Security-Policy \"upgrade-insecure-requests\"\n")
+		}
+	}
+	b.WriteString("    <LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n    </LocationMatch>\n")
+	b.WriteString("    <FilesMatch \"^php\\.ini$\">\n        Require all denied\n    </FilesMatch>\n")
+	apacheAcme(b, l)
+	for _, r := range s.Redirects {
+		fmt.Fprintf(b, "    RedirectMatch %d \"^%s$\" \"%s\"\n", r.Code, regexpQuote(r.From), r.To)
+	}
+	switch s.Kind {
+	case "php":
+		fmt.Fprintf(b, "    <FilesMatch \"\\.php$\">\n        SetHandler \"proxy:unix:%s|fcgi://localhost\"\n    </FilesMatch>\n", l.Socket)
+		b.WriteString("    FallbackResource /index.php\n")
+	case "static":
+		// served from the document root
+	case "proxy":
+		target := strings.TrimRight(s.ProxyPass, "/")
+		fmt.Fprintf(b, "    ProxyPreserveHost On\n    RequestHeader set X-Forwarded-Proto \"expr=%%{REQUEST_SCHEME}\"\n")
+		fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond %%{HTTP:Upgrade} =websocket [NC]\n    RewriteRule ^/?(.*) %s/$1 [P,L]\n", strings.Replace(target, "http://", "ws://", 1))
+		fmt.Fprintf(b, "    ProxyPass / %s/\n    ProxyPassReverse / %s/\n", target, target)
+	}
+
+	// What Nginx does for this website that has no translation: said, never dropped.
+	if s.Headers != nil {
+		find("Security headers", "unsupported", "This website has its own header policy (clickjacking, CSP, referrer, permissions, HSTS). It is not translated yet: Apache would send only X-Content-Type-Options"+hstsNote(s)+".")
+	}
+	if s.Cache != nil && (s.Cache.StaticTTL > 0 || (s.Cache.DynamicMode != "" && s.Cache.DynamicMode != "app") || len(s.Cache.BypassPaths) > 0) {
+		find("Browser cache rules", "unsupported", "The website's browser-cache rules (static lifetime, dynamic mode, bypass paths) are not translated yet; Apache would leave caching to the application.")
+	}
+	if s.Cache != nil && s.Cache.PageCache != nil && s.Cache.PageCache.Enabled {
+		find("Page cache", "unsupported", "Nginx's page cache for PHP pages has no Apache equivalent in NimVor; the website would be slower under load.")
+	}
+	if s.Cache != nil && s.Cache.Brotli != nil {
+		find("Brotli compression", "unsupported", "The per-website Brotli setting is not translated; Apache's compression modules are configured server-wide.")
+	}
+	if s.Nginx != nil {
+		find("Nginx tuning", "unsupported", "The administrator's per-website Nginx tuning (timeouts, buffers, limits) is not translated; Apache's defaults would apply.")
+	}
+	if l.ModSecActive {
+		find("ModSecurity", "unsupported", "ModSecurity rules written for Nginx are not translated: protect the website with Apache's own mod_security setup.")
+	}
+	if l.ProtectActive {
+		find("Website protection", "unsupported", "The website's password, hotlink and WordPress protection rules are Nginx rules and are not translated: the website would be open without them.")
+	}
+	if s.BandwidthExceeded {
+		find("Bandwidth limit page", "unsupported", "The page shown (HTTP 509) when the account has used its monthly transfer is not translated: the website would be served normally.")
+	}
+	if l.Timing {
+		find("Response-time log", "unsupported", "The extra access log with the request time is not translated.")
+	}
+	if s.Kind == "php" {
+		find("PHP-FPM", "review", "PHP stays on the website's own PHP-FPM pool, reached through proxy_fcgi on the same socket; the pool is not changed.")
+	}
+	_ = mods
+}
+
+func hstsNote(s Spec) string {
+	if s.HSTS {
+		return " and HSTS"
+	}
+	return ""
+}
+
+func apacheAcme(b *strings.Builder, l Layout) {
+	root := strings.TrimRight(l.ACMERoot, "/")
+	fmt.Fprintf(b, "    Alias \"/.well-known/acme-challenge/\" \"%s/.well-known/acme-challenge/\"\n", root)
+}
+
+// regexpQuote escapes the characters of a redirect path that mean something in a regular expression. Normalize allows
+// only letters, digits and . _ ~ / - in a path, so only the dot needs it.
+func regexpQuote(p string) string { return strings.ReplaceAll(p, ".", "\\.") }
