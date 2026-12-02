@@ -115,6 +115,31 @@ $owner = static function (int $port) use ($listeners): ?array {
         </div></div></div>
     <?php endforeach; ?>
     </div>
+    <?php $readiness = (array) ($status['readiness'] ?? []); $caps = (array) ($status['capabilities'] ?? []);
+    $sup = ['native' => ['success', 'Native'], 'translated' => ['success', 'Translated'], 'not_translated' => ['warning', 'Not translated yet'], 'not_integrated' => ['secondary', 'Not integrated'], 'not_available' => ['secondary', 'Not available']]; ?>
+    <?php if ($readiness !== []): $metN = count(array_filter($readiness, static fn ($c): bool => !empty(((array) $c)['met']))); ?>
+    <div class="card mt-3"><div class="card-header fw-semibold">Before the web server can be switched: <?= $metN ?> of <?= count($readiness) ?> conditions met</div>
+    <ul class="list-group list-group-flush">
+        <?php foreach ($readiness as $c): $c = (array) $c; ?>
+            <li class="list-group-item small"><i class="bi bi-<?= !empty($c['met']) ? 'check-circle-fill text-success' : 'circle text-body-secondary' ?> me-2"></i><?= e((string) $c['name']) ?><?php if (($c['detail'] ?? '') !== ''): ?> <span class="text-body-secondary">— <?= e((string) $c['detail']) ?></span><?php endif; ?></li>
+        <?php endforeach; ?>
+    </ul>
+    <div class="card-footer small text-body-secondary">Switching stays unavailable until every condition is met, and the switch itself with its automatic rollback is not built yet. Nginx keeps serving everything.</div></div>
+    <?php endif; ?>
+    <?php if ($caps !== []): ?>
+    <div class="card mt-3"><div class="card-header fw-semibold">What each engine does with each feature</div>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+        <thead><tr><th>Feature</th><th>Nginx</th><th>Apache</th><th>OpenLiteSpeed</th></tr></thead>
+        <tbody>
+        <?php foreach ($caps as $c): $c = (array) $c; ?>
+            <tr><td><?= e((string) $c['name']) ?><?php if (($c['note'] ?? '') !== ''): ?><div class="small text-body-secondary"><?= e((string) $c['note']) ?></div><?php endif; ?></td>
+            <?php foreach (['nginx', 'apache', 'openlitespeed'] as $eng): [$cls, $lbl] = $sup[$c[$eng]] ?? ['secondary', (string) $c[$eng]]; ?><td><span class="badge text-bg-<?= e($cls) ?>"><?= e($lbl) ?></span></td><?php endforeach; ?>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+    </table></div>
+    <div class="card-footer small text-body-secondary">Each engine keeps its own syntax and modules: a feature is only listed as translated where NimVor writes the equivalent configuration and tests it. Anything else is reported per website in the migration preview, never dropped silently.</div></div>
+    <?php endif; ?>
 </div>
 
 <div class="tab-pane fade" id="ws-tab-websites" role="tabpanel">

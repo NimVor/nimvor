@@ -1494,6 +1494,12 @@ website configuration for**; installations and websites work exactly as before. 
 - **Engines:** Nginx, Apache HTTP Server and OpenLiteSpeed, each with installed, running, version and memory. Apache and OpenLiteSpeed
   are **only detected**: NimVor does not install, configure or start them in this version, and no website configuration is ever
   written for them. There is no switch yet.
+- **Engines, continued:** below the cards, a checklist of the conditions for switching the web server (Apache installed; its
+  configuration passes its own test; every enabled website translates without losing a setting; NimVor's own site is served
+  by Apache the same way; every staged website answers like it does on Nginx; certificate renewal, webmail/database-tool/stream
+  proxies, protection and real-IP carried over; the Nginx configuration backed up; automatic rollback), and a table of what each
+  engine does with each feature: native, translated, not translated yet, not integrated or not available. The evidence behind
+  the checklist is saved by *Stage* and *Compare with Nginx*. Several conditions are not built yet, so switching stays unavailable.
 - **Websites:** each website, the web server serving it and its runtime (PHP-FPM version, reverse-proxy target or static files).
 - **Migration preview:** *Preview the Apache translation* shows, for every website, the Apache virtual host it would get (Event MPM,
   PHP through PHP-FPM with `proxy_fcgi` on the website's own socket, redirects, HTTPS with the redirect that leaves certificate checks

@@ -1224,7 +1224,7 @@ x-nimvor-actions:
   webserver.apache_install: { mutating: true, description: "Install the Apache program and modules without starting any Apache service (a job). Apache never takes port 80 or 443 from this." }
   webserver.stage_apply: { mutating: true, description: "Write the translated virtual hosts of the given websites into the Apache staging instance (loopback only), validated with the Apache config test and rolled back if refused." }
   webserver.stage_control: { mutating: true, description: "Start, stop or restart the Apache staging instance (loopback only; ports 80 and 443 are never used)." }
-  webserver.stage_probe: { mutating: false, description: "Request each staged website from the Apache staging instance and from Nginx (both on the loopback address) and compare the answers. Read-only." }
+  webserver.stage_probe: { mutating: true, description: "Request each staged website from the Apache staging instance and from Nginx (both on the loopback address) and compare the answers. It changes no website or server setting; it only saves the result for the switch checklist." }
   webserver.stage_remove: { mutating: true, description: "Stop the Apache staging instance and remove its configuration and service file." }
   webserver.stage_status: { mutating: false, description: "The Apache staging instance: whether Apache is installed, whether the websites are staged and the instance runs (loopback only)." }
   webserver.status: { mutating: false, description: "The web servers on this host (Nginx, Apache, OpenLiteSpeed): installed, version, state, resource use, and which one owns ports 80 and 443." }

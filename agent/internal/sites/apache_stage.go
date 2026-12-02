@@ -309,6 +309,24 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 		if panelStaged {
 			n--
 		}
+		lost := 0
+		for _, pv := range previews {
+			for _, f := range pv.Findings {
+				if f.Level == "unsupported" || f.Level == "invalid" {
+					lost++
+				}
+			}
+		}
+		for _, f := range panelFindings {
+			if f.Level == "unsupported" || f.Level == "invalid" {
+				lost++
+			}
+		}
+		webserver.UpdateEvidence(e, func(ev *webserver.Evidence) {
+			ev.StagedAt, ev.Websites, ev.LostSettings, ev.PanelStaged = webserver.Stamp(e), n, lost, panelStaged
+			// What was compared belongs to the previous staging.
+			ev.ProbedAt, ev.ProbeSites, ev.ProbeSame, ev.PanelSame = "", 0, 0, nil
+		})
 		return map[string]any{"staged": n, "panel_staged": panelStaged, "panel_findings": panelFindings, "previews": previews, "status": m.stageStatus(ctx)}, nil
 	}})
 
@@ -358,7 +376,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 		return m.stageStatus(ctx), nil
 	}})
 
-	r.Register(actions.Action{Name: "webserver.stage_probe", Description: "Request each staged website from the Apache staging instance and from Nginx (both on the loopback address) and compare the answers. Read-only.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+	r.Register(actions.Action{Name: "webserver.stage_probe", Mutating: true, Description: "Request each staged website from the Apache staging instance and from Nginx (both on the loopback address) and compare the answers. It changes no website or server setting; it only saves the result for the switch checklist.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domains []string `json:"domains"`
 			Panel   bool     `json:"panel"`
@@ -388,6 +406,12 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			ng := probeSite(ctx, StageAddr+":80", d)
 			rows = append(rows, map[string]any{"domain": d, "apache": ap, "nginx": ng, "same": ap.Error == "" && ng.Error == "" && ap.Status == ng.Status})
 		}
+		same := 0
+		for _, row := range rows {
+			if row["same"] == true {
+				same++
+			}
+		}
 		out := map[string]any{"results": rows}
 		if in.Panel {
 			conf, rerr := e.Root.ReadFile(panelSitePath(e))
@@ -403,7 +427,14 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			}
 			ap := probeTLS(ctx, StageAddr+":"+StagePanel)
 			ng := probeTLS(ctx, StageAddr+":"+strconv.Itoa(ps.Ports[0]))
-			out["panel"] = map[string]any{"apache": ap, "nginx": ng, "same": ap.Error == "" && ng.Error == "" && ap.Status == ng.Status && ap.Location == ng.Location}
+			ps2 := ap.Error == "" && ng.Error == "" && ap.Status == ng.Status && ap.Location == ng.Location
+			out["panel"] = map[string]any{"apache": ap, "nginx": ng, "same": ps2}
+			webserver.UpdateEvidence(e, func(ev *webserver.Evidence) { ev.PanelSame = &ps2 })
+		}
+		if len(rows) > 0 {
+			webserver.UpdateEvidence(e, func(ev *webserver.Evidence) {
+				ev.ProbedAt, ev.ProbeSites, ev.ProbeSame = webserver.Stamp(e), len(rows), same
+			})
 		}
 		return out, nil
 	}})

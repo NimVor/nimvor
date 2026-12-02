@@ -274,6 +274,8 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 		}
 	}
 	out["conflicts"] = dedupe(conflicts)
+	out["capabilities"] = Capabilities
+	out["readiness"] = Readiness(env, installed(env, Engines[1]))
 	return out
 }
 

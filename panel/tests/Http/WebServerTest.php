@@ -36,6 +36,8 @@ final class WebServerTest extends HttpTestCase
     {
         return $over + [
             'default' => 'nginx', 'active' => 'nginx', 'ports' => [80, 443], 'switch_available' => false, 'listeners_known' => true, 'conflicts' => [],
+            'readiness' => [['id' => 'apache_installed', 'name' => 'Apache is installed', 'met' => true, 'detail' => ''], ['id' => 'rollback', 'name' => 'A failed switch restores Nginx', 'met' => false, 'detail' => 'The switch is not built yet.']],
+            'capabilities' => [['id' => 'php', 'name' => 'PHP through PHP-FPM', 'nginx' => 'native', 'apache' => 'translated', 'openlitespeed' => 'not_integrated', 'note' => ''], ['id' => 'dbtools', 'name' => 'phpMyAdmin and Adminer', 'nginx' => 'native', 'apache' => 'not_translated', 'openlitespeed' => 'not_integrated', 'note' => '']],
             'listeners' => [
                 ['port' => 80, 'address' => '0.0.0.0', 'process' => 'nginx', 'pid' => 812, 'engine' => 'nginx'],
                 ['port' => 443, 'address' => '0.0.0.0', 'process' => 'nginx', 'pid' => 812, 'engine' => 'nginx'],
@@ -293,5 +295,18 @@ final class WebServerTest extends HttpTestCase
         self::assertStringContainsString('NimVor panel', $page);
         self::assertStringContainsString('1 of 1 answer the same', $page);
         self::assertTrue($this->lastCall('webserver.stage_probe')['panel']);
+    }
+
+    public function testTheEnginesTabShowsTheSwitchChecklistAndWhatEachEngineDoes(): void
+    {
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('1 of 2 conditions met', $page);
+        self::assertStringContainsString('A failed switch restores Nginx', $page);
+        self::assertStringContainsString('Switching stays unavailable until every condition is met', $page);
+        self::assertStringContainsString('What each engine does with each feature', $page);
+        self::assertStringContainsString('Not translated yet', $page);
+        self::assertStringContainsString('Translated', $page);
+        self::assertStringContainsString('never dropped silently', $page);
     }
 }

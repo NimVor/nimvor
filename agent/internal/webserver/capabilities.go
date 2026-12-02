@@ -1,0 +1,50 @@
+package webserver
+
+// Support says how an engine handles a feature.
+//
+//	native:         the engine does it itself, with its own configuration and modules.
+//	translated:     NimVor writes the equivalent configuration for this engine.
+//	not_translated: NimVor has no translation yet; a website that uses it would lose it on this engine (and the migration
+//	                preview says so, per website).
+//	not_integrated: the engine is not managed by NimVor at all.
+//	not_available:  the engine does not offer it.
+type Support string
+
+const (
+	Native        Support = "native"
+	Translated    Support = "translated"
+	NotTranslated Support = "not_translated"
+	NotIntegrated Support = "not_integrated"
+	NotAvailable  Support = "not_available"
+)
+
+// Capability is one feature and how each engine handles it. The engines differ: nothing here forces a feature of one engine
+// onto another, and a feature without a translation is listed as such instead of being hidden behind a common interface.
+type Capability struct {
+	ID            string  `json:"id"`
+	Name          string  `json:"name"`
+	Nginx         Support `json:"nginx"`
+	Apache        Support `json:"apache"`
+	OpenLiteSpeed Support `json:"openlitespeed"`
+	Note          string  `json:"note"`
+}
+
+// Capabilities is the feature matrix. Update it with the translation: a feature moves from not_translated to translated in
+// the same change that adds the translation and its test.
+var Capabilities = []Capability{
+	{"vhost", "Virtual hosts, aliases, redirects, HTTPS redirect and HSTS", Native, Translated, NotIntegrated, "Previewed and staged; see the migration preview."},
+	{"php", "PHP through PHP-FPM, one pool per website", Native, Translated, NotIntegrated, "Apache reaches the same pool socket with mod_proxy_fcgi. OpenLiteSpeed would use its own LSPHP (LSAPI), which NimVor does not integrate."},
+	{"proxy", "Reverse-proxy websites, WebSocket, Tomcat", Native, Translated, NotIntegrated, "Tomcat runs behind whichever engine is active."},
+	{"panel", "NimVor's own HTTPS site and the web terminal", Native, Translated, NotIntegrated, "Staged and compared on loopback."},
+	{"dbtools", "phpMyAdmin and Adminer", Native, NotTranslated, NotIntegrated, "An Nginx snippet in the panel's site."},
+	{"streams", "Radio stream HTTPS addresses", Native, NotTranslated, NotIntegrated, "An Nginx snippet in the panel's site."},
+	{"webmail", "Webmail and mail host-name sites", Native, NotTranslated, NotIntegrated, ""},
+	{"ssl", "Certificate issue and renewal", Native, NotTranslated, NotIntegrated, "Not yet verified with Apache."},
+	{"modsecurity", "ModSecurity web application firewall", Native, NotTranslated, NotIntegrated, "Nginx loads it as a module; Apache's mod_security2 is configured differently."},
+	{"ratelimit", "Traffic limits, IP/browser/URL lists, country rules", Native, NotTranslated, NotIntegrated, ""},
+	{"protect", "Password, hotlink and WordPress protection", Native, NotTranslated, NotIntegrated, ""},
+	{"realip", "Real visitor address behind a CDN or proxy", Native, NotTranslated, NotIntegrated, "Apache would use mod_remoteip."},
+	{"cache", "Browser-cache rules, page cache, Brotli", Native, NotTranslated, NotIntegrated, ""},
+	{"headers", "Security-header policy (CSP, framing, permissions)", Native, NotTranslated, NotIntegrated, ""},
+	{"htaccess", ".htaccess files", NotAvailable, NotAvailable, NotIntegrated, "NimVor turns them off on Apache (AllowOverride None) so a website behaves as it does on Nginx; Nginx does not read them."},
+}
