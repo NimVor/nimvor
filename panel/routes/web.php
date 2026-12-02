@@ -451,6 +451,15 @@ return static function (Router $r): void {
     $r->post('/redis/flush', [RedisController::class, 'flush'], ['name' => 'redis.flush', 'permission' => P::REDIS_MANAGE]);
     $r->post('/redis/users', [RedisController::class, 'createUser'], ['name' => 'redis.users.store', 'permission' => P::REDIS_MANAGE]);
     $r->post('/redis/users/delete', [RedisController::class, 'deleteUser'], ['name' => 'redis.users.delete', 'permission' => P::REDIS_MANAGE]);
+    $r->get('/streaming', [\NimVor\Http\Controllers\StreamingController::class, 'index'], ['name' => 'streaming', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/icecast/install', [\NimVor\Http\Controllers\StreamingController::class, 'installIcecast'], ['name' => 'streaming.icecast.install', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/shoutcast/install', [\NimVor\Http\Controllers\StreamingController::class, 'installShoutcast'], ['name' => 'streaming.shoutcast.install', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/create', [\NimVor\Http\Controllers\StreamingController::class, 'create'], ['name' => 'streaming.create', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/{id}/control', [\NimVor\Http\Controllers\StreamingController::class, 'control'], ['name' => 'streaming.control', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/{id}/update', [\NimVor\Http\Controllers\StreamingController::class, 'update'], ['name' => 'streaming.update', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/{id}/secrets', [\NimVor\Http\Controllers\StreamingController::class, 'secrets'], ['name' => 'streaming.secrets', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/{id}/firewall', [\NimVor\Http\Controllers\StreamingController::class, 'firewall'], ['name' => 'streaming.firewall', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/{id}/delete', [\NimVor\Http\Controllers\StreamingController::class, 'delete'], ['name' => 'streaming.delete', 'permission' => P::STREAMING_MANAGE]);
     $r->get('/workers', [WorkersController::class, 'index'], ['name' => 'workers', 'permission' => P::WORKERS_MANAGE]);
     $r->get('/ssl', [DiscoveryController::class, 'ssl'], ['name' => 'ssl', 'permission' => P::SSL_VIEW]);
     $r->get('/ssl/hosts', [\NimVor\Http\Controllers\SslCenterController::class, 'hosts'], ['name' => 'ssl.hosts', 'permission' => P::SSL_VIEW]);

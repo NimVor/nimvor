@@ -70,6 +70,7 @@ var Components = map[string]string{
 	"mariadb-client":      "MariaDB command-line client",
 	"imagemagick":         "Image processing",
 	"ffmpeg":              "Audio and video processing (FFmpeg)",
+	"icecast2":            "Icecast streaming server (internet radio)",
 	"libnginx-mod-brotli": "Brotli compression for Nginx",
 	// ModSecurity: the web application firewall and its generic rules.
 	"libnginx-mod-http-modsecurity": "Web application firewall for Nginx (ModSecurity)",

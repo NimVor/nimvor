@@ -43,6 +43,7 @@ final class Permissions
     public const CRON_VIEW = 'cron.view';
     public const CRON_MANAGE = 'cron.manage';
     public const WORKERS_MANAGE = 'workers.manage';
+    public const STREAMING_MANAGE = 'streaming.manage';
     public const DEPLOY_MANAGE = 'deploy.manage';
     public const REDIS_MANAGE = 'redis.manage';
     public const FTP_MANAGE = 'ftp.manage';
@@ -88,6 +89,7 @@ final class Permissions
             self::CRON_VIEW => ['label' => 'View cron jobs', 'group' => 'Hosting'],
             self::CRON_MANAGE => ['label' => 'Manage cron jobs', 'group' => 'Hosting'],
             self::WORKERS_MANAGE => ['label' => 'Manage background workers', 'group' => 'Hosting'],
+            self::STREAMING_MANAGE => ['label' => 'Manage streaming servers (Icecast, SHOUTcast)', 'group' => 'Hosting'],
             self::DEPLOY_MANAGE => ['label' => 'Manage Git deployments', 'group' => 'Hosting'],
             self::REDIS_MANAGE => ['label' => 'Manage Redis and Memcached', 'group' => 'Hosting'],
             self::FTP_MANAGE => ['label' => 'Manage FTP accounts and SFTP access of websites', 'group' => 'Hosting'],
