@@ -206,6 +206,10 @@ final class App
 
         $r->add('GET', '/', [$p, 'home']);
         $r->add('GET', '/features', [$p, 'features']);
+        $r->add('GET', '/features/{slug}', [$p, 'feature']);
+        $r->add('GET', '/services', [$p, 'services']);
+        $r->add('GET', '/services/{slug}', [$p, 'service']);
+        $r->add('GET', '/credits', [$p, 'credits']);
         $r->add('GET', '/get-started', [$p, 'getStarted']);
         $r->add('GET', '/install', [$p, 'installScript']);
         $r->add('GET', '/resources', [$p, 'resources']);

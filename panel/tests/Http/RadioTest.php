@@ -132,7 +132,7 @@ final class RadioTest extends HttpTestCase
     {
         $this->login('admin');
         $page = $this->request('GET', '/streaming')->body();
-        foreach (['My Radio', 'Their Radio', 'Radio services', 'Listeners now', 'Traffic this month', 'Broadcasting now', 'All servers', 'All accounts'] as $want) {
+        foreach (['My Radio', 'Their Radio', 'Radio services', 'Listeners now', 'Traffic this month', 'Broadcasting now', 'All servers', 'All customers'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         // Filters: by account, by status, by search.
@@ -256,6 +256,165 @@ final class RadioTest extends HttpTestCase
         $this->request('GET', '/radio-services');
         $this->request('GET', '/radio-services');
         self::assertSame(1, $this->calls('streams.stats'));
+    }
+
+    public function testTheStationLogoMustBeAnHttpsAddress(): void
+    {
+        $svc = $this->svc();
+        self::assertSame('https://cdn.example.com/a/logo.png?v=2', $svc->normalize(['logo_url' => 'https://cdn.example.com/a/logo.png?v=2'])['logo_url']);
+        foreach (['http://example.com/l.png', 'javascript:alert(1)', 'https://example.com/\"onerror=x', 'https://exa mple.com/l.png', "https://example.com/l.png\n<script>", 'data:image/png;base64,AAAA', '//example.com/l.png'] as $bad) {
+            self::assertSame('', $svc->normalize(['logo_url' => $bad])['logo_url'], $bad);
+        }
+        $this->login('cust');
+        $this->post('/radio-services/' . self::MINE . '/player', ['logo_url' => 'https://cdn.example.com/logo.png', 'show_name' => '1']);
+        $this->session = new \NimVor\Http\Session\ArraySession();
+        $this->app = $this->makeApp();
+        $res = $this->request('GET', '/player/' . self::TOKEN);
+        self::assertStringContainsString('<img class="radio-logo" src="https://cdn.example.com/logo.png"', $res->body());
+        self::assertStringContainsString('img-src \'self\' data: https:', (string) $res->header('Content-Security-Policy'));
+    }
+
+    public function testTrendTodaysTrafficAndPerServerCards(): void
+    {
+        $svc = $this->svc();
+        $at = static fn (int $l, int $bytes): array => [['id' => self::MINE, 'user' => 'a', 'active' => true, 'reachable' => true, 'online' => true, 'listeners' => $l, 'bytes_sent' => $bytes, 'known' => ['online', 'listeners', 'bytes_sent']]];
+        $now = time();
+        // The day before: about 10 listeners; the last 24 hours: about 15 (+50 %).
+        $svc->record($at(10, 0), $now - 100000);
+        $svc->record($at(10, 100), $now - 90000);
+        $svc->record($at(15, 600), $now - 3000);
+        $svc->record($at(15, 1600), $now - 100);
+        self::assertSame(50, $svc->trend(null));
+        self::assertSame(50, $svc->trend('ic'));
+        self::assertNull($svc->trend('sc'), 'nothing to compare for SHOUTcast');
+        self::assertGreaterThanOrEqual(1000, $svc->figures(self::MINE)['today_bytes']); // the last 100 seconds, whatever the time of day
+        $this->login('admin');
+        $page = $this->request('GET', '/streaming')->body();
+        foreach (['Icecast Server', 'SHOUTcast Server', 'Start all', 'Stop all', 'Traffic today', 'Manage streams', 'vs the day before', 'title="Listeners in the last 24 hours'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+    }
+
+    public function testStartAndStopAllStreamsOfAKind(): void
+    {
+        $this->login('admin');
+        $this->post('/streaming/kind/icecast/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+        self::assertSame('Stopped 2 stream(s).', $this->flash('success'));
+        // Streams that already run are left alone when starting.
+        $this->post('/streaming/kind/icecast/control', ['action' => 'start']);
+        self::assertSame(2, $this->calls('streams.control'));
+        self::assertSame('Nothing to start.', $this->flash('success'));
+        $this->post('/streaming/kind/shoutcast/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+        $this->post('/streaming/kind/winamp/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+        $this->switchToCustomer();
+        $this->post('/streaming/kind/icecast/control', ['action' => 'stop']);
+        self::assertSame(2, $this->calls('streams.control'));
+    }
+
+    public function testListenButtonsAppearOnlyForStationsOnAir(): void
+    {
+        $this->login('admin');
+        $page = $this->request('GET', '/streaming')->body();
+        self::assertStringContainsString('data-radio-listen="/radio/' . self::TOKEN . '"', $page);
+        self::assertStringNotContainsString('data-radio-listen="/radio/' . self::OTHER_TOKEN . '"', $page, 'their stream has no broadcaster');
+        self::assertStringContainsString('radio-listen.js', $page);
+        self::assertStringContainsString('data-radio-listen="/radio/' . self::TOKEN . '"', $this->request('GET', '/radio-services/' . self::MINE)->body());
+        // The listener chart is bars, one per hour with samples.
+        self::assertStringContainsString('class="nim-bar"', $this->request('GET', '/radio-services/' . self::MINE)->body());
+    }
+
+    public function testAdministratorsSetExtraMountpoints(): void
+    {
+        $this->login('admin');
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/Rock, /jazz  /rock']);
+        self::assertSame(['id' => self::MINE, 'extra_mounts' => ['/rock', '/jazz']], $this->lastCall('streams.update'));
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/ok, bad path']);
+        self::assertArrayHasKey('extra_mounts', (array) $this->flash('errors'));
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/a,/b,/c,/d,/e']);
+        self::assertArrayHasKey('extra_mounts', (array) $this->flash('errors'));
+        self::assertSame(1, $this->calls('streams.update'));
+        // An empty field removes them.
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '']);
+        self::assertSame(['id' => self::MINE, 'extra_mounts' => []], $this->lastCall('streams.update'));
+        // Customers cannot.
+        $this->switchToCustomer();
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/x']);
+        self::assertSame(2, $this->calls('streams.update'));
+    }
+
+    private function switchToCustomer(): void
+    {
+        $this->session = new \NimVor\Http\Session\ArraySession();
+        $this->app = $this->makeApp();
+        $this->login('cust');
+    }
+
+    private function givePlan(string $username, int $listeners, int $trafficMb): void
+    {
+        $db = $this->app->container->get(Connection::class);
+        $db->run("INSERT INTO plans (name, radio_listeners, radio_traffic_mb, created_at, updated_at) VALUES ('Radio', ?, ?, '2026-01-01', '2026-01-01')", [$listeners, $trafficMb]);
+        $db->run('UPDATE users SET plan_id = ? WHERE username = ?', [$db->lastInsertId(), $username]);
+    }
+
+    public function testThePlansRadioTrafficIsCountedByAccountAndWarnsAt80And100(): void
+    {
+        $this->givePlan('cust', 0, 10); // 10 MB a month
+        $svc = $this->svc();
+        $mb = 1048576;
+        $known = ['online', 'listeners', 'bytes_sent'];
+        $sample = static fn (string $id, string $user, int $bytes): array => [['id' => $id, 'user' => $user, 'active' => true, 'reachable' => true, 'online' => true, 'listeners' => 2, 'peak_listeners' => 0, 'bitrate_kbps' => 0, 'bytes_sent' => $bytes, 'known' => $known]];
+        $now = time();
+        $svc->record($sample(self::MINE, $this->myAccount, 0), $now - 700);
+        $svc->record($sample(self::THEIRS, $this->otherAccount, 0), $now - 700);
+        $svc->record($sample(self::MINE, $this->myAccount, 8 * $mb + 1), $now - 400);       // +8 MB: 80%
+        $svc->record($sample(self::THEIRS, $this->otherAccount, 50 * $mb), $now - 400);     // another customer: not counted
+        self::assertSame(['used' => 8, 'limit' => 10, 'percent' => 80], $svc->quotaOf($this->myAccount));
+        self::assertSame(['used' => 50, 'limit' => 0, 'percent' => 0], $svc->quotaOf($this->otherAccount), 'a customer without a limit has no percentage');
+        self::assertSame(1, $svc->alerts());
+        self::assertSame(0, $svc->alerts(), 'recorded once');
+        $db = $this->app->container->get(Connection::class);
+        self::assertSame('warning', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-quota80:%'"));
+        $svc->record($sample(self::MINE, $this->myAccount, 12 * $mb), $now - 100);          // 12 MB: over
+        self::assertSame(1, $svc->alerts());
+        self::assertSame('error', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-quota100:%'"));
+        // The customer sees their usage against the limit on their page.
+        $this->login('cust');
+        $page = $this->request('GET', '/radio-services/' . self::MINE)->body();
+        self::assertStringContainsString('12 MB', $page);
+        self::assertStringContainsString('120%', $page);
+    }
+
+    public function testAStreamThatStopsOrLosesItsSourceRaisesAnAlert(): void
+    {
+        $svc = $this->svc();
+        $db = $this->app->container->get(Connection::class);
+        $row = static fn (bool $active, bool $online): array => [['id' => self::MINE, 'user' => 'acct', 'active' => $active, 'reachable' => $active, 'online' => $online, 'listeners' => 0, 'known' => ['online', 'listeners']]];
+        $now = time();
+        $svc->record($row(true, true), $now - 600);
+        $svc->record($row(true, false), $now - 300); // lost the broadcaster
+        self::assertSame(1, $svc->alerts());
+        self::assertSame('warning', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-offair:%'"));
+        $svc->record($row(false, false), $now - 10); // stopped
+        self::assertSame(1, $svc->alerts());
+        self::assertSame('error', $db->scalar("SELECT severity FROM notifications WHERE dedupe_key LIKE 'radio-stopped:%'"));
+    }
+
+    public function testThePlansListenerLimitCapsWhatAnAdministratorCanSet(): void
+    {
+        $this->givePlan('cust', 200, 0);
+        $this->login('admin');
+        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'Big', 'max_listeners' => '5000']);
+        self::assertSame('The customer\'s plan allows up to 200 listeners per stream.', ((array) $this->flash('errors'))['max_listeners'] ?? null);
+        self::assertSame(0, $this->calls('streams.create'));
+        $this->agent->succeed('streams.create', ['id' => self::MINE, 'port' => 8100, 'ports' => '8100']);
+        $this->agent->succeed('firewall.allow_ports', ['changed' => false]);
+        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'Fine', 'max_listeners' => '200']);
+        self::assertSame(1, $this->calls('streams.create'));
+        $this->post('/streaming/' . self::MINE . '/update', ['max_listeners' => '201']);
+        self::assertSame(0, $this->calls('streams.update'));
     }
 
     public function testTheLogIsOnlyLoadedOnRequest(): void

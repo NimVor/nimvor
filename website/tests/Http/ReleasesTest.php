@@ -130,6 +130,19 @@ MD;
         self::assertStringNotContainsString('9.9.9', $b);
     }
 
+    public function testEachReleaseIsOneExpandableRowWithReaderFriendlyCategories(): void
+    {
+        $this->feed();
+        $b = $this->get('/resources/releases')->body;
+        self::assertStringContainsString('<details class="rel-details" open>', $b, 'the newest release is open');
+        self::assertSame(1, substr_count($b, '<details class="rel-details" open>'), 'the others start closed');
+        self::assertStringContainsString('New features', $b);
+        self::assertStringContainsString('Bug fixes', $b);
+        self::assertStringContainsString('rel-oneline', $b, 'a one-sentence overview per release');
+        self::assertStringContainsString('1.2.0', $b);
+        self::assertStringContainsString('3 November 2026', $b);
+    }
+
     public function testChangesAreEscaped(): void
     {
         $this->feed();

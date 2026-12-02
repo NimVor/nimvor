@@ -46,7 +46,14 @@ final class FeatureService
         'apps' => ['Application installer', [P::APPS_INSTALL], [], 'Websites'],
         'git' => ['Git deployment', [P::DEPLOY_MANAGE], [], 'Automation'],
         'workers' => ['Workers (background processes)', [P::WORKERS_MANAGE], [], 'Automation'],
-        'radio' => ['Internet radio (streams and player)', [P::RADIO_USE], [], 'Automation'],
+        // Internet radio: what a plan lets a customer do with streams. Seeing their own streams (the page, status and
+        // statistics) is 'radio'; the rest can be turned off one by one. Creating and deleting streams is opt-in.
+        'radio' => ['Radio: see own streams, status and statistics', [P::RADIO_USE], [], 'Radio'],
+        'radio_manage' => ['Radio: change stream settings (name, format, bitrate)', [], ['radio.settings'], 'Radio'],
+        'radio_control' => ['Radio: start, stop and restart streams', [], ['radio.control'], 'Radio'],
+        'radio_connection' => ['Radio: connection details and source password', [], ['radio.secrets'], 'Radio'],
+        'radio_player' => ['Radio: player settings and embed code', [], ['radio.player'], 'Radio'],
+        'radio_create' => ['Radio: create and delete own streams', [], ['radio.create', 'radio.delete'], 'Radio'],
         'redis' => ['Redis', [], ['sites.redis'], 'Caching'],
         'memcached' => ['Memcached', [], ['sites.memcached'], 'Caching'],
         'nodejs' => ['Node.js runtime & settings', [], ['sites.nodejs'], 'Runtimes'],
@@ -75,7 +82,7 @@ final class FeatureService
      * Features that are OFF unless a list opts in (the reverse of the default).
      * They stay off for existing lists and for plans with no feature list.
      */
-    public const DEFAULT_OFF = ['auto_backups', 'type_nodejs', 'type_python', 'type_proxy'];
+    public const DEFAULT_OFF = ['radio_create', 'auto_backups', 'type_nodejs', 'type_python', 'type_proxy'];
 
     /** @var array<int, list<string>> disabled features per user (request cache) */
     private array $cache = [];

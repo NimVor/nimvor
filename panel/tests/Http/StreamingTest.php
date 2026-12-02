@@ -80,8 +80,10 @@ final class StreamingTest extends HttpTestCase
         self::assertSame(['kind' => 'icecast', 'user' => 'radio', 'name' => 'Radio', 'max_listeners' => 75, 'format' => 'mp3', 'bitrate_kbps' => 128], $this->lastCall('streams.create'));
         $this->post('/streaming/create', ['kind' => 'icecast', 'user' => 'radio', 'name' => 'Radio', 'format' => 'aac', 'bitrate_kbps' => '64', 'mount' => '/bad mount']);
         self::assertArrayHasKey('mount', (array) $this->flash('errors'));
-        $this->post('/streaming/create', ['kind' => 'shoutcast', 'user' => 'radio', 'name' => 'SC', 'format' => 'opus']);
+        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => 'radio', 'name' => 'IC', 'format' => 'wav']);
         self::assertArrayHasKey('format', (array) $this->flash('errors'));
+        $this->post('/streaming/create', ['kind' => 'shoutcast', 'user' => 'radio', 'name' => 'SC']);
+        self::assertStringContainsString('not installed', (string) (((array) $this->flash('errors'))['kind'] ?? ''));
         $this->post('/streaming/create', ['kind' => 'icecast', 'user' => 'radio', 'name' => 'Radio', 'format' => 'aac', 'bitrate_kbps' => '64', 'mount' => '/night']);
         self::assertSame(['kind' => 'icecast', 'user' => 'radio', 'name' => 'Radio', 'max_listeners' => 100, 'format' => 'aac', 'bitrate_kbps' => 64, 'mount' => '/night'], $this->lastCall('streams.create'));
         $msg = (string) $this->flash('success');

@@ -6,7 +6,7 @@
  * @var list<array<string, mixed>> $streams
  * @var array<string, int|string> $summary
  * @var array<string, string> $filters
- * @var list<string> $allAccounts
+ * @var array<string, string> $accountChoices
  * @var array<string, mixed>|null $revealed
  */
 $revealed = $revealed ?? null;
@@ -48,8 +48,8 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
         ['broadcast-pin', 'SHOUTcast services', number_format((int) $summary['shoutcast']), (int) $summary['shoutcast_online'] . ' on air'],
         ['snow', 'Icecast services', number_format((int) $summary['icecast']), (int) $summary['icecast_online'] . ' on air'],
         ['record-circle', 'Broadcasting now', number_format((int) $summary['broadcasting']), 'with a source connected'],
-        ['people', 'Listeners now', (int) $summary['listeners_known'] > 0 ? number_format((int) $summary['listeners']) : 'Unavailable', 'across all streams'],
-        ['cloud-arrow-down', 'Traffic this month', (int) $summary['traffic'] > 0 ? format_bytes((int) $summary['traffic']) : 'Unavailable', 'sent to listeners'],
+        ['people', 'Listeners now', (int) $summary['listeners_known'] > 0 ? number_format((int) $summary['listeners']) : 'Unavailable', $summary['listeners_trend'] !== null ? ($summary['listeners_trend'] >= 0 ? '▲ ' : '▼ ') . abs((int) $summary['listeners_trend']) . '% vs the day before' : 'across all streams'],
+        ['cloud-arrow-down', 'Traffic this month', (int) $summary['traffic'] > 0 ? format_bytes((int) $summary['traffic']) : 'Unavailable', (int) $summary['today'] > 0 ? format_bytes((int) $summary['today']) . ' today' : 'sent to listeners'],
     ] as [$icon, $label, $value, $note]): ?>
     <div class="col-6 col-lg-4 col-xl-2"><div class="nim-stat-card"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i><div><div class="nim-stat-label"><?= e($label) ?></div><div class="nim-stat-value"><?= e((string) $value) ?></div><div class="nim-stat-note"><?= e($note) ?></div></div></div></div>
     <?php endforeach; ?>
@@ -74,12 +74,37 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
 <div class="tab-content">
 
 <div class="tab-pane fade show active" id="stream-tab-all" role="tabpanel">
+<div class="row g-3 mb-3">
+    <?php foreach ($kinds as $kind => [$label, $short, $installed]):
+        $count = (int) $summary[$kind]; $trend = $summary[$kind . '_trend'] ?? null; ?>
+    <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+        <div class="d-flex align-items-start justify-content-between gap-2">
+            <div><div class="d-flex align-items-center gap-2"><i class="bi bi-<?= $kind === 'icecast' ? 'snow' : 'broadcast-pin' ?> fs-4 text-primary" aria-hidden="true"></i><h2 class="h5 mb-0"><?= e($short) ?> Server</h2>
+                <?= $installed ? $this->statusBadge('active', 'installed') : $this->statusBadge('inactive', 'not installed') ?></div>
+                <div class="small text-body-secondary"><?= $kind === 'icecast' ? 'Open source streaming server' : 'Internet radio streaming (proprietary)' ?></div></div>
+            <?php if ($trend !== null): ?><span class="badge <?= $trend >= 0 ? 'text-bg-success' : 'text-bg-secondary' ?>" title="Listeners in the last 24 hours compared with the 24 hours before"><i class="bi bi-arrow-<?= $trend >= 0 ? 'up' : 'down' ?>-right" aria-hidden="true"></i> <?= abs($trend) ?>%</span><?php endif; ?>
+        </div>
+        <div class="row text-center my-3 g-2">
+            <div class="col-4"><div class="nim-stat-label">Streams</div><div class="nim-stat-value"><?= $count ?></div></div>
+            <div class="col-4"><div class="nim-stat-label">Listeners now</div><div class="nim-stat-value"><?= $count > 0 ? number_format((int) $summary[$kind . '_listeners']) : '—' ?></div></div>
+            <div class="col-4"><div class="nim-stat-label">Traffic today</div><div class="nim-stat-value"><?= (int) $summary[$kind . '_today'] > 0 ? e(format_bytes((int) $summary[$kind . '_today'])) : '—' ?></div></div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-primary" href="#stream-tab-<?= e($kind) ?>"><?= $installed ? 'Manage streams' : 'Install' ?></a>
+            <?php if ($installed && $count > 0): ?>
+                <form method="post" action="<?= e($this->url('streaming.kind.control', ['kind' => $kind])) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="action" value="start"><button class="btn btn-sm btn-outline-secondary" type="submit">Start all</button></form>
+                <form method="post" action="<?= e($this->url('streaming.kind.control', ['kind' => $kind])) ?>" data-nim-busy data-nim-confirm="Stop every <?= e($short) ?> stream? All their listeners are disconnected."><?= $this->csrfField() ?><input type="hidden" name="action" value="stop"><button class="btn btn-sm btn-outline-danger" type="submit">Stop all</button></form>
+            <?php endif; ?>
+        </div>
+    </div></div></div>
+    <?php endforeach; ?>
+</div>
     <div class="nim-panel mb-3" data-nim-dt>
         <form class="nim-actionbar flex-wrap gap-2" method="get" action="<?= e($this->url('streaming')) ?>">
             <div class="fw-semibold me-auto">All radio streams</div>
             <input class="form-control form-control-sm w-auto" type="search" name="q" value="<?= e($filters['q']) ?>" placeholder="Search stations…" aria-label="Search stations">
             <select class="form-select form-select-sm w-auto" name="kind" aria-label="Server type"><option value="">All servers</option><option value="shoutcast"<?= $filters['kind'] === 'shoutcast' ? ' selected' : '' ?>>SHOUTcast</option><option value="icecast"<?= $filters['kind'] === 'icecast' ? ' selected' : '' ?>>Icecast</option></select>
-            <select class="form-select form-select-sm w-auto" name="account" aria-label="Account"><option value="">All accounts</option><?php foreach ($allAccounts as $a): ?><option value="<?= e($a) ?>"<?= $filters['account'] === $a ? ' selected' : '' ?>><?= e($a) ?></option><?php endforeach; ?></select>
+            <select class="form-select form-select-sm w-auto" name="account" aria-label="Account"><option value="">All customers</option><?php foreach ($accountChoices as $a => $label): ?><option value="<?= e($a) ?>"<?= $filters['account'] === $a ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
             <select class="form-select form-select-sm w-auto" name="state" aria-label="Status"><option value="">All status</option><option value="online"<?= $filters['state'] === 'online' ? ' selected' : '' ?>>On air</option><option value="offline"<?= $filters['state'] === 'offline' ? ' selected' : '' ?>>Not broadcasting</option><option value="stopped"<?= $filters['state'] === 'stopped' ? ' selected' : '' ?>>Stopped</option></select>
             <input type="hidden" name="sort" value="<?= e($filters['sort']) ?>">
             <button class="btn btn-sm btn-outline-secondary" type="submit">Filter</button>
@@ -90,7 +115,7 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
         <?php else: ?>
         <div class="nim-dtable table-responsive">
             <table class="table align-middle">
-                <thead><tr><th>ID</th><th><?= $sortLink('name', 'Station') ?></th><th><?= $sortLink('customer', 'Customer') ?></th><th><?= $sortLink('type', 'Server') ?></th><th>Host</th><th><?= $sortLink('port', 'Port') ?></th><th>Mount</th><th>Format</th><th>Bitrate</th><th><?= $sortLink('listeners', 'Listeners') ?></th><th><?= $sortLink('bandwidth', 'Traffic (month)') ?></th><th>Status</th><th class="text-end">Actions</th></tr></thead>
+                <thead><tr><th>ID</th><th><?= $sortLink('name', 'Station') ?></th><th><?= $sortLink('customer', 'Customer') ?></th><th><?= $sortLink('type', 'Server') ?></th><th>Host</th><th><?= $sortLink('port', 'Port') ?></th><th>Mount</th><th>Format</th><th>Bitrate</th><th><?= $sortLink('listeners', 'Listeners') ?></th><th>Today</th><th><?= $sortLink('bandwidth', 'Traffic (month)') ?></th><th>Status</th><th class="text-end">Actions</th></tr></thead>
                 <tbody>
                 <?php foreach ($streams as $s): $sid = (string) $s['id']; $bit = $s['live_bitrate'] ?? ((int) $s['bitrate_kbps'] > 0 ? (int) $s['bitrate_kbps'] : null); ?>
                     <tr data-nim-row>
@@ -104,9 +129,11 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
                         <td><?= e(strtoupper((string) $s['format'])) ?></td>
                         <td><?= $bit !== null ? (int) $bit . ' kbps' : '<span class="text-body-secondary">—</span>' ?></td>
                         <td><?= $s['listeners'] !== null ? $n($s['listeners']) : $unavailable ?> <span class="text-body-secondary">/ <?= $n($s['max_listeners']) ?></span></td>
+                        <td><?= $s['today_bytes'] !== null ? e(format_bytes((int) $s['today_bytes'])) : $unavailable ?></td>
                         <td><?= $s['month_bytes'] !== null ? e(format_bytes((int) $s['month_bytes'])) : $unavailable ?></td>
                         <td><?= empty($s['active']) ? $this->statusBadge('inactive', 'stopped') : (!empty($s['online']) ? $this->statusBadge('active', 'on air') : $this->statusBadge('warning', 'no source')) ?></td>
                         <td class="text-end text-nowrap">
+                            <?php if (!empty($status['proxy_ready']) && !empty($s['online'])): ?><button class="btn btn-sm btn-outline-primary" type="button" data-radio-listen="<?= e('/radio/' . (string) $s['token']) ?>" data-radio-name="<?= e((string) $s['name']) ?>" aria-label="Listen to <?= e((string) $s['name']) ?>"><i class="bi bi-play-fill" aria-hidden="true"></i></button><?php endif; ?>
                             <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('radio.show', ['id' => $sid])) ?>">Details</a>
                             <?php if (empty($s['active'])): ?>
                                 <form class="d-inline" method="post" action="<?= e($this->url('streaming.control', ['id' => $sid])) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="action" value="start"><button class="btn btn-sm btn-outline-success" type="submit"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start</button></form>
@@ -200,3 +227,4 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
 
 </div>
 </div>
+<script src="<?= e($this->asset('assets/js/radio-listen.js')) ?>"></script>

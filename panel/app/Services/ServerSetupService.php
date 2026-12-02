@@ -84,8 +84,8 @@ final class ServerSetupService
 
     /** Feature lists: name => [description, features turned on]. */
     public const FEATURE_LISTS = [
-        'Hosting' => ['Websites without shell access.', ['php', 'mysql', 'email', 'dns', 'file_manager', 'ssl', 'subdomains', 'ftp', 'cron', 'backups', 'apps', 'git', 'workers', 'radio', 'redis', 'logs', 'stats', 'malware', 'wordpress', 'addon_domains', 'cloudflare', 'firewall', 'memcached', 'mongodb', 'nodejs', 'python', 'site_health', 'site_security', 'site_access', 'web_policy', 'redirects', 'type_php', 'type_static']],
-        'Hosting with SSH' => ['Every feature, the SSH shell included.', ['php', 'mysql', 'email', 'dns', 'file_manager', 'ssl', 'subdomains', 'ftp', 'cron', 'backups', 'apps', 'git', 'workers', 'radio', 'redis', 'logs', 'stats', 'malware', 'wordpress', 'addon_domains', 'cloudflare', 'firewall', 'memcached', 'mongodb', 'nodejs', 'python', 'site_health', 'site_security', 'site_access', 'web_policy', 'redirects', 'type_php', 'type_static', 'ssh']],
+        'Hosting' => ['Websites without shell access.', ['php', 'mysql', 'email', 'dns', 'file_manager', 'ssl', 'subdomains', 'ftp', 'cron', 'backups', 'apps', 'git', 'workers', 'radio', 'radio_manage', 'radio_control', 'radio_connection', 'radio_player', 'redis', 'logs', 'stats', 'malware', 'wordpress', 'addon_domains', 'cloudflare', 'firewall', 'memcached', 'mongodb', 'nodejs', 'python', 'site_health', 'site_security', 'site_access', 'web_policy', 'redirects', 'type_php', 'type_static']],
+        'Hosting with SSH' => ['Every feature, the SSH shell included.', ['php', 'mysql', 'email', 'dns', 'file_manager', 'ssl', 'subdomains', 'ftp', 'cron', 'backups', 'apps', 'git', 'workers', 'radio', 'radio_manage', 'radio_control', 'radio_connection', 'radio_player', 'redis', 'logs', 'stats', 'malware', 'wordpress', 'addon_domains', 'cloudflare', 'firewall', 'memcached', 'mongodb', 'nodejs', 'python', 'site_health', 'site_security', 'site_access', 'web_policy', 'redirects', 'type_php', 'type_static', 'ssh']],
         'Email only' => ['Email, DNS and certificates for a domain; no website tools.', ['email', 'dns', 'ssl', 'backups']],
     ];
 

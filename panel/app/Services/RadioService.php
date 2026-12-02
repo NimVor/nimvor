@@ -27,7 +27,7 @@ final class RadioService
     private const KEEP_DAYS = 62;
 
     public const DEFAULTS = [
-        'title' => '', 'theme' => 'dark', 'width' => '100%', 'height' => 120,
+        'title' => '', 'logo_url' => '', 'theme' => 'dark', 'width' => '100%', 'height' => 120,
         'show_name' => true, 'show_listeners' => true, 'show_bitrate' => true, 'show_volume' => true,
     ];
 
@@ -36,7 +36,65 @@ final class RadioService
         private readonly Connection $db,
         private readonly ServerContext $server,
         private readonly WebsiteRepository $sites,
+        private readonly PlanLimits $limits,
+        private readonly NotificationService $notifications,
     ) {
+    }
+
+    /** Replaces the DNS lookup (tests); receives a host name and returns its IP addresses. @var (\Closure(string): list<string>)|null */
+    public static ?\Closure $resolver = null;
+
+    /** @var array<string, list<string>> */
+    private array $dnsCache = [];
+
+    /** @return list<string> the IPv4 and IPv6 addresses a name resolves to (empty when it does not) */
+    private function addresses(string $host): array
+    {
+        if (self::$resolver !== null) {
+            return (self::$resolver)($host);
+        }
+        if (isset($this->dnsCache[$host])) {
+            return $this->dnsCache[$host];
+        }
+        $out = [];
+        foreach ((@dns_get_record($host, DNS_A | DNS_AAAA) ?: []) as $r) {
+            $ip = (string) ($r['ip'] ?? $r['ipv6'] ?? '');
+            if ($ip !== '') {
+                $out[$ip] = $ip;
+            }
+        }
+        return $this->dnsCache[$host] = array_values($out);
+    }
+
+    /**
+     * How to reach a stream: the host name to hand out (the stream's own domain when its DNS record points at this
+     * server, otherwise the server's host name as a fallback), the port, the mountpoint and the addresses built from them.
+     * "dns" says what was found, so the pages can tell the administrator or customer what record is missing.
+     *
+     * @param array<string, mixed> $stream
+     * @return array{host: string, server_host: string, custom: string, fallback: bool, dns: array{state: string, found: list<string>, expected: list<string>}, port: int, ports: string, mount: string, listen_url: string, https_url: string, player_url: string, source_url: string}
+     */
+    public function connection(array $stream, string $serverHost, string $origin): array
+    {
+        $custom = (string) ($stream['hostname'] ?? '');
+        $dns = ['state' => 'none', 'found' => [], 'expected' => []];
+        $host = $serverHost;
+        if ($custom !== '') {
+            $found = $this->addresses($custom);
+            $expected = $this->addresses($serverHost);
+            $dns = ['state' => $found === [] ? 'missing' : (array_intersect($found, $expected) !== [] ? 'ok' : 'mismatch'), 'found' => $found, 'expected' => $expected];
+            if ($dns['state'] === 'ok') {
+                $host = $custom;
+            }
+        }
+        $mount = (string) $stream['mount'];
+        $port = (int) $stream['port'];
+        return [
+            'host' => $host, 'server_host' => $serverHost, 'custom' => $custom, 'fallback' => $custom !== '' && $host !== $custom, 'dns' => $dns,
+            'port' => $port, 'ports' => (string) ($stream['ports'] ?? (string) $port), 'mount' => $mount,
+            'listen_url' => 'http://' . $host . ':' . $port . $mount, 'https_url' => $origin . '/radio/' . $stream['token'], 'player_url' => $origin . '/player/' . $stream['token'],
+            'source_url' => ($stream['kind'] === 'icecast' ? 'icecast://source:PASSWORD@' . $host . ':' . $port . $mount : $host . ':' . $port),
+        ];
     }
 
     /** @return array<string, mixed>|null the agent's streaming status, or null when it cannot be read */
@@ -117,7 +175,7 @@ final class RadioService
     /** @param list<array<string, mixed>> $streams @return array<string, int|string> */
     public function summary(array $streams): array
     {
-        $sum = ['total' => count($streams), 'shoutcast' => 0, 'icecast' => 0, 'shoutcast_online' => 0, 'icecast_online' => 0, 'running' => 0, 'broadcasting' => 0, 'listeners' => 0, 'traffic' => 0, 'listeners_known' => 0];
+        $sum = ['total' => count($streams), 'shoutcast' => 0, 'icecast' => 0, 'shoutcast_online' => 0, 'icecast_online' => 0, 'today' => 0, 'shoutcast_listeners' => 0, 'icecast_listeners' => 0, 'shoutcast_today' => 0, 'icecast_today' => 0, 'running' => 0, 'broadcasting' => 0, 'listeners' => 0, 'traffic' => 0, 'listeners_known' => 0];
         foreach ($streams as $s) {
             $k = $s['kind'] === 'shoutcast' ? 'shoutcast' : 'icecast';
             $sum[$k]++;
@@ -129,7 +187,13 @@ final class RadioService
                 $sum['listeners_known']++;
             }
             $sum['traffic'] += (int) ($s['month_bytes'] ?? 0);
+            $sum['today'] += (int) ($s['today_bytes'] ?? 0);
+            $sum[$k . '_listeners'] += (int) ($s['listeners'] ?? 0);
+            $sum[$k . '_today'] += (int) ($s['today_bytes'] ?? 0);
         }
+        $sum['listeners_trend'] = $this->trend(null);
+        $sum['shoutcast_trend'] = $this->trend('sc');
+        $sum['icecast_trend'] = $this->trend('ic');
         return $sum;
     }
 
@@ -145,6 +209,7 @@ final class RadioService
         $row = $this->db->fetch('SELECT * FROM radio_samples WHERE server_id = ? AND stream_id = ? ORDER BY sampled_at DESC, id DESC LIMIT 1', [$this->server->id(), $id]);
         $month = $this->db->scalar('SELECT SUM(bytes_delta) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, $this->monthStart()]);
         $peak = $this->db->scalar('SELECT MAX(listeners) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, time() - 86400]);
+        $today = $this->db->scalar('SELECT SUM(bytes_delta) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, (int) strtotime(gmdate('Y-m-d') . ' 00:00:00 UTC')]);
         $since = $this->db->scalar('SELECT MIN(sampled_at) FROM radio_samples WHERE server_id = ? AND stream_id = ? AND sampled_at >= ?', [$this->server->id(), $id, $this->monthStart()]);
         return [
             'sampled_at' => $row ? (int) $row['sampled_at'] : null,
@@ -155,6 +220,7 @@ final class RadioService
             'peak_24h' => $peak !== null && $peak !== false ? (int) $peak : null,
             'live_bitrate' => $row && $row['bitrate'] !== null ? (int) $row['bitrate'] : null,
             'month_bytes' => $month !== null && $month !== false ? (int) $month : null,
+            'today_bytes' => $today !== null && $today !== false ? (int) $today : null,
             'month_since' => $since !== null && $since !== false ? (int) $since : null,
         ];
     }
@@ -207,15 +273,39 @@ final class RadioService
                 $delta = $prev === null || $prev === false ? 0 : ($total >= (int) $prev ? $total - (int) $prev : $total);
             }
             $this->db->run(
-                'INSERT INTO radio_samples (server_id, stream_id, sampled_at, reachable, online, listeners, peak, bitrate, bytes_total, bytes_delta)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+                'INSERT INTO radio_samples (server_id, stream_id, sampled_at, reachable, online, listeners, peak, bitrate, bytes_total, bytes_delta, account, active)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
                 [
                     $sid, $id, $now, !empty($st['reachable']) ? 1 : 0, !empty($st['online']) ? 1 : 0,
                     $has('listeners') ? (int) $st['listeners'] : null, $has('peak_listeners') || $has('peak') ? (int) ($st['peak_listeners'] ?? 0) : null,
                     $has('bitrate') ? (int) $st['bitrate_kbps'] : null, $total, $delta,
+                    preg_match('/^[a-z][a-z0-9_-]{1,30}$/', (string) ($st['user'] ?? '')) ? (string) $st['user'] : '', array_key_exists('active', $st) && !$st['active'] ? 0 : 1,
                 ],
             );
         }
+    }
+
+    /**
+     * How the average number of listeners of the last 24 hours compares with the 24 hours before, in percent (null when
+     * there is nothing to compare). $prefix limits it to 'ic' or 'sc' streams.
+     */
+    public function trend(?string $prefix): ?int
+    {
+        $like = $prefix === null ? '%' : $prefix . '-%';
+        $avg = function (int $from, int $to) use ($like): ?float {
+            $v = $this->db->scalar(
+                'SELECT AVG(t) FROM (SELECT SUM(listeners) AS t FROM radio_samples WHERE server_id = ? AND stream_id LIKE ? AND sampled_at >= ? AND sampled_at < ? AND listeners IS NOT NULL GROUP BY sampled_at)',
+                [$this->server->id(), $like, $from, $to],
+            );
+            return $v === null || $v === false ? null : (float) $v;
+        };
+        $now = time();
+        $current = $avg($now - 86400, $now + 1);
+        $before = $avg($now - 172800, $now - 86400);
+        if ($current === null || $before === null || $before <= 0.0) {
+            return null;
+        }
+        return (int) round(($current - $before) * 100 / $before);
     }
 
     /** One scheduler pass: refresh the figures and drop what is too old. @return list<string> */
@@ -226,9 +316,87 @@ final class RadioService
             return [];
         }
         $ok = $this->refresh(0);
+        try {
+            $this->alerts();
+        } catch (\Throwable) {
+            // an alert that cannot be recorded never fails the pass
+        }
         $this->db->run('DELETE FROM radio_samples WHERE sampled_at < ?', [time() - self::KEEP_DAYS * 86400]);
         $this->db->run('DELETE FROM radio_hits WHERE minute < ?', [intdiv(time(), 60) - 10]);
         return [$ok ? 'radio: ' . count((array) $status['streams']) . ' stream(s) sampled' : 'radio: the streaming servers could not be asked'];
+    }
+
+    /** @return array{owner_id: int|null, website_id: int|null} the customer an account belongs to */
+    private function ownerOf(string $account): array
+    {
+        $row = $this->db->fetch('SELECT id, owner_id FROM websites WHERE server_id = ? AND system_user = ? ORDER BY id LIMIT 1', [$this->server->id(), $account]);
+        return ['owner_id' => $row && $row['owner_id'] !== null ? (int) $row['owner_id'] : null, 'website_id' => $row ? (int) $row['id'] : null];
+    }
+
+    /**
+     * What a customer's radio streams sent this month against the plan, in MB: ['used' => int, 'limit' => int (0 = none), 'percent' => int].
+     *
+     * @return array{used: int, limit: int, percent: int}
+     */
+    public function quotaOf(string $account): array
+    {
+        $owner = $this->ownerOf($account)['owner_id'];
+        if ($owner === null) {
+            return ['used' => 0, 'limit' => 0, 'percent' => 0];
+        }
+        $limit = $this->limits->value($owner, 'radio_traffic_mb');
+        $used = $this->limits->count('radio_traffic_mb', $this->limits->owners($owner));
+        return ['used' => $used, 'limit' => $limit, 'percent' => $limit > 0 ? (int) min(999, round($used * 100 / $limit)) : 0];
+    }
+
+    /** The most listeners the plan of an account's owner allows one stream (0 = no limit). */
+    public function listenerCap(string $account): int
+    {
+        $owner = $this->ownerOf($account)['owner_id'];
+        return $owner === null ? 0 : $this->limits->value($owner, 'radio_listeners');
+    }
+
+    /**
+     * Notifications from the newest samples: a stream that stopped, one that lost its broadcaster, and a plan's monthly
+     * radio traffic reaching 80% and 100%. Each is recorded once per hour (stopped, off air) or month (quota).
+     */
+    public function alerts(): int
+    {
+        $n = 0;
+        $hour = gmdate('YmdH');
+        $accounts = [];
+        foreach ($this->db->fetchAll('SELECT DISTINCT stream_id FROM radio_samples WHERE server_id = ? AND sampled_at > ?', [$this->server->id(), time() - 1800]) as $r) {
+            $id = (string) $r['stream_id'];
+            $rows = $this->db->fetchAll('SELECT online, active, account FROM radio_samples WHERE server_id = ? AND stream_id = ? ORDER BY sampled_at DESC, id DESC LIMIT 2', [$this->server->id(), $id]);
+            if (count($rows) < 2) {
+                continue;
+            }
+            [$cur, $prev] = $rows;
+            $account = (string) $cur['account'];
+            $accounts[$account] = true;
+            $who = $this->ownerOf($account);
+            $opts = ['owner_id' => $who['owner_id'], 'website_id' => $who['website_id'], 'link' => '/radio-services/' . $id];
+            if (!(int) $cur['active'] && (int) $prev['active']) {
+                $n += $this->notifications->notify("radio-stopped:{$id}:{$hour}", 'radio', 'error', 'A radio stream stopped', $opts + ['body' => 'The stream ' . $id . ' is not running. Its listeners were disconnected. Start it from its page.']) !== null ? 1 : 0;
+            } elseif ((int) $cur['active'] && !(int) $cur['online'] && (int) $prev['online']) {
+                $n += $this->notifications->notify("radio-offair:{$id}:{$hour}", 'radio', 'warning', 'A radio station went off air', $opts + ['body' => 'The broadcaster of the stream ' . $id . ' disconnected. The station plays nothing until it connects again.']) !== null ? 1 : 0;
+            }
+        }
+        $month = gmdate('Ym');
+        foreach (array_keys($accounts) as $account) {
+            $q = $this->quotaOf($account);
+            if ($q['limit'] <= 0) {
+                continue;
+            }
+            $who = $this->ownerOf($account);
+            foreach ([100 => 'error', 80 => 'warning'] as $pct => $sev) {
+                if ($q['percent'] >= $pct) {
+                    $n += $this->notifications->notify("radio-quota{$pct}:{$account}:{$month}", 'radio', $sev, $pct >= 100 ? 'Monthly radio traffic used up' : 'Monthly radio traffic at ' . $pct . '%', ['owner_id' => $who['owner_id'], 'website_id' => $who['website_id'], 'link' => '/radio-services', 'body' => sprintf('The radio streams of %s sent %d MB this month, %d%% of the plan\'s %d MB. Streams keep running; ask your hosting provider for a larger plan.', $account, $q['used'], $q['percent'], $q['limit'])]) !== null ? 1 : 0;
+                    break;
+                }
+            }
+        }
+        return $n;
     }
 
     /**
@@ -285,6 +453,9 @@ final class RadioService
         $title = trim((string) ($in['title'] ?? ''));
         $out['title'] = mb_substr(preg_replace('/[\x00-\x1f<>"\'&]/u', '', $title) ?? '', 0, 60);
         $out['theme'] = ($in['theme'] ?? '') === 'light' ? 'light' : 'dark';
+        // A station logo is an https address of an image the owner hosts; anything else is dropped.
+        $logo = trim((string) ($in['logo_url'] ?? ''));
+        $out['logo_url'] = strlen($logo) <= 300 && preg_match('#^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/+@:,;=!$&()*\-]*)?(\?[A-Za-z0-9._~%/+@:,;=!$&()*\-?]*)?$#', $logo) === 1 ? $logo : '';
         $w = trim((string) ($in['width'] ?? '100%'));
         $out['width'] = $w === '100%' || ((ctype_digit($w) && (int) $w >= 200 && (int) $w <= 2000)) ? $w : '100%';
         $h = (int) ($in['height'] ?? 120);
@@ -364,7 +535,7 @@ final class RadioService
             $set = $this->settings((string) $s['id']);
             return [
                 'id' => $s['id'], 'token' => $token, 'name' => (string) $s['name'], 'title' => $set['title'] !== '' ? $set['title'] : (string) $s['name'],
-                'settings' => $set, 'running' => !empty($s['active']), 'online' => $f['online'] && !empty($s['active']),
+                'logo' => (string) $set['logo_url'], 'settings' => $set, 'running' => !empty($s['active']), 'online' => $f['online'] && !empty($s['active']),
                 'listeners' => $set['show_listeners'] ? $f['listeners'] : null,
                 'bitrate' => $set['show_bitrate'] ? ($f['live_bitrate'] ?? ((int) $s['bitrate_kbps'] > 0 ? (int) $s['bitrate_kbps'] : null)) : null,
                 'format' => (string) $s['format'], 'content_type' => ['mp3' => 'audio/mpeg', 'aac' => 'audio/aac', 'ogg' => 'audio/ogg', 'opus' => 'audio/ogg'][(string) $s['format']] ?? 'audio/mpeg',

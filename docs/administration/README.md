@@ -1539,6 +1539,46 @@ and read the last lines of the server's own log (listener addresses are never
 part of it). The maximum number of listeners, the mount and the port are the
 administrator's.
 
+**Plan limits and alerts.** A plan has two radio limits (0 = unlimited): the most
+listeners one stream may allow, which an administrator cannot exceed when they
+create or change a stream for that customer, and the traffic the customer's
+radio streams may send in a month. The customer's stream page shows the traffic
+against the limit as a ring; at 80% and at 100% a notification is raised (once a
+month). The limit warns, it does not stop the streams. Notifications are also
+raised when a stream's service stops and when its broadcaster disconnects (once
+an hour per stream), so a customer finds out without watching the page.
+
+**Host names, ports and plan permissions.** A stream gets a port from 8100 to 8998
+(an administrator may choose one; the range is the only restriction, and NimVor never
+binds a stream to one address, so a broadcaster can connect from outside as well as
+from the server). A stream may have its own host name, such as `radio.example.com`:
+NimVor looks the name up and gives it out in the connection details only when it
+points at this server; otherwise the server's own host name is used and the page
+says which address the name has and which it should have, or that the record is
+missing. The details (host, port, mount, listen and HTTPS addresses, the source
+address without the password) and the DNS and firewall requirements are on the
+stream's page for administrators and customers. A customer may only use a domain or
+subdomain of one of their own websites. What a customer may do is set by the plan:
+the features *Radio: create and delete own streams*, *start, stop and restart*, *change stream settings*,
+*connection details and source password* and *player settings and embed code*, and the limit *Radio: streams*
+(a customer cannot create more than the plan allows). Customers see only streams of
+their own accounts; administrators have everything. Billing, upgrade and support
+links are not part of the streaming pages. Port 8100 and the others stay open for
+broadcasters: the firewall rule is made when a stream is created and removed when
+it is deleted; a firewall at the hosting provider must allow the port too.
+
+**Mountpoints and logos.** An Icecast stream has one main mountpoint, which has the
+HTTPS address and the player, and up to four extra ones (set by the
+administrator) that broadcasters can feed separately; their listeners and
+traffic count for the station. The player can show a station logo: an https
+address of an image the owner hosts (the image is loaded from there by the
+listener's browser).
+
+**Dashboard.** Beside the totals, each server software has a card with its
+number of streams, listeners now, traffic today and how the listeners compare
+with the day before, and *Start all* / *Stop all* for its streams. A *Listen*
+button next to a station that is on air plays it in the panel.
+
 **Figures are real or "Unavailable".** The page reads what the streaming server
 itself reports (Icecast's statistics, SHOUTcast's statistics document). A
 figure a server does not report is shown as *Unavailable*, never as a made-up

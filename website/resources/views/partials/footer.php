@@ -21,6 +21,7 @@
                 <h4>Product</h4>
                 <ul>
                     <li><a href="/features">Features</a></li>
+                    <li><a href="/services">Supported services</a></li>
                     <li><a href="/docs">Documentation</a></li>
                     <li><a href="/api-reference">API reference</a></li>
                     <li><a href="/get-started">Install</a></li>
@@ -43,6 +44,7 @@
                 <ul>
                     <li><a href="/support/contact">Contact us</a></li>
                     <li><a href="/support/privacy">Privacy policy</a></li>
+                    <li><a href="/credits">Credits</a></li>
                     <li><a href="/resources/community">Community &amp; source</a></li>
                     <li><a href="/resources/sponsors">Sponsors</a></li>
                     <li><a href="/docs/security-policy">Report a vulnerability</a></li>

@@ -19,7 +19,11 @@ import (
 // Stats is what a running streaming server says about itself. Fields the server does not report stay at their
 // zero value and Known says which were read, so the panel shows "Unavailable" rather than a made-up number.
 type Stats struct {
-	ID        string `json:"id"`
+	ID string `json:"id"`
+	// User is the account the stream belongs to, and Active whether its service is running: the panel keeps both with
+	// each sample (plan quotas count by account, and a stream that stopped is told apart from one without a source).
+	User      string `json:"user"`
+	Active    bool   `json:"active"`
 	Reachable bool   `json:"reachable"`
 	// Online: a broadcaster is connected to the stream.
 	Online      bool   `json:"online"`
@@ -69,6 +73,20 @@ func get(ctx context.Context, url, user, pass string) ([]byte, error) {
 		return nil, fmt.Errorf("the server answered %s", resp.Status)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+}
+
+// addKnown appends the names that are not in list yet.
+func addKnown(list []string, names ...string) []string {
+	for _, n := range names {
+		have := false
+		for _, l := range list {
+			have = have || l == n
+		}
+		if !have {
+			list = append(list, n)
+		}
+	}
+	return list
 }
 
 func atoi(v string) int { n, _ := strconv.Atoi(strings.TrimSpace(v)); return n }
@@ -146,17 +164,25 @@ func collect(ctx context.Context, s Stream) Stats {
 	st.Reachable = true
 	st.ServerStart = is.ServerStart
 	st.Known = append(st.Known, "online")
+	extra := map[string]bool{}
+	for _, m := range s.ExtraMounts {
+		extra[m] = true
+	}
 	for _, src := range is.Sources {
-		if src.Mount != s.Mount {
-			continue
-		}
-		st.Online = true
-		st.Listeners, st.Peak, st.StreamStart = src.Listeners, src.Peak, src.Start
-		st.BytesSent = src.BytesSent
-		st.Known = append(st.Known, "listeners", "peak_listeners", "bytes_sent")
-		if br := bitrateOf(src.Bitrate, src.AudioInfo); br > 0 {
-			st.Bitrate = br
-			st.Known = append(st.Known, "bitrate")
+		switch {
+		case src.Mount == s.Mount:
+			st.Online = true
+			st.Listeners, st.Peak, st.StreamStart = st.Listeners+src.Listeners, st.Peak+src.Peak, src.Start
+			st.BytesSent += src.BytesSent
+			st.Known = addKnown(st.Known, "listeners", "peak_listeners", "bytes_sent")
+			if br := bitrateOf(src.Bitrate, src.AudioInfo); br > 0 {
+				st.Bitrate = br
+				st.Known = addKnown(st.Known, "bitrate")
+			}
+		case extra[src.Mount]:
+			// Another mountpoint of the same server: its listeners and traffic are the stream's too.
+			st.Listeners, st.Peak, st.BytesSent = st.Listeners+src.Listeners, st.Peak+src.Peak, st.BytesSent+src.BytesSent
+			st.Known = addKnown(st.Known, "listeners", "peak_listeners", "bytes_sent")
 		}
 	}
 	return st
@@ -169,8 +195,9 @@ func registerStats(r *actions.Registry, env *host.Env) {
 		var wg sync.WaitGroup
 		sem := make(chan struct{}, 8)
 		for i, s := range st.Streams {
-			if !env.UnitActive(ctx, s.Unit()) && !env.Cfg.SimulateCommands {
-				out[i] = Stats{ID: s.ID, Known: []string{}, Error: "The stream is stopped."}
+			active := env.UnitActive(ctx, s.Unit()) || env.Cfg.SimulateCommands
+			if !active {
+				out[i] = Stats{ID: s.ID, User: s.User, Known: []string{}, Error: "The stream is stopped."}
 				continue
 			}
 			wg.Add(1)
@@ -179,6 +206,7 @@ func registerStats(r *actions.Registry, env *host.Env) {
 				sem <- struct{}{}
 				defer func() { <-sem }()
 				out[i] = collect(ctx, s)
+				out[i].User, out[i].Active = s.User, true
 			}(i, s)
 		}
 		wg.Wait()

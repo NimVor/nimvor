@@ -458,12 +458,15 @@ return static function (Router $r): void {
     $r->post('/streaming/icecast/install', [\NimVor\Http\Controllers\StreamingController::class, 'installIcecast'], ['name' => 'streaming.icecast.install', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/shoutcast/install', [\NimVor\Http\Controllers\StreamingController::class, 'installShoutcast'], ['name' => 'streaming.shoutcast.install', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/create', [\NimVor\Http\Controllers\StreamingController::class, 'create'], ['name' => 'streaming.create', 'permission' => P::STREAMING_MANAGE]);
+    $r->post('/streaming/kind/{kind}/control', [\NimVor\Http\Controllers\StreamingController::class, 'controlKind'], ['name' => 'streaming.kind.control', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/control', [\NimVor\Http\Controllers\StreamingController::class, 'control'], ['name' => 'streaming.control', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/update', [\NimVor\Http\Controllers\StreamingController::class, 'update'], ['name' => 'streaming.update', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/secrets', [\NimVor\Http\Controllers\StreamingController::class, 'secrets'], ['name' => 'streaming.secrets', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/firewall', [\NimVor\Http\Controllers\StreamingController::class, 'firewall'], ['name' => 'streaming.firewall', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/delete', [\NimVor\Http\Controllers\StreamingController::class, 'delete'], ['name' => 'streaming.delete', 'permission' => P::STREAMING_MANAGE]);
     $r->get('/radio-services', [\NimVor\Http\Controllers\RadioController::class, 'index'], ['name' => 'radio', 'permission' => P::RADIO_USE]);
+    $r->post('/radio-services/create', [\NimVor\Http\Controllers\RadioController::class, 'create'], ['name' => 'radio.create', 'permission' => P::RADIO_USE]);
+    $r->post('/radio-services/{id}/delete', [\NimVor\Http\Controllers\RadioController::class, 'delete'], ['name' => 'radio.delete', 'permission' => P::RADIO_USE]);
     $r->get('/radio-services/{id}', [\NimVor\Http\Controllers\RadioController::class, 'show'], ['name' => 'radio.show', 'permission' => P::RADIO_USE]);
     $r->post('/radio-services/{id}/control', [\NimVor\Http\Controllers\RadioController::class, 'control'], ['name' => 'radio.control', 'permission' => P::RADIO_USE]);
     $r->post('/radio-services/{id}/settings', [\NimVor\Http\Controllers\RadioController::class, 'settings'], ['name' => 'radio.settings', 'permission' => P::RADIO_USE]);

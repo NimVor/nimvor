@@ -101,6 +101,62 @@ final class PageController extends Controller
         return $ctx->render('pages/features', ['latest' => $latest, 'inline' => fn (string $md): string => $this->app->releases->inline($md)]);
     }
 
+    /** @return list<array<string, mixed>> the feature groups, each with its details */
+    private function featureCatalog(): array
+    {
+        $root = dirname(__DIR__, 2);
+        $groups = require $root . '/content/features.php';
+        $details = require $root . '/content/feature-details.php';
+        $out = [];
+        foreach ($groups as [$slug, $icon, $title, $blurb, $items]) {
+            $out[$slug] = ['slug' => $slug, 'icon' => $icon, 'title' => $title, 'blurb' => $blurb, 'items' => $items] + ($details[$slug] ?? ['how' => [], 'benefits' => [], 'options' => [], 'related' => []]);
+        }
+        return $out;
+    }
+
+    /** One feature group's own page. */
+    public function feature(Ctx $ctx, array $params): Response
+    {
+        $all = $this->featureCatalog();
+        $slug = (string) ($params['slug'] ?? '');
+        if (!isset($all[$slug])) {
+            return $this->app->error($ctx, 404);
+        }
+        return $ctx->render('pages/feature', ['feature' => $all[$slug], 'all' => $all]);
+    }
+
+    /** @return array<string, array<string, mixed>> the software NimVor works with, by slug */
+    private function serviceCatalog(): array
+    {
+        $root = dirname(__DIR__, 2);
+        $out = [];
+        foreach ((array) require $root . '/content/services.php' as $svc) {
+            $out[(string) $svc['slug']] = $svc;
+        }
+        return $out;
+    }
+
+    public function services(Ctx $ctx): Response
+    {
+        return $ctx->render('pages/services', ['services' => $this->serviceCatalog()]);
+    }
+
+    public function service(Ctx $ctx, array $params): Response
+    {
+        $all = $this->serviceCatalog();
+        $slug = (string) ($params['slug'] ?? '');
+        if (!isset($all[$slug])) {
+            return $this->app->error($ctx, 404);
+        }
+        return $ctx->render('pages/service', ['service' => $all[$slug], 'all' => $all]);
+    }
+
+    /** Where the icons and logos on the site come from. */
+    public function credits(Ctx $ctx): Response
+    {
+        return $ctx->render('pages/credits', ['credits' => require (dirname(__DIR__, 2)) . '/content/credits.php']);
+    }
+
     public function resources(Ctx $ctx): Response
     {
         return $ctx->render('pages/resources');
@@ -364,7 +420,13 @@ final class PageController extends Controller
     public function sitemap(Ctx $ctx): Response
     {
         $base = (string) $this->app->config['url'];
-        $paths = ['/', '/features', '/get-started', '/resources', '/resources/documentation', '/resources/blog', '/resources/community', '/resources/build-services', '/resources/sponsors', '/resources/videos', '/resources/releases', '/resources/problems', '/resources/stats', '/docs', '/api-reference', '/resources/about', '/reviews', '/support', '/support/contact', '/support/privacy'];
+        $paths = ['/', '/features', '/services', '/credits', '/get-started', '/resources', '/resources/documentation', '/resources/blog', '/resources/community', '/resources/build-services', '/resources/sponsors', '/resources/videos', '/resources/releases', '/resources/problems', '/resources/stats', '/docs', '/api-reference', '/resources/about', '/reviews', '/support', '/support/contact', '/support/privacy'];
+        foreach (array_keys($this->featureCatalog()) as $fs) {
+            $paths[] = '/features/' . $fs;
+        }
+        foreach (array_keys($this->serviceCatalog()) as $ss) {
+            $paths[] = '/services/' . $ss;
+        }
         foreach ($this->posts() as $p) {
             $paths[] = '/resources/blog/' . $p['slug'];
         }

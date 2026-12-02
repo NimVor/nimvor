@@ -7,6 +7,7 @@
         <nav class="nav" id="site-nav" aria-label="Main">
             <a href="/"<?= $path === '/' ? ' aria-current="page"' : '' ?>>Home</a>
             <a href="/features"<?= $v->active('/features') ?>>Features</a>
+            <a href="/services"<?= $v->active('/services') ?>>Services</a>
             <div class="has-menu">
                 <button class="nav-link" type="button" aria-expanded="false" aria-haspopup="true">Resources <?= $v->icon('arrow', 12) ?></button>
                 <div class="menu">

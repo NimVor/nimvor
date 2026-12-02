@@ -94,7 +94,10 @@ func TestCreateIcecastStream(t *testing.T) {
 		t.Errorf("status %v", status)
 	}
 
-	// Second stream: next port pair. A third for the same account is refused.
+	// Second stream: next port pair. With the ceiling at two, a third for the same account is refused.
+	old := MaxPerAccount
+	MaxPerAccount = 2
+	t.Cleanup(func() { MaxPerAccount = old })
 	res2, err := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "Two"})
 	if err != nil || res2["port"].(float64) != PortFirst+2 {
 		t.Fatalf("%v %v", res2, err)
