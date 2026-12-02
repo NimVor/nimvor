@@ -19,7 +19,9 @@ func ApacheSnippet(env *host.Env) string {
 	var b strings.Builder
 	b.WriteString("# Managed by NimVor (streaming). Do not edit: changes are overwritten.\n")
 	for _, s := range streams {
-		fmt.Fprintf(&b, "ProxyPassMatch \"^%s$\" \"http://127.0.0.1:%d%s\" timeout=3600 flushpackets=on\n", s.ProxyPath(), s.Port, s.Mount)
+		// The empty group and its $1 are what stop Apache from appending the visitor's path to the target's: the stream server gets
+		// exactly its mountpoint (and the query string), as Nginx gives it.
+		fmt.Fprintf(&b, "ProxyPassMatch \"^%s()$\" \"http://127.0.0.1:%d%s$1\" timeout=3600 flushpackets=on\n", s.ProxyPath(), s.Port, s.Mount)
 	}
 	return b.String()
 }

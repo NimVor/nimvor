@@ -283,7 +283,7 @@ func TestTheBandwidthPageAndTheResponseTimeLogAreTranslated(t *testing.T) {
 			t.Errorf("lacks %q:\n%s", want, p.Conf)
 		}
 	}
-	if strings.Contains(p.Conf, "FallbackResource") || strings.Contains(p.Conf, "SetHandler") {
+	if strings.Contains(p.Conf, "FallbackResource /index.php") || strings.Contains(p.Conf, "SetHandler") {
 		t.Errorf("nothing but the page is served while the limit is exceeded:\n%s", p.Conf)
 	}
 	if got := strings.Join(findings(p, "unsupported"), ","); got != "" {
@@ -325,5 +325,47 @@ func TestNginxTuningAndTheReadTimeoutsAreTranslated(t *testing.T) {
 	proxy := Spec{Domain: "app.test", User: "app", Kind: "proxy", ProxyPass: "http://127.0.0.1:8080", Enabled: true}
 	if q := preview(t, h, proxy); !strings.Contains(q.Conf, "ProxyTimeout 300\n") {
 		t.Errorf("a proxied website waits 300 seconds like on Nginx:\n%s", q.Conf)
+	}
+}
+
+func TestTheCertificateChallengeFolderIsPermittedAndNeverFallsBackToTheWebsite(t *testing.T) {
+	h := testhost.New(t)
+	p := preview(t, h, spec())
+	for _, want := range []string{
+		`Alias "/.well-known/acme-challenge/" "/var/www/nimvor-acme/.well-known/acme-challenge/"`,
+		`<Directory "/var/www/nimvor-acme/.well-known/acme-challenge/">`, "Require all granted", "FallbackResource disabled", "ForceType text/plain",
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("without %q Apache answers 403 for the challenge (its default refuses every folder that is not a website's), or serves the website for a missing token:\n%s", want, p.Conf)
+		}
+	}
+}
+
+func TestAPHPWebsiteKeepsNginxsPathInfoAndBodyLimit(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.ClientMaxBodyMB = 2
+	p := preview(t, h, s)
+	for _, want := range []string{
+		`ProxyFCGISetEnvIf "-z reqenv('PATH_INFO')" PATH_INFO ""`,
+		"LimitRequestBody 2097152", `RewriteCond expr "%{HTTP:Content-Length} -gt 2097152"`, "RewriteRule ^ - [R=413,L]",
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	st := Spec{Domain: "static.test", User: "st", Kind: "static", ClientMaxBodyMB: 2, Enabled: true, DocumentRoot: "/x"}
+	if q := preview(t, h, st); strings.Contains(q.Conf, "R=413") {
+		t.Errorf("Apache enforces LimitRequestBody itself for static files:\n%s", q.Conf)
+	}
+}
+
+func TestAProxiedApplicationIsToldTheVisitorsAddressLikeOnNginx(t *testing.T) {
+	h := testhost.New(t)
+	p := preview(t, h, Spec{Domain: "app.test", User: "app", Kind: "proxy", ProxyPass: "http://127.0.0.1:8080", Enabled: true})
+	for _, want := range []string{"ProxyPreserveHost On", `RequestHeader set X-Forwarded-Proto "expr=%{REQUEST_SCHEME}"`, `RequestHeader set X-Real-IP "expr=%{REMOTE_ADDR}"`} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("lacks %q:\n%s", want, p.Conf)
+		}
 	}
 }

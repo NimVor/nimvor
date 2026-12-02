@@ -59,12 +59,16 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 		out["main_pid"], out["memory_bytes"] = s.MainPID, s.MemoryBytes
 		break
 	}
-	ls, err := webserver.ListenersOn(ctx, env, ConnectorPorts)
+	// The agent cannot read which process owns a socket, so the connectors are the ones server.xml declares (or Tomcat's usual
+	// ports when it cannot be read) and the address is the one the socket is really bound to, while Tomcat runs.
+	declared, ajp := connectorsOf(env, fmt.Sprint(out["unit"]))
+	ls, err := webserver.ListenersRaw(ctx, env, declared)
 	out["listeners_known"] = err == nil
+	running, _ := out["running"].(bool)
 	var ports, bad []int
 	seen, seenBad := map[int]bool{}, map[int]bool{}
 	for _, l := range ls {
-		if l.Process != "java" {
+		if l.Process != "java" && !running {
 			continue
 		}
 		if !seen[l.Port] {
@@ -85,8 +89,12 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 		bad = []int{}
 	}
 	out["ports"], out["exposed_ports"], out["exposed"] = ports, bad, len(bad) > 0
-	if len(ports) > 0 {
-		out["proxy_target"] = "http://127.0.0.1:" + strconv.Itoa(ports[0])
+	// A website is pointed at an HTTP connector, never at the AJP one.
+	for _, p := range ports {
+		if !ajp[p] {
+			out["proxy_target"] = "http://127.0.0.1:" + strconv.Itoa(p)
+			break
+		}
 	}
 	return out
 }
@@ -138,6 +146,41 @@ func Loopback(conf string) (out string, changed bool, err error) {
 		return "", false, fmt.Errorf("the changed server.xml is not well-formed: %w", err)
 	}
 	return out, changed, nil
+}
+
+var connectorPortRe = regexp.MustCompile(`port\s*=\s*"(\d+)"`)
+
+// connectorsOf are the ports of the Connectors in the unit's server.xml (commented-out ones left out) and which of them speak AJP;
+// Tomcat's usual ports when the file cannot be read.
+func connectorsOf(env *host.Env, unit string) (ports []int, ajp map[int]bool) {
+	ajp = map[int]bool{}
+	dir, ok := configDirs[unit]
+	if !ok {
+		return ConnectorPorts, ajp
+	}
+	b, err := env.Root.ReadFile(filepath.Join(dir, "server.xml"))
+	if err != nil {
+		return ConnectorPorts, ajp
+	}
+	conf := commentRe.ReplaceAllString(string(b), "")
+	seen := map[int]bool{}
+	for _, tag := range connectorRe.FindAllString(conf, -1) {
+		m := connectorPortRe.FindStringSubmatch(tag)
+		if m == nil {
+			continue
+		}
+		n, err := strconv.Atoi(m[1])
+		if err != nil || n <= 0 || n >= 65536 || seen[n] {
+			continue
+		}
+		seen[n] = true
+		ports = append(ports, n)
+		ajp[n] = strings.Contains(strings.ToUpper(tag), "AJP")
+	}
+	if len(ports) == 0 {
+		return ConnectorPorts, ajp
+	}
+	return ports, ajp
 }
 
 func installedUnit(ctx context.Context, env *host.Env) string {

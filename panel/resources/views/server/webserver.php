@@ -60,7 +60,7 @@ $owner = static function (int $port) use ($listeners): ?array {
         <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Apache is the web server and this setting has no Apache translation, so it does not take effect: <?= e((string) $w) ?></div>
     <?php endforeach; ?>
     <?php foreach ($conflicts as $c): ?>
-        <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) $c) ?> Only one web server may own ports 80 and 443 on an address; NimVor will not start Nginx while another web server holds them.</div>
+        <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) $c) ?> Only one web server may own ports 80 and 443 on an address; NimVor will not start a second web server while another one holds them.</div>
     <?php endforeach; ?>
     <div class="card mb-3"><div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-3">
@@ -97,7 +97,7 @@ $owner = static function (int $port) use ($listeners): ?array {
         <?php endforeach; ?>
         </tbody>
     </table></div></div>
-    <div class="alert alert-info small mb-0"><i class="bi bi-info-circle me-1"></i>Switching to Apache or OpenLiteSpeed is not available in this version, so Nginx stays the active web server and no website is touched. Apache and OpenLiteSpeed are only detected on the Engines tab.</div>
+    <div class="alert alert-info small mb-0"><i class="bi bi-info-circle me-1"></i><?php if ($activeId === 'apache'): ?>Apache is the active web server (NimVor's own Apache instance). You can go back to Nginx from the Engines tab; Nginx's configuration is kept.<?php else: ?>Nginx is the active web server. Apache can take over from the Engines tab once every condition there is met, and the switch is undone automatically if Apache does not answer like Nginx. OpenLiteSpeed is only detected.<?php endif; ?></div>
 </div>
 
 <div class="tab-pane fade" id="ws-tab-engines" role="tabpanel">
@@ -114,9 +114,10 @@ $owner = static function (int $port) use ($listeners): ?array {
                 <dt class="col-5">Version</dt><dd class="col-7"><?= ($e['version'] ?? '') !== '' ? e((string) $e['version']) : '<span class="text-body-secondary">—</span>' ?></dd>
                 <dt class="col-5">Service</dt><dd class="col-7"><code><?= e((string) $e['unit']) ?></code></dd>
                 <dt class="col-5">Memory</dt><dd class="col-7"><?= isset($e['memory_bytes']) ? e(format_bytes((int) $e['memory_bytes'])) : '<span class="text-body-secondary">—</span>' ?></dd>
-                <dt class="col-5">Managed by NimVor</dt><dd class="col-7"><?= !empty($e['managed']) ? 'Yes: websites, SSL and PHP-FPM' : 'Not yet: detected only' ?></dd>
+                <dt class="col-5">Managed by NimVor</dt><dd class="col-7"><?php if (!empty($e['managed'])): ?>Yes: websites, SSL and PHP-FPM<?php elseif ($id === 'apache'): ?><?= $id === $activeId ? 'Yes: NimVor\'s own Apache instance' : 'When you switch to it: NimVor\'s own instance' ?><?php else: ?>Not yet: detected only<?php endif; ?></dd>
             </dl>
-            <?php if (empty($e['managed'])): ?><p class="small text-body-secondary mb-0">NimVor does not install, configure or start <?= e((string) $e['name']) ?> in this version, and it never changes a website's configuration for it.</p><?php endif; ?>
+            <?php if ($id === 'apache'): ?><p class="small text-body-secondary mb-0">NimVor runs its own Apache instance (<code>nimvor-apache.service</code>, configuration in <code>/etc/nimvor-apache-live</code>) once you switch to it. The distribution's <code>apache2</code> or <code>httpd</code> service is never started by NimVor.</p>
+            <?php elseif (empty($e['managed'])): ?><p class="small text-body-secondary mb-0">NimVor does not install, configure or start <?= e((string) $e['name']) ?> in this version, and it never changes a website's configuration for it.</p><?php endif; ?>
         </div></div></div>
     <?php endforeach; ?>
     </div>
@@ -172,7 +173,7 @@ $owner = static function (int $port) use ($listeners): ?array {
 </div>
 
 <div class="tab-pane fade <?= $migrationOpen ? 'show active' : '' ?>" id="ws-tab-migration" role="tabpanel">
-    <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>This shows what each website's configuration would look like on <strong>Apache HTTP Server</strong> (Event MPM, PHP through PHP-FPM with <code>proxy_fcgi</code>) and which Nginx settings cannot be carried over. It is a preview only: nothing is written, installed or switched, and your websites keep running on Nginx. Switching the web server is not available in this version.</div>
+    <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>This shows what each website's configuration would look like on <strong>Apache HTTP Server</strong> (Event MPM, PHP through PHP-FPM with <code>proxy_fcgi</code>) and which Nginx settings cannot be carried over. The preview itself only renders text: nothing is written, installed or switched, and your websites keep running on Nginx. The staging instance below checks the translation on this server, and the switch is on the Engines tab.</div>
     <div class="card mb-3"><div class="card-header fw-semibold">Apache staging instance</div><div class="card-body">
         <?php if ($stage === null): ?>
             <p class="small text-body-secondary mb-0">The staging state is not available: the agent did not answer, or it is older than this page expects.</p>

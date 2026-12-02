@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,9 +50,27 @@ LISTEN 0 511 *:80 *:*`)
 	}
 }
 
+// running makes only the given units "active" (the test host answers "active" for every unit otherwise).
+func running(units ...string) func(id string, args []string) (string, error, bool) {
+	return func(id string, args []string) (string, error, bool) {
+		if id == "systemctl" && len(args) > 2 && args[0] == "is-active" {
+			for _, u := range units {
+				if args[len(args)-1] == u {
+					return "active", nil, true
+				}
+			}
+			return "inactive", fmt.Errorf("inactive"), true
+		}
+		return "", nil, false
+	}
+}
+
 func TestStatusNeverMakesAnotherEngineActive(t *testing.T) {
 	h := testhost.New(t)
 	h.Respond = func(id string, args []string) (string, error, bool) {
+		if r, err, ok := running("nginx.service")(id, args); ok {
+			return r, err, ok
+		}
 		if id == "ss" {
 			return `LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("apache2",pid=5,fd=4))`, nil, true
 		}
@@ -131,5 +151,87 @@ func TestCheckStartRefusesWhileAnotherEngineOwnsThePorts(t *testing.T) {
 	}
 	if err := CheckStart(context.Background(), h.Env, "nginx"); err != nil {
 		t.Errorf("unreadable owners must not block: %v", err)
+	}
+}
+
+const unreadableSS = `LISTEN 0 511 0.0.0.0:80 0.0.0.0:*
+LISTEN 0 511 0.0.0.0:443 0.0.0.0:*`
+
+func listenersWith(t *testing.T, units ...string) []Listener {
+	t.Helper()
+	h := testhost.New(t)
+	run := running(units...)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "ss" {
+			return unreadableSS, nil, true
+		}
+		return run(id, args)
+	}
+	ls, err := Listeners(context.Background(), h.Env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ls
+}
+
+func TestWhenTheProcessCannotBeReadTheRunningWebServerOwnsThePorts(t *testing.T) {
+	// The agent runs without the right to inspect other accounts' processes, so ss shows no process on a real server.
+	for _, c := range []struct{ unit, engine string }{{"nginx.service", "nginx"}, {LiveUnit, "apache"}, {"apache2.service", "apache"}} {
+		ls := listenersWith(t, c.unit)
+		if len(ls) != 2 || ls[0].Engine != c.engine || ls[1].Engine != c.engine || !ls[0].Inferred {
+			t.Errorf("%s running: %+v", c.unit, ls)
+		}
+	}
+}
+
+func TestNothingIsGuessedWhenNoWebServerOrSeveralAreRunning(t *testing.T) {
+	for _, units := range [][]string{{}, {"nginx.service", LiveUnit}} {
+		for _, l := range listenersWith(t, units...) {
+			if l.Engine != "" || l.Inferred {
+				t.Errorf("%v running: %+v", units, l)
+			}
+		}
+	}
+	h := testhost.New(t)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "ss" {
+			return unreadableSS, nil, true
+		}
+		return running("nginx.service", LiveUnit)(id, args)
+	}
+	c := Status(context.Background(), h.Env)["conflicts"].([]string)
+	if len(c) != 1 || !strings.Contains(c[0], "Nginx and Apache HTTP Server are running at the same time") {
+		t.Errorf("two running web servers must be reported: %v", c)
+	}
+}
+
+func TestTheActiveEngineIsNeverReportedAsAConflictWithItself(t *testing.T) {
+	h := testhost.New(t)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "ss" {
+			return "LISTEN 0 511 0.0.0.0:80 0.0.0.0:*\nLISTEN 0 511 0.0.0.0:8443 0.0.0.0:*", nil, true
+		}
+		return running(LiveUnit)(id, args)
+	}
+	// Apache is the active engine once it is chosen and its configuration exists.
+	os.MkdirAll(filepath.Join(h.Base, "etc/nimvor-apache-live"), 0o755)
+	os.WriteFile(filepath.Join(h.Base, "etc/nimvor-apache-live/httpd.conf"), []byte("# live\n"), 0o644)
+	if err := SaveState(h.Env, "apache"); err != nil {
+		t.Fatal(err)
+	}
+	c := Status(context.Background(), h.Env)["conflicts"].([]string)
+	if len(c) != 0 {
+		t.Errorf("Apache serves the websites and owns the ports, as it should: %v", c)
+	}
+	// Nginx running while Apache is the web server is the conflict.
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "ss" {
+			return "LISTEN 0 511 0.0.0.0:80 0.0.0.0:*", nil, true
+		}
+		return running("nginx.service")(id, args)
+	}
+	c = Status(context.Background(), h.Env)["conflicts"].([]string)
+	if len(c) != 1 || !strings.Contains(c[0], "Nginx is listening on port 80 but NimVor's websites are served by Apache HTTP Server") {
+		t.Errorf("%v", c)
 	}
 }

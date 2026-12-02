@@ -159,7 +159,7 @@ func (m *Manager) waitOwner(ctx context.Context, engine string, ports []int) boo
 }
 
 // probeResults requests every website's home page over HTTP and the panel over HTTPS, on the loopback address of the real ports.
-func (m *Manager) probeAll(ctx context.Context, domains []string, panelPort int) (map[string]ProbeResult, ProbeResult) {
+func (m *Manager) probeAll(ctx context.Context, log io.Writer, who string, specs []Spec, panelPort int) (map[string]ProbeResult, ProbeResult) {
 	site, tlsProbe := probeSite, probeTLS
 	if m.probeSite != nil {
 		site = m.probeSite
@@ -168,14 +168,39 @@ func (m *Manager) probeAll(ctx context.Context, domains []string, panelPort int)
 		tlsProbe = m.probeTLS
 	}
 	res := map[string]ProbeResult{}
-	for _, d := range domains {
-		res[d] = site(ctx, "127.0.0.1:80", d)
+	for _, sp := range specs {
+		if !sp.Enabled {
+			continue
+		}
+		addr := siteProbeAddr(sp)
+		res[sp.Domain] = site(ctx, addr, sp.Domain)
+		fmt.Fprintf(log, "  %s answers %s on %s: %s\n", who, sp.Domain, addr, describeProbe(res[sp.Domain]))
 	}
 	var panel ProbeResult
 	if panelPort > 0 {
 		panel = tlsProbe(ctx, "127.0.0.1:"+strconv.Itoa(panelPort))
+		fmt.Fprintf(log, "  %s answers the panel on port %d: %s\n", who, panelPort, describeProbe(panel))
 	}
 	return res, panel
+}
+
+// siteProbeAddr is where a website is asked: the address it is bound to when that is one of the server's own, else the loopback
+// address (a website bound to one address does not answer on another).
+func siteProbeAddr(s Spec) string {
+	if s.IPv4 != "" && isLocalHost(s.IPv4) {
+		return s.IPv4 + ":80"
+	}
+	return "127.0.0.1:80"
+}
+
+func describeProbe(r ProbeResult) string {
+	switch {
+	case r.Error != "":
+		return r.Error
+	case r.Location != "":
+		return fmt.Sprintf("%d, redirect to %s", r.Status, r.Location)
+	}
+	return fmt.Sprintf("%d", r.Status)
 }
 
 // sameAnswer: both answered, with the same status and the same redirect target.
@@ -250,6 +275,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	set.Mkdir(webserver.LiveLogDir, 0o755, agentfs.RootOwner)
 	keep := map[string]bool{}
 	files := map[string]string{}
+	ls := &listenSet{addrs: map[string]bool{}}
 	mods := map[string]bool{}
 	anySSL := false
 	var lost []string
@@ -279,6 +305,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 			mods[mod] = true
 		}
 		anySSL = anySSL || s.HTTPS
+		ls.site(s)
 	}
 	if len(lost) > 0 && !allowLost {
 		return 0, lost, nil
@@ -290,7 +317,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 			return 0, nil, actions.Conflict("The panel's own site cannot be translated: " + perr.Error())
 		}
 		panelPort = ps.Ports[0]
-		translated := map[string]bool{}
+		translated := webserver.SnippetsToTranslate(e, ps)
 		set.Mkdir(filepath.Join(dir, "panel.d"), 0o755, agentfs.RootOwner)
 		snippets := webserver.PanelSnippets(e)
 		for _, name := range []string{"dbtools", "streams"} {
@@ -323,6 +350,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 			mods[mod] = true
 		}
 		anySSL = anySSL || strings.Contains(x.Conf, "SSLEngine on")
+		ls.extra(x.Conf)
 	}
 	if old, err := e.Root.Glob(filepath.Join(dir, "sites", "nimvor-*.conf")); err == nil {
 		for _, f := range old {
@@ -354,10 +382,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	for mod := range mods {
 		modList = append(modList, mod)
 	}
-	listens := []string{"80"}
-	if anySSL {
-		listens = append(listens, "443")
-	}
+	listens := ls.listens()
 	if panelPort != 0 && panelPort != 80 && panelPort != 443 {
 		listens = append(listens, strconv.Itoa(panelPort))
 	}
@@ -464,7 +489,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	}
 
 	fmt.Fprintln(log, "Asking Nginx what every website and the panel answer.")
-	baseSites, basePanel := m.probeAll(ctx, domains, panelPort)
+	baseSites, basePanel := m.probeAll(ctx, log, "Nginx", specs, panelPort)
 
 	// Does certificate renewal work today? Only if it does is a failure afterwards the switch's doing.
 	renewedBefore := m.renewalWorks(ctx, log)
@@ -514,7 +539,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	}
 
 	fmt.Fprintln(log, "Asking Apache the same questions.")
-	afterSites, afterPanel := m.probeAll(ctx, domains, panelPort)
+	afterSites, afterPanel := m.probeAll(ctx, log, "Apache", specs, panelPort)
 	var diff []string
 	for _, d := range domains {
 		if baseSites[d].Error != "" {
@@ -580,7 +605,7 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	if err := e.NginxTest(ctx); err != nil {
 		return host.FailWithValidation("Nginx's configuration is not valid after bringing it up to date, so it was not started.", err)
 	}
-	baseSites, basePanel := m.probeAll(ctx, domains, panelPort)
+	baseSites, basePanel := m.probeAll(ctx, log, "Apache", specs, panelPort)
 	fmt.Fprintln(log, "Stopping Apache and starting Nginx.")
 	if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
 		return fmt.Errorf("Apache did not stop: %w", err)
@@ -606,7 +631,7 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	if !m.waitOwner(ctx, "nginx", ports) {
 		return fmt.Errorf("Nginx does not own the web ports after starting")
 	}
-	afterSites, afterPanel := m.probeAll(ctx, domains, panelPort)
+	afterSites, afterPanel := m.probeAll(ctx, log, "Nginx", specs, panelPort)
 	var diff []string
 	for _, d := range domains {
 		if baseSites[d].Error == "" && !sameAnswer(baseSites[d], afterSites[d]) {
@@ -774,4 +799,68 @@ func (m *Manager) writeSiteFiles(set *changeset.Set, instance string, files map[
 			}
 		}
 	}
+}
+
+// listenSet collects the addresses and ports Apache listens on, the same ones Nginx listens on for the same websites: a website
+// bound to an address is served there only, and port 443 is opened only when a website uses HTTPS (the panel's own port is
+// separate). Taking "every address" for everything would expose ports and addresses the website never had on Nginx.
+type listenSet struct {
+	wild80, wild443 bool
+	addrs           map[string]bool
+}
+
+func (l *listenSet) site(s Spec) {
+	add := func(port string) {
+		wild := &l.wild80
+		if port == "443" {
+			wild = &l.wild443
+		}
+		if s.IPv4 == "" {
+			*wild = true
+			return
+		}
+		l.addrs[s.IPv4+":"+port] = true
+		if s.IPv6 != "" {
+			l.addrs["["+s.IPv6+"]:"+port] = true
+		}
+	}
+	add("80")
+	if s.HTTPS {
+		add("443")
+	}
+}
+
+// extra notes a service's own virtual hosts (webmail, the mail names): they listen on every address, on 80 and, with a
+// certificate, on 443.
+func (l *listenSet) extra(conf string) {
+	l.wild80 = true
+	if strings.Contains(conf, ":443>") {
+		l.wild443 = true
+	}
+}
+
+// listens are the Listen arguments: a port is listed once for every address when any website needs all of them, otherwise
+// one line per address.
+func (l *listenSet) listens() []string {
+	var out []string
+	if l.wild80 {
+		out = append(out, "80")
+	}
+	if l.wild443 {
+		out = append(out, "443")
+	}
+	var specific []string
+	for a := range l.addrs {
+		port := a[strings.LastIndex(a, ":")+1:]
+		if port == "80" && l.wild80 || port == "443" && l.wild443 {
+			continue // already covered by "every address"
+		}
+		specific = append(specific, a)
+	}
+	sort.Strings(specific)
+	out = append(out, specific...)
+	if len(out) == 0 {
+		out = []string{"80"}
+	}
+	return out
 }

@@ -19,8 +19,8 @@ func TestTheApacheSnippetForwardsEachStreamsHTTPSAddressToItsLoopbackPort(t *tes
 	os.WriteFile(p, []byte(`{"streams":[{"id":"a1","port":8100,"mount":"/live","token":"tok123"},{"id":"b2","port":8101,"mount":"/stream","token":"tok456"}]}`), 0o600)
 	s := ApacheSnippet(h.Env)
 	for _, want := range []string{
-		`ProxyPassMatch "^/radio/tok123$" "http://127.0.0.1:8100/live" timeout=3600 flushpackets=on`,
-		`ProxyPassMatch "^/radio/tok456$" "http://127.0.0.1:8101/stream" timeout=3600 flushpackets=on`,
+		`ProxyPassMatch "^/radio/tok123()$" "http://127.0.0.1:8100/live$1" timeout=3600 flushpackets=on`,
+		`ProxyPassMatch "^/radio/tok456()$" "http://127.0.0.1:8101/stream$1" timeout=3600 flushpackets=on`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("snippet lacks %q:\n%s", want, s)

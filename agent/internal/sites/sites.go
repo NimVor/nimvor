@@ -626,13 +626,22 @@ func (m *Manager) handleInspect(ctx context.Context, p json.RawMessage) (any, er
 		return nil, host.Invalid(err)
 	}
 	e := m.Env
-	name := "nimvor-" + in.Domain + ".conf"
 	res := Inspection{Domain: in.Domain, PoolVersions: []string{}}
-	if b, err := e.Root.ReadFile(filepath.Join(e.M.NginxAvailable, name)); err == nil {
+	// The website's virtual host lives where the active web server keeps it (Nginx's folders, or the live Apache instance's).
+	file, link := m.backend().file(Spec{Domain: in.Domain})
+	if b, err := e.Root.ReadFile(file); err == nil {
 		res.ConfigExists = true
 		res.ConfigPreview = string(b)
 	}
-	res.Enabled = e.Root.Exists(filepath.Join(e.M.NginxEnabled, name))
+	if link == "" {
+		// No separate "enabled" entry: an enabled website has its file, a disabled one has none (its saved record is its state).
+		res.Enabled = res.ConfigExists
+		if sp, ok := m.loadSpec(in.Domain); ok && !sp.Enabled {
+			res.ConfigExists = true
+		}
+	} else {
+		res.Enabled = e.Root.Exists(link)
+	}
 	for _, pf := range m.poolFiles(in.Domain) {
 		if a, ok := accountOfPool(pf); ok {
 			res.PoolVersions = append(res.PoolVersions, a.Version)

@@ -63,24 +63,27 @@ final class WebServerTest extends HttpTestCase
         self::assertStringContainsString('data-bs-target="#ws-tab-engines"', $page);
     }
 
-    public function testThereIsNoSwitchAndNothingChangesOnThePage(): void
+    public function testTheOverviewOffersNoActionAndSaysWhenApacheMayTakeOver(): void
     {
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('Switching to Apache or OpenLiteSpeed is not available in this version', $page);
+        self::assertStringContainsString('Nginx is the active web server. Apache can take over from the Engines tab once every condition there is met', $page);
+        self::assertStringNotContainsString('not available in this version', $page);
         $from = (int) strpos($page, 'id="ws-tab-overview"');
         $tabs = substr($page, $from, (int) strpos($page, 'id="ws-tab-engines"') - $from);
         self::assertStringNotContainsString('<form', $tabs, 'the page offers no action');
         self::assertSame(0, $this->calls('services.control') + $this->calls('nginx.reload'));
     }
 
-    public function testApacheAndOpenLiteSpeedAreOnlyDetectedNeverManaged(): void
+    public function testApacheIsNimVorsOwnInstanceAfterTheSwitchAndOpenLiteSpeedIsOnlyDetected(): void
     {
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
         self::assertStringContainsString('Apache HTTP Server', $page);
         self::assertStringContainsString('OpenLiteSpeed', $page);
-        self::assertSame(2, substr_count($page, 'Not yet: detected only'));
+        self::assertSame(1, substr_count($page, 'Not yet: detected only'));
+        self::assertStringContainsString("When you switch to it: NimVor's own instance", $page);
+        self::assertStringContainsString('nimvor-apache.service', $page);
         self::assertStringContainsString('never changes a website', $page);
     }
 
@@ -194,7 +197,7 @@ final class WebServerTest extends HttpTestCase
         self::assertStringContainsString('Page cache:', $page);
         self::assertStringContainsString('Not translated', $page);
         self::assertStringContainsString('&lt;VirtualHost *:80&gt;', $page);
-        self::assertStringContainsString('Switching the web server is not available', $page);
+        self::assertStringContainsString('the switch is on the Engines tab', $page);
         $sent = $this->lastCall('sites.apache_preview');
         self::assertSame('shop.test', $sent['sites'][0]['domain']);
         self::assertSame(0, $this->calls('sites.apply') + $this->calls('services.control') + $this->calls('nginx.reload'), 'a preview changes nothing');

@@ -153,20 +153,29 @@ func RenderApachePanelAt(ps PanelSite, addr, port string, translated map[string]
 	fmt.Fprintf(&b, "    ServerName %s\n", name)
 	fmt.Fprintf(&b, "    SSLEngine on\n    SSLCertificateFile %s\n    SSLCertificateKeyFile %s\n    Protocols h2 http/1.1\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n", ps.CertFile, ps.KeyFile)
 	fmt.Fprintf(&b, "    LimitRequestBody %d\n", ps.MaxBodyMB*1024*1024)
+	// Apache does not apply LimitRequestBody to a request it hands to a proxy target: a body larger than the limit announced in
+	// its Content-Length is refused before it is read.
+	fmt.Fprintf(&b, "    RewriteEngine On\n    RewriteCond expr \"%%{HTTP:Content-Length} -gt %d\"\n    RewriteRule ^ - [R=413,L]\n", ps.MaxBodyMB*1024*1024)
+	// Plain HTTP sent to this TLS port: Nginx redirects it (error 497); Apache can only answer with an error page, which sends the
+	// browser to the same address over HTTPS.
+	b.WriteString("    ErrorDocument 400 \"<!doctype html><title>HTTPS required</title><p>This address uses HTTPS. <a href='/'>Continue</a><script>location.replace('https://'+location.host+location.pathname+location.search)</script>\"\n")
 	b.WriteString("    ProxyPreserveHost On\n    ProxyRequests Off\n")
 	b.WriteString("    RequestHeader unset X-Forwarded-For early\n    RequestHeader set X-Forwarded-Proto \"https\"\n")
 	if ps.Terminal != "" {
 		modules = append(modules, "proxy_wstunnel")
-		fmt.Fprintf(&b, "    ProxyPassMatch \"^/terminal/ws$\" \"ws://%s/\" timeout=3600\n", ps.Terminal)
+		// The captured path and its $1 stop Apache from appending the visitor's path to the target's.
+		fmt.Fprintf(&b, "    ProxyPassMatch \"^(/terminal/ws)$\" \"ws://%s$1\" timeout=3600\n", ps.Terminal)
 	}
 	// The snippets (database tools, radio streams) come before the catch-all that forwards everything else to the panel.
 	fmt.Fprintf(&b, "    IncludeOptional %s/*.conf\n", panelDir)
 	fmt.Fprintf(&b, "    ProxyPass / http://%s/ timeout=300\n    ProxyPassReverse / http://%s/\n", ps.Backend, ps.Backend)
 	b.WriteString("</VirtualHost>\n")
 
-	findings = append(findings, Finding{"Plain HTTP on the HTTPS port", "changed", "Nginx answers a plain-HTTP request on the panel's port with a redirect to https (error 497). Apache answers it with a 400 error page."})
+	findings = append(findings, Finding{"Plain HTTP on the HTTPS port", "changed", "Nginx answers a plain-HTTP request on the panel's port with a redirect to https (error 497). Apache answers it with a 400 page that sends a browser to the same address over HTTPS (command-line clients see the 400)."})
 	for _, inc := range ps.Includes {
 		switch {
+		case strings.Contains(inc, "nimvor-dbtools.d") && translated["dbtools:none"], strings.Contains(inc, "nimvor-streams.d") && translated["streams:none"]:
+			// The folder the Nginx site includes holds no snippet yet (no database tool, no radio stream): nothing to translate.
 		case strings.Contains(inc, "nimvor-dbtools.d") && translated["dbtools"]:
 			modules = append(modules, "proxy_fcgi")
 			findings = append(findings, Finding{"Database tools", "review", "phpMyAdmin and Adminer are translated: only a tool's front PHP files run, through the tools' PHP-FPM pool. Not run against PHP-FPM in testing."})
@@ -198,6 +207,24 @@ var panelSnippets = map[string]func(*host.Env) string{}
 func RegisterPanelSnippet(name string, render func(*host.Env) string) { panelSnippets[name] = render }
 
 // PanelSnippets renders every registered snippet that has something to include.
+// SnippetsToTranslate says, for each of the panel site's snippet folders (database tools, radio streams), whether the Nginx site
+// includes one: the returned map has "<name>:none" set when the include is there but its folder holds no snippet, so there is
+// nothing to translate and nothing to report.
+func SnippetsToTranslate(env *host.Env, ps PanelSite) map[string]bool {
+	out := map[string]bool{}
+	for _, inc := range ps.Includes {
+		for _, name := range []struct{ key, dir string }{{"dbtools", "nimvor-dbtools.d"}, {"streams", "nimvor-streams.d"}} {
+			if !strings.Contains(inc, name.dir) {
+				continue
+			}
+			if files, err := env.Root.Glob(inc); err != nil || len(files) == 0 {
+				out[name.key+":none"] = true
+			}
+		}
+	}
+	return out
+}
+
 func PanelSnippets(env *host.Env) map[string]string {
 	out := map[string]string{}
 	for name, render := range panelSnippets {

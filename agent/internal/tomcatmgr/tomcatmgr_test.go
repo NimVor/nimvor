@@ -171,3 +171,29 @@ func TestIfTomcatDoesNotComeBackTheOldServerXMLIsPutBack(t *testing.T) {
 		t.Errorf("the previous configuration must be back:\n%s", got)
 	}
 }
+
+func TestConnectorsComeFromServerXMLWhenTheProcessCannotBeRead(t *testing.T) {
+	h := testhost.New(t)
+	os.MkdirAll(filepath.Join(h.Base, "etc/tomcat10"), 0o755)
+	os.WriteFile(filepath.Join(h.Base, "etc/tomcat10/server.xml"), []byte(serverXML), 0o640)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		switch {
+		case id == "ss":
+			// no process shown: the agent may not inspect other accounts' processes
+			return "LISTEN 0 100 *:8080 *:*\nLISTEN 0 100 127.0.0.1:8009 0.0.0.0:*\nLISTEN 0 100 127.0.0.1:8083 0.0.0.0:*\nLISTEN 0 511 0.0.0.0:3306 0.0.0.0:*", nil, true
+		case id == "systemctl" && len(args) > 0 && args[0] == "show":
+			return "Id=tomcat10.service\nLoadState=loaded\nActiveState=active\nSubState=running\nUnitFileState=enabled\nMainPID=900\n", nil, true
+		}
+		return "", nil, false
+	}
+	st := Status(context.Background(), h.Env)
+	if st["unit"] != "tomcat10.service" || st["running"] != true {
+		t.Fatalf("the fake service manager did not describe the unit: %v", st)
+	}
+	if st["exposed"] != true || len(st["exposed_ports"].([]int)) != 1 || st["exposed_ports"].([]int)[0] != 8080 {
+		t.Errorf("the connector on every address must be reported: %v", st)
+	}
+	if st["proxy_target"] != "http://127.0.0.1:8080" {
+		t.Errorf("the AJP connector (8009) is never a proxy target, and 3306 is not Tomcat's: %v", st["proxy_target"])
+	}
+}

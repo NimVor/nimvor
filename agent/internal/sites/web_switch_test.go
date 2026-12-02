@@ -494,3 +494,79 @@ func TestWebsitesMadeWhileApacheServedAreWrittenForNginxBeforeItTakesOverAgain(t
 		t.Error("going back must first write Nginx's configuration for every saved website")
 	}
 }
+
+func TestAWebsiteBoundToOneAddressIsAskedAtThatAddressAndTheJobLogSaysWhatEachServerAnswered(t *testing.T) {
+	_, m, _ := switchHost(t)
+	var asked []string
+	m.probeSite = func(_ context.Context, addr, domain string) ProbeResult {
+		asked = append(asked, domain+"@"+addr)
+		return ProbeResult{Status: 200}
+	}
+	bound, plain := spec(), spec()
+	bound.Domain, bound.IPv4 = "bound.test", "127.0.0.2" // an address of this server
+	plain.Domain = "plain.test"
+	foreign := spec()
+	foreign.Domain, foreign.IPv4 = "foreign.test", "203.0.113.77" // not an address of this server: never probed there
+	var log bytes.Buffer
+	m.probeAll(context.Background(), &log, "Nginx", []Spec{bound, plain, foreign}, 0)
+	want := "bound.test@127.0.0.2:80,plain.test@127.0.0.1:80,foreign.test@127.0.0.1:80"
+	if strings.Join(asked, ",") != want {
+		t.Errorf("asked %v, want %s", asked, want)
+	}
+	if !strings.Contains(log.String(), "Nginx answers bound.test on 127.0.0.2:80: 200") {
+		t.Errorf("the log must say what was asked and answered:\n%s", log.String())
+	}
+	if r := probeSite(context.Background(), "203.0.113.77:80", "x"); r.Error == "" {
+		t.Error("the probe must refuse an address that is not this server's")
+	}
+}
+
+func TestApacheListensWhereNginxDidAndOpens443OnlyForHTTPS(t *testing.T) {
+	plain, bound, secure, boundSecure := spec(), spec(), spec(), spec()
+	bound.IPv4 = "192.0.2.2"
+	secure.HTTPS = true
+	boundSecure.IPv4, boundSecure.HTTPS = "192.0.2.3", true
+	for _, c := range []struct {
+		name  string
+		specs []Spec
+		extra string
+		want  string
+	}{
+		{"no website uses HTTPS: port 443 stays closed", []Spec{plain}, "", "80"},
+		{"a website bound to an address is served there only", []Spec{bound}, "", "192.0.2.2:80"},
+		{"HTTPS opens 443", []Spec{secure}, "", "80 443"},
+		{"bound and secure", []Spec{boundSecure}, "", "192.0.2.3:443 192.0.2.3:80"},
+		{"every address covers the specific ones", []Spec{plain, bound}, "", "80"},
+		{"a service's own hosts listen everywhere, 443 with a certificate", []Spec{bound}, "<VirtualHost *:80>\n</VirtualHost>\n<VirtualHost *:443>\n</VirtualHost>", "80 443"},
+	} {
+		ls := &listenSet{addrs: map[string]bool{}}
+		for _, s := range c.specs {
+			ls.site(s)
+		}
+		if c.extra != "" {
+			ls.extra(c.extra)
+		}
+		got := strings.Join(ls.listens(), " ")
+		// the order of specific addresses is only stable, so compare as sets
+		if !sameSet(got, c.want) {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func sameSet(a, b string) bool {
+	x, y := strings.Fields(a), strings.Fields(b)
+	if len(x) != len(y) {
+		return false
+	}
+	m := map[string]bool{}
+	for _, s := range x {
+		m[s] = true
+	}
+	for _, s := range y {
+		if !m[s] {
+			return false
+		}
+	}
+	return true
+}

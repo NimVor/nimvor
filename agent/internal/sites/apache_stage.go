@@ -293,7 +293,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				panelFindings = append(panelFindings, webserver.Finding{Feature: "Panel site", Level: "invalid", Message: "Not staged: " + err.Error()})
 			} else {
 				// The panel's snippets (database tools, radio streams) in their Apache form, included by the panel's site.
-				translated := map[string]bool{}
+				translated := webserver.SnippetsToTranslate(e, ps)
 				set.Mkdir(filepath.Join(StageDir, "panel.d"), 0o755, agentfs.RootOwner)
 				snippets := webserver.PanelSnippets(e)
 				for _, name := range []string{"dbtools", "streams"} {
@@ -479,7 +479,12 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				return nil, actions.InvalidParams("domain: " + d + " is not staged")
 			}
 			ap := probeSite(ctx, StageAddr+":"+StageHTTP, d)
-			ng := probeSite(ctx, StageAddr+":80", d)
+			// Nginx answers a website at the address the website listens on (the loopback one unless it is bound to another).
+			addr := "127.0.0.1:80"
+			if sp, ok := m.loadSpec(d); ok {
+				addr = siteProbeAddr(sp)
+			}
+			ng := probeSite(ctx, addr, d)
 			rows = append(rows, map[string]any{"domain": d, "apache": ap, "nginx": ng, "same": ap.Error == "" && ng.Error == "" && ap.Status == ng.Status})
 		}
 		same := 0
@@ -523,11 +528,11 @@ type ProbeResult struct {
 	Error    string `json:"error,omitempty"`
 }
 
-// probeSite requests "/" of domain from addr (a loopback address) with the website's Host header, without following redirects.
+// probeSite requests "/" of domain from addr (the loopback address or one of the server's own) with the website's Host header, without following redirects.
 func probeSite(ctx context.Context, addr, domain string) ProbeResult {
 	host, _, _ := net.SplitHostPort(addr)
-	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-		return ProbeResult{Error: "refused: not a loopback address"}
+	if !isLocalHost(host) {
+		return ProbeResult{Error: "refused: not an address of this server"}
 	}
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
@@ -578,4 +583,26 @@ func probeTLS(ctx context.Context, addr string) ProbeResult {
 		}
 	}
 	return ProbeResult{Status: resp.StatusCode, Location: loc}
+}
+
+// isLocalHost says whether host is the loopback address or an address of one of this server's own interfaces: the probes only ever
+// ask the server itself.
+func isLocalHost(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return true
+		}
+	}
+	return false
 }

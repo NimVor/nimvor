@@ -143,7 +143,13 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	}
 	fmt.Fprintf(b, "    <Directory %s>\n        AllowOverride None\n        Options %s\n        Require all granted\n    </Directory>\n", s.DocumentRoot, opts)
 	if s.ClientMaxBodyMB > 0 {
-		fmt.Fprintf(b, "    LimitRequestBody %d\n", s.ClientMaxBodyMB*1024*1024)
+		limit := s.ClientMaxBodyMB * 1024 * 1024
+		fmt.Fprintf(b, "    LimitRequestBody %d\n", limit)
+		if s.Kind != "static" {
+			// Apache does not apply LimitRequestBody to a request it hands to PHP-FPM or a proxy target, so a body larger than the
+			// limit announced in its Content-Length is refused before it is read.
+			fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond expr \"%%{HTTP:Content-Length} -gt %d\"\n    RewriteRule ^ - [R=413,L]\n", limit)
+		}
 	}
 	b.WriteString("    Header always set X-Content-Type-Options \"nosniff\"\n")
 	if s.Headers != nil {
@@ -181,6 +187,8 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	case "php":
 		fmt.Fprintf(b, "    <FilesMatch \"\\.php$\">\n        SetHandler \"proxy:unix:%s|fcgi://localhost\"\n    </FilesMatch>\n", l.Socket)
 		b.WriteString("    FallbackResource /index.php\n")
+		// Nginx always hands PHP a PATH_INFO, empty when the address has none; Apache leaves it out.
+		b.WriteString("    ProxyFCGISetEnvIf \"-z reqenv('PATH_INFO')\" PATH_INFO \"\"\n")
 		readTimeout := s.PHP.MaxExecSeconds + 10
 		if s.Nginx != nil && s.Nginx.ReadTimeoutSeconds > 0 {
 			readTimeout = s.Nginx.ReadTimeoutSeconds
@@ -190,7 +198,9 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		// served from the document root
 	case "proxy":
 		target := strings.TrimRight(s.ProxyPass, "/")
-		fmt.Fprintf(b, "    ProxyPreserveHost On\n    RequestHeader set X-Forwarded-Proto \"expr=%%{REQUEST_SCHEME}\"\n")
+		// What Nginx tells a proxied application: the Host, the scheme, and the visitor's address in X-Real-IP (X-Forwarded-For is added
+		// by Apache's proxy, appended to whatever the visitor sent, as on Nginx).
+		fmt.Fprintf(b, "    ProxyPreserveHost On\n    RequestHeader set X-Forwarded-Proto \"expr=%%{REQUEST_SCHEME}\"\n    RequestHeader set X-Real-IP \"expr=%%{REMOTE_ADDR}\"\n")
 		fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond %%{HTTP:Upgrade} =websocket [NC]\n    RewriteRule ^/?(.*) %s/$1 [P,L]\n", strings.Replace(target, "http://", "ws://", 1))
 		fmt.Fprintf(b, "    ProxyPass / %s/\n    ProxyPassReverse / %s/\n", target, target)
 		proxyRead := 300
@@ -213,9 +223,12 @@ func orDefault(v, d string) string {
 	return v
 }
 
+// apacheAcme serves the certificate challenge folder: the alias and the permission for the folder behind it (Apache's default
+// refuses every folder that is not a website's, so without the permission the challenge answers 403).
 func apacheAcme(b *strings.Builder, l Layout) {
 	root := strings.TrimRight(l.ACMERoot, "/")
 	fmt.Fprintf(b, "    Alias \"/.well-known/acme-challenge/\" \"%s/.well-known/acme-challenge/\"\n", root)
+	fmt.Fprintf(b, "    <Directory \"%s/.well-known/acme-challenge/\">\n        Require all granted\n        AllowOverride None\n        Options None\n        FallbackResource disabled\n        ForceType text/plain\n    </Directory>\n", root)
 }
 
 // regexpQuote escapes the characters of a redirect path that mean something in a regular expression. Normalize allows

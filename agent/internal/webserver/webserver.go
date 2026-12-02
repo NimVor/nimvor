@@ -37,7 +37,7 @@ type Engine struct {
 // Engines lists the supported web servers, the default first.
 var Engines = []Engine{
 	{ID: "nginx", Name: "Nginx", Units: []string{"nginx.service"}, Procs: []string{"nginx"}, Managed: true},
-	{ID: "apache", Name: "Apache HTTP Server", Units: []string{"apache2.service", "httpd.service"}, Procs: []string{"apache2", "httpd"}},
+	{ID: "apache", Name: "Apache HTTP Server", Units: []string{LiveUnit, "apache2.service", "httpd.service"}, Procs: []string{"apache2", "httpd"}},
 	{ID: "openlitespeed", Name: "OpenLiteSpeed", Units: []string{"lshttpd.service", "lsws.service"}, Procs: []string{"openlitespeed", "litespeed", "lshttpd", "lscgid"}},
 }
 
@@ -74,6 +74,9 @@ type Listener struct {
 	PID     int    `json:"pid"`
 	// Engine is the web server the process belongs to ("" for other software).
 	Engine string `json:"engine"`
+	// Inferred is true when the agent could not read the socket's process (it runs without the right to inspect other
+	// accounts' processes) and the engine is the one whose service is running.
+	Inferred bool `json:"inferred,omitempty"`
 }
 
 var (
@@ -133,7 +136,55 @@ func ListenersOn(ctx context.Context, env *host.Env, ports []int) ([]Listener, e
 	if err != nil {
 		return nil, err
 	}
+	return attribute(ctx, env, ParseListenersOn(string(out), ports)), nil
+}
+
+// ListenersRaw is ListenersOn without naming the web server behind a socket whose process cannot be read (for ports that are
+// not web ports, such as Tomcat's).
+func ListenersRaw(ctx context.Context, env *host.Env, ports []int) ([]Listener, error) {
+	out, err := env.Runner.Run(ctx, "ss", "-H", "-ltnp")
+	if err != nil {
+		return nil, err
+	}
 	return ParseListenersOn(string(out), ports), nil
+}
+
+// RunningEngines are the engines whose service is active now.
+func RunningEngines(ctx context.Context, env *host.Env) []Engine {
+	var out []Engine
+	for _, e := range Engines {
+		for _, u := range e.Units {
+			if env.UnitActive(ctx, u) {
+				out = append(out, e)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// attribute names the web server behind listeners whose process could not be read. The agent runs as root with a deliberately
+// small set of capabilities, so `ss -p` shows no process for sockets of other accounts' processes (it would need the right to
+// ptrace them, which NimVor does not grant). When exactly one web server's service is running, the web ports belong to it: a web
+// server that could not bind its port would not be running. With none or several running nothing is guessed.
+func attribute(ctx context.Context, env *host.Env, ls []Listener) []Listener {
+	unknown := false
+	for _, l := range ls {
+		unknown = unknown || l.Process == ""
+	}
+	if !unknown {
+		return ls
+	}
+	running := RunningEngines(ctx, env)
+	if len(running) != 1 {
+		return ls
+	}
+	for i := range ls {
+		if ls[i].Process == "" {
+			ls[i].Process, ls[i].Engine, ls[i].Inferred = running[0].Procs[0], running[0].ID, true
+		}
+	}
+	return ls
 }
 
 // OtherOwner returns the name of another engine (not id) that listens on a web port, with the port.
@@ -264,14 +315,22 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 	}
 	out["listeners"] = ls
 	var conflicts []string
+	active := Active(env)
 	for _, l := range ls {
-		if l.Engine != "" && l.Engine != Default {
+		if l.Engine != "" && l.Engine != active.ID() {
 			if e, ok := Find(l.Engine); ok {
-				conflicts = append(conflicts, e.Name+" is listening on port "+strconv.Itoa(l.Port)+" but NimVor's websites are served by Nginx.")
+				conflicts = append(conflicts, e.Name+" is listening on port "+strconv.Itoa(l.Port)+" but NimVor's websites are served by "+activeName(active)+".")
 			}
 		} else if l.Engine == "" && l.Process != "" {
 			conflicts = append(conflicts, l.Process+" (not a web server NimVor manages) is listening on port "+strconv.Itoa(l.Port)+".")
 		}
+	}
+	if running := RunningEngines(ctx, env); len(running) > 1 {
+		var names []string
+		for _, e := range running {
+			names = append(names, e.Name)
+		}
+		conflicts = append(conflicts, strings.Join(names, " and ")+" are running at the same time: only one web server may own ports 80 and 443.")
 	}
 	out["conflicts"] = dedupe(conflicts)
 	warn := LoadState(env).LiveWarnings
@@ -304,4 +363,11 @@ func Register(r *actions.Registry, env *host.Env) {
 	r.Register(actions.Action{Name: "webserver.status", Description: "The web servers on this host (Nginx, Apache, OpenLiteSpeed): installed, version, state, resource use, and which one owns ports 80 and 443.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return Status(ctx, env), nil
 	}})
+}
+
+func activeName(e host.WebEngine) string {
+	if x, ok := Find(e.ID()); ok {
+		return x.Name
+	}
+	return e.ID()
 }
