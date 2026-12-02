@@ -98,7 +98,15 @@ final class StreamingController extends Controller
         return $this->render('streaming/index', [
             'status' => $status, 'accounts' => $accounts, 'streams' => $filtered, 'summary' => $this->radio->summary($streams),
             'filters' => ['q' => $q, 'kind' => $kind, 'state' => $state, 'account' => $account, 'sort' => $sort],
-            'origin' => $this->origin($request), 'allAccounts' => array_keys($owners),
+            'origin' => $this->origin($request),
+            'accountChoices' => (static function (array $owners): array {
+                $out = [];
+                foreach ($owners as $account => $o) {
+                    $out[$account] = ($o['customer'] !== '' ? $o['customer'] . ' — ' : '') . $account;
+                }
+                asort($out);
+                return $out;
+            })($owners),
         ] + $extra);
     }
 

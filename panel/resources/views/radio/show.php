@@ -37,12 +37,14 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
 <div class="alert alert-warning">
     <div class="fw-semibold mb-1"><i class="bi bi-key me-1" aria-hidden="true"></i>Connection details for your broadcasting software</div>
     <dl class="row mb-1 small">
-        <dt class="col-sm-3">Server</dt><dd class="col-sm-9"><code><?= e($host) ?></code></dd>
-        <dt class="col-sm-3">Port</dt><dd class="col-sm-9"><code><?= (int) $s['port'] ?></code></dd>
-        <?php if ($s['kind'] === 'icecast'): ?><dt class="col-sm-3">Mount</dt><dd class="col-sm-9"><code><?= e((string) $s['mount']) ?></code></dd><dt class="col-sm-3">User</dt><dd class="col-sm-9"><code>source</code></dd><?php endif; ?>
+        <dt class="col-sm-3">Server</dt><dd class="col-sm-9"><code id="rc-host"><?= e((string) $host) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rc-host" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd>
+        <dt class="col-sm-3">Port</dt><dd class="col-sm-9"><code id="rc-port"><?= e((string) $s['port']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rc-port" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd>
+        <?php if ($s['kind'] === 'icecast'): ?><dt class="col-sm-3">Mount</dt><dd class="col-sm-9"><code id="rc-mount"><?= e((string) $s['mount']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rc-mount" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd><dt class="col-sm-3">User</dt><dd class="col-sm-9"><code id="rc-user">source</code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rc-user" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd><?php endif; ?>
         <dt class="col-sm-3">Source password</dt><dd class="col-sm-9"><code id="rs-pass"><?= e((string) $revealed['source_password']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rs-pass">Copy</button></dd>
-        <?php if (isset($revealed['admin_password'])): ?><dt class="col-sm-3">Administration password</dt><dd class="col-sm-9"><code><?= e((string) $revealed['admin_password']) ?></code></dd><?php endif; ?>
+        <?php if (isset($revealed['admin_password'])): ?><dt class="col-sm-3">Administration password</dt><dd class="col-sm-9"><code id="rc-admin"><?= e((string) $revealed['admin_password']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rc-admin" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd><?php endif; ?>
     </dl>
+    <textarea class="visually-hidden" id="rc-all" readonly aria-hidden="true" tabindex="-1"><?= e("Server: {$host}\nPort: " . (int) $s['port'] . ($s['kind'] === 'icecast' ? "\nMount: {$s['mount']}\nUser: source" : '') . "\nPassword: " . (string) $revealed['source_password']) ?></textarea>
+    <button class="btn btn-sm btn-outline-secondary mb-2" type="button" data-nim-copy="#rc-all"><i class="bi bi-clipboard" aria-hidden="true"></i> Copy all connection details</button>
     <div class="small">Shown now only because you asked, and recorded in the audit log. Keep it private: anyone with it can broadcast on your stream.</div>
 </div>
 <?php endif; ?>
@@ -92,9 +94,9 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
             <?php endforeach; ?>
             <h3 class="h6 mt-4">Connect your broadcasting software</h3>
             <dl class="row small mb-2">
-                <dt class="col-sm-4">Server</dt><dd class="col-sm-8"><code><?= e($host) ?></code></dd>
-                <dt class="col-sm-4">Port</dt><dd class="col-sm-8"><code><?= (int) $s['port'] ?></code></dd>
-                <?php if ($s['kind'] === 'icecast'): ?><dt class="col-sm-4">Mount</dt><dd class="col-sm-8"><code><?= e((string) $s['mount']) ?></code></dd><dt class="col-sm-4">User</dt><dd class="col-sm-8"><code>source</code></dd><?php endif; ?>
+                <dt class="col-sm-4">Server</dt><dd class="col-sm-8"><code id="rd-host"><?= e((string) $host) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rd-host" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd>
+                <dt class="col-sm-4">Port</dt><dd class="col-sm-8"><code id="rd-port"><?= e((string) $s['port']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rd-port" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd>
+                <?php if ($s['kind'] === 'icecast'): ?><dt class="col-sm-4">Mount</dt><dd class="col-sm-8"><code id="rd-mount"><?= e((string) $s['mount']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rd-mount" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd><dt class="col-sm-4">User</dt><dd class="col-sm-8"><code id="rd-user">source</code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rd-user" aria-label="Copy"><i class="bi bi-clipboard" aria-hidden="true"></i></button></dd><?php endif; ?>
             </dl>
             <form method="post" action="<?= e($this->url('radio.secrets', ['id' => $sid])) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-key me-1" aria-hidden="true"></i>Show the source password</button><span class="small text-body-secondary ms-2">recorded in the audit log</span></form>
         </div></div></div>
@@ -131,6 +133,7 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
             <form method="post" action="<?= e($this->url('radio.player', ['id' => $sid])) ?>" data-nim-busy>
                 <?= $this->csrfField() ?>
                 <div class="mb-2"><label class="form-label small" for="pl-title">Title</label><input class="form-control form-control-sm" id="pl-title" name="title" maxlength="60" value="<?= e((string) $settings['title']) ?>" placeholder="<?= e((string) $s['name']) ?>"></div>
+                <div class="mb-2"><label class="form-label small" for="pl-logo">Station logo (https address of an image, optional)</label><input class="form-control form-control-sm" id="pl-logo" name="logo_url" maxlength="300" inputmode="url" value="<?= e((string) $settings['logo_url']) ?>" placeholder="https://example.com/logo.png"></div>
                 <div class="row g-2 mb-2">
                     <div class="col-4"><label class="form-label small" for="pl-theme">Theme</label><select class="form-select form-select-sm" id="pl-theme" name="theme"><option value="dark"<?= $settings['theme'] === 'dark' ? ' selected' : '' ?>>Dark</option><option value="light"<?= $settings['theme'] === 'light' ? ' selected' : '' ?>>Light</option></select></div>
                     <div class="col-4"><label class="form-label small" for="pl-width">Width</label><input class="form-control form-control-sm" id="pl-width" name="width" value="<?= e((string) $settings['width']) ?>" placeholder="100% or pixels"></div>

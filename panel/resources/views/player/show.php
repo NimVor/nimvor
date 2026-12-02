@@ -12,6 +12,7 @@ $online = (bool) $info['online'];
         <svg class="radio-icon-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>
         <span class="radio-spinner" aria-hidden="true"></span>
     </button>
+    <?php if (!empty($info['logo'])): ?><img class="radio-logo" src="<?= e((string) $info['logo']) ?>" alt="" width="56" height="56" referrerpolicy="no-referrer" loading="lazy"><?php endif; ?>
     <div class="radio-info">
         <?php if (!empty($s['show_name'])): ?><div class="radio-name"><?= e((string) $info['title']) ?></div><?php endif; ?>
         <div class="radio-meta">

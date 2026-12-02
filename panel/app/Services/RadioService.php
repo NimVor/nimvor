@@ -27,7 +27,7 @@ final class RadioService
     private const KEEP_DAYS = 62;
 
     public const DEFAULTS = [
-        'title' => '', 'theme' => 'dark', 'width' => '100%', 'height' => 120,
+        'title' => '', 'logo_url' => '', 'theme' => 'dark', 'width' => '100%', 'height' => 120,
         'show_name' => true, 'show_listeners' => true, 'show_bitrate' => true, 'show_volume' => true,
     ];
 
@@ -366,6 +366,9 @@ final class RadioService
         $title = trim((string) ($in['title'] ?? ''));
         $out['title'] = mb_substr(preg_replace('/[\x00-\x1f<>"\'&]/u', '', $title) ?? '', 0, 60);
         $out['theme'] = ($in['theme'] ?? '') === 'light' ? 'light' : 'dark';
+        // A station logo is an https address of an image the owner hosts; anything else is dropped.
+        $logo = trim((string) ($in['logo_url'] ?? ''));
+        $out['logo_url'] = strlen($logo) <= 300 && preg_match('#^https://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~%/+@:,;=!$&()*\-]*)?(\?[A-Za-z0-9._~%/+@:,;=!$&()*\-?]*)?$#', $logo) === 1 ? $logo : '';
         $w = trim((string) ($in['width'] ?? '100%'));
         $out['width'] = $w === '100%' || ((ctype_digit($w) && (int) $w >= 200 && (int) $w <= 2000)) ? $w : '100%';
         $h = (int) ($in['height'] ?? 120);
@@ -445,7 +448,7 @@ final class RadioService
             $set = $this->settings((string) $s['id']);
             return [
                 'id' => $s['id'], 'token' => $token, 'name' => (string) $s['name'], 'title' => $set['title'] !== '' ? $set['title'] : (string) $s['name'],
-                'settings' => $set, 'running' => !empty($s['active']), 'online' => $f['online'] && !empty($s['active']),
+                'logo' => (string) $set['logo_url'], 'settings' => $set, 'running' => !empty($s['active']), 'online' => $f['online'] && !empty($s['active']),
                 'listeners' => $set['show_listeners'] ? $f['listeners'] : null,
                 'bitrate' => $set['show_bitrate'] ? ($f['live_bitrate'] ?? ((int) $s['bitrate_kbps'] > 0 ? (int) $s['bitrate_kbps'] : null)) : null,
                 'format' => (string) $s['format'], 'content_type' => ['mp3' => 'audio/mpeg', 'aac' => 'audio/aac', 'ogg' => 'audio/ogg', 'opus' => 'audio/ogg'][(string) $s['format']] ?? 'audio/mpeg',

@@ -6,7 +6,7 @@
  * @var list<array<string, mixed>> $streams
  * @var array<string, int|string> $summary
  * @var array<string, string> $filters
- * @var list<string> $allAccounts
+ * @var array<string, string> $accountChoices
  * @var array<string, mixed>|null $revealed
  */
 $revealed = $revealed ?? null;
@@ -79,7 +79,7 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
             <div class="fw-semibold me-auto">All radio streams</div>
             <input class="form-control form-control-sm w-auto" type="search" name="q" value="<?= e($filters['q']) ?>" placeholder="Search stations…" aria-label="Search stations">
             <select class="form-select form-select-sm w-auto" name="kind" aria-label="Server type"><option value="">All servers</option><option value="shoutcast"<?= $filters['kind'] === 'shoutcast' ? ' selected' : '' ?>>SHOUTcast</option><option value="icecast"<?= $filters['kind'] === 'icecast' ? ' selected' : '' ?>>Icecast</option></select>
-            <select class="form-select form-select-sm w-auto" name="account" aria-label="Account"><option value="">All accounts</option><?php foreach ($allAccounts as $a): ?><option value="<?= e($a) ?>"<?= $filters['account'] === $a ? ' selected' : '' ?>><?= e($a) ?></option><?php endforeach; ?></select>
+            <select class="form-select form-select-sm w-auto" name="account" aria-label="Account"><option value="">All customers</option><?php foreach ($accountChoices as $a => $label): ?><option value="<?= e($a) ?>"<?= $filters['account'] === $a ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
             <select class="form-select form-select-sm w-auto" name="state" aria-label="Status"><option value="">All status</option><option value="online"<?= $filters['state'] === 'online' ? ' selected' : '' ?>>On air</option><option value="offline"<?= $filters['state'] === 'offline' ? ' selected' : '' ?>>Not broadcasting</option><option value="stopped"<?= $filters['state'] === 'stopped' ? ' selected' : '' ?>>Stopped</option></select>
             <input type="hidden" name="sort" value="<?= e($filters['sort']) ?>">
             <button class="btn btn-sm btn-outline-secondary" type="submit">Filter</button>

@@ -36,7 +36,7 @@ final class PlayerController
     /** Embedding is the point: any website may frame this page, which loads only the panel's own scripts and the stream. */
     private function embeddable(Response $r): Response
     {
-        return $r->withHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'")
+        return $r->withHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; media-src 'self'; connect-src 'self'; frame-ancestors *; base-uri 'none'; form-action 'none'")
             ->withHeader('Referrer-Policy', 'no-referrer')
             ->withHeader('X-Robots-Tag', 'noindex');
     }

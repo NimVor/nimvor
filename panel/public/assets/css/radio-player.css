@@ -33,3 +33,5 @@ html, body { margin: 0; height: 100%; }
 .radio-standalone .radio-body { display: grid; place-items: center; min-height: 100vh; background: radial-gradient(900px 500px at 50% 0%, rgba(124, 92, 255, .28), transparent), var(--rp-bg); }
 .radio-standalone .radio-player { width: min(560px, calc(100% - 32px)); min-height: 0; padding: 22px; border: 1px solid var(--rp-track); border-radius: 18px; background: rgba(127, 127, 127, .08); box-shadow: 0 18px 50px rgba(0, 0, 0, .25); }
 .radio-standalone .radio-name { font-size: 18px; }
+.radio-logo { flex: none; width: 56px; height: 56px; border-radius: 10px; object-fit: cover; background: var(--rp-track); }
+@media (max-width: 420px) { .radio-logo { display: none; } }

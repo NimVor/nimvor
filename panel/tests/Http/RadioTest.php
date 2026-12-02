@@ -132,7 +132,7 @@ final class RadioTest extends HttpTestCase
     {
         $this->login('admin');
         $page = $this->request('GET', '/streaming')->body();
-        foreach (['My Radio', 'Their Radio', 'Radio services', 'Listeners now', 'Traffic this month', 'Broadcasting now', 'All servers', 'All accounts'] as $want) {
+        foreach (['My Radio', 'Their Radio', 'Radio services', 'Listeners now', 'Traffic this month', 'Broadcasting now', 'All servers', 'All customers'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         // Filters: by account, by status, by search.
@@ -256,6 +256,22 @@ final class RadioTest extends HttpTestCase
         $this->request('GET', '/radio-services');
         $this->request('GET', '/radio-services');
         self::assertSame(1, $this->calls('streams.stats'));
+    }
+
+    public function testTheStationLogoMustBeAnHttpsAddress(): void
+    {
+        $svc = $this->svc();
+        self::assertSame('https://cdn.example.com/a/logo.png?v=2', $svc->normalize(['logo_url' => 'https://cdn.example.com/a/logo.png?v=2'])['logo_url']);
+        foreach (['http://example.com/l.png', 'javascript:alert(1)', 'https://example.com/\"onerror=x', 'https://exa mple.com/l.png', "https://example.com/l.png\n<script>", 'data:image/png;base64,AAAA', '//example.com/l.png'] as $bad) {
+            self::assertSame('', $svc->normalize(['logo_url' => $bad])['logo_url'], $bad);
+        }
+        $this->login('cust');
+        $this->post('/radio-services/' . self::MINE . '/player', ['logo_url' => 'https://cdn.example.com/logo.png', 'show_name' => '1']);
+        $this->session = new \NimVor\Http\Session\ArraySession();
+        $this->app = $this->makeApp();
+        $res = $this->request('GET', '/player/' . self::TOKEN);
+        self::assertStringContainsString('<img class="radio-logo" src="https://cdn.example.com/logo.png"', $res->body());
+        self::assertStringContainsString('img-src \'self\' data: https:', (string) $res->header('Content-Security-Policy'));
     }
 
     private function givePlan(string $username, int $listeners, int $trafficMb): void
