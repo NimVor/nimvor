@@ -124,8 +124,9 @@ final class WebServerController extends Controller
         } catch (AgentException $e) {
             return $this->redirectWithFailure(self::BACK, $e);
         }
-        $this->audit->record('webserver.stage_apply', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['staged' => (int) ($res['staged'] ?? 0)], $this->userId($request));
-        return $this->redirectWithSuccess(self::BACK, (int) ($res['staged'] ?? 0) . ' website(s) staged on Apache (loopback only). Nginx still serves every website.');
+        $this->audit->record('webserver.stage_apply', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['staged' => (int) ($res['staged'] ?? 0), 'panel' => !empty($res['panel_staged'])], $this->userId($request));
+        $unsupported = array_filter((array) ($res['panel_findings'] ?? []), static fn ($f): bool => in_array(((array) $f)['level'] ?? '', ['unsupported', 'invalid'], true));
+        return $this->redirectWithSuccess(self::BACK, (int) ($res['staged'] ?? 0) . ' website(s)' . (!empty($res['panel_staged']) ? ' and the panel\'s own site' : '') . ' staged on Apache (loopback only). Nginx still serves everything.' . ($unsupported !== [] ? ' The panel\'s site has parts that are not translated yet: see the staging card.' : ''));
     }
 
     public function stageControl(Request $request): Response
@@ -160,14 +161,15 @@ final class WebServerController extends Controller
         try {
             $st = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_status', [], 30)), true);
             $domains = array_values(array_map('strval', (array) ($st['sites'] ?? [])));
-            if ($domains === []) {
+            $panel = !empty($st['panel_staged']);
+            if ($domains === [] && !$panel) {
                 return $this->redirectWithError(self::BACK, 'Nothing is staged yet. Stage the websites first.');
             }
-            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_probe', ['domains' => $domains], 120)), true);
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_probe', ['domains' => $domains, 'panel' => $panel], 120)), true);
         } catch (AgentException $e) {
             return $this->redirectWithFailure(self::BACK, $e);
         }
-        return $this->index($request, null, ['results' => array_map(static fn ($r): array => (array) $r, (array) ($res['results'] ?? []))]);
+        return $this->index($request, null, ['results' => array_map(static fn ($r): array => (array) $r, (array) ($res['results'] ?? [])), 'panel' => isset($res['panel']) ? (array) $res['panel'] : null]);
     }
 
     /**

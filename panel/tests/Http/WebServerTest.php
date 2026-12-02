@@ -22,7 +22,7 @@ final class WebServerTest extends HttpTestCase
     /** @return array<string, mixed> */
     private function stage(array $over = []): array
     {
-        return $over + ['apache_installed' => true, 'packages' => ['apache2-bin'], 'staged' => true, 'running' => true, 'sites' => ['shop.test'], 'address' => '127.0.0.1', 'http_port' => '8088', 'https_port' => '8443'];
+        return $over + ['apache_installed' => true, 'packages' => ['apache2-bin'], 'staged' => true, 'panel_staged' => true, 'running' => true, 'sites' => ['shop.test'], 'address' => '127.0.0.1', 'http_port' => '8088', 'https_port' => '8443'];
     }
 
     private function addSite(string $domain = 'shop.test'): void
@@ -276,5 +276,22 @@ final class WebServerTest extends HttpTestCase
             self::assertContains($this->post('/server/web-server/apache/' . $a, ['op' => 'start'])->status(), [302, 403], $a);
         }
         self::assertSame(0, $this->calls('webserver.apache_install') + $this->calls('webserver.stage_apply') + $this->calls('webserver.stage_control') + $this->calls('webserver.stage_remove') + $this->calls('webserver.stage_probe'));
+    }
+
+    public function testThePanelsOwnSiteIsStagedAndProbedToo(): void
+    {
+        $this->agent->succeed('webserver.stage_apply', ['staged' => 1, 'panel_staged' => true, 'panel_findings' => [['feature' => 'Database tools', 'level' => 'unsupported', 'message' => 'x']], 'previews' => []]);
+        $this->agent->succeed('webserver.stage_probe', ['results' => [], 'panel' => ['apache' => ['status' => 302, 'location' => '/login'], 'nginx' => ['status' => 302, 'location' => '/login'], 'same' => true]]);
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Panel site staged', $page);
+        $this->post('/server/web-server/apache/stage');
+        $msg = (string) $this->flash('success');
+        self::assertStringContainsString("the panel's own site", $msg);
+        self::assertStringContainsString('not translated yet', $msg);
+        $page = $this->post('/server/web-server/apache/probe')->body();
+        self::assertStringContainsString('NimVor panel', $page);
+        self::assertStringContainsString('1 of 1 answer the same', $page);
+        self::assertTrue($this->lastCall('webserver.stage_probe')['panel']);
     }
 }

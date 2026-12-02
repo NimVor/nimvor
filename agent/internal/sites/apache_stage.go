@@ -2,6 +2,7 @@ package sites
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -9,6 +10,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/pkgs"
 	"github.com/NimVor/nimvor/agent/internal/systemd"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // The Apache staging instance is a private Apache of NimVor's own: its own configuration (/etc/nimvor-apache), its own
@@ -31,8 +34,13 @@ const (
 	StageAddr     = "127.0.0.1"
 	StageHTTP     = "8088"
 	StageHTTPS    = "8443"
+	StagePanel    = "8444"
 	stageMaxSites = 500
 )
+
+func panelSitePath(env *host.Env) string {
+	return filepath.Join(env.M.NginxAvailable, "nimvor-panel.conf")
+}
 
 func stageUnitPath(env *host.Env) string { return filepath.Join(env.M.UnitDir, StageUnit) }
 
@@ -80,7 +88,7 @@ var baseModules = []string{"mpm_event", "authz_core", "dir", "mime", "log_config
 
 // stageConf renders httpd.conf of the staging instance. modules are the module names to load (without "mod_"); a module
 // that is built in is skipped, one that is neither built in nor on disk is an error naming it.
-func stageConf(env *host.Env, ctx context.Context, bin string, modules []string, anySSL bool) (string, error) {
+func stageConf(env *host.Env, ctx context.Context, bin string, modules []string, anySSL, panel bool) (string, error) {
 	built := compiledIn(ctx, env, bin)
 	dir := ""
 	for _, d := range apacheModuleDirs() {
@@ -96,7 +104,7 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	for _, m := range modules {
 		want[m] = true
 	}
-	if anySSL {
+	if anySSL || panel {
 		want["ssl"], want["http2"] = true, true
 	}
 	var names []string
@@ -115,6 +123,9 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	if anySSL {
 		fmt.Fprintf(&b, "Listen %s:%s\n", StageAddr, StageHTTPS)
 	}
+	if panel {
+		fmt.Fprintf(&b, "Listen %s:%s\n", StageAddr, StagePanel)
+	}
 	for _, m := range names {
 		if built[m] {
 			continue
@@ -126,7 +137,7 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	}
 	b.WriteString("StartServers 1\nServerLimit 2\nThreadsPerChild 5\nMinSpareThreads 5\nMaxSpareThreads 10\nThreadLimit 10\nMaxRequestWorkers 10\n")
 	b.WriteString("<Directory />\n    AllowOverride None\n    Require all denied\n</Directory>\n")
-	if anySSL {
+	if anySSL || panel {
 		b.WriteString("SSLSessionCache none\n")
 	}
 	b.WriteString("IncludeOptional /etc/nimvor-apache/sites/*.conf\n")
@@ -143,14 +154,19 @@ func stageUnitText(bin string) string {
 func (m *Manager) stageStatus(ctx context.Context) map[string]any {
 	e := m.Env
 	bin := apacheBinary(e)
-	out := map[string]any{"apache_installed": bin != "", "packages": apachePackages(e), "staged": e.Root.Exists(filepath.Join(StageDir, "httpd.conf")), "running": false, "http_port": StageHTTP, "https_port": StageHTTPS, "address": StageAddr, "sites": []string{}}
+	out := map[string]any{"apache_installed": bin != "", "packages": apachePackages(e), "staged": e.Root.Exists(filepath.Join(StageDir, "httpd.conf")), "running": false, "panel_staged": false, "panel_port": StagePanel, "http_port": StageHTTP, "https_port": StageHTTPS, "address": StageAddr, "sites": []string{}}
 	if sts, err := (systemd.Client{Runner: e.Runner}).Status(ctx, []string{StageUnit}); err == nil && len(sts) > 0 && sts[0].LoadState == "loaded" {
 		out["running"] = sts[0].Running
 	}
 	if files, err := e.Root.Glob(filepath.Join(StageDir, "sites", "nimvor-*.conf")); err == nil {
 		var names []string
 		for _, f := range files {
-			names = append(names, strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "nimvor-"), ".conf"))
+			n := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(f), "nimvor-"), ".conf")
+			if n == "panel" {
+				out["panel_staged"] = true
+				continue
+			}
+			names = append(names, n)
 		}
 		sort.Strings(names)
 		if names != nil {
@@ -241,6 +257,24 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			}
 			anySSL = anySSL || s.HTTPS
 		}
+		// NimVor's own HTTPS site (the panel): translated too, on its own staging port.
+		panelStaged := false
+		var panelFindings []webserver.Finding
+		if conf, perr := e.Root.ReadFile(panelSitePath(e)); perr == nil {
+			ps, err := webserver.ParsePanelSite(string(conf))
+			if err != nil {
+				panelFindings = append(panelFindings, webserver.Finding{Feature: "Panel site", Level: "invalid", Message: "Not staged: " + err.Error()})
+			} else {
+				pconf, pmods, pf := webserver.RenderApachePanel(ps, StageAddr, StagePanel)
+				panelFindings = pf
+				set.Write(filepath.Join(StageDir, "sites", "nimvor-panel.conf"), []byte(pconf), 0o644, agentfs.RootOwner)
+				keep["nimvor-panel.conf"] = true
+				for _, mod := range pmods {
+					modset[mod] = true
+				}
+				panelStaged = true
+			}
+		}
 		// Staged files of websites that are gone or disabled are removed.
 		if old, err := e.Root.Glob(filepath.Join(StageDir, "sites", "nimvor-*.conf")); err == nil {
 			for _, f := range old {
@@ -253,7 +287,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 		for mod := range modset {
 			mods = append(mods, mod)
 		}
-		conf, err := stageConf(e, ctx, bin, mods, anySSL)
+		conf, err := stageConf(e, ctx, bin, mods, anySSL, panelStaged)
 		if err != nil {
 			return nil, actions.Conflict(err.Error())
 		}
@@ -271,7 +305,11 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				}
 			}
 		}
-		return map[string]any{"staged": len(keep), "previews": previews, "status": m.stageStatus(ctx)}, nil
+		n := len(keep)
+		if panelStaged {
+			n--
+		}
+		return map[string]any{"staged": n, "panel_staged": panelStaged, "panel_findings": panelFindings, "previews": previews, "status": m.stageStatus(ctx)}, nil
 	}})
 
 	r.Register(actions.Action{Name: "webserver.stage_control", Mutating: true, Description: "Start, stop or restart the Apache staging instance (loopback only; ports 80 and 443 are never used).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
@@ -323,12 +361,16 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 	r.Register(actions.Action{Name: "webserver.stage_probe", Description: "Request each staged website from the Apache staging instance and from Nginx (both on the loopback address) and compare the answers. Read-only.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domains []string `json:"domains"`
+			Panel   bool     `json:"panel"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
 		}
-		if len(in.Domains) == 0 || len(in.Domains) > stageMaxSites {
-			return nil, actions.InvalidParams("give 1–500 domains")
+		if len(in.Domains) == 0 && !in.Panel {
+			return nil, actions.InvalidParams("give domains, or ask for the panel")
+		}
+		if len(in.Domains) > stageMaxSites {
+			return nil, actions.InvalidParams("give at most 500 domains")
 		}
 		if !e.UnitActive(ctx, StageUnit) {
 			return nil, actions.Conflict("The Apache staging instance is not running. Start it first.")
@@ -346,7 +388,24 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			ng := probeSite(ctx, StageAddr+":80", d)
 			rows = append(rows, map[string]any{"domain": d, "apache": ap, "nginx": ng, "same": ap.Error == "" && ng.Error == "" && ap.Status == ng.Status})
 		}
-		return map[string]any{"results": rows}, nil
+		out := map[string]any{"results": rows}
+		if in.Panel {
+			conf, rerr := e.Root.ReadFile(panelSitePath(e))
+			if rerr != nil {
+				return nil, actions.Conflict("The panel's own HTTPS site does not exist on this server.")
+			}
+			ps, perr := webserver.ParsePanelSite(string(conf))
+			if perr != nil {
+				return nil, actions.Conflict(perr.Error())
+			}
+			if !m.stageStatus(ctx)["panel_staged"].(bool) {
+				return nil, actions.Conflict("The panel's site is not staged yet. Stage the websites first.")
+			}
+			ap := probeTLS(ctx, StageAddr+":"+StagePanel)
+			ng := probeTLS(ctx, StageAddr+":"+strconv.Itoa(ps.Ports[0]))
+			out["panel"] = map[string]any{"apache": ap, "nginx": ng, "same": ap.Error == "" && ng.Error == "" && ap.Status == ng.Status && ap.Location == ng.Location}
+		}
+		return out, nil
 	}})
 }
 
@@ -378,4 +437,38 @@ func probeSite(ctx context.Context, addr, domain string) ProbeResult {
 	}
 	defer resp.Body.Close()
 	return ProbeResult{Status: resp.StatusCode, Location: resp.Header.Get("Location")}
+}
+
+// probeTLS requests "/" over HTTPS from a loopback address, without verifying the certificate (the panel's own is usually
+// self-signed, and the address is the loopback one) and without following redirects.
+func probeTLS(ctx context.Context, addr string) ProbeResult {
+	host, _, _ := net.SplitHostPort(addr)
+	if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
+		return ProbeResult{Error: "refused: not a loopback address"}
+	}
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+addr+"/", nil)
+	if err != nil {
+		return ProbeResult{Error: err.Error()}
+	}
+	req.Header.Set("User-Agent", "NimVor-probe")
+	client := &http.Client{
+		Timeout:       6 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Transport:     &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}, DisableKeepAlives: true},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ProbeResult{Error: "no answer"}
+	}
+	defer resp.Body.Close()
+	loc := resp.Header.Get("Location")
+	// A redirect to the panel's own login is the same on both whatever the port in it.
+	if i := strings.Index(loc, "://"); i >= 0 {
+		if j := strings.Index(loc[i+3:], "/"); j >= 0 {
+			loc = loc[i+3+j:]
+		}
+	}
+	return ProbeResult{Status: resp.StatusCode, Location: loc}
 }

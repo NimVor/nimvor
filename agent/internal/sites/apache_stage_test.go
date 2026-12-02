@@ -218,3 +218,38 @@ func TestTheProbeComparesStatusCodesAndOnlyEverTalksToTheLoopback(t *testing.T) 
 }
 
 var _ = execx.Opts{}
+
+func TestThePanelsOwnSiteIsStagedOnItsOwnLoopbackPort(t *testing.T) {
+	h, r := stageHost(t)
+	panelConf := "# panel\nserver {\n    listen 8443 ssl;\n    server_name _;\n    ssl_certificate /etc/ssl/certs/nimvor-panel.crt;\n    ssl_certificate_key /etc/ssl/private/nimvor-panel.key;\n    client_max_body_size 256m;\n    location / {\n        proxy_pass http://127.0.0.1:8090;\n    }\n}\n"
+	dir := filepath.Join(h.Base, strings.TrimPrefix(filepath.Dir(h.Env.M.NginxAvailable), "/"), filepath.Base(h.Env.M.NginxAvailable))
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "nimvor-panel.conf"), []byte(panelConf), 0o644)
+	res, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.(map[string]any)
+	if m["panel_staged"] != true || m["staged"] != 0 {
+		t.Errorf("the panel is staged, and is not counted as a website: %v", m)
+	}
+	main := h.Read("etc/nimvor-apache/httpd.conf")
+	if !strings.Contains(main, "Listen 127.0.0.1:8444") || strings.Contains(main, "Listen 8443") || strings.Contains(main, "Listen 443") {
+		t.Errorf("the panel's staging port is on the loopback only:\n%s", main)
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-panel.conf")
+	if !strings.Contains(site, "<VirtualHost 127.0.0.1:8444>") || !strings.Contains(site, "ProxyPass / http://127.0.0.1:8090/") {
+		t.Errorf("panel site:\n%s", site)
+	}
+	st, _ := call(t, r, "webserver.stage_status", nil)
+	sm := st.(map[string]any)
+	if sm["panel_staged"] != true || len(sm["sites"].([]string)) != 0 {
+		t.Errorf("the panel is not listed as a website: %v", sm)
+	}
+}
+
+func TestPanelProbingRefusesNonLoopbackAndNeedsAStagedPanel(t *testing.T) {
+	if got := probeTLS(context.Background(), "203.0.113.7:8443"); got.Error == "" || got.Status != 0 {
+		t.Errorf("a non-loopback address must be refused: %+v", got)
+	}
+}

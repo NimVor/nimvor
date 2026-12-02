@@ -140,6 +140,7 @@ $owner = static function (int $port) use ($listeners): ?array {
             <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
                 <span class="badge <?= !empty($stage['apache_installed']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['apache_installed']) ? 'Apache installed' : 'Apache not installed' ?></span>
                 <span class="badge <?= !empty($stage['staged']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['staged']) ? count((array) $stage['sites']) . ' website(s) staged' : 'Nothing staged' ?></span>
+                <span class="badge <?= !empty($stage['panel_staged']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['panel_staged']) ? 'Panel site staged' : 'Panel site not staged' ?></span>
                 <span class="badge <?= !empty($stage['running']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['running']) ? 'Staging Apache running' : 'Staging Apache stopped' ?></span>
             </div>
             <?php if ($canManage): ?>
@@ -162,11 +163,19 @@ $owner = static function (int $port) use ($listeners): ?array {
             <?php endif; ?>
         <?php endif; ?>
     </div></div>
-    <?php if ($probe !== null): $rows = (array) $probe['results']; $same = count(array_filter($rows, static fn ($r): bool => !empty($r['same']))); ?>
-        <div class="card mb-3"><div class="card-header fw-semibold">Apache (staging) against Nginx: <?= $same ?> of <?= count($rows) ?> answer the same</div>
+    <?php if ($probe !== null): $rows = (array) $probe['results']; $all = array_merge($rows, !empty($probe['panel']) ? [(array) $probe['panel']] : []); $same = count(array_filter($all, static fn ($r): bool => !empty($r['same']))); ?>
+        <div class="card mb-3"><div class="card-header fw-semibold">Apache (staging) against Nginx: <?= $same ?> of <?= count($all) ?> answer the same</div>
         <div class="table-responsive"><table class="table table-sm align-middle mb-0">
             <thead><tr><th>Website</th><th>Nginx</th><th>Apache</th><th></th></tr></thead>
             <tbody>
+            <?php if (!empty($probe['panel'])): $pp = (array) $probe['panel']; $png = (array) $pp['nginx']; $pap = (array) $pp['apache']; ?>
+                <tr>
+                    <td><strong>NimVor panel</strong> <span class="text-body-secondary small">(HTTPS)</span></td>
+                    <td><?= ($png['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $png['error']) . '</span>' : (int) $png['status'] . (($png['location'] ?? '') !== '' ? ' <span class="small text-body-secondary">→ ' . e((string) $png['location']) . '</span>' : '') ?></td>
+                    <td><?= ($pap['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $pap['error']) . '</span>' : (int) $pap['status'] . (($pap['location'] ?? '') !== '' ? ' <span class="small text-body-secondary">→ ' . e((string) $pap['location']) . '</span>' : '') ?></td>
+                    <td><?= !empty($pp['same']) ? '<span class="badge text-bg-success">Same</span>' : '<span class="badge text-bg-warning">Differs</span>' ?></td>
+                </tr>
+            <?php endif; ?>
             <?php foreach ($rows as $r): $ng = (array) $r['nginx']; $ap = (array) $r['apache']; ?>
                 <tr>
                     <td><?= e((string) $r['domain']) ?></td>

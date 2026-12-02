@@ -1507,7 +1507,7 @@ website configuration for**; installations and websites work exactly as before. 
   nothing and switches off any Apache service of the distribution, so it cannot take port 80 or 443. *Stage the websites* writes each
   enabled website's virtual host to `/etc/nimvor-apache/sites/`, tests it with Apache's own configuration test and puts the previous
   files back if it is refused. *Start* runs `nimvor-apache-stage.service`, which listens on `127.0.0.1:8088` and `127.0.0.1:8443`
-  only. *Compare with Nginx* requests each website's home page from both servers on the loopback address (no redirects followed) and
+  only. NimVor's own HTTPS site (the panel, `nimvor-panel.conf`) is staged too, on `127.0.0.1:8444`: TLS with the same certificate, the panel and the web terminal WebSocket forwarded as Nginx does, and the visitor's own `X-Forwarded-For` header removed before proxying, because the panel trusts the proxy's. Parts of it that are Nginx snippets (the database-tools and radio-stream locations) are reported as not translated yet, and any directive the translation does not know is reported, never dropped. *Compare with Nginx* requests each website's home page from both servers on the loopback address (no redirects followed) and
   shows where the status codes differ. *Remove staging* stops it and deletes its files. Nginx serves every website throughout; none of
   your websites' configuration is touched. Agent actions: `webserver.apache_install`, `webserver.stage_status`, `webserver.stage_apply`,
   `webserver.stage_control`, `webserver.stage_remove`, `webserver.stage_probe`.
