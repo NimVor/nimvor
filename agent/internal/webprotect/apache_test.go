@@ -81,7 +81,7 @@ func TestWhatHasNoApacheEquivalentIsReportedNeverDropped(t *testing.T) {
 			got += f.Feature + "|"
 		}
 	}
-	for _, want := range []string{"Server-wide allow and deny list", "Allow and deny list", "Country restriction", "Traffic limits"} {
+	for _, want := range []string{"Country restriction", "Traffic limits"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s must be reported: %s", want, got)
 		}
@@ -91,8 +91,50 @@ func TestWhatHasNoApacheEquivalentIsReportedNeverDropped(t *testing.T) {
 			t.Errorf("only enabled limits count: %s", f.Message)
 		}
 	}
-	if p.Conf != "" {
+	if strings.Contains(got, "Allow and deny list") {
+		t.Errorf("the lists are translated, not reported lost: %s", got)
+	}
+	if strings.Contains(p.Conf, "Countries") || strings.Contains(p.Conf, "limit_req") {
 		t.Errorf("nothing is invented for what cannot be translated:\n%s", p.Conf)
+	}
+}
+
+func TestAccessListsAreTranslatedWithAllowWinningAndTheMostSpecificNetworkDeciding(t *testing.T) {
+	st := State{
+		Global: []Access{{Kind: KindIP, Value: "10.0.0.0/8", Action: ActionDeny}, {Kind: KindIP, Value: "10.1.0.0/16", Action: ActionAllow}, {Kind: KindIP, Value: "10.1.2.0/24", Action: ActionDeny}},
+		Sites:  map[string]*Site{"a.test": {Access: []Access{{Kind: KindUA, Value: "Good#Bot", Action: ActionAllow}, {Kind: KindURL, Value: "/secret", Action: ActionDeny}}, AccessStatus: 404}},
+	}
+	conf, findings := apacheAccess(st, "a.test")
+	for _, want := range []string{
+		`<Location "/">`, `Require expr "%{REQUEST_URI} =~ m#^/\.well-known/acme-challenge/#"`,
+		"<RequireAll>\n            Require ip 10.1.0.0/16\n            Require not ip 10.1.2.0/24\n        </RequireAll>",
+		`m#Good\x23Bot#i`, `Require expr "!(%{REQUEST_URI} =~ m#^/secret#)"`, "Require not ip 10.0.0.0/8", "Require not ip 10.1.2.0/24",
+	} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("lacks %q:\n%s", want, conf)
+		}
+	}
+	var status bool
+	for _, f := range findings {
+		status = status || f.Level == "changed" && strings.Contains(f.Message, "404")
+	}
+	if !status {
+		t.Error("a refusal status Apache cannot send must be said")
+	}
+	if c, _ := apacheAccess(State{}, "a.test"); c != "" {
+		t.Errorf("no list, no rules: %s", c)
+	}
+}
+
+func TestAPasswordIsStillAskedForWhenAnAccessListAllowsTheVisitor(t *testing.T) {
+	h := testhost.New(t)
+	writeState(t, h, `{"sites":{"a.test":{"access":[{"kind":"ip","value":"1.2.3.4","action":"allow"}],"password":[{"path":"/admin/","realm":"Admin"}]}}}`)
+	p := Apache(h.Env, "a.test")
+	if i, j := strings.Index(p.Conf, "<Location \"/\">"), strings.Index(p.Conf, "AuthType Basic"); i < 0 || j < 0 || i > j {
+		t.Fatalf("the access rules come before the password section:\n%s", p.Conf)
+	}
+	if !strings.Contains(p.Conf, "AuthMerging And") {
+		t.Errorf("the password must be met in addition to the access rules:\n%s", p.Conf)
 	}
 }
 

@@ -30,16 +30,28 @@ func Apache(e *host.Env, domain string) ApacheProtect {
 	find := func(feature, level, msg string) {
 		out.Findings = append(out.Findings, webserver.Finding{Feature: feature, Level: level, Message: msg})
 	}
-	if st.hasGlobal() {
-		find("Server-wide allow and deny list", "unsupported", fmt.Sprintf("%d entr%s of the server-wide list would not apply to this website.", len(st.Global), plural(len(st.Global), "y", "ies")))
-	}
-	if s == nil || s.empty() {
-		return out
-	}
 	var b strings.Builder
 	mods := map[string]bool{}
-	if n := len(s.Access); n > 0 {
-		find("Allow and deny list", "unsupported", fmt.Sprintf("%d entr%s (addresses, browsers, URLs) would not apply: allow-wins and most-specific-network rules have no Apache equivalent yet.", n, plural(n, "y", "ies")))
+	accessConf, accessFindings := apacheAccess(st, domain)
+	for _, f := range accessFindings {
+		find(f.Feature, f.Level, f.Message)
+	}
+	if accessConf != "" {
+		mods["authz_core"], mods["authz_host"] = true, true
+	}
+	// The access rules come first; a password section after them must be met as well, not replace them.
+	b.WriteString(accessConf)
+	merge := ""
+	if accessConf != "" {
+		merge = "        AuthMerging And\n"
+	}
+	if s == nil || s.empty() {
+		out.Conf = accessConf
+		for m := range mods {
+			out.Modules = append(out.Modules, m)
+		}
+		sort.Strings(out.Modules)
+		return out
 	}
 	if s.Countries != nil {
 		find("Country restriction", "unsupported", "The country restriction needs a GeoIP module that NimVor does not set up for Apache.")
@@ -66,7 +78,7 @@ func Apache(e *host.Env, domain string) ApacheProtect {
 				// Certificates keep renewing behind a password.
 				match = "^/(?!\\.well-known/acme-challenge/)"
 			}
-			fmt.Fprintf(&b, "    <LocationMatch \"%s\">\n        AuthType Basic\n        AuthName %q\n        AuthBasicProvider file\n        AuthUserFile %s\n        Require valid-user\n    </LocationMatch>\n", match, p.Realm, passwdPath(e, domain, i))
+			fmt.Fprintf(&b, "    <LocationMatch \"%s\">\n        AuthType Basic\n        AuthName %q\n        AuthBasicProvider file\n        AuthUserFile %s\n%s        Require valid-user\n    </LocationMatch>\n", match, p.Realm, passwdPath(e, domain, i), merge)
 		}
 		find("Password protection", "review", "The same password files are used; the hashes are checked by the system's crypt, as Nginx does.")
 	}

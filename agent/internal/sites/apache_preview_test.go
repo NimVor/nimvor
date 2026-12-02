@@ -165,10 +165,13 @@ func TestProtectionThatCannotBeTranslatedIsReportedAndTheRestIsTranslated(t *tes
 	os.WriteFile(p, []byte(`{"sites":{"new.test":{"password":[{"path":"/admin/","realm":"Staff","user":"a","hash":"x"}],"limits":[{"name":"login","match":"exact","path":"/wp-login.php","rate":5,"unit":"m","burst":2,"enabled":true}],"access":[{"kind":"ip","value":"1.2.3.4","action":"deny"}],"countries":{"mode":"deny","codes":["XX"]}}}}`), 0o600)
 	pv := preview(t, h, spec())
 	got := strings.Join(findings(pv, "unsupported"), ",")
-	for _, want := range []string{"Traffic limits", "Allow and deny list", "Country restriction"} {
+	for _, want := range []string{"Traffic limits", "Country restriction"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s must be reported as not translated, got %s", want, got)
 		}
+	}
+	if strings.Contains(got, "Allow and deny list") || !strings.Contains(pv.Conf, `Require not ip 1.2.3.4/32`) {
+		t.Errorf("the allow and deny list is translated:\n%s", pv.Conf)
 	}
 	if !strings.Contains(pv.Conf, `<LocationMatch "^/admin/">`) || !strings.Contains(pv.Conf, "AuthType Basic") || !strings.Contains(strings.Join(pv.Modules, ","), "auth_basic") {
 		t.Errorf("the password protection is translated:\n%s", pv.Conf)
