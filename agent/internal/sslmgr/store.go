@@ -15,6 +15,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/ssl"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 	"github.com/NimVor/nimvor/agent/internal/validate"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // The certificate store (every certificate on the server and where it is
@@ -47,7 +48,7 @@ func customDir(env *host.Env) string { return filepath.Join(env.Cfg.StateDir, "c
 // Store lists certificates and hosts.
 func Store(ctx context.Context, env *host.Env) ([]StoredCert, []SSLHost) {
 	now := env.Now()
-	vhosts := env.Discovery.Nginx(ctx).VHosts
+	vhosts := webserver.VHosts(ctx, env)
 	usedBy := map[string][]string{}
 	nginx := map[string]bool{}
 	for _, v := range vhosts {

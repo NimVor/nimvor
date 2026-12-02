@@ -27,6 +27,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/ssl"
 	"github.com/NimVor/nimvor/agent/internal/validate"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // DeployHook reloads Nginx after automatic renewals.
@@ -309,12 +310,15 @@ func ensureACMERoot(env *host.Env) error {
 // (only with a valid configuration) and the mail server, which keeps its
 // certificate in memory too.
 func deployHookScript(mailDir string) string {
-	return "#!/bin/sh\n# Managed by NimVor: reload the services that use certificates after a renewal (Nginx only if its configuration is valid).\n" +
+	return "#!/bin/sh\n# Managed by NimVor: reload the services that use certificates after a renewal (a web server only if it runs and its configuration is valid).\n" +
 		// Postfix reads the key and the chain of a domain's own mail name from one file: refresh it.
 		"for p in " + mailDir + "/sni/*.pem; do\n  [ -f \"$p\" ] || continue\n  n=$(basename \"$p\" .pem)\n" +
 		"  if [ \"$RENEWED_LINEAGE\" = \"/etc/letsencrypt/live/$n\" ]; then\n" +
 		"    ( umask 077; cat \"$RENEWED_LINEAGE/privkey.pem\" \"$RENEWED_LINEAGE/fullchain.pem\" > \"$p.new\" ) && mv \"$p.new\" \"$p\"\n  fi\ndone\n" +
-		"nginx -t -q && systemctl reload nginx\n" +
+		// Whichever web server is running is the one that serves the certificates, so the hook needs no change when the web server is switched.
+		"if systemctl -q is-active nginx.service; then nginx -t -q && systemctl reload nginx; fi\n" +
+		"if systemctl -q is-active apache2.service; then apache2ctl configtest >/dev/null 2>&1 && systemctl reload apache2; fi\n" +
+		"if systemctl -q is-active httpd.service; then httpd -t >/dev/null 2>&1 && systemctl reload httpd; fi\n" +
 		"for u in postfix.service dovecot.service; do systemctl -q is-active \"$u\" && systemctl reload \"$u\"; done\nexit 0\n"
 }
 
@@ -332,7 +336,7 @@ func ensureDeployHook(env *host.Env) error {
 // referencing lists Nginx vhost files that use certificates under dir.
 func referencing(ctx context.Context, env *host.Env, dir string) []string {
 	var out []string
-	for _, v := range env.Discovery.Nginx(ctx).VHosts {
+	for _, v := range webserver.VHosts(ctx, env) {
 		if v.CertFile != "" && strings.HasPrefix(v.CertFile, dir+"/") {
 			out = append(out, filepath.Base(v.File))
 		}

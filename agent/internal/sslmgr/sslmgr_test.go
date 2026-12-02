@@ -191,3 +191,22 @@ func TestRenewalLog(t *testing.T) {
 		t.Fatalf("log: %q", got)
 	}
 }
+
+func TestTheRenewalHookReloadsWhicheverWebServerIsRunning(t *testing.T) {
+	s := deployHookScript("/etc/nimvor-mail")
+	for _, want := range []string{
+		"systemctl -q is-active nginx.service; then nginx -t -q && systemctl reload nginx",
+		"systemctl -q is-active apache2.service; then apache2ctl configtest",
+		"systemctl -q is-active httpd.service; then httpd -t",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the hook lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "\nnginx -t -q && systemctl reload nginx\n") {
+		t.Error("the hook must not reload Nginx unconditionally: another web server may be the active one")
+	}
+	if !strings.Contains(s, "postfix.service dovecot.service") {
+		t.Error("the mail servers are still reloaded")
+	}
+}
