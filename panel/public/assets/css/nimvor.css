@@ -1572,3 +1572,4 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-bar { fill: var(--nim-accent); opacity: .85; }
 .nim-bar:hover { opacity: 1; }
 .nim-bar-label { font-size: 9px; fill: var(--bs-secondary-color); }
+@media (max-width: 576px) { .nim-stat-value { font-size: 1.05rem; overflow-wrap: anywhere; } .nim-stat-card { padding: .75rem; gap: .6rem; } }

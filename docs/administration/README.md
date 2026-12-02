@@ -1539,6 +1539,27 @@ and read the last lines of the server's own log (listener addresses are never
 part of it). The maximum number of listeners, the mount and the port are the
 administrator's.
 
+**Plan limits and alerts.** A plan has two radio limits (0 = unlimited): the most
+listeners one stream may allow, which an administrator cannot exceed when they
+create or change a stream for that customer, and the traffic the customer's
+radio streams may send in a month. The customer's stream page shows the traffic
+against the limit as a ring; at 80% and at 100% a notification is raised (once a
+month). The limit warns, it does not stop the streams. Notifications are also
+raised when a stream's service stops and when its broadcaster disconnects (once
+an hour per stream), so a customer finds out without watching the page.
+
+**Mountpoints and logos.** An Icecast stream has one main mountpoint, which has the
+HTTPS address and the player, and up to four extra ones (set by the
+administrator) that broadcasters can feed separately; their listeners and
+traffic count for the station. The player can show a station logo: an https
+address of an image the owner hosts (the image is loaded from there by the
+listener's browser).
+
+**Dashboard.** Beside the totals, each server software has a card with its
+number of streams, listeners now, traffic today and how the listeners compare
+with the day before, and *Start all* / *Stop all* for its streams. A *Listen*
+button next to a station that is on air plays it in the panel.
+
 **Figures are real or "Unavailable".** The page reads what the streaming server
 itself reports (Icecast's statistics, SHOUTcast's statistics document). A
 figure a server does not report is shown as *Unavailable*, never as a made-up
