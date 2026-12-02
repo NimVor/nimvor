@@ -128,8 +128,17 @@ func ApacheLimits(e *host.Env, domain string) (rules string, count int, findings
 }
 
 type exemptNet struct {
-	net   netip.Prefix
+	net   string
 	inner []string // denied networks inside it, which are not exempt
+}
+
+// msNet writes a network the way ModSecurity's address matching reads it: a single address has no prefix length (it refuses /32 and
+// /128).
+func msNet(p netip.Prefix) string {
+	if p.IsSingleIP() {
+		return p.Addr().String()
+	}
+	return p.String()
 }
 
 // exemptNets is a list's effective allowed networks, each with the more specific denied networks inside it.
@@ -159,10 +168,10 @@ func exemptNets(list []Access) []exemptNet {
 		if seen[p] != ActionAllow {
 			continue
 		}
-		x := exemptNet{net: p}
+		x := exemptNet{net: msNet(p)}
 		for _, q := range keys {
 			if q != p && seen[q] == ActionDeny && q.Bits() > p.Bits() && p.Contains(q.Addr()) {
-				x.inner = append(x.inner, q.String())
+				x.inner = append(x.inner, msNet(q))
 			}
 		}
 		out = append(out, x)

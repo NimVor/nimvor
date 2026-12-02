@@ -8,6 +8,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // maxPreviewSites bounds one preview call.
@@ -26,6 +27,7 @@ func (m *Manager) PreviewApache(specs []Spec) []ApachePreview {
 		l := m.layout(s)
 		l.ModSecActive = e.Root.Exists(modsec.SitePath(e, s.Domain))
 		l.ProtectActive = e.Root.Exists(webprotect.SitePath(e, s.Domain))
+		l.ApacheDir = webserver.LiveDir
 		out = append(out, RenderApache(s, m.withProtection(l, s.Domain)))
 	}
 	return out

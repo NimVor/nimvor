@@ -53,9 +53,6 @@ func Apache(e *host.Env, domain string) ApacheProtect {
 		sort.Strings(out.Modules)
 		return out
 	}
-	if s.Countries != nil {
-		find("Country restriction", "unsupported", "The country restriction needs a GeoIP module that NimVor does not set up for Apache.")
-	}
 	// Password protection: the longest matching path decides, so the shortest comes first and the longest last.
 	if len(s.Password) > 0 {
 		mods["auth_basic"], mods["authn_core"], mods["authn_file"], mods["authz_user"], mods["authz_core"] = true, true, true, true, true

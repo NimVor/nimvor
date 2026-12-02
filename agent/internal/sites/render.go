@@ -48,6 +48,10 @@ type Layout struct {
 	// ApacheModSec is the website's ModSecurity switch and rule removals in Apache form ("" when it has none or mod_security2 is
 	// not installed, which the preview then reports).
 	ApacheModSec string
+	// ApacheDir is the folder of the Apache instance the website is written into (its country networks' files go below it) and
+	// ApacheFiles are those files, path to contents.
+	ApacheDir   string
+	ApacheFiles map[string]string
 	// BrotliModule is true while the Nginx Brotli module is loaded: "brotli off;" is only written then (it is an
 	// unknown directive otherwise).
 	BrotliModule bool

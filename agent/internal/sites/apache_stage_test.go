@@ -465,3 +465,31 @@ func TestLimitsCannotRefuseAnythingWhileModSecurityOnlyDetects(t *testing.T) {
 		t.Errorf("the lost limit must be said: %s", b)
 	}
 }
+
+func TestACountryRestrictionIsStagedWithItsNetworksFileAndTheFileGoesWhenItDoes(t *testing.T) {
+	h, r := limitsHost(t, "")
+	state := filepath.Join(h.Base, "var/lib/nimvor-agent/webprotect.json")
+	os.WriteFile(state, []byte(`{"geo":{"NL":["203.0.113.0/24"]},"sites":{"new.test":{"countries":{"mode":"deny","codes":["NL"]}}}}`), 0o600)
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
+	if !strings.Contains(site, "SecRuleEngine On") || !strings.Contains(site, "@ipMatchFromFile /etc/nimvor-apache/countries/") {
+		t.Fatalf("the restriction's rules:\n%s", site)
+	}
+	files, _ := filepath.Glob(filepath.Join(h.Base, "etc/nimvor-apache/countries/*.txt"))
+	if len(files) != 1 {
+		t.Fatalf("one networks file: %v", files)
+	}
+	if b, _ := os.ReadFile(files[0]); string(b) != "203.0.113.0/24\n" {
+		t.Errorf("networks:\n%s", b)
+	}
+	// The restriction is removed: the file must not stay behind.
+	os.WriteFile(state, []byte(`{"sites":{}}`), 0o600)
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := filepath.Glob(filepath.Join(h.Base, "etc/nimvor-apache/countries/*.txt")); len(left) != 0 {
+		t.Errorf("a networks file of a restriction that is gone must be removed: %v", left)
+	}
+}

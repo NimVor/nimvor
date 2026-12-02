@@ -16,6 +16,7 @@ import (
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
@@ -427,20 +428,21 @@ func hostLiveRefresh(t *testing.T, m *Manager) {
 func TestASettingWithoutAnApacheTranslationChangedLaterIsAWarningNotAnOutage(t *testing.T) {
 	h, m, _ := liveHost(t)
 	hostLiveRefresh(t, m)
-	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "webprotect.json")
-	os.WriteFile(p, []byte(`{"sites":{"new.test":{"countries":{"mode":"deny","codes":["XX"]}}}}`), 0o600)
+	msp := filepath.Join(h.Base, modsec.SitePath(h.Env, "new.test"))
+	os.MkdirAll(filepath.Dir(msp), 0o755)
+	os.WriteFile(msp, []byte(modsec.RenderSite(modsec.Site{Mode: modsec.ModeOn})), 0o644)
 	if err := h.Env.ReloadNginx(context.Background()); err != nil {
 		t.Fatalf("an untranslatable setting must not stop the refresh: %v", err)
 	}
 	w := webserver.LoadState(h.Env).LiveWarnings
-	if len(w) != 1 || !strings.Contains(w[0], "new.test: Country restriction") {
+	if len(w) != 1 || !strings.Contains(w[0], "new.test: ModSecurity") {
 		t.Errorf("the lost setting must be written down: %v", w)
 	}
 	if !strings.Contains(h.Read("etc/nimvor-apache-live/sites/nimvor-new.test.conf"), "ServerName new.test") {
 		t.Error("the website itself stays served")
 	}
 	// And the warning goes away once the setting does.
-	os.WriteFile(p, []byte(`{"sites":{}}`), 0o600)
+	os.Remove(msp)
 	if err := h.Env.ReloadNginx(context.Background()); err != nil {
 		t.Fatal(err)
 	}

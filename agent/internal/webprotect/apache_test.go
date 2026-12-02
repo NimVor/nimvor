@@ -81,7 +81,7 @@ func TestWhatHasNoApacheEquivalentIsReportedNeverDropped(t *testing.T) {
 			got += f.Feature + "|"
 		}
 	}
-	for _, want := range []string{"Country restriction"} {
+	for _, want := range []string{} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%s must be reported: %s", want, got)
 		}

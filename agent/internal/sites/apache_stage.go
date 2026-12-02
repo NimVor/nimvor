@@ -194,7 +194,7 @@ func (m *Manager) stageStatus(ctx context.Context) map[string]any {
 
 func (m *Manager) registerApacheStage(r *actions.Registry) {
 	e := m.Env
-	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns, StageDir, StageDir+"/*", StageDir+"/sites/*", StageDir+"/panel.d", StageDir+"/panel.d/*", StageDir+"/realip.conf", stageUnitPath(e), "/run/nimvor-apache", "/var/log/nimvor-apache")
+	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns, StageDir, StageDir+"/*", StageDir+"/countries/*", StageDir+"/sites/*", StageDir+"/panel.d", StageDir+"/panel.d/*", StageDir+"/realip.conf", stageUnitPath(e), "/run/nimvor-apache", "/var/log/nimvor-apache")
 
 	r.Register(actions.Action{Name: "webserver.stage_status", Description: "The Apache staging instance: whether Apache is installed, whether the websites are staged and the instance runs (loopback only).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return m.stageStatus(ctx), nil
@@ -252,6 +252,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 		set.Mkdir("/run/nimvor-apache", 0o755, agentfs.RootOwner)
 		set.Mkdir("/var/log/nimvor-apache", 0o755, agentfs.RootOwner)
 		keep := map[string]bool{}
+		files := map[string]string{}
 		modset := map[string]bool{}
 		anySSL := false
 		var previews []ApachePreview
@@ -264,6 +265,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			l.ModSecActive = e.Root.Exists(modsec.SitePath(e, s.Domain))
 			l.ProtectActive = e.Root.Exists(webprotect.SitePath(e, s.Domain))
 			l.ApacheAddr, l.ApacheHTTPPort, l.ApacheHTTPSPort = StageAddr, StageHTTP, StageHTTPS
+			l.ApacheDir = StageDir
 			pv := RenderApache(s, m.withProtection(l, s.Domain))
 			previews = append(previews, pv)
 			if !s.Enabled {
@@ -275,8 +277,12 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			for _, mod := range pv.Modules {
 				modset[mod] = true
 			}
+			for path, text := range pv.Files {
+				files[path] = text
+			}
 			anySSL = anySSL || s.HTTPS
 		}
+		m.writeSiteFiles(set, StageDir, files)
 		// NimVor's own HTTPS site (the panel): translated too, on its own staging port.
 		panelStaged := false
 		extras := 0

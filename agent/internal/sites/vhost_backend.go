@@ -133,25 +133,41 @@ func apacheModuleLoads(e *host.Env, modules []string) string {
 func (m *Manager) withProtection(l Layout, domain string) Layout {
 	p := webprotect.Apache(m.Env, domain)
 	l.ApacheProtect, l.ApacheProtectModules, l.ApacheProtectFindings = p.Conf, p.Modules, p.Findings
-	rules, nLimits, lf := webprotect.ApacheLimits(m.Env, domain)
+	// Traffic limits and country restrictions run as ModSecurity rules (see webprotect.ApacheLimits and ApacheCountries).
+	limitRules, nLimits, lf := webprotect.ApacheLimits(m.Env, domain)
+	countryRules, files, cf := webprotect.ApacheCountries(m.Env, domain, l.ApacheDir)
 	l.ApacheProtectFindings = append(l.ApacheProtectFindings, lf...)
+	l.ApacheProtectFindings = append(l.ApacheProtectFindings, cf...)
+	rules := limitRules + countryRules
+	var features []string
+	if nLimits > 0 {
+		features = append(features, "Traffic limits")
+	}
+	if countryRules != "" {
+		features = append(features, "Country restriction")
+	}
+	lose := func(why string) {
+		for _, f := range features {
+			l.ApacheProtectFindings = append(l.ApacheProtectFindings, webserver.Finding{Feature: f, Level: "unsupported", Message: why})
+		}
+	}
 	if modsec.ModuleInstalled(m.Env) {
 		site := ""
 		if l.ModSecActive {
 			site = modsec.ApacheSite(m.Env, domain)
 		}
 		switch {
-		case nLimits > 0 && strings.Contains(site, "DetectionOnly"):
-			// The engine only watches on this website, so a limit could not refuse anything.
-			l.ApacheProtectFindings = append(l.ApacheProtectFindings, webserver.Finding{Feature: "Traffic limits", Level: "unsupported", Message: "ModSecurity only detects on this website, and the limits run in the same engine, so they could not refuse anything. Turn ModSecurity to blocking or off, or keep this website on Nginx."})
+		case len(features) > 0 && strings.Contains(site, "DetectionOnly"):
+			// The engine only watches on this website, so these rules could not refuse anything.
+			lose("ModSecurity only detects on this website, and this runs in the same engine, so it could not refuse anything. Turn ModSecurity to blocking or off, or keep this website on Nginx.")
 			l.ApacheModSec = site
-		case nLimits > 0 && site == "":
-			l.ApacheModSec = modsec.LimitsOnly + rules
+		case len(features) > 0 && site == "":
+			l.ApacheModSec, l.ApacheFiles = modsec.LimitsOnly+rules, files
 		default:
-			l.ApacheModSec = site + rules
+			l.ApacheModSec, l.ApacheFiles = site+rules, files
 		}
-	} else if nLimits > 0 {
-		l.ApacheProtectFindings = append(l.ApacheProtectFindings, webserver.Finding{Feature: "Traffic limits", Level: "unsupported", Message: "Traffic limits on Apache run as ModSecurity rules and Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed: the limits would not apply."})
+	} else if len(features) > 0 {
+		lose("This runs as ModSecurity rules on Apache and Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed, so it would not apply.")
 	}
 	return l
 }

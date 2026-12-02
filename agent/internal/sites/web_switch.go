@@ -249,6 +249,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	set.Mkdir(webserver.LiveRunDir, 0o755, agentfs.RootOwner)
 	set.Mkdir(webserver.LiveLogDir, 0o755, agentfs.RootOwner)
 	keep := map[string]bool{}
+	files := map[string]string{}
 	mods := map[string]bool{}
 	anySSL := false
 	var lost []string
@@ -261,7 +262,11 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 		}
 		l := m.layout(s)
 		l.ModSecActive = e.Root.Exists(modsec.SitePath(e, s.Domain))
+		l.ApacheDir = dir
 		pv := RenderApache(s, m.withProtection(l, s.Domain))
+		for path, text := range pv.Files {
+			files[path] = text
+		}
 		for _, f := range pv.Findings {
 			if f.Level == "unsupported" || f.Level == "invalid" {
 				lost = append(lost, s.Domain+": "+f.Feature)
@@ -335,6 +340,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	} else if e.Root.Exists(realPath) {
 		set.Remove(realPath)
 	}
+	m.writeSiteFiles(set, dir, files)
 	// ModSecurity's rules are global, as they are in Nginx; only websites that turned it on inspect anything.
 	modsecConf := filepath.Join(dir, "modsec.conf")
 	if mods["security2"] {
@@ -658,7 +664,7 @@ func (m *Manager) gate() (bool, []webserver.Check) {
 func (m *Manager) registerSwitch(r *actions.Registry) {
 	e := m.Env
 	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns,
-		webserver.LiveDir, webserver.LiveDir+"/*", webserver.LiveDir+"/sites", webserver.LiveDir+"/sites/*", webserver.LiveDir+"/panel.d", webserver.LiveDir+"/panel.d/*",
+		webserver.LiveDir, webserver.LiveDir+"/*", webserver.LiveDir+"/sites", webserver.LiveDir+"/sites/*", webserver.LiveDir+"/countries/*", webserver.LiveDir+"/panel.d", webserver.LiveDir+"/panel.d/*",
 		webserver.LiveRunDir, webserver.LiveLogDir, filepath.Join(e.M.UnitDir, webserver.LiveUnit),
 		e.Cfg.StateDir+"/webserver-switch", e.Cfg.StateDir+"/webserver-switch/*", markerPath(e))
 	r.Register(actions.Action{Name: "webserver.switch", Mutating: true, Description: "Switch the web server (Nginx to Apache, or back) as a job: write and test the new configuration while the old server serves, archive Nginx's configuration, compare every website and the panel before and after, and put Nginx back on any failure. Only runs when every condition of the switch checklist is met.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
@@ -748,4 +754,24 @@ func (m *Manager) modsecDataDir(set *changeset.Set, dir string) {
 		owner = agentfs.Owner{UID: u.UID, GID: u.GID}
 	}
 	set.Mkdir(dir, 0o700, owner)
+}
+
+// writeSiteFiles writes the files the websites' virtual hosts read (the networks of country restrictions) into an instance's
+// folder and removes the ones no website uses any more.
+func (m *Manager) writeSiteFiles(set *changeset.Set, instance string, files map[string]string) {
+	e := m.Env
+	dir := filepath.Join(instance, "countries")
+	if len(files) > 0 {
+		set.Mkdir(dir, 0o755, agentfs.RootOwner)
+	}
+	for path, text := range files {
+		set.Write(path, []byte(text), 0o644, agentfs.RootOwner)
+	}
+	if old, err := e.Root.Glob(filepath.Join(dir, "*.txt")); err == nil {
+		for _, f := range old {
+			if _, keep := files[f]; !keep {
+				set.Remove(f)
+			}
+		}
+	}
 }

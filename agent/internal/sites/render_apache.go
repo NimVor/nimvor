@@ -27,6 +27,8 @@ type ApachePreview struct {
 	Conf     string          `json:"conf"`
 	Modules  []string        `json:"modules"`
 	Findings []ApacheFinding `json:"findings"`
+	// Files are files the virtual host reads (the networks of a country restriction), path to contents; never sent to the panel.
+	Files map[string]string `json:"-"`
 }
 
 // RenderApache translates a website to an Apache HTTP Server virtual host (Event MPM, PHP through PHP-FPM with
@@ -112,6 +114,7 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 	case "proxy":
 		mods["proxy"], mods["proxy_http"], mods["proxy_wstunnel"] = true, true, true
 	}
+	p.Files = l.ApacheFiles
 	for m := range mods {
 		p.Modules = append(p.Modules, m)
 	}
