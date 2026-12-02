@@ -29,6 +29,7 @@ final class PlanService
         'max_cron_jobs' => 'Cron jobs',
         'max_workers' => 'Workers (applications)',
         'max_customers' => 'Customers (resellers)',
+        'max_radio_streams' => 'Radio: streams',
         'radio_listeners' => 'Radio: listeners per stream',
         'radio_traffic_mb' => 'Radio: monthly traffic (MB)',
     ];

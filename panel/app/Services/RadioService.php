@@ -41,6 +41,62 @@ final class RadioService
     ) {
     }
 
+    /** Replaces the DNS lookup (tests); receives a host name and returns its IP addresses. @var (\Closure(string): list<string>)|null */
+    public static ?\Closure $resolver = null;
+
+    /** @var array<string, list<string>> */
+    private array $dnsCache = [];
+
+    /** @return list<string> the IPv4 and IPv6 addresses a name resolves to (empty when it does not) */
+    private function addresses(string $host): array
+    {
+        if (self::$resolver !== null) {
+            return (self::$resolver)($host);
+        }
+        if (isset($this->dnsCache[$host])) {
+            return $this->dnsCache[$host];
+        }
+        $out = [];
+        foreach ((@dns_get_record($host, DNS_A | DNS_AAAA) ?: []) as $r) {
+            $ip = (string) ($r['ip'] ?? $r['ipv6'] ?? '');
+            if ($ip !== '') {
+                $out[$ip] = $ip;
+            }
+        }
+        return $this->dnsCache[$host] = array_values($out);
+    }
+
+    /**
+     * How to reach a stream: the host name to hand out (the stream's own domain when its DNS record points at this
+     * server, otherwise the server's host name as a fallback), the port, the mountpoint and the addresses built from them.
+     * "dns" says what was found, so the pages can tell the administrator or customer what record is missing.
+     *
+     * @param array<string, mixed> $stream
+     * @return array{host: string, server_host: string, custom: string, fallback: bool, dns: array{state: string, found: list<string>, expected: list<string>}, port: int, ports: string, mount: string, listen_url: string, https_url: string, player_url: string, source_url: string}
+     */
+    public function connection(array $stream, string $serverHost, string $origin): array
+    {
+        $custom = (string) ($stream['hostname'] ?? '');
+        $dns = ['state' => 'none', 'found' => [], 'expected' => []];
+        $host = $serverHost;
+        if ($custom !== '') {
+            $found = $this->addresses($custom);
+            $expected = $this->addresses($serverHost);
+            $dns = ['state' => $found === [] ? 'missing' : (array_intersect($found, $expected) !== [] ? 'ok' : 'mismatch'), 'found' => $found, 'expected' => $expected];
+            if ($dns['state'] === 'ok') {
+                $host = $custom;
+            }
+        }
+        $mount = (string) $stream['mount'];
+        $port = (int) $stream['port'];
+        return [
+            'host' => $host, 'server_host' => $serverHost, 'custom' => $custom, 'fallback' => $custom !== '' && $host !== $custom, 'dns' => $dns,
+            'port' => $port, 'ports' => (string) ($stream['ports'] ?? (string) $port), 'mount' => $mount,
+            'listen_url' => 'http://' . $host . ':' . $port . $mount, 'https_url' => $origin . '/radio/' . $stream['token'], 'player_url' => $origin . '/player/' . $stream['token'],
+            'source_url' => ($stream['kind'] === 'icecast' ? 'icecast://source:PASSWORD@' . $host . ':' . $port . $mount : $host . ':' . $port),
+        ];
+    }
+
     /** @return array<string, mixed>|null the agent's streaming status, or null when it cannot be read */
     public function status(): ?array
     {

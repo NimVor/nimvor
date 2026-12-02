@@ -26,8 +26,13 @@ final class RadioController extends Controller
         View $view,
         SessionInterface $session,
         private readonly RadioService $radio,
+        private readonly \NimVor\Repositories\WebsiteRepository $sites,
+        private readonly \NimVor\Services\ServerContext $server,
         private readonly AgentClient $agent,
         private readonly AuditLogger $audit,
+        private readonly \NimVor\Services\RadioProvisioner $provisioner,
+        private readonly \NimVor\Services\FeatureService $features,
+        private readonly \NimVor\Services\PlanLimits $limits,
     ) {
         parent::__construct($view, $session);
     }
@@ -35,6 +40,19 @@ final class RadioController extends Controller
     private function origin(Request $request): string
     {
         return ($request->isSecure() ? 'https' : 'http') . '://' . $request->header('host', 'localhost');
+    }
+
+    /**
+     * What the person's plan lets them do with radio streams (everything for staff). The routes enforce it; the pages
+     * use it to show only what works.
+     *
+     * @param array<string, mixed> $user
+     * @return array<string, bool>
+     */
+    private function can(array $user): array
+    {
+        $on = fn (string $f): bool => $this->features->enabledFor($user, $f);
+        return ['manage' => $on('radio_manage'), 'control' => $on('radio_control'), 'connection' => $on('radio_connection'), 'player' => $on('radio_player'), 'create' => $on('radio_create')];
     }
 
     private function notFound(): Response
@@ -47,9 +65,23 @@ final class RadioController extends Controller
         $user = $this->user($request);
         $status = $this->radio->status();
         $streams = $status === null ? [] : $this->radio->streamsFor($user, $status);
+        $can = $this->can($user);
+        $owner = (int) ($user['id'] ?? 0);
+        $accounts = [];
+        foreach ($this->sites->all($this->server->id(), $user) as $site) {
+            $u = (string) ($site['system_user'] ?? '');
+            if ($u !== '') {
+                $accounts[$u] = $u . ' (' . $site['domain'] . ')';
+            }
+        }
+        $limit = ($user['role_scope'] ?? 'all') === 'own' ? $this->limits->value($owner, 'max_radio_streams') : 0;
         return $this->render('radio/index', [
             'streams' => $streams, 'summary' => $this->radio->summary($streams), 'agentOk' => $status !== null,
-            'origin' => $this->origin($request), 'admin' => ($user['role_scope'] ?? 'all') !== 'own',
+            'origin' => $this->origin($request), 'admin' => ($user['role_scope'] ?? 'all') !== 'own', 'can' => $can,
+            'accounts' => $accounts, 'installed' => ['icecast' => !empty($status['icecast_installed']), 'shoutcast' => !empty($status['shoutcast_installed'])],
+            'streamLimit' => $limit, 'streamCount' => ($user['role_scope'] ?? 'all') === 'own' && $status !== null ? $this->provisioner->countFor($this->limits->owners($owner), $status) : count($streams),
+            'listenerCap' => ($user['role_scope'] ?? 'all') === 'own' ? $this->limits->value($owner, 'radio_listeners') : 0,
+            'domains' => array_values(array_unique(array_map(static fn ($s): string => (string) $s['domain'], $this->sites->all($this->server->id(), $user)))),
         ]);
     }
 
@@ -71,7 +103,9 @@ final class RadioController extends Controller
                 $logs = [];
             }
         }
+        $conn = $this->radio->connection($stream, (string) ($agentStatus['hostname'] ?? 'localhost'), $origin);
         return $this->render('radio/show', [
+            'conn' => $conn, 'can' => $this->can($user),
             'stream' => $stream, 'settings' => $settings, 'origin' => $origin, 'admin' => ($user['role_scope'] ?? 'all') !== 'own',
             'streamUrl' => $this->radio->streamUrl($origin, $stream), 'playerUrl' => $this->radio->playerUrl($origin, $stream),
             'embed' => $this->radio->embed($origin, $stream, $settings), 'history' => $this->radio->history($id), 'uptime' => $this->radio->uptime($id),
@@ -107,6 +141,33 @@ final class RadioController extends Controller
             $this->audit->record('streams.' . $action, 'stream', (string) $stream['id'], AuditLogger::SUCCESS, ['by' => 'owner']);
             return ['start' => 'Your stream was started.', 'stop' => 'Your stream was stopped.', 'restart' => 'Your stream was restarted.'][$action];
         });
+    }
+
+    /** An owner creates a stream of their own (plan: "create and delete own streams", at most the plan's number of streams). */
+    public function create(Request $request): Response
+    {
+        try {
+            $r = $this->provisioner->create($this->user($request), $request->all(), false);
+        } catch (ValidationException $e) {
+            return $this->backWithErrors('/radio-services', $e, $request->all());
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/radio-services', $e);
+        }
+        $id = (string) ($r['stream']['id'] ?? '');
+        return $this->redirectWithSuccess($id !== '' ? '/radio-services/' . rawurlencode($id) : '/radio-services', $r['message'] . ' Show the source password below for your broadcasting software.');
+    }
+
+    public function delete(Request $request, string $id): Response
+    {
+        $stream = $this->radio->find($this->user($request), $id);
+        if ($stream === null) {
+            return $this->notFound();
+        }
+        try {
+            return $this->redirectWithSuccess('/radio-services', $this->provisioner->remove($this->user($request), (string) $stream['id'], false));
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/radio-services/' . rawurlencode($id), $e);
+        }
     }
 
     /** The stream settings an owner may change: its name, audio format and declared bitrate. */
