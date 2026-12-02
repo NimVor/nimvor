@@ -166,6 +166,9 @@ func (m *Manager) stageStatus(ctx context.Context) map[string]any {
 				out["panel_staged"] = true
 				continue
 			}
+			if strings.HasPrefix(n, "ext-") {
+				continue
+			}
 			names = append(names, n)
 		}
 		sort.Strings(names)
@@ -259,6 +262,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 		}
 		// NimVor's own HTTPS site (the panel): translated too, on its own staging port.
 		panelStaged := false
+		extras := 0
 		var panelFindings []webserver.Finding
 		if conf, perr := e.Root.ReadFile(panelSitePath(e)); perr == nil {
 			ps, err := webserver.ParsePanelSite(string(conf))
@@ -288,6 +292,19 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				}
 				panelStaged = true
 			}
+		}
+		// NimVor's other own virtual hosts (webmail, the mail names), in Apache form.
+		var extraFindings []webserver.Finding
+		for _, x := range webserver.ExtraVhosts(e, StageAddr, StageHTTP, StageHTTPS) {
+			name := "nimvor-ext-" + x.Name + ".conf"
+			set.Write(filepath.Join(StageDir, "sites", name), []byte(x.Conf), 0o644, agentfs.RootOwner)
+			keep[name] = true
+			extras++
+			for _, mod := range x.Modules {
+				modset[mod] = true
+			}
+			anySSL = anySSL || strings.Contains(x.Conf, "SSLEngine on")
+			extraFindings = append(extraFindings, x.Findings...)
 		}
 		// Staged files of websites that are gone or disabled are removed.
 		if old, err := e.Root.Glob(filepath.Join(StageDir, "sites", "nimvor-*.conf")); err == nil {
@@ -319,7 +336,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				}
 			}
 		}
-		n := len(keep)
+		n := len(keep) - extras
 		if panelStaged {
 			n--
 		}
@@ -331,7 +348,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 				}
 			}
 		}
-		for _, f := range panelFindings {
+		for _, f := range append(append([]webserver.Finding{}, panelFindings...), extraFindings...) {
 			if f.Level == "unsupported" || f.Level == "invalid" {
 				lost++
 			}
@@ -341,7 +358,7 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			// What was compared belongs to the previous staging.
 			ev.ProbedAt, ev.ProbeSites, ev.ProbeSame, ev.PanelSame = "", 0, 0, nil
 		})
-		return map[string]any{"staged": n, "panel_staged": panelStaged, "panel_findings": panelFindings, "previews": previews, "status": m.stageStatus(ctx)}, nil
+		return map[string]any{"staged": n, "panel_staged": panelStaged, "panel_findings": panelFindings, "extra_vhosts": extras, "extra_findings": extraFindings, "previews": previews, "status": m.stageStatus(ctx)}, nil
 	}})
 
 	r.Register(actions.Action{Name: "webserver.stage_control", Mutating: true, Description: "Start, stop or restart the Apache staging instance (loopback only; ports 80 and 443 are never used).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {

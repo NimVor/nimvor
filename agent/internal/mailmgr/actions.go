@@ -33,6 +33,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/selinux"
 	"github.com/NimVor/nimvor/agent/internal/shacrypt"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 var mu sync.Mutex
@@ -280,6 +281,7 @@ var hostnameRe = domainRe
 
 // Register adds the email actions.
 func Register(r *actions.Registry, he *host.Env) {
+	webserver.RegisterExtraVhosts("mail", ApacheVhosts)
 	e := env{he}
 	dir := he.M.MailDir
 	registerSpam(r, e)

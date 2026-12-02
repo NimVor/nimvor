@@ -5,6 +5,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"net"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -198,6 +199,37 @@ func PanelSnippets(env *host.Env) map[string]string {
 		if text := render(env); text != "" {
 			out[name] = text
 		}
+	}
+	return out
+}
+
+// ExtraVhost is a virtual host of one of NimVor's own services (webmail, the mail names) in Apache form.
+type ExtraVhost struct {
+	// Name becomes the file name (nimvor-ext-<Name>.conf).
+	Name     string    `json:"name"`
+	Conf     string    `json:"conf"`
+	Modules  []string  `json:"modules"`
+	Findings []Finding `json:"findings"`
+}
+
+var extraVhosts = map[string]func(env *host.Env, addr, httpPort, httpsPort string) []ExtraVhost{}
+
+// RegisterExtraVhosts adds a package's Apache renderer for its own virtual hosts (webmail, mail names); like the panel's
+// snippets, the registry keeps staging free of imports of the packages that own them.
+func RegisterExtraVhosts(name string, render func(env *host.Env, addr, httpPort, httpsPort string) []ExtraVhost) {
+	extraVhosts[name] = render
+}
+
+// ExtraVhosts renders every registered service's virtual hosts for the given listen address and ports, in a stable order.
+func ExtraVhosts(env *host.Env, addr, httpPort, httpsPort string) []ExtraVhost {
+	var names []string
+	for n := range extraVhosts {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	var out []ExtraVhost
+	for _, n := range names {
+		out = append(out, extraVhosts[n](env, addr, httpPort, httpsPort)...)
 	}
 	return out
 }

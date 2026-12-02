@@ -295,3 +295,34 @@ func TestThePanelsDatabaseToolAndStreamSnippetsAreStagedAndIncluded(t *testing.T
 		t.Error("a snippet with nothing in it must not stay staged")
 	}
 }
+
+func TestWebmailAndMailNamesAreStagedAsExtraVirtualHostsAndAreNotCountedAsWebsites(t *testing.T) {
+	h, r := stageHost(t)
+	webserver.RegisterExtraVhosts("test", func(*host.Env, string, string, string) []webserver.ExtraVhost {
+		return []webserver.ExtraVhost{{Name: "webmail", Conf: "<VirtualHost 127.0.0.1:8088>\n    ServerName webmail.test\n</VirtualHost>\n", Modules: []string{"mpm_event"}, Findings: []webserver.Finding{{Feature: "Webmail", Level: "review", Message: "x"}}}}
+	})
+	defer webserver.RegisterExtraVhosts("test", func(*host.Env, string, string, string) []webserver.ExtraVhost { return nil })
+	res, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.(map[string]any)
+	if m["staged"] != 1 || m["extra_vhosts"] != 1 {
+		t.Errorf("one website and one extra virtual host: %v", m)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache/sites/nimvor-ext-webmail.conf"), "ServerName webmail.test") {
+		t.Error("the extra virtual host must be staged")
+	}
+	sites := m["status"].(map[string]any)["sites"].([]string)
+	if len(sites) != 1 || sites[0] != "new.test" {
+		t.Errorf("an extra virtual host is not listed as a website: %v", sites)
+	}
+	// It goes away when the service no longer renders it.
+	webserver.RegisterExtraVhosts("test", func(*host.Env, string, string, string) []webserver.ExtraVhost { return nil })
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/nimvor-apache/sites/nimvor-ext-webmail.conf") {
+		t.Error("a virtual host that is no longer rendered must not stay staged")
+	}
+}

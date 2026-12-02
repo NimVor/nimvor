@@ -38,7 +38,7 @@ var Capabilities = []Capability{
 	{"panel", "NimVor's own HTTPS site and the web terminal", Native, Translated, NotIntegrated, "Staged and compared on loopback."},
 	{"dbtools", "phpMyAdmin and Adminer", Native, Translated, NotIntegrated, "Front PHP files only, through the tools' PHP-FPM pool; everything else refused. Checked on Apache for the refusals and the routing; PHP itself was not run through Apache."},
 	{"streams", "Radio stream HTTPS addresses", Native, Translated, NotIntegrated, "Each /radio/<token> is forwarded to the stream's loopback port without buffering; checked on Apache."},
-	{"webmail", "Webmail and mail host-name sites", Native, NotTranslated, NotIntegrated, ""},
+	{"webmail", "Webmail and mail host-name sites", Native, Translated, NotIntegrated, "Roundcube runs only index.php through its PHP-FPM pool; every other file type is refused. Routing and refusals checked on Apache; PHP itself was not run through Apache."},
 	{"ssl", "Websites' certificates: issue, renewal hook, certificate pages", Native, Translated, NotIntegrated, "Apache answers the challenge path; the renewal hook reloads whichever web server runs; the certificate pages read Apache's virtual hosts. Renewal itself has not been run against Apache."},
 	{"ssl_services", "Certificates of the panel and the server's host name", Native, NotTranslated, NotIntegrated, "Edits the panel's and the host-name Nginx site."},
 	{"modsecurity", "ModSecurity web application firewall", Native, NotTranslated, NotIntegrated, "Nginx loads it as a module; Apache's mod_security2 is configured differently."},
