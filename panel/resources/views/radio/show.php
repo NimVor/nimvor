@@ -1,0 +1,185 @@
+<?php
+/**
+ * @var \NimVor\View\View $this
+ * @var array<string, mixed> $stream
+ * @var array<string, mixed> $settings
+ * @var string $streamUrl
+ * @var string $playerUrl
+ * @var string $embed
+ * @var list<array{t: int, listeners: float}> $history
+ * @var int|null $uptime
+ * @var bool $proxyReady
+ * @var list<string>|null $logs
+ * @var array<string, string>|null $revealed
+ * @var bool $admin
+ */
+$s = $stream;
+$sid = (string) $s['id'];
+$errors = (array) ($errors ?? []);
+$un = '<span class="text-body-secondary">Unavailable</span>';
+$bit = $s['live_bitrate'] ?? ((int) $s['bitrate_kbps'] > 0 ? (int) $s['bitrate_kbps'] : null);
+$host = (string) ($host ?? 'localhost');
+$direct = 'http://' . $host . ':' . (int) $s['port'] . (string) $s['mount'];
+$duration = static function (?int $sec): string {
+    if ($sec === null) {
+        return '';
+    }
+    $d = intdiv($sec, 86400); $h = intdiv($sec % 86400, 3600); $m = intdiv($sec % 3600, 60);
+    return ($d > 0 ? $d . ' d ' : '') . ($h > 0 || $d > 0 ? $h . ' h ' : '') . $m . ' min';
+};
+$tabButton = static fn (string $id, string $icon, string $label, bool $active = false): string => '<button type="button" role="tab" class="' . ($active ? 'active' : '') . '" data-bs-toggle="tab" data-bs-target="#' . $id . '" aria-controls="' . $id . '" aria-selected="' . ($active ? 'true' : 'false') . '"><i class="bi bi-' . $icon . ' me-1"></i>' . $label . '</button>';
+$series = array_map(static fn (array $p): array => ['listeners' => $p['listeners']], $history);
+?>
+<?php $this->start(); ?><?= e((string) $s['name']) ?><?php $this->end('title'); ?>
+<?php $this->start(); ?><?= $s['kind'] === 'icecast' ? 'Icecast' : 'SHOUTcast' ?> radio stream · <a href="<?= e($this->url($admin ? 'streaming' : 'radio')) ?>">back to the list</a><?php $this->end('subtitle'); ?>
+
+<?php if (is_array($revealed)): ?>
+<div class="alert alert-warning">
+    <div class="fw-semibold mb-1"><i class="bi bi-key me-1" aria-hidden="true"></i>Connection details for your broadcasting software</div>
+    <dl class="row mb-1 small">
+        <dt class="col-sm-3">Server</dt><dd class="col-sm-9"><code><?= e($host) ?></code></dd>
+        <dt class="col-sm-3">Port</dt><dd class="col-sm-9"><code><?= (int) $s['port'] ?></code></dd>
+        <?php if ($s['kind'] === 'icecast'): ?><dt class="col-sm-3">Mount</dt><dd class="col-sm-9"><code><?= e((string) $s['mount']) ?></code></dd><dt class="col-sm-3">User</dt><dd class="col-sm-9"><code>source</code></dd><?php endif; ?>
+        <dt class="col-sm-3">Source password</dt><dd class="col-sm-9"><code id="rs-pass"><?= e((string) $revealed['source_password']) ?></code> <button class="btn btn-sm btn-outline-secondary py-0" type="button" data-nim-copy="#rs-pass">Copy</button></dd>
+        <?php if (isset($revealed['admin_password'])): ?><dt class="col-sm-3">Administration password</dt><dd class="col-sm-9"><code><?= e((string) $revealed['admin_password']) ?></code></dd><?php endif; ?>
+    </dl>
+    <div class="small">Shown now only because you asked, and recorded in the audit log. Keep it private: anyone with it can broadcast on your stream.</div>
+</div>
+<?php endif; ?>
+
+<div class="nim-panel mb-3"><div class="p-3 d-flex flex-wrap align-items-center gap-3">
+    <i class="bi bi-broadcast fs-2 text-primary" aria-hidden="true"></i>
+    <div class="me-auto">
+        <div class="h5 mb-0"><?= e((string) $s['name']) ?> <?= empty($s['active']) ? $this->statusBadge('inactive', 'Stopped') : (!empty($s['online']) ? $this->statusBadge('active', 'On air') : $this->statusBadge('warning', 'Waiting for the source')) ?></div>
+        <div class="small text-body-secondary"><code><?= e($sid) ?></code> · <?= $s['kind'] === 'icecast' ? 'Icecast' : 'SHOUTcast' ?></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <?php foreach (['start' => ['Start', 'play-fill'], 'restart' => ['Restart', 'arrow-repeat'], 'stop' => ['Stop', 'stop-fill']] as $op => [$text, $icon]): if ($op === 'start' && !empty($s['active'])) { continue; } if ($op !== 'start' && empty($s['active'])) { continue; } ?>
+            <form method="post" action="<?= e($this->url('radio.control', ['id' => $sid])) ?>" data-nim-busy<?= $op === 'stop' ? ' data-nim-confirm="Stop this stream? Your listeners are disconnected until you start it again."' : '' ?>><?= $this->csrfField() ?><input type="hidden" name="action" value="<?= e($op) ?>"><button class="btn btn-sm <?= $op === 'stop' ? 'btn-outline-danger' : 'btn-outline-secondary' ?>" type="submit"><i class="bi bi-<?= e($icon) ?> me-1" aria-hidden="true"></i><?= e($text) ?></button></form>
+        <?php endforeach; ?>
+    </div>
+</div></div>
+
+<div class="row g-3 mb-3">
+    <?php foreach ([
+        ['people', 'Listeners now', $s['listeners'] !== null ? number_format((int) $s['listeners']) : $un, 'of ' . number_format((int) $s['max_listeners']) . ' allowed'],
+        ['graph-up', 'Peak (last 24 h)', $s['peak_24h'] !== null ? number_format((int) $s['peak_24h']) : $un, $s['peak_listeners'] !== null ? 'since the source connected: ' . number_format((int) $s['peak_listeners']) : ''],
+        ['speedometer2', 'Bitrate', $bit !== null ? (int) $bit . ' kbps' : $un, strtoupper((string) $s['format'])],
+        ['clock-history', 'On air for', $uptime !== null ? e($duration($uptime)) : $un, 'from the recorded samples'],
+        ['cloud-arrow-down', 'Traffic this month', $s['month_bytes'] !== null ? e(format_bytes((int) $s['month_bytes'])) : $un, $s['month_since'] ? 'since ' . gmdate('M j', (int) $s['month_since']) : ''],
+        ['heart-pulse', 'Server', empty($s['active']) ? 'Stopped' : ($s['reachable'] === null ? $un : ($s['reachable'] ? 'Answering' : 'Not answering')), !empty($s['sampled_at']) ? 'checked ' . gmdate('H:i', (int) $s['sampled_at']) . ' UTC' : ''],
+    ] as [$icon, $label, $value, $note]): ?>
+    <div class="col-6 col-lg-4 col-xl-2"><div class="nim-stat-card"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i><div><div class="nim-stat-label"><?= e($label) ?></div><div class="nim-stat-value"><?= $value ?></div><div class="nim-stat-note"><?= e((string) $note) ?></div></div></div></div>
+    <?php endforeach; ?>
+</div>
+
+<div data-nim-hash-tabs>
+<div class="nim-subtabs" role="tablist">
+    <?= $tabButton('radio-tab-overview', 'link-45deg', 'Stream details', true) ?>
+    <?= $tabButton('radio-tab-player', 'play-circle', 'Player and embed') ?>
+    <?= $tabButton('radio-tab-settings', 'sliders', 'Settings') ?>
+    <?= $tabButton('radio-tab-logs', 'journal-text', 'Log') ?>
+</div>
+<div class="tab-content">
+
+<div class="tab-pane fade show active" id="radio-tab-overview" role="tabpanel">
+    <div class="row g-3">
+        <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+            <h2 class="h6 mb-3">Stream details</h2>
+            <?php foreach ([['Stream URL', 'rs-stream', $proxyReady ? $streamUrl : $direct, $proxyReady ? 'HTTPS address for players and websites' : 'direct address (no HTTPS address: the panel is not served by Nginx)'], ['Player URL', 'rs-player', $playerUrl, 'a page you can share']] as [$label, $elId, $value, $hint]): ?>
+            <div class="mb-3"><label class="form-label small mb-1" for="<?= e($elId) ?>"><?= e($label) ?> <span class="text-body-secondary">— <?= e($hint) ?></span></label>
+                <div class="input-group input-group-sm"><input class="form-control" id="<?= e($elId) ?>" value="<?= e($value) ?>" readonly><button class="btn btn-outline-secondary" type="button" data-nim-copy="#<?= e($elId) ?>"><i class="bi bi-clipboard" aria-hidden="true"></i> Copy</button></div></div>
+            <?php endforeach; ?>
+            <h3 class="h6 mt-4">Connect your broadcasting software</h3>
+            <dl class="row small mb-2">
+                <dt class="col-sm-4">Server</dt><dd class="col-sm-8"><code><?= e($host) ?></code></dd>
+                <dt class="col-sm-4">Port</dt><dd class="col-sm-8"><code><?= (int) $s['port'] ?></code></dd>
+                <?php if ($s['kind'] === 'icecast'): ?><dt class="col-sm-4">Mount</dt><dd class="col-sm-8"><code><?= e((string) $s['mount']) ?></code></dd><dt class="col-sm-4">User</dt><dd class="col-sm-8"><code>source</code></dd><?php endif; ?>
+            </dl>
+            <form method="post" action="<?= e($this->url('radio.secrets', ['id' => $sid])) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-key me-1" aria-hidden="true"></i>Show the source password</button><span class="small text-body-secondary ms-2">recorded in the audit log</span></form>
+        </div></div></div>
+        <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+            <h2 class="h6 mb-2">Listeners over the last 24 hours</h2>
+            <?= $this->partial('monitoring/_chart', ['series' => $series, 'lines' => [['listeners', 'Listeners', 'is-c']], 'max' => null, 'fmt' => static fn (float $v): string => number_format($v, 0)]) ?>
+        </div></div></div>
+    </div>
+</div>
+
+<div class="tab-pane fade" id="radio-tab-player" role="tabpanel">
+    <div class="row g-3">
+        <div class="col-lg-5"><div class="card h-100"><div class="card-body">
+            <h2 class="h6 mb-3">Player settings</h2>
+            <form method="post" action="<?= e($this->url('radio.player', ['id' => $sid])) ?>" data-nim-busy>
+                <?= $this->csrfField() ?>
+                <div class="mb-2"><label class="form-label small" for="pl-title">Title</label><input class="form-control form-control-sm" id="pl-title" name="title" maxlength="60" value="<?= e((string) $settings['title']) ?>" placeholder="<?= e((string) $s['name']) ?>"></div>
+                <div class="row g-2 mb-2">
+                    <div class="col-4"><label class="form-label small" for="pl-theme">Theme</label><select class="form-select form-select-sm" id="pl-theme" name="theme"><option value="dark"<?= $settings['theme'] === 'dark' ? ' selected' : '' ?>>Dark</option><option value="light"<?= $settings['theme'] === 'light' ? ' selected' : '' ?>>Light</option></select></div>
+                    <div class="col-4"><label class="form-label small" for="pl-width">Width</label><input class="form-control form-control-sm" id="pl-width" name="width" value="<?= e((string) $settings['width']) ?>" placeholder="100% or pixels"></div>
+                    <div class="col-4"><label class="form-label small" for="pl-height">Height (px)</label><input class="form-control form-control-sm" id="pl-height" name="height" type="number" min="80" max="600" value="<?= (int) $settings['height'] ?>"></div>
+                </div>
+                <?php foreach (['show_name' => 'Show the station name', 'show_listeners' => 'Show the listener count', 'show_bitrate' => 'Show the bitrate', 'show_volume' => 'Show the volume control'] as $k => $text): ?>
+                    <div class="form-check"><input class="form-check-input" type="checkbox" name="<?= e($k) ?>" value="1" id="pl-<?= e($k) ?>"<?= !empty($settings[$k]) ? ' checked' : '' ?>><label class="form-check-label small" for="pl-<?= e($k) ?>"><?= e($text) ?></label></div>
+                <?php endforeach; ?>
+                <div class="form-text my-2">The player never starts by itself: browsers block sound that starts without a click. A live stream has no playback progress and the servers send no album artwork, so neither is offered.</div>
+                <button class="btn btn-sm btn-primary" type="submit">Save player settings</button>
+            </form>
+        </div></div></div>
+        <div class="col-lg-7"><div class="card h-100"><div class="card-body">
+            <h2 class="h6 mb-2">Preview</h2>
+            <?php if (!$proxyReady): ?><div class="alert alert-warning small">The preview and embed code need the panel to be served by Nginx over HTTPS (<code>install.sh --public-https</code>); without it the player cannot reach the stream.</div><?php endif; ?>
+            <iframe class="radio-preview" src="<?= e($playerUrl) ?>" width="<?= e((string) $settings['width'] === '100%' ? '100%' : (string) (int) $settings['width']) ?>" height="<?= (int) $settings['height'] ?>" frameborder="0" loading="lazy" title="Player preview"></iframe>
+            <h2 class="h6 mt-3 mb-2">Embed code</h2>
+            <textarea class="form-control form-control-sm font-monospace" id="rs-embed" rows="8" readonly><?= e($embed) ?></textarea>
+            <div class="mt-2 d-flex gap-2"><button class="btn btn-sm btn-outline-secondary" type="button" data-nim-copy="#rs-embed"><i class="bi bi-clipboard" aria-hidden="true"></i> Copy embed code</button></div>
+        </div></div></div>
+    </div>
+</div>
+
+<div class="tab-pane fade" id="radio-tab-settings" role="tabpanel">
+    <div class="row g-3">
+        <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+            <h2 class="h6 mb-3">Stream settings</h2>
+            <form method="post" action="<?= e($this->url('radio.settings', ['id' => $sid])) ?>" data-nim-busy>
+                <?= $this->csrfField() ?>
+                <div class="mb-2"><label class="form-label small" for="ss-name">Station name</label><input class="form-control form-control-sm<?= isset($errors['name']) ? ' is-invalid' : '' ?>" id="ss-name" name="name" maxlength="60" value="<?= e((string) $s['name']) ?>"><?php if (isset($errors['name'])): ?><div class="invalid-feedback"><?= e($errors['name']) ?></div><?php endif; ?></div>
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label small" for="ss-fmt">Audio format</label><select class="form-select form-select-sm" id="ss-fmt" name="format"><?php foreach ($s['kind'] === 'shoutcast' ? ['mp3' => 'MP3', 'aac' => 'AAC'] : ['mp3' => 'MP3', 'aac' => 'AAC', 'ogg' => 'Ogg', 'opus' => 'Opus'] as $v => $t): ?><option value="<?= e($v) ?>"<?= $s['format'] === $v ? ' selected' : '' ?>><?= e($t) ?></option><?php endforeach; ?></select></div>
+                    <div class="col-6"><label class="form-label small" for="ss-br">Bitrate (kbps)</label><input class="form-control form-control-sm<?= isset($errors['bitrate_kbps']) ? ' is-invalid' : '' ?>" id="ss-br" name="bitrate_kbps" type="number" min="0" max="512" value="<?= (int) $s['bitrate_kbps'] ?>"><?php if (isset($errors['bitrate_kbps'])): ?><div class="invalid-feedback"><?= e($errors['bitrate_kbps']) ?></div><?php endif; ?></div>
+                </div>
+                <div class="form-text mb-2">Format and bitrate describe what your broadcasting software sends; they are shown to listeners and used by the player. Saving restarts the stream, which briefly disconnects the broadcaster and the listeners.</div>
+                <button class="btn btn-sm btn-primary" type="submit">Save</button>
+            </form>
+        </div></div></div>
+        <?php if ($admin): ?>
+        <div class="col-lg-6"><div class="card h-100"><div class="card-body">
+            <h2 class="h6 mb-3">Server settings <span class="badge text-bg-secondary fw-normal">administrator</span></h2>
+            <form method="post" action="<?= e($this->url('streaming.update', ['id' => $sid])) ?>" data-nim-busy>
+                <?= $this->csrfField() ?><input type="hidden" name="back" value="detail">
+                <div class="row g-2 mb-2">
+                    <div class="col-6"><label class="form-label small" for="sv-max">Maximum listeners</label><input class="form-control form-control-sm" id="sv-max" name="max_listeners" type="number" min="1" max="10000" value="<?= (int) $s['max_listeners'] ?>"></div>
+                    <?php if ($s['kind'] === 'icecast'): ?><div class="col-6"><label class="form-label small" for="sv-mount">Mount</label><input class="form-control form-control-sm" id="sv-mount" name="mount" maxlength="40" value="<?= e((string) $s['mount']) ?>"></div><?php endif; ?>
+                </div>
+                <button class="btn btn-sm btn-primary" type="submit">Save server settings</button>
+            </form>
+            <div class="small text-body-secondary mt-3">Port <?= (int) $s['port'] ?> · account <code><?= e((string) $s['user']) ?></code>. Customers cannot change these.</div>
+        </div></div></div>
+        <?php endif; ?>
+    </div>
+</div>
+
+<div class="tab-pane fade" id="radio-tab-logs" role="tabpanel">
+    <div class="card"><div class="card-body">
+        <h2 class="h6 mb-2">Server log</h2>
+        <?php if ($logs === null): ?>
+            <p class="small text-body-secondary">The last lines of your stream server's own log. Listener addresses are not part of it.</p>
+            <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('radio.show', ['id' => $sid])) ?>?logs=1#radio-tab-logs">Show the log</a>
+        <?php elseif ($logs === []): ?>
+            <p class="small text-body-secondary mb-0">Nothing has been logged yet.</p>
+        <?php else: ?>
+            <pre class="small mb-0 radio-log"><?= e(implode("\n", $logs)) ?></pre>
+        <?php endif; ?>
+    </div></div>
+</div>
+
+</div>
+</div>

@@ -46,6 +46,7 @@ final class FeatureService
         'apps' => ['Application installer', [P::APPS_INSTALL], [], 'Websites'],
         'git' => ['Git deployment', [P::DEPLOY_MANAGE], [], 'Automation'],
         'workers' => ['Workers (background processes)', [P::WORKERS_MANAGE], [], 'Automation'],
+        'radio' => ['Internet radio (streams and player)', [P::RADIO_USE], [], 'Automation'],
         'redis' => ['Redis', [], ['sites.redis'], 'Caching'],
         'memcached' => ['Memcached', [], ['sites.memcached'], 'Caching'],
         'nodejs' => ['Node.js runtime & settings', [], ['sites.nodejs'], 'Runtimes'],

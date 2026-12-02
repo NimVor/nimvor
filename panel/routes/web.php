@@ -85,6 +85,9 @@ return static function (Router $r): void {
     $r->post('/password/forgot', [PasswordResetController::class, 'send'], ['name' => 'password.send', 'auth' => false]);
     $r->get('/password/reset/{token}', [PasswordResetController::class, 'show'], ['name' => 'password.reset.form', 'auth' => false]);
     $r->post('/password/reset/{token}', [PasswordResetController::class, 'reset'], ['name' => 'password.reset', 'auth' => false]);
+    // The public radio player and the document it refreshes from (embeddable, no sign-in, limited per client).
+    $r->get('/player/{token}', [\NimVor\Http\Controllers\PlayerController::class, 'show'], ['name' => 'player', 'auth' => false]);
+    $r->get('/player/{token}/status.json', [\NimVor\Http\Controllers\PlayerController::class, 'status'], ['name' => 'player.status', 'auth' => false]);
     $r->get('/healthz', [HealthController::class, 'show'], ['name' => 'health', 'auth' => false]);
     // Signed Git push webhooks (authenticated by HMAC/token, not a session).
     $r->post('/hooks/deploy/{token}', [DeployController::class, 'webhook'], ['name' => 'hooks.deploy', 'auth' => false, 'csrf' => false]);
@@ -460,6 +463,12 @@ return static function (Router $r): void {
     $r->post('/streaming/{id}/secrets', [\NimVor\Http\Controllers\StreamingController::class, 'secrets'], ['name' => 'streaming.secrets', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/firewall', [\NimVor\Http\Controllers\StreamingController::class, 'firewall'], ['name' => 'streaming.firewall', 'permission' => P::STREAMING_MANAGE]);
     $r->post('/streaming/{id}/delete', [\NimVor\Http\Controllers\StreamingController::class, 'delete'], ['name' => 'streaming.delete', 'permission' => P::STREAMING_MANAGE]);
+    $r->get('/radio-services', [\NimVor\Http\Controllers\RadioController::class, 'index'], ['name' => 'radio', 'permission' => P::RADIO_USE]);
+    $r->get('/radio-services/{id}', [\NimVor\Http\Controllers\RadioController::class, 'show'], ['name' => 'radio.show', 'permission' => P::RADIO_USE]);
+    $r->post('/radio-services/{id}/control', [\NimVor\Http\Controllers\RadioController::class, 'control'], ['name' => 'radio.control', 'permission' => P::RADIO_USE]);
+    $r->post('/radio-services/{id}/settings', [\NimVor\Http\Controllers\RadioController::class, 'settings'], ['name' => 'radio.settings', 'permission' => P::RADIO_USE]);
+    $r->post('/radio-services/{id}/player', [\NimVor\Http\Controllers\RadioController::class, 'player'], ['name' => 'radio.player', 'permission' => P::RADIO_USE]);
+    $r->post('/radio-services/{id}/secrets', [\NimVor\Http\Controllers\RadioController::class, 'secrets'], ['name' => 'radio.secrets', 'permission' => P::RADIO_USE]);
     $r->get('/workers', [WorkersController::class, 'index'], ['name' => 'workers', 'permission' => P::WORKERS_MANAGE]);
     $r->get('/ssl', [DiscoveryController::class, 'ssl'], ['name' => 'ssl', 'permission' => P::SSL_VIEW]);
     $r->get('/ssl/hosts', [\NimVor\Http\Controllers\SslCenterController::class, 'hosts'], ['name' => 'ssl.hosts', 'permission' => P::SSL_VIEW]);

@@ -72,7 +72,7 @@ func TestCreateIcecastStream(t *testing.T) {
 		}
 	}
 	unit := h.Read("/etc/systemd/system/nimvor-stream-" + id + ".service")
-	for _, want := range []string{"User=example", "ExecStart=/usr/bin/icecast2 /etc/nimvor-streams/" + id + ".xml", "NoNewPrivileges=yes", "ReadWritePaths=/var/lib/nimvor-streams/" + id} {
+	for _, want := range []string{"User=example", "ExecStart=/usr/bin/icecast2 -c /etc/nimvor-streams/" + id + ".xml", "NoNewPrivileges=yes", "ReadWritePaths=/var/lib/nimvor-streams/" + id} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit lacks %q:\n%s", want, unit)
 		}

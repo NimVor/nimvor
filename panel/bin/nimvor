@@ -441,6 +441,14 @@ switch ($command) {
             } catch (\Throwable $e) {
                 out('[' . $srv['name'] . '] Mail names not checked: ' . $e->getMessage());
             }
+            // Radio streams: listeners and traffic ride on the same pass (the streaming servers are asked once here).
+            try {
+                foreach ($c->get(\NimVor\Services\RadioService::class)->collect() as $line) {
+                    out('[' . $srv['name'] . '] ' . $line);
+                }
+            } catch (\Throwable $e) {
+                out('[' . $srv['name'] . '] Radio streams not sampled: ' . $e->getMessage());
+            }
             try {
                 $line = $c->get(\NimVor\Services\DbToolsService::class)->sweep();
                 if ($line !== '') {
