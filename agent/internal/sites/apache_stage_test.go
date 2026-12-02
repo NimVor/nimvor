@@ -428,10 +428,10 @@ func TestAWebsiteWithOnlyTrafficLimitsRunsTheEngineWithNoOtherRule(t *testing.T)
 		}
 	}
 	g := h.Read("etc/nimvor-apache/modsec.conf")
-	if !strings.Contains(g, "SecDataDir /etc/nimvor-apache/modsec-data\nSecRuleEngine Off\n") || strings.Contains(g, "Include") {
+	if !strings.Contains(g, "SecDataDir /var/lib/nimvor-apache/modsec-data\nSecRuleEngine Off\n") || strings.Contains(g, "Include") {
 		t.Errorf("the global part is the engine and its counter folder only:\n%s", g)
 	}
-	if st, err := os.Stat(filepath.Join(h.Base, "etc/nimvor-apache/modsec-data")); err != nil || !st.IsDir() {
+	if st, err := os.Stat(filepath.Join(h.Base, "var/lib/nimvor-apache/modsec-data")); err != nil || !st.IsDir() {
 		t.Error("the counter folder must exist")
 	}
 }
@@ -491,5 +491,33 @@ func TestACountryRestrictionIsStagedWithItsNetworksFileAndTheFileGoesWhenItDoes(
 	}
 	if left, _ := filepath.Glob(filepath.Join(h.Base, "etc/nimvor-apache/countries/*.txt")); len(left) != 0 {
 		t.Errorf("a networks file of a restriction that is gone must be removed: %v", left)
+	}
+}
+
+// ModSecurity keeps the traffic limits' counters in SecDataDir, and the Apache units run with ProtectSystem=full: a counter folder
+// under /etc, /usr or /boot cannot be written, so nothing is stored and no limit ever answers (found on a real server).
+func TestTheCounterFolderIsWritableUnderTheUnitsSandbox(t *testing.T) {
+	if !strings.Contains(stageUnitText("apache2"), "ProtectSystem=full") {
+		t.Skip("the unit no longer makes /etc read-only")
+	}
+	for _, instance := range []string{StageDir, "/etc/nimvor-apache-live"} {
+		dir := modsecDataPath(instance)
+		for _, ro := range []string{"/etc/", "/usr/", "/boot/"} {
+			if strings.HasPrefix(dir, ro) {
+				t.Errorf("%s keeps ModSecurity's counters in %s, which the unit makes read-only", instance, dir)
+			}
+		}
+		if filepath.Base(dir) != "modsec-data" || !strings.HasPrefix(dir, "/var/lib/") {
+			t.Errorf("unexpected counter folder %s", dir)
+		}
+	}
+}
+
+func TestAnInvalidApacheConfigurationIsNeverReloaded(t *testing.T) {
+	u := stageUnitText("apache2")
+	test := strings.Index(u, "ExecReload=/usr/sbin/apache2 -f /etc/nimvor-apache/httpd.conf -t")
+	kill := strings.Index(u, "ExecReload=/bin/kill -USR1")
+	if test < 0 || kill < 0 || test > kill {
+		t.Errorf("the unit must test the configuration before it signals Apache:\n%s", u)
 	}
 }

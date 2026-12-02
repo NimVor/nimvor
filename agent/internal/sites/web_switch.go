@@ -372,7 +372,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	// ModSecurity's rules are global, as they are in Nginx; only websites that turned it on inspect anything.
 	modsecConf := filepath.Join(dir, "modsec.conf")
 	if mods["security2"] {
-		dataDir := filepath.Join(dir, "modsec-data")
+		dataDir := modsecDataPath(dir)
 		m.modsecDataDir(set, dataDir)
 		set.Write(modsecConf, []byte(modsec.ApacheGlobal(e, dataDir)), 0o644, agentfs.RootOwner)
 	} else if e.Root.Exists(modsecConf) {
@@ -689,7 +689,7 @@ func (m *Manager) gate() (bool, []webserver.Check) {
 func (m *Manager) registerSwitch(r *actions.Registry) {
 	e := m.Env
 	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns,
-		webserver.LiveDir, webserver.LiveDir+"/*", webserver.LiveDir+"/sites", webserver.LiveDir+"/sites/*", webserver.LiveDir+"/countries/*", webserver.LiveDir+"/panel.d", webserver.LiveDir+"/panel.d/*",
+		"/var/lib/nimvor-apache-live", "/var/lib/nimvor-apache-live/modsec-data", webserver.LiveDir, webserver.LiveDir+"/*", webserver.LiveDir+"/sites", webserver.LiveDir+"/sites/*", webserver.LiveDir+"/countries/*", webserver.LiveDir+"/panel.d", webserver.LiveDir+"/panel.d/*",
 		webserver.LiveRunDir, webserver.LiveLogDir, filepath.Join(e.M.UnitDir, webserver.LiveUnit),
 		e.Cfg.StateDir+"/webserver-switch", e.Cfg.StateDir+"/webserver-switch/*", markerPath(e))
 	r.Register(actions.Action{Name: "webserver.switch", Mutating: true, Description: "Switch the web server (Nginx to Apache, or back) as a job: write and test the new configuration while the old server serves, archive Nginx's configuration, compare every website and the panel before and after, and put Nginx back on any failure. Only runs when every condition of the switch checklist is met.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
@@ -772,12 +772,20 @@ func (m *Manager) renewalWorks(ctx context.Context, log io.Writer) bool {
 	return true
 }
 
-// modsecDataDir makes the folder ModSecurity keeps its counters in (the traffic limits'): writable by the account Apache's workers run as.
+// modsecDataPath is the folder ModSecurity keeps its counters in (the traffic limits'). It is under /var/lib, not next to the
+// configuration: the Apache units run with ProtectSystem=full, which makes /etc read-only, and counters that cannot be written
+// are never kept, so no limit would ever answer.
+func modsecDataPath(instance string) string {
+	return filepath.Join("/var/lib", filepath.Base(instance), "modsec-data")
+}
+
+// modsecDataDir makes that folder, writable by the account Apache's workers run as.
 func (m *Manager) modsecDataDir(set *changeset.Set, dir string) {
 	owner := agentfs.RootOwner
 	if u, err := m.Env.WebUser(); err == nil {
 		owner = agentfs.Owner{UID: u.UID, GID: u.GID}
 	}
+	set.Mkdir(filepath.Dir(dir), 0o755, agentfs.RootOwner)
 	set.Mkdir(dir, 0o700, owner)
 }
 
