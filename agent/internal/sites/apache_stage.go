@@ -135,7 +135,7 @@ func instanceConf(env *host.Env, ctx context.Context, bin string, modules []stri
 	fmt.Fprintf(&b, "PidFile %s/apache.pid\nDefaultRuntimeDir %s\nMutex file:%s default\n", runDir, runDir, runDir)
 	fmt.Fprintf(&b, "User %s\nGroup %s\n", env.M.WebUser, env.M.WebUser)
 	fmt.Fprintf(&b, "ErrorLog %s/error.log\nLogLevel warn\n", logDir)
-	b.WriteString("LogFormat \"%h %l %u %t \\\"%r\\\" %>s %b\" combined\nTypesConfig /etc/mime.types\n")
+	b.WriteString("LogFormat \"%h %l %u %t \\\"%r\\\" %>s %b\" combined\nLogFormat \"%{%s}t.%{msec_frac}t %>s %{ms}Tms\" nimvor_rt\nTypesConfig /etc/mime.types\n")
 	for _, l := range listens {
 		fmt.Fprintf(&b, "Listen %s\n", l)
 	}

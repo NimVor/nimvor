@@ -331,7 +331,7 @@ func (m *Manager) registryForTest(h *testhost.Host) *actions.Registry {
 func TestAWebsiteWhoseSettingsHaveNoApacheTranslationStopsTheSwitchBeforeNginxIsStopped(t *testing.T) {
 	_, m, sim := switchHost(t)
 	s := spec()
-	s.Nginx = &NginxTuning{}
+	s.Nginx = &NginxTuning{FastcgiBufferKB: 32}
 	err := m.runSwitchToApache(context.Background(), io.Discard, []Spec{s})
 	if err == nil || !strings.Contains(err.Error(), "would be lost") || !strings.Contains(err.Error(), "Nginx tuning") {
 		t.Fatalf("what would be lost must be named: %v", err)

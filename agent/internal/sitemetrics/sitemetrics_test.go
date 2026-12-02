@@ -318,3 +318,11 @@ func TestAWorkerOlderThanThePreviousSampleAddsNothingWhenItWasNotTracked(t *test
 		t.Fatalf("only the new worker counts (3 s), the old one has no baseline: %+v", got)
 	}
 }
+
+func TestApacheWritesWholeMillisecondsWithASuffix(t *testing.T) {
+	var rt RT
+	CountTiming(&rt, []byte("1700000000.123 200 50ms\n1700000001.000 200 1500ms\n1700000002.000 503 4000ms\n1700000003.000 200 xms\n"))
+	if rt.Requests != 3 || rt.Max != 4 || rt.Slow1 != 2 || rt.Slow3 != 1 || rt.Sum < 5.54 || rt.Sum > 5.56 {
+		t.Errorf("%+v", rt)
+	}
+}

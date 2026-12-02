@@ -81,7 +81,13 @@ func CountTiming(rt *RT, data []byte) {
 		if len(f) < 3 {
 			continue
 		}
-		t, err := strconv.ParseFloat(string(f[2]), 64)
+		// Nginx writes seconds with decimals; Apache writes whole milliseconds with an "ms" suffix.
+		field, scale := string(f[2]), 1.0
+		if strings.HasSuffix(field, "ms") {
+			field, scale = strings.TrimSuffix(field, "ms"), 0.001
+		}
+		t, err := strconv.ParseFloat(field, 64)
+		t *= scale
 		if err != nil || t < 0 || t > 86400 {
 			continue
 		}

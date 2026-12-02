@@ -224,6 +224,11 @@ const bandwidthExceeded = "    location / {\n        default_type text/html;\n  
 	"<body style='font-family:sans-serif;max-width:40em;margin:4em auto;padding:0 1em'><h1>Bandwidth limit exceeded</h1>" +
 	"<p>This website has used its monthly data transfer. It is available again at the start of next month, or earlier when its hosting plan allows more.</p></body></html>\";\n    }\n"
 
+// bandwidthPageHTML is the page's text (no double quote, backslash or percent sign, so it is safe in an Apache directive too).
+const bandwidthPageHTML = "<!doctype html><html lang='en'><head><meta charset='utf-8'><title>Bandwidth limit exceeded</title></head>" +
+	"<body style='font-family:sans-serif;max-width:40em;margin:4em auto;padding:0 1em'><h1>Bandwidth limit exceeded</h1>" +
+	"<p>This website has used its monthly data transfer. It is available again at the start of next month, or earlier when its hosting plan allows more.</p></body></html>"
+
 // RenderProxyMap is included once (nimvor-00-proxy-map.conf) so proxied
 // sites can upgrade WebSocket connections.
 func RenderProxyMap() string {

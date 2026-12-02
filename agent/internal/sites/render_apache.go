@@ -124,8 +124,13 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 }
 
 func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find func(feature, level, msg string)) {
+	apacheUntranslated(s, l, find)
 	fmt.Fprintf(b, "    DocumentRoot %s\n", s.DocumentRoot)
 	fmt.Fprintf(b, "    ErrorLog %s\n    CustomLog %s combined\n", filepath.Join(l.LogDir, "error.log"), filepath.Join(l.LogDir, "access.log"))
+	if l.Timing {
+		// The resource monitor's response-time log: "<seconds.millis> <status> <milliseconds>ms" (Nginx writes seconds).
+		fmt.Fprintf(b, "    CustomLog %s %s\n", filepath.Join(l.LogDir, TimingLog), TimingFormat)
+	}
 	if s.Kind == "php" {
 		b.WriteString("    DirectoryIndex index.php index.html index.htm\n")
 	} else {
@@ -152,6 +157,7 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		}
 	}
 	apacheCache(b, s, mods)
+	apacheTuning(b, s, mods, find)
 	b.WriteString("    <LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n    </LocationMatch>\n")
 	b.WriteString("    <FilesMatch \"^php\\.ini$\">\n        Require all denied\n    </FilesMatch>\n")
 	apacheAcme(b, l)
@@ -160,6 +166,14 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		mods["security2"], mods["unique_id"] = true, true
 		b.WriteString(l.ApacheModSec)
 	}
+	if s.BandwidthExceeded {
+		// Every request but the certificate challenge gets the "bandwidth limit exceeded" page, nothing else is served. Apache
+		// does not know status 509 (it refuses the configuration), so the page is sent with 503.
+		b.WriteString("    Header always set Cache-Control \"no-store\"\n")
+		fmt.Fprintf(b, "    ErrorDocument 503 \"%s\"\n    RedirectMatch 503 \"^/(?!\\.well-known/acme-challenge/)\"\n", bandwidthPageHTML)
+		find("Bandwidth limit page", "changed", "Nginx answers 509 Bandwidth Limit Exceeded; Apache does not know that status and sends the same page with 503 Service Unavailable.")
+		return
+	}
 	for _, r := range s.Redirects {
 		fmt.Fprintf(b, "    RedirectMatch %d \"^%s$\" \"%s\"\n", r.Code, regexpQuote(r.From), r.To)
 	}
@@ -167,6 +181,11 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	case "php":
 		fmt.Fprintf(b, "    <FilesMatch \"\\.php$\">\n        SetHandler \"proxy:unix:%s|fcgi://localhost\"\n    </FilesMatch>\n", l.Socket)
 		b.WriteString("    FallbackResource /index.php\n")
+		readTimeout := s.PHP.MaxExecSeconds + 10
+		if s.Nginx != nil && s.Nginx.ReadTimeoutSeconds > 0 {
+			readTimeout = s.Nginx.ReadTimeoutSeconds
+		}
+		fmt.Fprintf(b, "    ProxyTimeout %d\n", readTimeout)
 	case "static":
 		// served from the document root
 	case "proxy":
@@ -174,33 +193,13 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		fmt.Fprintf(b, "    ProxyPreserveHost On\n    RequestHeader set X-Forwarded-Proto \"expr=%%{REQUEST_SCHEME}\"\n")
 		fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond %%{HTTP:Upgrade} =websocket [NC]\n    RewriteRule ^/?(.*) %s/$1 [P,L]\n", strings.Replace(target, "http://", "ws://", 1))
 		fmt.Fprintf(b, "    ProxyPass / %s/\n    ProxyPassReverse / %s/\n", target, target)
+		proxyRead := 300
+		if s.Nginx != nil && s.Nginx.ReadTimeoutSeconds > 0 {
+			proxyRead = s.Nginx.ReadTimeoutSeconds
+		}
+		fmt.Fprintf(b, "    ProxyTimeout %d\n", proxyRead)
 	}
 
-	// What Nginx does for this website that has no translation: said, never dropped.
-	if s.Cache != nil && s.Cache.DynamicMode != "" && s.Cache.DynamicMode != "app" {
-		find("Browser cache rules", "review", "Nginx adds a second Cache-Control header next to the application's own on private pages; Apache replaces it, so each response carries one.")
-	}
-	if s.Cache != nil && s.Cache.PageCache != nil && s.Cache.PageCache.Enabled {
-		find("Page cache", "unsupported", "Nginx's page cache for PHP pages has no Apache equivalent in NimVor; the website would be slower under load.")
-	}
-	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
-		find("Brotli compression", "review", "Brotli is off for this website, as set; NimVor does not turn Brotli on for Apache at all, so nothing is compressed with it (Nginx compresses the other websites by default).")
-	}
-	if s.Nginx != nil {
-		find("Nginx tuning", "unsupported", "The administrator's per-website Nginx tuning (timeouts, buffers, limits) is not translated; Apache's defaults would apply.")
-	}
-	if l.ModSecActive && l.ApacheModSec == "" {
-		find("ModSecurity", "unsupported", "ModSecurity is on for this website, but Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed: the website would not be protected.")
-	}
-	if l.ModSecActive && l.ApacheModSec != "" {
-		find("ModSecurity", "review", "The same rule files run in Apache's mod_security2 (ModSecurity 2) instead of Nginx's libmodsecurity 3; rules can behave slightly differently between the two, so watch the audit log after the switch.")
-	}
-	if s.BandwidthExceeded {
-		find("Bandwidth limit page", "unsupported", "The page shown (HTTP 509) when the account has used its monthly transfer is not translated: the website would be served normally.")
-	}
-	if l.Timing {
-		find("Response-time log", "unsupported", "The extra access log with the request time is not translated.")
-	}
 	if s.Kind == "php" {
 		find("PHP-FPM", "review", "PHP stays on the website's own PHP-FPM pool, reached through proxy_fcgi on the same socket; the pool is not changed.")
 	}
@@ -261,4 +260,64 @@ func apacheCache(b *strings.Builder, s Spec, mods map[string]bool) {
 	private := `(` + sensitive + `) || -n %{HTTP:Authorization} || %{HTTP_COOKIE} =~ m#(?:` + sessionCookies + `)#i || -n %{resp:Set-Cookie} || !(` + readOnly + `)`
 	fmt.Fprintf(b, "    Header set Cache-Control \"private, no-store\" \"expr=!(%s) && (%s)\"\n", static, private)
 	fmt.Fprintf(b, "    Header setifempty Cache-Control \"%s\" \"expr=!(%s) && !(%s)\"\n", value, static, private)
+}
+
+// apacheUntranslated says what Nginx does for this website that has no Apache translation: said, never dropped.
+func apacheUntranslated(s Spec, l Layout, find func(feature, level, msg string)) {
+	if s.Cache != nil && s.Cache.DynamicMode != "" && s.Cache.DynamicMode != "app" {
+		find("Browser cache rules", "review", "Nginx adds a second Cache-Control header next to the application's own on private pages; Apache replaces it, so each response carries one.")
+	}
+	if s.Cache != nil && s.Cache.PageCache != nil && s.Cache.PageCache.Enabled {
+		find("Page cache", "unsupported", "Nginx's page cache for PHP pages has no Apache equivalent in NimVor; the website would be slower under load.")
+	}
+	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
+		find("Brotli compression", "review", "Brotli is off for this website, as set; NimVor does not turn Brotli on for Apache at all, so nothing is compressed with it (Nginx compresses the other websites by default).")
+	}
+	if l.ModSecActive && l.ApacheModSec == "" {
+		find("ModSecurity", "unsupported", "ModSecurity is on for this website, but Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed: the website would not be protected.")
+	}
+	if l.ModSecActive && l.ApacheModSec != "" {
+		find("ModSecurity", "review", "The same rule files run in Apache's mod_security2 (ModSecurity 2) instead of Nginx's libmodsecurity 3; rules can behave slightly differently between the two, so watch the audit log after the switch.")
+	}
+	if l.Timing {
+		find("Response-time log", "review", "The response-time log is written with whole milliseconds instead of Nginx's seconds with decimals; the resource monitor reads both.")
+	}
+}
+
+// apacheTuning translates the administrator's per-website Nginx tuning: timeouts, the download rate and compression. The FastCGI
+// buffer size and the free-form directives have no Apache counterpart and are reported one by one.
+func apacheTuning(b *strings.Builder, s Spec, mods map[string]bool, find func(feature, level, msg string)) {
+	t := s.Nginx
+	if t == nil {
+		return
+	}
+	if t.SendTimeoutSeconds > 0 {
+		fmt.Fprintf(b, "    Timeout %d\n", t.SendTimeoutSeconds)
+	}
+	if t.BodyTimeoutSeconds > 0 {
+		mods["reqtimeout"] = true
+		fmt.Fprintf(b, "    RequestReadTimeout body=%d\n", t.BodyTimeoutSeconds)
+	}
+	if t.KeepaliveSeconds > 0 {
+		fmt.Fprintf(b, "    KeepAliveTimeout %d\n", t.KeepaliveSeconds)
+	}
+	if t.RateLimitKBps > 0 {
+		mods["ratelimit"] = true
+		fmt.Fprintf(b, "    SetOutputFilter RATE_LIMIT\n    SetEnvIf Request_URI \".\" rate-limit=%d\n", t.RateLimitKBps)
+	}
+	if t.Gzip != nil && *t.Gzip {
+		mods["deflate"], mods["filter"] = true, true
+		b.WriteString("    AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/javascript application/json application/xml image/svg+xml\n")
+		if t.GzipLevel > 0 {
+			fmt.Fprintf(b, "    DeflateCompressionLevel %d\n", t.GzipLevel)
+		}
+	} else if t.Gzip == nil && t.GzipLevel > 0 {
+		find("Nginx tuning", "review", "A compression level was set but compression is not turned on for this website; Apache does not compress unless the website's tuning turns it on.")
+	}
+	if t.FastcgiBufferKB > 0 {
+		find("Nginx tuning", "unsupported", fmt.Sprintf("The FastCGI buffer size (%d KB) has no Apache equivalent; Apache's default buffering applies.", t.FastcgiBufferKB))
+	}
+	for _, line := range t.Extra {
+		find("Nginx tuning", "unsupported", fmt.Sprintf("The custom Nginx directive %q has no Apache translation and is not applied.", line))
+	}
 }

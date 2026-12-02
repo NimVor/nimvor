@@ -94,11 +94,11 @@ func TestNginxOnlySettingsAreReportedNeverDroppedSilently(t *testing.T) {
 	s := spec()
 	s.Headers = &HeaderPolicy{Clickjacking: "sameorigin", Referrer: "off", Permissions: "off"}
 	s.Cache = &CachePolicy{StaticTTL: 3600, PageCache: &PageCache{Enabled: true, TTL: 300}}
-	s.Nginx = &NginxTuning{}
+	s.Nginx = &NginxTuning{FastcgiBufferKB: 32}
 	s.BandwidthExceeded = true
 	p := preview(t, h, s)
 	got := strings.Join(findings(p, "unsupported"), ",")
-	for _, want := range []string{"Page cache", "Nginx tuning", "Bandwidth limit page"} {
+	for _, want := range []string{"Page cache", "Nginx tuning"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("an unsupported %q must be reported, got %s", want, got)
 		}
@@ -264,5 +264,66 @@ func TestTheBrotliSwitchIsHonouredAndSaidNotReportedLost(t *testing.T) {
 	}
 	if got := strings.Join(findings(p, "review"), ","); !strings.Contains(got, "Brotli compression") {
 		t.Errorf("the difference must still be said: %s", got)
+	}
+}
+
+func TestTheBandwidthPageAndTheResponseTimeLogAreTranslated(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.BandwidthExceeded = true
+	m := &Manager{Env: h.Env}
+	l := m.layout(s)
+	l.Timing = true
+	p := RenderApache(s, m.withProtection(l, s.Domain))
+	for _, want := range []string{
+		`ErrorDocument 503 "<!doctype html>`, `Bandwidth limit exceeded`, `RedirectMatch 503 "^/(?!\.well-known/acme-challenge/)"`,
+		`Header always set Cache-Control "no-store"`, `CustomLog logs/timing.log nimvor_rt`,
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	if strings.Contains(p.Conf, "FallbackResource") || strings.Contains(p.Conf, "SetHandler") {
+		t.Errorf("nothing but the page is served while the limit is exceeded:\n%s", p.Conf)
+	}
+	if got := strings.Join(findings(p, "unsupported"), ","); got != "" {
+		t.Errorf("both are translated: %s", got)
+	}
+	if got := strings.Join(findings(p, "changed"), ","); !strings.Contains(got, "Bandwidth limit page") {
+		t.Errorf("509 became 503 and must be said: %s", got)
+	}
+}
+
+func TestNginxTuningAndTheReadTimeoutsAreTranslated(t *testing.T) {
+	h := testhost.New(t)
+	on := true
+	s := spec()
+	s.PHP.MaxExecSeconds = 30
+	p := preview(t, h, s)
+	if !strings.Contains(p.Conf, "ProxyTimeout 40\n") {
+		t.Errorf("a PHP script may run its limit plus ten seconds, as on Nginx (Apache's own default would cut it at 60):\n%s", p.Conf)
+	}
+	s.Nginx = &NginxTuning{ReadTimeoutSeconds: 120, SendTimeoutSeconds: 30, BodyTimeoutSeconds: 40, KeepaliveSeconds: 7, RateLimitKBps: 512, Gzip: &on, GzipLevel: 6, FastcgiBufferKB: 32, Extra: []string{"client_body_buffer_size 256k"}}
+	p = preview(t, h, s)
+	for _, want := range []string{
+		"ProxyTimeout 120\n", "Timeout 30\n", "RequestReadTimeout body=40\n", "KeepAliveTimeout 7\n",
+		"SetOutputFilter RATE_LIMIT\n", `SetEnvIf Request_URI "." rate-limit=512`, "AddOutputFilterByType DEFLATE text/html", "DeflateCompressionLevel 6\n",
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	for _, mod := range []string{"reqtimeout", "ratelimit", "deflate", "filter"} {
+		if !strings.Contains(strings.Join(p.Modules, ","), mod) {
+			t.Errorf("module %s is needed: %v", mod, p.Modules)
+		}
+	}
+	lost := strings.Join(findings(p, "unsupported"), "|")
+	if strings.Count(lost, "Nginx tuning") != 2 {
+		t.Errorf("only the FastCGI buffer and the custom directive have no translation: %s", lost)
+	}
+	proxy := Spec{Domain: "app.test", User: "app", Kind: "proxy", ProxyPass: "http://127.0.0.1:8080", Enabled: true}
+	if q := preview(t, h, proxy); !strings.Contains(q.Conf, "ProxyTimeout 300\n") {
+		t.Errorf("a proxied website waits 300 seconds like on Nginx:\n%s", q.Conf)
 	}
 }
