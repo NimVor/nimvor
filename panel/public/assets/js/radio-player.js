@@ -2,6 +2,7 @@
  * the on-air state and listener count from the status document every 20 seconds while the page is visible. */
 (function () {
     'use strict';
+    if (window.top === window.self) { document.documentElement.classList.add('radio-standalone'); }
     var root = document.querySelector('[data-radio-player]');
     if (!root) { return; }
     var playBtn = root.querySelector('[data-radio-play]');

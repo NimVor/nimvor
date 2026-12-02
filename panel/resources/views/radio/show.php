@@ -67,7 +67,7 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
         ['speedometer2', 'Bitrate', $bit !== null ? (int) $bit . ' kbps' : $un, strtoupper((string) $s['format'])],
         ['clock-history', 'On air for', $uptime !== null ? e($duration($uptime)) : $un, 'from the recorded samples'],
         ['cloud-arrow-down', 'Traffic this month', $s['month_bytes'] !== null ? e(format_bytes((int) $s['month_bytes'])) : $un, $s['month_since'] ? 'since ' . gmdate('M j', (int) $s['month_since']) : ''],
-        ['heart-pulse', 'Server', $s['reachable'] === null ? $un : ($s['reachable'] ? 'Answering' : 'Not answering'), !empty($s['sampled_at']) ? 'checked ' . gmdate('H:i', (int) $s['sampled_at']) . ' UTC' : ''],
+        ['heart-pulse', 'Server', empty($s['active']) ? 'Stopped' : ($s['reachable'] === null ? $un : ($s['reachable'] ? 'Answering' : 'Not answering')), !empty($s['sampled_at']) ? 'checked ' . gmdate('H:i', (int) $s['sampled_at']) . ' UTC' : ''],
     ] as [$icon, $label, $value, $note]): ?>
     <div class="col-6 col-lg-4 col-xl-2"><div class="nim-stat-card"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i><div><div class="nim-stat-label"><?= e($label) ?></div><div class="nim-stat-value"><?= $value ?></div><div class="nim-stat-note"><?= e((string) $note) ?></div></div></div></div>
     <?php endforeach; ?>

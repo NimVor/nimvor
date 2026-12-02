@@ -3,9 +3,11 @@ package streammgr
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
@@ -157,7 +159,10 @@ func Register(r *actions.Registry, env *host.Env) {
 			return rollback("The stream could not be enabled.", err)
 		}
 		if err := env.Systemctl(ctx, "restart", s.Unit()); err != nil {
-			return rollback("The stream did not start. Check its log.", err)
+			return rollback("The stream did not start.", fmt.Errorf("%v\n%s", err, unitState(ctx, env, s)))
+		}
+		if err := confirmRunning(ctx, env, s); err != nil {
+			return rollback("The stream's server started and stopped again.", err)
 		}
 		return withProxy(ctx, env, st, public(env, s)), nil
 	}})
@@ -281,7 +286,12 @@ func Register(r *actions.Registry, env *host.Env) {
 			return nil, actions.InvalidParams("action: start, stop or restart")
 		}
 		if err != nil {
-			return nil, actions.Failed("The stream did not "+in.Action+". Check its log.", err.Error())
+			return nil, actions.Failed("The stream did not "+in.Action+".", fmt.Sprintf("%v\n%s", err, unitState(ctx, env, s)))
+		}
+		if in.Action != "stop" {
+			if err := confirmRunning(ctx, env, s); err != nil {
+				return nil, actions.Failed("The stream's server started and stopped again.", err.Error())
+			}
 		}
 		return public(env, s), nil
 	}})
@@ -396,4 +406,46 @@ func tailLog(env *host.Env, s Stream, n int) []string {
 		return []string{}
 	}
 	return lines
+}
+
+// confirmRunning checks that a service that was just started is still running a moment later: a streaming server
+// that cannot read its configuration or open its port exits at once, which systemctl start does not report for a
+// Type=simple service. On failure the error says what the service logged.
+func confirmRunning(ctx context.Context, env *host.Env, s Stream) error {
+	if env.Cfg.SimulateCommands {
+		return nil
+	}
+	deadline := time.Now().Add(6 * time.Second)
+	for time.Now().Before(deadline) {
+		if env.UnitActive(ctx, s.Unit()) {
+			select {
+			case <-time.After(1500 * time.Millisecond):
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+			if env.UnitActive(ctx, s.Unit()) {
+				return nil
+			}
+			break
+		}
+		select {
+		case <-time.After(250 * time.Millisecond):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	return fmt.Errorf("%s is not running.\n%s", s.Unit(), unitState(ctx, env, s))
+}
+
+// unitState is what the service says about itself: its state and the last lines of its log. Read-only; shown to the
+// administrator with the failure.
+func unitState(ctx context.Context, env *host.Env, s Stream) string {
+	var b strings.Builder
+	if out, _ := env.Runner.Run(ctx, "systemctl", "is-active", s.Unit()); len(out) > 0 {
+		b.WriteString(s.Unit() + " is " + strings.TrimSpace(host.Output(out)) + ".\n")
+	}
+	if out, err := env.Runner.Run(ctx, "journalctl", "--no-pager", "-o", "cat", "-n", "15", "-u", s.Unit()); err == nil && len(out) > 0 {
+		b.WriteString("Last lines of its log:\n" + strings.TrimSpace(host.Output(out)))
+	}
+	return b.String()
 }

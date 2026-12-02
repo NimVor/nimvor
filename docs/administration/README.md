@@ -1516,10 +1516,16 @@ table of every stream with its customer, server type, host, port, mount,
 format, bitrate, listeners, traffic and status. It can be searched, sorted and
 filtered by server type, account and status. Per stream, administrators start,
 stop (with a confirmation) and restart it, show its passwords (each view is in
-the audit log), open its port in the firewall (the usual change that is undone
-unless you confirm it) and delete it (configuration, logs, settings and history
-go; the firewall rule stays until you remove it). Deleting a website does not
-delete its streams: remove them here.
+the audit log), give it new passwords and delete it (configuration, logs,
+settings and history go). The row shows Details and Start or Stop; the rest is
+in the menu at its end. **The firewall follows the stream:** its port is opened
+in the firewall when the stream is created and closed when it is deleted. The
+change is kept at once (the two-minute confirmation exists for changes that
+could lock an administrator out) and only the rule NimVor made for that stream
+is ever removed, never one of your own. *Open port again* repeats it if the rule
+was removed or the firewall was installed later. A stream whose server starts
+and stops again is reported with what the service logged, and is not left
+behind. Deleting a website does not delete its streams: remove them here.
 
 *Radio* (customers; the plan feature *Internet radio*) lists the streams of the
 customer's own accounts and nothing else; every request is checked against the

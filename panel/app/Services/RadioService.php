@@ -117,9 +117,11 @@ final class RadioService
     /** @param list<array<string, mixed>> $streams @return array<string, int|string> */
     public function summary(array $streams): array
     {
-        $sum = ['total' => count($streams), 'shoutcast' => 0, 'icecast' => 0, 'running' => 0, 'broadcasting' => 0, 'listeners' => 0, 'traffic' => 0, 'listeners_known' => 0];
+        $sum = ['total' => count($streams), 'shoutcast' => 0, 'icecast' => 0, 'shoutcast_online' => 0, 'icecast_online' => 0, 'running' => 0, 'broadcasting' => 0, 'listeners' => 0, 'traffic' => 0, 'listeners_known' => 0];
         foreach ($streams as $s) {
-            $sum[$s['kind'] === 'shoutcast' ? 'shoutcast' : 'icecast']++;
+            $k = $s['kind'] === 'shoutcast' ? 'shoutcast' : 'icecast';
+            $sum[$k]++;
+            $sum[$k . '_online'] += !empty($s['online']) && !empty($s['active']) ? 1 : 0;
             $sum['running'] += !empty($s['active']) ? 1 : 0;
             $sum['broadcasting'] += !empty($s['online']) ? 1 : 0;
             if ($s['listeners'] !== null) {

@@ -131,6 +131,62 @@ final class StreamingController extends Controller
         return $id;
     }
 
+    /**
+     * Opens a stream's port in the firewall and keeps the change at once: a stream is useless with its port shut, and
+     * the guard that undoes firewall changes after two minutes exists for changes that could lock an administrator out.
+     * Returns a sentence for the administrator; a failure never fails the stream's creation.
+     */
+    private function openFirewall(string $ports, string $id): string
+    {
+        try {
+            $res = (array) $this->agent->call('firewall.allow_ports', ['ports' => [['port' => $ports, 'proto' => 'tcp']], 'comment' => 'Stream ' . $id], 90);
+            $pending = (array) ($res['pending'] ?? []);
+            if (!empty($pending['id'])) {
+                $this->agent->call('security.confirm', ['id' => (string) $pending['id']]);
+            }
+            $this->audit->record('firewall.allow_ports', 'server', 'security', AuditLogger::SUCCESS, ['ports' => [$ports], 'via' => 'streaming']);
+            return empty($res['changed']) ? 'Its port ' . $ports . ' was already open in the firewall.' : 'Port ' . $ports . '/tcp was opened in the firewall.';
+        } catch (AgentException | UserFacingException $e) {
+            return 'Its port ' . $ports . ' could not be opened in the firewall automatically (' . $e->getMessage() . '): use "Open port" in the stream\'s menu.';
+        }
+    }
+
+    /** Closes the port a stream had opened (the rule NimVor made for it; a rule of the administrator's own is left alone). */
+    private function closeFirewall(string $ports, string $id): string
+    {
+        try {
+            $st = (array) json_decode((string) json_encode($this->agent->call('firewall.status')), true);
+            if (empty($st['installed'])) {
+                return '';
+            }
+            $own = null;
+            $byPort = null;
+            foreach ((array) ($st['rules'] ?? []) as $rule) {
+                if (($rule['action'] ?? '') !== 'allow' || ($rule['port'] ?? '') !== $ports || !empty($rule['protected']) || ($rule['from'] ?? '') !== '') {
+                    continue;
+                }
+                if (($rule['comment'] ?? '') === 'Stream ' . $id) {
+                    $own = $rule;
+                } elseif (in_array($rule['proto'] ?? '', ['tcp', ''], true)) {
+                    $byPort ??= $rule;
+                }
+            }
+            $rule = $own ?? $byPort;
+            if ($rule === null) {
+                return '';
+            }
+            $res = (array) $this->agent->call('firewall.rule_delete', ['spec' => (string) $rule['spec']], 90);
+            $pending = (array) ($res['pending'] ?? []);
+            if (!empty($pending['id'])) {
+                $this->agent->call('security.confirm', ['id' => (string) $pending['id']]);
+            }
+            $this->audit->record('firewall.rule_delete', 'server', 'security', AuditLogger::SUCCESS, ['ports' => [$ports], 'via' => 'streaming']);
+            return ' Port ' . $ports . '/tcp was closed in the firewall.';
+        } catch (AgentException | UserFacingException $e) {
+            return ' Its firewall rule for port ' . $ports . ' could not be removed (' . $e->getMessage() . '): remove it under Security → Firewall.';
+        }
+    }
+
     public function installIcecast(Request $request): Response
     {
         try {
@@ -193,7 +249,8 @@ final class StreamingController extends Controller
             }
             $res = (array) $this->agent->call('streams.create', $params, 90);
             $this->audit->record('streams.create', 'stream', (string) ($res['id'] ?? ''), AuditLogger::SUCCESS, ['kind' => $kind, 'user' => $account, 'port' => $res['port'] ?? null]);
-            return 'Stream created on port ' . (int) ($res['port'] ?? 0) . '. ' . (!empty($res['proxy_error']) ? 'Its HTTPS address could not be set up: ' . $res['proxy_error'] . ' ' : '') . 'Open its port in the firewall below, then give the passwords to the broadcaster.';
+            $opened = $this->openFirewall((string) ($res['ports'] ?? (string) ($res['port'] ?? '')), (string) ($res['id'] ?? ''));
+            return 'Stream created on port ' . (int) ($res['port'] ?? 0) . '. ' . $opened . ' ' . (!empty($res['proxy_error']) ? 'Its HTTPS address could not be set up: ' . $res['proxy_error'] . ' ' : '') . 'Give the passwords to the broadcaster.';
         });
     }
 
@@ -267,6 +324,7 @@ final class StreamingController extends Controller
         return $this->page($request, ['revealed' => $secrets]);
     }
 
+    /** Opens the stream's port again (for a rule that was removed, or a firewall installed later). */
     public function firewall(Request $request, string $id): Response
     {
         return $this->act($request, function () use ($id): string {
@@ -281,11 +339,7 @@ final class StreamingController extends Controller
             if ($ports === null) {
                 throw new UserFacingException('That stream does not exist.', status: 404);
             }
-            $res = (array) $this->agent->call('firewall.allow_ports', ['ports' => [['port' => $ports, 'proto' => 'tcp']], 'comment' => 'Stream ' . $id], 90);
-            $this->audit->record('firewall.allow_ports', 'server', 'security', AuditLogger::SUCCESS, ['ports' => [$ports], 'via' => 'streaming', 'pending' => ((array) ($res['pending'] ?? []))['id'] ?? null]);
-            return empty($res['changed'])
-                ? 'The port is already allowed.'
-                : 'Opened ' . $ports . '/tcp. Check that you can still connect, then click Keep change within 2 minutes — otherwise it is undone automatically.';
+            return $this->openFirewall($ports, $id);
         });
     }
 
@@ -295,7 +349,7 @@ final class StreamingController extends Controller
             $res = (array) $this->agent->call('streams.remove', ['id' => $this->streamId($id)], 90);
             $this->radio->forget($id);
             $this->audit->record('streams.remove', 'stream', $id);
-            return 'The stream was deleted. Its port ' . (string) ($res['ports'] ?? '') . ' is still open in the firewall if you opened it: remove that rule under Security → Firewall.';
+            return 'The stream was deleted.' . $this->closeFirewall((string) ($res['ports'] ?? ''), $id);
         });
     }
 }

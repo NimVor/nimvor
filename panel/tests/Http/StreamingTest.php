@@ -30,7 +30,14 @@ final class StreamingTest extends HttpTestCase
         $this->agent->succeed('streams.secrets', ['id' => self::ID, 'source_password' => 'src-secret-pw', 'admin_password' => 'adm-secret-pw']);
         $this->agent->succeed('streams.install_shoutcast', ['installed' => true, 'sha256' => str_repeat('ab', 32)]);
         $this->agent->succeed('packages.install', ['job_id' => 'job-1']);
-        $this->agent->succeed('firewall.allow_ports', ['changed' => true]);
+        $this->agent->succeed('firewall.allow_ports', ['changed' => true, 'pending' => ['id' => 'pend-1']]);
+        $this->agent->succeed('security.confirm', ['confirmed' => 'pend-1']);
+        $this->agent->succeed('firewall.status', ['installed' => true, 'rules' => [
+            ['spec' => 'allow 22/tcp', 'action' => 'allow', 'port' => '22', 'proto' => 'tcp', 'from' => '', 'comment' => '', 'protected' => 'SSH'],
+            ['spec' => 'allow 8100/tcp', 'action' => 'allow', 'port' => '8100', 'proto' => 'tcp', 'from' => '', 'comment' => 'Stream ic-0a1b2c3d'],
+            ['spec' => 'allow 8300/tcp', 'action' => 'allow', 'port' => '8300', 'proto' => 'tcp', 'from' => '', 'comment' => 'my own rule'],
+        ]]);
+        $this->agent->succeed('firewall.rule_delete', ['changed' => true, 'pending' => ['id' => 'pend-2']]);
     }
 
     public function testPageShowsTabsStreamsAndNeverPasswords(): void
@@ -38,7 +45,7 @@ final class StreamingTest extends HttpTestCase
         $this->login('admin');
         $page = $this->request('GET', '/streaming')->body();
         foreach (['SHOUTcast Server', 'Icecast Server', 'stream-tab-shoutcast', 'stream-tab-icecast', 'data-nim-hash-tabs', 'Radio One', 'srv.test', 'Radio streaming', 'All services', 'Listeners now',
-            'SHOUTcast streaming server is not installed', 'Install SHOUTcast Server', 'New Icecast stream', '/ 50'] as $want) {
+            'SHOUTcast streaming server is not installed', 'Install SHOUTcast Server', 'New Icecast stream', '/ 50', 'Create service', 'bi-three-dots-vertical', 'dropdown-menu', 'Open port again'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         self::assertStringNotContainsString('src-secret-pw', $page);
@@ -77,7 +84,12 @@ final class StreamingTest extends HttpTestCase
         self::assertArrayHasKey('format', (array) $this->flash('errors'));
         $this->post('/streaming/create', ['kind' => 'icecast', 'user' => 'radio', 'name' => 'Radio', 'format' => 'aac', 'bitrate_kbps' => '64', 'mount' => '/night']);
         self::assertSame(['kind' => 'icecast', 'user' => 'radio', 'name' => 'Radio', 'max_listeners' => 100, 'format' => 'aac', 'bitrate_kbps' => 64, 'mount' => '/night'], $this->lastCall('streams.create'));
-        self::assertStringContainsString('port 8102', (string) $this->flash('success'));
+        $msg = (string) $this->flash('success');
+        self::assertStringContainsString('port 8102', $msg);
+        // The port is opened by itself and the change is kept at once (nothing for the administrator to confirm).
+        self::assertStringContainsString('was opened in the firewall', $msg);
+        self::assertSame(['ports' => [['port' => '8102', 'proto' => 'tcp']], 'comment' => 'Stream ic-0a1b2c3d'], $this->lastCall('firewall.allow_ports'));
+        self::assertSame(['id' => 'pend-1'], $this->lastCall('security.confirm'));
 
         $this->post('/streaming/' . self::ID . '/control', ['action' => 'restart']);
         self::assertSame(['id' => self::ID, 'action' => 'restart'], $this->lastCall('streams.control'));
@@ -91,9 +103,15 @@ final class StreamingTest extends HttpTestCase
 
         $this->post('/streaming/' . self::ID . '/firewall');
         self::assertSame(['ports' => [['port' => '8100', 'proto' => 'tcp']], 'comment' => 'Stream ' . self::ID], $this->lastCall('firewall.allow_ports'));
+        self::assertSame(['id' => 'pend-1'], $this->lastCall('security.confirm'));
 
         $this->post('/streaming/' . self::ID . '/delete');
         self::assertSame(['id' => self::ID], $this->lastCall('streams.remove'));
+        // Its firewall rule goes with it: that stream's own rule, not the SSH rule and not one of the administrator's.
+        self::assertSame(['spec' => 'allow 8100/tcp'], $this->lastCall('firewall.rule_delete'));
+        self::assertSame(1, $this->calls('firewall.rule_delete'));
+        self::assertSame(['id' => 'pend-2'], $this->lastCall('security.confirm'));
+        self::assertStringContainsString('closed in the firewall', (string) $this->flash('success'));
     }
 
     public function testShoutcastNeedsTheLicenceConfirmed(): void

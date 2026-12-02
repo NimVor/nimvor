@@ -45,8 +45,8 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
 <div class="row g-3 mb-3">
     <?php foreach ([
         ['broadcast', 'Radio services', number_format((int) $summary['total']), (int) $summary['running'] . ' running'],
-        ['broadcast-pin', 'SHOUTcast', number_format((int) $summary['shoutcast']), 'services'],
-        ['snow', 'Icecast', number_format((int) $summary['icecast']), 'services'],
+        ['broadcast-pin', 'SHOUTcast services', number_format((int) $summary['shoutcast']), (int) $summary['shoutcast_online'] . ' on air'],
+        ['snow', 'Icecast services', number_format((int) $summary['icecast']), (int) $summary['icecast_online'] . ' on air'],
         ['record-circle', 'Broadcasting now', number_format((int) $summary['broadcasting']), 'with a source connected'],
         ['people', 'Listeners now', (int) $summary['listeners_known'] > 0 ? number_format((int) $summary['listeners']) : 'Unavailable', 'across all streams'],
         ['cloud-arrow-down', 'Traffic this month', (int) $summary['traffic'] > 0 ? format_bytes((int) $summary['traffic']) : 'Unavailable', 'sent to listeners'],
@@ -55,6 +55,16 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
     <?php endforeach; ?>
 </div>
 <?php endif; ?>
+
+<div class="d-flex justify-content-end mb-3">
+    <div class="dropdown">
+        <button class="btn btn-primary" type="button" data-bs-toggle="dropdown" aria-expanded="false"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create service <i class="bi bi-chevron-down ms-1" aria-hidden="true"></i></button>
+        <ul class="dropdown-menu dropdown-menu-end">
+            <li><a class="dropdown-item" href="#stream-tab-shoutcast"><i class="bi bi-broadcast-pin me-2" aria-hidden="true"></i>SHOUTcast stream</a></li>
+            <li><a class="dropdown-item" href="#stream-tab-icecast"><i class="bi bi-snow me-2" aria-hidden="true"></i>Icecast stream</a></li>
+        </ul>
+    </div>
+</div>
 
 <div data-nim-hash-tabs>
 <div class="nim-subtabs" role="tablist">
@@ -98,12 +108,24 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
                         <td><?= empty($s['active']) ? $this->statusBadge('inactive', 'stopped') : (!empty($s['online']) ? $this->statusBadge('active', 'on air') : $this->statusBadge('warning', 'no source')) ?></td>
                         <td class="text-end text-nowrap">
                             <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('radio.show', ['id' => $sid])) ?>">Details</a>
-                            <?php foreach (['start' => 'Start', 'restart' => 'Restart', 'stop' => 'Stop'] as $op => $text): if ($op === 'start' && !empty($s['active'])) { continue; } if ($op !== 'start' && empty($s['active'])) { continue; } ?>
-                                <form class="d-inline" method="post" action="<?= e($this->url('streaming.control', ['id' => $sid])) ?>" data-nim-busy<?= $op === 'stop' ? ' data-nim-confirm="Stop the stream ' . e((string) $s['name']) . '? Its listeners are disconnected."' : '' ?>><?= $this->csrfField() ?><input type="hidden" name="action" value="<?= e($op) ?>"><button class="btn btn-sm btn-outline-secondary" type="submit"><?= e($text) ?></button></form>
-                            <?php endforeach; ?>
-                            <form class="d-inline" method="post" action="<?= e($this->url('streaming.secrets', ['id' => $sid])) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" type="submit" title="Show the passwords (recorded in the audit log)"><i class="bi bi-key" aria-hidden="true"></i></button></form>
-                            <form class="d-inline" method="post" action="<?= e($this->url('streaming.firewall', ['id' => $sid])) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" type="submit" title="Allow port <?= e((string) $s['ports']) ?> from anywhere">Open port</button></form>
-                            <form class="d-inline" method="post" action="<?= e($this->url('streaming.delete', ['id' => $sid])) ?>" data-nim-confirm="Delete the stream <?= e((string) $s['name']) ?>? Its configuration and logs are removed and its listeners disconnected."><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-danger" type="submit">Delete</button></form>
+                            <?php if (empty($s['active'])): ?>
+                                <form class="d-inline" method="post" action="<?= e($this->url('streaming.control', ['id' => $sid])) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="action" value="start"><button class="btn btn-sm btn-outline-success" type="submit"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start</button></form>
+                            <?php else: ?>
+                                <form class="d-inline" method="post" action="<?= e($this->url('streaming.control', ['id' => $sid])) ?>" data-nim-busy data-nim-confirm="Stop the stream <?= e((string) $s['name']) ?>? Its listeners are disconnected."><?= $this->csrfField() ?><input type="hidden" name="action" value="stop"><button class="btn btn-sm btn-outline-secondary" type="submit"><i class="bi bi-stop-fill me-1" aria-hidden="true"></i>Stop</button></form>
+                            <?php endif; ?>
+                            <div class="dropdown d-inline-block">
+                                <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}' aria-expanded="false" aria-label="More actions for <?= e((string) $s['name']) ?>"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <?php if (!empty($s['active'])): ?>
+                                    <li><form method="post" action="<?= e($this->url('streaming.control', ['id' => $sid])) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="action" value="restart"><button class="dropdown-item" type="submit"><i class="bi bi-arrow-repeat me-2" aria-hidden="true"></i>Restart</button></form></li>
+                                    <?php endif; ?>
+                                    <li><form method="post" action="<?= e($this->url('streaming.secrets', ['id' => $sid])) ?>"><?= $this->csrfField() ?><button class="dropdown-item" type="submit"><i class="bi bi-key me-2" aria-hidden="true"></i>Show passwords</button></form></li>
+                                    <li><form method="post" action="<?= e($this->url('streaming.update', ['id' => $sid])) ?>" data-nim-confirm="Give <?= e((string) $s['name']) ?> new passwords? The broadcaster is disconnected until it uses them."><?= $this->csrfField() ?><input type="hidden" name="rotate_passwords" value="1"><button class="dropdown-item" type="submit"><i class="bi bi-arrow-clockwise me-2" aria-hidden="true"></i>New passwords</button></form></li>
+                                    <li><form method="post" action="<?= e($this->url('streaming.firewall', ['id' => $sid])) ?>" data-nim-busy><?= $this->csrfField() ?><button class="dropdown-item" type="submit" title="Allow port <?= e((string) $s['ports']) ?> again"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>Open port again</button></form></li>
+                                    <li><hr class="dropdown-divider"></li>
+                                    <li><form method="post" action="<?= e($this->url('streaming.delete', ['id' => $sid])) ?>" data-nim-confirm="Delete the stream <?= e((string) $s['name']) ?>? Its configuration and logs are removed, its listeners disconnected and its firewall port closed."><?= $this->csrfField() ?><button class="dropdown-item text-danger" type="submit"><i class="bi bi-trash me-2" aria-hidden="true"></i>Delete</button></form></li>
+                                </ul>
+                            </div>
                         </td>
                     </tr>
                 <?php endforeach; ?>

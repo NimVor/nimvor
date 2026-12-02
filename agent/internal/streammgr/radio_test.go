@@ -3,6 +3,7 @@ package streammgr
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/NimVor/nimvor/agent/internal/actions"
 )
 
 // serve answers on a free loopback port and returns the port.
@@ -249,5 +252,33 @@ func TestLogsAreTheStreamsOwnAndBounded(t *testing.T) {
 	res2, _ := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "M"})
 	if out, err := call(t, r, "streams.logs", map[string]any{"id": res2["id"]}); err != nil || len(out["lines"].([]any)) != 0 {
 		t.Errorf("empty: %v %v", out, err)
+	}
+}
+
+func TestAStreamThatStartsAndExitsIsReportedWithItsLog(t *testing.T) {
+	h, r := setup(t)
+	// Not simulated: the start is checked. The service answers "active" for a moment and then is not running; its
+	// log says why.
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		switch {
+		case id == "systemctl" && len(args) > 0 && args[0] == "is-active":
+			return "failed", errors.New("exit status 3"), true
+		case id == "journalctl":
+			return "FATAL: Could not bind to port 8100\n", nil, true
+		}
+		return "", nil, false
+	}
+	_, err := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "Dies"})
+	if code(err) != "failed" {
+		t.Fatalf("err = %v", err)
+	}
+	var ae *actions.Error
+	if !errors.As(err, &ae) || !strings.Contains(ae.Details, "Could not bind to port 8100") || !strings.Contains(ae.Message, "stopped again") {
+		t.Errorf("the reason is not shown: %+v", ae)
+	}
+	// Nothing is left behind: no stream, no unit file.
+	status, _ := call(t, r, "streams.status", nil)
+	if len(status["streams"].([]any)) != 0 {
+		t.Errorf("the failed stream is still listed: %v", status["streams"])
 	}
 }
