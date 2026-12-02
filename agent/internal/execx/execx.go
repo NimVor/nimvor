@@ -178,8 +178,9 @@ var defaultCandidates = map[string][]string{
 	"journalctl":   {"/usr/bin/journalctl", "/bin/journalctl"},
 	"nginx":        {"/usr/sbin/nginx", "/usr/bin/nginx"},
 	// Web servers other than Nginx: version probes only (webserver package).
-	"apache2": {"/usr/sbin/apache2"},
-	"httpd":   {"/usr/sbin/httpd"},
+	"apache2":    {"/usr/sbin/apache2"},
+	"apache2ctl": {"/usr/sbin/apache2ctl"},
+	"httpd":      {"/usr/sbin/httpd"},
 	// Which process listens on a port (read-only).
 	"ss": {"/usr/bin/ss", "/usr/sbin/ss", "/bin/ss", "/sbin/ss"},
 	"ip": {"/usr/sbin/ip", "/sbin/ip", "/usr/bin/ip", "/bin/ip"},

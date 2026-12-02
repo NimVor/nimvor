@@ -122,7 +122,7 @@ func restartOne(ctx context.Context, env *host.Env, u string) error {
 		defer env.LockWebConfig()()
 	}
 	if u == env.M.NginxUnit {
-		if err := env.NginxTest(ctx); err != nil {
+		if err := env.WebTest(ctx); err != nil {
 			return fmt.Errorf("the configuration test failed, not restarted: %w", err)
 		}
 	}

@@ -291,6 +291,8 @@ func dedupe(in []string) []string {
 
 // Register adds webserver.status.
 func Register(r *actions.Registry, env *host.Env) {
+	// The engine every generic validate/reload goes through: Nginx, unless a switch was made (not possible yet).
+	env.Web = Active(env)
 	r.Register(actions.Action{Name: "webserver.status", Description: "The web servers on this host (Nginx, Apache, OpenLiteSpeed): installed, version, state, resource use, and which one owns ports 80 and 443.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return Status(ctx, env), nil
 	}})

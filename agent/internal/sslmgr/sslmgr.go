@@ -89,7 +89,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			return nil, actions.Failed("The certificate could not be renewed.", host.Output(out))
 		}
 		unlock := env.LockWebConfig()
-		err = env.ReloadNginx(ctx)
+		err = env.WebReload(ctx)
 		unlock()
 		if err != nil {
 			return nil, host.FailWithValidation("The certificate was renewed but Nginx was not reloaded", err)

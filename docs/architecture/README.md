@@ -98,6 +98,20 @@ panel: DiscoveryService → snapshot (JSON + sha256) in SQLite → pages
 Snapshots are cached for `discovery_cache_seconds` and kept (last 20) so an
 operator can see *when* the server's configuration changed.
 
+## Web server engines
+
+The web server that serves the websites is an **engine** (`host.WebEngine`: its unit, a configuration test, a pre-change check and
+a validated reload). Nginx is the default and the only engine NimVor manages websites with; `webserver.Apache` implements the same
+interface (validate with `apache2ctl configtest` or `httpd -t`, reload its own unit) but cannot be selected yet
+(`webserver.SwitchAvailable` is false, and a saved choice is ignored).
+
+Code that only has to validate or reload "the web server" after a change goes through `env.WebTest`, `env.WebReload` and
+`env.WebPrecheck`, so it keeps working when another engine is active. Code that writes Nginx-syntax files still calls the Nginx
+methods by name. Which packages those are is written down in `agent/internal/host/webengine_test.go` (`nginxBound`), and the test
+fails when another package starts calling them: the list may only shrink. Each package on it needs an Apache translation (the
+website virtual hosts already have one, see `sites/render_apache.go`) before the web server can be switched. Ports 80 and 443 have
+one owner: `webserver.CheckStart` refuses to start Nginx while another web server holds them.
+
 ## Design rules
 
 The mandatory rules (Detect → Backup → Validate → Apply → Verify; no arbitrary

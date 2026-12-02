@@ -170,7 +170,7 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 	if err := m.checkConflicts(ctx, s, ignore); err != nil {
 		return nil, err
 	}
-	if err := e.PrecheckNginx(ctx); err != nil {
+	if err := e.WebPrecheck(ctx); err != nil {
 		return nil, err
 	}
 
@@ -284,7 +284,7 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 		fpm.add(l.PoolFile)
 	}
 	applied, err := cfg.Commit(func() error {
-		if err := e.NginxTest(ctx); err != nil {
+		if err := e.WebTest(ctx); err != nil {
 			return err
 		}
 		return m.testFPM(ctx, fpm)
@@ -367,7 +367,7 @@ func (m *Manager) reload(ctx context.Context, t fpmTargets) error {
 	if err := m.reloadFPM(ctx, t); err != nil {
 		return err
 	}
-	return m.Env.ReloadNginx(ctx)
+	return m.Env.WebReload(ctx)
 }
 
 // reloadFPM reloads only the PHP-FPM masters a change touches (a graceful
@@ -510,7 +510,7 @@ func (m *Manager) handleDelete(ctx context.Context, p json.RawMessage) (any, err
 	}
 	e := m.Env
 	name := "nimvor-" + in.Domain + ".conf"
-	if err := e.PrecheckNginx(ctx); err != nil {
+	if err := e.WebPrecheck(ctx); err != nil {
 		return nil, err
 	}
 	set := e.Changes("site-delete-" + in.Domain)
@@ -527,7 +527,7 @@ func (m *Manager) handleDelete(ctx context.Context, p json.RawMessage) (any, err
 		set.Remove(pf)
 		fpm.add(pf)
 	}
-	applied, err := set.Commit(func() error { return e.NginxTest(ctx) })
+	applied, err := set.Commit(func() error { return e.WebTest(ctx) })
 	if err != nil {
 		return nil, host.FailWithValidation("The website was not removed", err)
 	}

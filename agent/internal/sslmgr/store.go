@@ -247,14 +247,14 @@ func registerStore(r *actions.Registry, env *host.Env) {
 			set.Write(f, []byte(strings.ReplaceAll(string(b), tlsprofile.LegacyBlock, tlsprofile.Include(env))), 0o644, agentfs.RootOwner)
 			migrated++
 		}
-		applied, err := set.Commit(func() error { return env.NginxTest(ctx) })
+		applied, err := set.Commit(func() error { return env.WebTest(ctx) })
 		if err != nil {
 			return nil, host.FailWithValidation("The TLS configuration was not applied", err)
 		}
 		if len(applied.Changed) > 0 {
-			if err := env.ReloadNginx(ctx); err != nil {
+			if err := env.WebReload(ctx); err != nil {
 				applied.Rollback()
-				env.ReloadNginx(ctx)
+				env.WebReload(ctx)
 				return nil, host.FailWithValidation("Nginx did not reload; the previous TLS configuration was restored", err)
 			}
 		}

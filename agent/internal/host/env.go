@@ -45,6 +45,8 @@ type Env struct {
 	Log       *slog.Logger
 	Discovery discovery.Service
 	Now       func() time.Time
+	// Web is the active web engine; nil means Nginx (see WebEngine).
+	Web WebEngine
 }
 
 // New builds an Env with the write policy derived from the platform
@@ -282,6 +284,17 @@ func (e *Env) PrecheckNginx(ctx context.Context) error {
 		return actions.Failed("The current Nginx configuration is already invalid, before any change by NimVor. Fix it first (run nginx -t on the server); NimVor did not change anything.", Output(out))
 	}
 	return nil
+}
+
+// Precheck wraps a configuration test failure that existed before NimVor changed anything: it is the administrator's to fix,
+// and NimVor changed nothing.
+func Precheck(server string, err error) error {
+	var ve *changeset.ValidationError
+	out := ""
+	if errors.As(err, &ve) {
+		out = ve.Output
+	}
+	return actions.Failed("The current "+server+" configuration is already invalid, before any change by NimVor. Fix it first; NimVor did not change anything.", out)
 }
 
 // NginxTest runs "nginx -t" and returns a ValidationError on failure.
