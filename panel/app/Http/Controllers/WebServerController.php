@@ -87,6 +87,7 @@ final class WebServerController extends Controller
     }
 
     private const BACK = '/server/web-server#ws-tab-migration';
+    private const BACK_ENGINES = '/server/web-server#ws-tab-engines';
 
     /** @return list<array<string, mixed>> the agent specs of the enabled websites */
     private function enabledSpecs(Request $request): array
@@ -98,6 +99,29 @@ final class WebServerController extends Controller
             }
         }
         return $specs;
+    }
+
+    /**
+     * Switches the web server (a background task). The agent only does it when every condition of the checklist is met, writes
+     * and tests the new configuration while the old server serves, archives Nginx's configuration, compares every website and
+     * the panel before and after, and puts Nginx back on any failure.
+     */
+    public function switchEngine(Request $request): Response
+    {
+        $to = (string) $request->input('to', '');
+        if (!in_array($to, ['apache', 'nginx'], true)) {
+            return $this->redirectWithError(self::BACK_ENGINES, 'Choose Apache or Nginx.');
+        }
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.switch', ['to' => $to, 'sites' => $this->enabledSpecs($request)], 60)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::BACK_ENGINES, $e);
+        }
+        $this->audit->record('webserver.switch', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['to' => $to], $this->userId($request));
+        if (!empty($res['job_id'])) {
+            $this->flashJob((string) $res['job_id']);
+        }
+        return $this->redirectWithSuccess(self::BACK_ENGINES, 'Switching the web server to ' . ($to === 'apache' ? 'Apache' : 'Nginx') . '. The panel may be unreachable for a few seconds; if the new server does not answer like the old one, the old one is started again.');
     }
 
     /** Installs Apache (program and modules only; no Apache service is started or enabled). A background task. */

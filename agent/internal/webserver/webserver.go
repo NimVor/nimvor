@@ -256,7 +256,7 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 		}
 		engines = append(engines, st)
 	}
-	out := map[string]any{"default": Default, "active": Default, "engines": engines, "ports": []int(WebPorts), "switch_available": false}
+	out := map[string]any{"default": Default, "active": Active(env).ID(), "engines": engines, "ports": []int(WebPorts), "switch_available": false}
 	ls, err := Listeners(ctx, env)
 	out["listeners_known"] = err == nil
 	if ls == nil {
@@ -275,7 +275,8 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 	}
 	out["conflicts"] = dedupe(conflicts)
 	out["capabilities"] = Capabilities
-	out["readiness"] = Readiness(env, installed(env, Engines[1]))
+	gate, checks := SwitchGate(env, installed(env, Engines[1]))
+	out["readiness"], out["switch_available"] = checks, gate
 	return out
 }
 

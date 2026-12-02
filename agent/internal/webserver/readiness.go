@@ -73,16 +73,26 @@ func Readiness(env *host.Env, apacheInstalled bool) []Check {
 	sites := ev.ProbeSites > 0 && ev.ProbeSame == ev.ProbeSites
 	checks = append(checks, Check{ID: "sites_probed", Name: "Every staged website answers like it does on Nginx", Met: sites,
 		Detail: ifElse(ev.ProbedAt == "", "Not compared yet.", ifElse(sites, "", itoa(ev.ProbeSites-ev.ProbeSame)+" of "+itoa(ev.ProbeSites)+" answer differently."))})
-	for _, c := range []Check{
-		{ID: "ssl_renewal", Name: "Certificate renewal works with Apache", Detail: "The renewal hook, the challenge path and the certificate pages are ready; the panel and host-name certificates are not, and no renewal has been run against Apache."},
-		{ID: "snippets", Name: "Webmail, database tools and stream proxies are served by Apache", Detail: "Database tools, radio-stream addresses, webmail and the mail names are translated and staged; the panel's host-name site is not."},
-		{ID: "protection", Name: "ModSecurity, traffic limits and allow/deny lists are carried over", Detail: "Password, WordPress and hotlink protection and the real visitor address are translated; allow and deny lists, country restrictions, traffic limits and ModSecurity are not."},
-		{ID: "backup", Name: "The Nginx configuration is backed up before the switch", Detail: "The switch is not built yet."},
-		{ID: "rollback", Name: "A failed switch restores Nginx and its configuration automatically", Detail: "The switch is not built yet."},
-	} {
-		checks = append(checks, c)
-	}
+	hostnameSite := env.Root.Exists(filepath.Join(env.M.NginxAvailable, "nimvor-hostname.conf"))
+	checks = append(checks,
+		Check{ID: "ssl_renewal", Name: "Certificate renewal works with Apache", Detail: "The renewal hook, the challenge path and the certificate pages are ready; the panel's certificate is not, and no renewal has been run against Apache."},
+		Check{ID: "hostname_site", Name: "The server's host-name site is served by Apache", Met: !hostnameSite, Detail: ifElse(hostnameSite, "The host-name site (for the certificate challenge) is Nginx-only and has no translation yet.", "")},
+		Check{ID: "writers", Name: "Changes made after the switch are written to Apache", Detail: "Streams, database tools, webmail, real-IP and website protection still write Nginx files when they change; until they also refresh Apache's, a change after the switch would not take effect."},
+		Check{ID: "backup", Name: "The Nginx configuration is backed up before the switch", Met: true, Detail: "The whole of /etc/nginx is archived before anything changes, and Nginx stays installed and untouched."},
+		Check{ID: "rollback", Name: "A failed switch restores Nginx and its configuration automatically", Met: true, Detail: "Any failure after Nginx is stopped starts it again and checks that it owns its ports; an interrupted switch is undone when the agent starts."},
+	)
 	return checks
+}
+
+// SwitchGate says whether the web server may be switched: every condition of Readiness is met.
+func SwitchGate(env *host.Env, apacheInstalled bool) (bool, []Check) {
+	checks := Readiness(env, apacheInstalled)
+	for _, c := range checks {
+		if !c.Met {
+			return false, checks
+		}
+	}
+	return true, checks
 }
 
 func ifElse(c bool, a, b string) string {

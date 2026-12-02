@@ -109,7 +109,7 @@ Code that only has to validate or reload "the web server" after a change goes th
 `env.WebPrecheck`, so it keeps working when another engine is active. Code that writes Nginx-syntax files still calls the Nginx
 methods by name. Which packages those are is written down in `agent/internal/host/webengine_test.go` (`nginxBound`), and the test
 fails when another package starts calling them: the list may only shrink. Each package on it needs an Apache translation (the
-website virtual hosts already have one, see `sites/render_apache.go`) before the web server can be switched. A website's lifecycle (account, folders, PHP-FPM pool, validation, reload, rollback) is the same for every
+website virtual hosts already have one, see `sites/render_apache.go`) before the web server can be switched. The live Apache instance is NimVor's own (`webserver.LiveDir`, `nimvor-apache.service`): its configuration is complete and written by the switch, so nothing of the distribution's Apache configuration is involved. `sites/web_switch.go` is the cut-over (gate, write and test, baseline probes, archive, marker, stop Nginx, start Apache, verify, commit or go back) and the recovery at agent start. A website's lifecycle (account, folders, PHP-FPM pool, validation, reload, rollback) is the same for every
 engine; only its virtual host differs, through `sites.vhostBackend` (file syntax and place, and the files only that engine needs).
 The Apache backend writes `sites-available/nimvor-<domain>.conf` and enables it, with each module the host needs loaded by the file
 itself inside `<IfModule !x_module>`, so a module the distribution already loads is never loaded twice, and a missing one fails

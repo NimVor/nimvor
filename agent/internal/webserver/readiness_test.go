@@ -19,7 +19,7 @@ func TestNothingIsMetOnAFreshHostExceptWhatIsInstalled(t *testing.T) {
 	h := testhost.New(t)
 	m := byID(Readiness(h.Env, false))
 	for id, c := range m {
-		if c.Met {
+		if c.Met && id != "backup" && id != "rollback" && id != "hostname_site" {
 			t.Errorf("%s must not be met before anything was staged or compared", id)
 		}
 	}
@@ -62,23 +62,19 @@ func TestASettingThatWouldBeLostBlocksTheChecklistAndAnythingDifferentToo(t *tes
 	}
 }
 
-func TestTheSwitchCanNeverBeReadyWhileItsSafetyNetsAreNotBuilt(t *testing.T) {
+func TestTheSwitchGateStaysClosedWhileConditionsAreUnmet(t *testing.T) {
 	h := testhost.New(t)
 	yes := true
 	UpdateEvidence(h.Env, func(e *Evidence) {
 		e.StagedAt, e.PanelStaged, e.PanelSame, e.ProbedAt, e.ProbeSites, e.ProbeSame = Stamp(h.Env), true, &yes, Stamp(h.Env), 1, 1
 	})
-	unmet := 0
-	for _, c := range Readiness(h.Env, true) {
-		if !c.Met {
-			unmet++
-		}
+	ok, checks := SwitchGate(h.Env, true)
+	m := byID(checks)
+	if ok || m["ssl_renewal"].Met || m["writers"].Met {
+		t.Errorf("renewal and the post-switch writers are not built, so the gate must stay closed: %+v", m)
 	}
-	if unmet < 5 {
-		t.Errorf("renewal, snippets, protection, backup and rollback are not built: %d unmet", unmet)
-	}
-	if SwitchAvailable {
-		t.Error("the switch must stay unavailable while those conditions are unmet")
+	if !m["backup"].Met || !m["rollback"].Met {
+		t.Error("the backup and the rollback are built")
 	}
 }
 

@@ -585,6 +585,7 @@ paths:
               - webserver.stage_remove
               - webserver.stage_status
               - webserver.status
+              - webserver.switch
               - wordpress.copy
               - wordpress.info
               - wordpress.login
@@ -1228,6 +1229,7 @@ x-nimvor-actions:
   webserver.stage_remove: { mutating: true, description: "Stop the Apache staging instance and remove its configuration and service file." }
   webserver.stage_status: { mutating: false, description: "The Apache staging instance: whether Apache is installed, whether the websites are staged and the instance runs (loopback only)." }
   webserver.status: { mutating: false, description: "The web servers on this host (Nginx, Apache, OpenLiteSpeed): installed, version, state, resource use, and which one owns ports 80 and 443." }
+  webserver.switch: { mutating: true, description: "Switch the web server (Nginx to Apache, or back) as a job: write and test the new configuration while the old server serves, archive Nginx's configuration, compare every website and the panel before and after, and put Nginx back on any failure. Only runs when every condition of the switch checklist is met." }
   wordpress.copy: { mutating: true, description: "Staging and cloning (job): clone an installation to another folder with its own database, sync files and/or the database from one installation to another, or put back a restore point. Files are copied by tar as the source and target accounts; a restore point of the target is saved before anything is replaced." }
   wordpress.info: { mutating: true, description: "Overview of a WordPress installation: versions, updates, plugins, themes, settings (WP-CLI as the website account)." }
   wordpress.login: { mutating: true, description: "One-time sign-in link for a WordPress administrator (a file that deletes itself on first use and expires after a minute)." }

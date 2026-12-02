@@ -136,6 +136,11 @@ type Finding struct {
 // WebSocket that may stay open for an hour. translated names the Nginx snippets ("dbtools", "streams") whose Apache
 // equivalents were written to panel.d/ and are included; the others are reported.
 func RenderApachePanel(ps PanelSite, addr, port string, translated map[string]bool) (conf string, modules []string, findings []Finding) {
+	return RenderApachePanelAt(ps, addr, port, translated, "/etc/nimvor-apache/panel.d")
+}
+
+// RenderApachePanelAt is RenderApachePanel with the folder the snippets are included from.
+func RenderApachePanelAt(ps PanelSite, addr, port string, translated map[string]bool, panelDir string) (conf string, modules []string, findings []Finding) {
 	modules = []string{"mpm_event", "headers", "proxy", "proxy_http", "ssl", "http2", "setenvif", "rewrite", "alias"}
 	var b strings.Builder
 	b.WriteString("# Managed by NimVor. Do not edit: changes are overwritten when the panel's HTTPS site is saved.\n# NimVor's own HTTPS site (translated from its Nginx configuration)\n\n")
@@ -155,7 +160,7 @@ func RenderApachePanel(ps PanelSite, addr, port string, translated map[string]bo
 		fmt.Fprintf(&b, "    ProxyPassMatch \"^/terminal/ws$\" \"ws://%s/\" timeout=3600\n", ps.Terminal)
 	}
 	// The snippets (database tools, radio streams) come before the catch-all that forwards everything else to the panel.
-	b.WriteString("    IncludeOptional /etc/nimvor-apache/panel.d/*.conf\n")
+	fmt.Fprintf(&b, "    IncludeOptional %s/*.conf\n", panelDir)
 	fmt.Fprintf(&b, "    ProxyPass / http://%s/ timeout=300\n    ProxyPassReverse / http://%s/\n", ps.Backend, ps.Backend)
 	b.WriteString("</VirtualHost>\n")
 

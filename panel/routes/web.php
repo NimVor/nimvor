@@ -524,6 +524,7 @@ return static function (Router $r): void {
     $r->post('/server/web-server/apache/control', [\NimVor\Http\Controllers\WebServerController::class, 'stageControl'], ['name' => 'server.webserver.control', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/apache/remove', [\NimVor\Http\Controllers\WebServerController::class, 'stageRemove'], ['name' => 'server.webserver.remove', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/apache/probe', [\NimVor\Http\Controllers\WebServerController::class, 'stageProbe'], ['name' => 'server.webserver.probe', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/web-server/switch', [\NimVor\Http\Controllers\WebServerController::class, 'switchEngine'], ['name' => 'server.webserver.switch', 'permission' => P::SERVER_MANAGE]);
     $r->get('/nginx', [\NimVor\Http\Controllers\NginxController::class, 'index'], ['name' => 'nginx', 'permission' => P::SERVER_VIEW]);
     $r->get('/nginx/modal', [\NimVor\Http\Controllers\NginxController::class, 'modal'], ['name' => 'nginx.modal', 'permission' => P::SERVER_VIEW]);
     $r->post('/nginx/test', [\NimVor\Http\Controllers\NginxController::class, 'test'], ['name' => 'nginx.test', 'permission' => P::SERVER_VIEW]);

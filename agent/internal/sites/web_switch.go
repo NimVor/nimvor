@@ -1,0 +1,612 @@
+package sites
+
+import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/agentfs"
+	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/realip"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
+)
+
+// Switching the web server. The websites are served by exactly one web server, so the change is a cut-over: the live Apache
+// instance is written and tested while Nginx keeps serving, every website and the panel are requested from Nginx to learn what
+// each answers, Nginx is stopped, Apache is started and the same requests are made again. Anything that does not match, or any
+// failure after Nginx was stopped, starts Nginx again. Nginx's own configuration is never touched, and an archive of it is made
+// first, so going back is only a restart; an interrupted switch (a crash, a reboot) is undone when the agent starts.
+//
+// The switch only runs when every condition of webserver.SwitchGate is met.
+
+const switchMarkerFile = "webserver-switch.json"
+
+// switchMarker says a switch is under way. It exists from before Nginx is stopped until the new server has been verified.
+type switchMarker struct {
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Backup  string `json:"backup"`
+	Started string `json:"started"`
+}
+
+func markerPath(e *host.Env) string { return filepath.Join(e.Cfg.StateDir, switchMarkerFile) }
+
+func (m *Manager) readMarker() (switchMarker, bool) {
+	var mk switchMarker
+	b, err := m.Env.Root.ReadFile(markerPath(m.Env))
+	if err != nil || json.Unmarshal(b, &mk) != nil || mk.To == "" {
+		return mk, false
+	}
+	return mk, true
+}
+
+func (m *Manager) writeMarker(mk switchMarker) error {
+	b, _ := json.MarshalIndent(mk, "", "  ")
+	set := m.Env.Changes("webserver-switch-marker")
+	set.Write(markerPath(m.Env), b, 0o600, agentfs.RootOwner)
+	_, err := set.Commit(nil)
+	return err
+}
+
+func (m *Manager) clearMarker() {
+	set := m.Env.Changes("webserver-switch-marker")
+	set.Remove(markerPath(m.Env))
+	_, _ = set.Commit(nil)
+}
+
+// switchTimings are how long the switch waits for a server to take or give up its ports; tests shorten them.
+var switchWait = 20 * time.Second
+var switchPoll = 500 * time.Millisecond
+
+// nginxArchive makes a gzip tar of Nginx's whole configuration folder (symbolic links as links, other special files skipped).
+func (m *Manager) nginxArchive() ([]byte, error) {
+	src := filepath.Dir(m.Env.M.NginxAvailable)
+	real, err := m.Env.Root.Path(src)
+	if err != nil {
+		return nil, err
+	}
+	var buf bytes.Buffer
+	gz := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(gz)
+	err = filepath.WalkDir(real, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil || (!info.Mode().IsRegular() && info.Mode()&fs.ModeSymlink == 0 && !info.IsDir()) {
+			return nil
+		}
+		rel, _ := filepath.Rel(filepath.Dir(real), p)
+		link := ""
+		if info.Mode()&fs.ModeSymlink != 0 {
+			link, _ = os.Readlink(p)
+		}
+		hdr, err := tar.FileInfoHeader(info, link)
+		if err != nil {
+			return nil
+		}
+		hdr.Name = rel
+		if err := tw.WriteHeader(hdr); err != nil {
+			return err
+		}
+		if info.Mode().IsRegular() {
+			f, err := os.Open(p)
+			if err != nil {
+				return nil
+			}
+			defer f.Close()
+			_, err = io.Copy(tw, f)
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if err := tw.Close(); err != nil {
+		return nil, err
+	}
+	if err := gz.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// waitOwner waits until the processes of engine own port 80 (and 443 when a website has HTTPS), or - with engine "" - until
+// nobody does. It returns false when that did not happen in time.
+func (m *Manager) waitOwner(ctx context.Context, engine string, ports []int) bool {
+	deadline := time.Now().Add(switchWait)
+	for {
+		ls, err := webserver.ListenersOn(ctx, m.Env, ports)
+		if err == nil {
+			ok := true
+			if engine == "" {
+				ok = len(ls) == 0
+			} else {
+				for _, p := range ports {
+					found := false
+					for _, l := range ls {
+						found = found || l.Port == p && l.Engine == engine
+					}
+					ok = ok && found
+				}
+			}
+			if ok {
+				return true
+			}
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			return false
+		}
+		time.Sleep(switchPoll)
+	}
+}
+
+// probeResults requests every website's home page over HTTP and the panel over HTTPS, on the loopback address of the real ports.
+func (m *Manager) probeAll(ctx context.Context, domains []string, panelPort int) (map[string]ProbeResult, ProbeResult) {
+	site, tlsProbe := probeSite, probeTLS
+	if m.probeSite != nil {
+		site = m.probeSite
+	}
+	if m.probeTLS != nil {
+		tlsProbe = m.probeTLS
+	}
+	res := map[string]ProbeResult{}
+	for _, d := range domains {
+		res[d] = site(ctx, "127.0.0.1:80", d)
+	}
+	var panel ProbeResult
+	if panelPort > 0 {
+		panel = tlsProbe(ctx, "127.0.0.1:"+strconv.Itoa(panelPort))
+	}
+	return res, panel
+}
+
+// sameAnswer: both answered, with the same status and the same redirect target.
+func sameAnswer(a, b ProbeResult) bool {
+	return a.Error == "" && b.Error == "" && a.Status == b.Status && a.Location == b.Location
+}
+
+// goBackToNginx stops the live Apache and starts Nginx again, and checks that Nginx owns its ports.
+func (m *Manager) goBackToNginx(ctx context.Context, log io.Writer, ports []int) error {
+	e := m.Env
+	fmt.Fprintln(log, "Going back to Nginx.")
+	if e.UnitActive(ctx, webserver.LiveUnit) {
+		if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
+			fmt.Fprintf(log, "The live Apache did not stop cleanly: %v\n", err)
+		}
+	}
+	if !m.waitOwner(ctx, "", ports) {
+		fmt.Fprintln(log, "Something still holds the web ports after Apache was stopped.")
+	}
+	if err := e.Systemctl(ctx, "start", e.M.NginxUnit); err != nil {
+		return fmt.Errorf("Nginx could not be started again: %w", err)
+	}
+	if !m.waitOwner(ctx, "nginx", ports) {
+		return fmt.Errorf("Nginx was started but does not own the web ports; its configuration and the archive of it are under %s", filepath.Join(e.Cfg.StateDir, "webserver-switch"))
+	}
+	fmt.Fprintln(log, "Nginx is serving again.")
+	return nil
+}
+
+// webPorts are the ports Nginx owns today: 80, and 443 when a website or the panel uses HTTPS.
+func webPorts(specs []Spec) []int {
+	ports := []int{80}
+	for _, s := range specs {
+		if s.Enabled && s.HTTPS {
+			return []int{80, 443}
+		}
+	}
+	return ports
+}
+
+// writeLive writes the live Apache instance: every enabled website, NimVor's own site with its snippets, webmail, the real visitor
+// address, the main configuration (on the real ports) and the service file, and tests it with Apache's own test. It returns the
+// port of the panel's HTTPS site (0 when there is none). Nothing is started.
+func (m *Manager) writeLive(ctx context.Context, specs []Spec) (int, error) {
+	e := m.Env
+	bin := apacheBinary(e)
+	if bin == "" {
+		return 0, actions.Conflict("Apache is not installed.")
+	}
+	defer e.LockWebConfig()()
+	dir := webserver.LiveDir
+	set := e.Changes("apache-live")
+	set.Mkdir(dir, 0o755, agentfs.RootOwner)
+	set.Mkdir(filepath.Join(dir, "sites"), 0o755, agentfs.RootOwner)
+	set.Mkdir(webserver.LiveRunDir, 0o755, agentfs.RootOwner)
+	set.Mkdir(webserver.LiveLogDir, 0o755, agentfs.RootOwner)
+	keep := map[string]bool{}
+	mods := map[string]bool{}
+	anySSL := false
+	var lost []string
+	for _, s := range specs {
+		if !s.Enabled {
+			continue
+		}
+		if err := s.Normalize(e.Cfg.SitesRoot, e.Cfg.StateDir); err != nil {
+			return 0, actions.InvalidParams("website " + s.Domain + ": " + err.Error())
+		}
+		l := m.withProtection(m.layout(s), s.Domain)
+		l.ModSecActive = e.Root.Exists(modsecPath(e, s.Domain))
+		pv := RenderApache(s, l)
+		for _, f := range pv.Findings {
+			if f.Level == "unsupported" || f.Level == "invalid" {
+				lost = append(lost, s.Domain+": "+f.Feature)
+			}
+		}
+		name := "nimvor-" + s.Domain + ".conf"
+		keep[name] = true
+		set.Write(filepath.Join(dir, "sites", name), []byte(pv.Conf), 0o644, agentfs.RootOwner)
+		for _, mod := range pv.Modules {
+			mods[mod] = true
+		}
+		anySSL = anySSL || s.HTTPS
+	}
+	if len(lost) > 0 {
+		sort.Strings(lost)
+		return 0, actions.Conflict("These settings have no Apache translation yet and would be lost: " + strings.Join(lost, "; ") + ". Nothing was changed.")
+	}
+	panelPort := 0
+	if conf, err := e.Root.ReadFile(panelSitePath(e)); err == nil {
+		ps, perr := webserver.ParsePanelSite(string(conf))
+		if perr != nil {
+			return 0, actions.Conflict("The panel's own site cannot be translated: " + perr.Error())
+		}
+		panelPort = ps.Ports[0]
+		translated := map[string]bool{}
+		set.Mkdir(filepath.Join(dir, "panel.d"), 0o755, agentfs.RootOwner)
+		snippets := webserver.PanelSnippets(e)
+		for _, name := range []string{"dbtools", "streams"} {
+			if text := snippets[name]; text != "" {
+				set.Write(filepath.Join(dir, "panel.d", name+".conf"), []byte(text), 0o644, agentfs.RootOwner)
+				translated[name] = true
+			}
+		}
+		pconf, pmods, pf := webserver.RenderApachePanelAt(ps, "*", strconv.Itoa(panelPort), translated, filepath.Join(dir, "panel.d"))
+		for _, f := range pf {
+			if f.Level == "unsupported" || f.Level == "invalid" {
+				return 0, actions.Conflict("The panel's own site has a part that cannot be translated: " + f.Feature + ". Nothing was changed.")
+			}
+		}
+		set.Write(filepath.Join(dir, "sites", "nimvor-panel.conf"), []byte(pconf), 0o644, agentfs.RootOwner)
+		keep["nimvor-panel.conf"] = true
+		for _, mod := range pmods {
+			mods[mod] = true
+		}
+		anySSL = true
+	}
+	for _, x := range webserver.ExtraVhosts(e, "*", "80", "443") {
+		name := "nimvor-ext-" + x.Name + ".conf"
+		set.Write(filepath.Join(dir, "sites", name), []byte(x.Conf), 0o644, agentfs.RootOwner)
+		keep[name] = true
+		for _, mod := range x.Modules {
+			mods[mod] = true
+		}
+		anySSL = anySSL || strings.Contains(x.Conf, "SSLEngine on")
+	}
+	if old, err := e.Root.Glob(filepath.Join(dir, "sites", "nimvor-*.conf")); err == nil {
+		for _, f := range old {
+			if !keep[filepath.Base(f)] {
+				set.Remove(f)
+			}
+		}
+	}
+	realPath := filepath.Join(dir, "realip.conf")
+	if rc, rm := realip.ApacheConf(e); rc != "" {
+		set.Write(realPath, []byte(rc), 0o644, agentfs.RootOwner)
+		for _, mod := range rm {
+			mods[mod] = true
+		}
+	} else if e.Root.Exists(realPath) {
+		set.Remove(realPath)
+	}
+	var modList []string
+	for mod := range mods {
+		modList = append(modList, mod)
+	}
+	listens := []string{"80"}
+	if anySSL {
+		listens = append(listens, "443")
+	}
+	if panelPort != 0 && panelPort != 80 && panelPort != 443 {
+		listens = append(listens, strconv.Itoa(panelPort))
+	}
+	httpd, err := instanceConf(e, ctx, bin, modList, anySSL, dir, webserver.LiveRunDir, webserver.LiveLogDir, listens)
+	if err != nil {
+		return 0, actions.Conflict(err.Error())
+	}
+	set.Write(filepath.Join(dir, "httpd.conf"), []byte(httpd), 0o644, agentfs.RootOwner)
+	unit := strings.NewReplacer("nimvor-apache/", "nimvor-apache-live/", "/etc/nimvor-apache/", dir+"/", "RuntimeDirectory=nimvor-apache", "RuntimeDirectory=nimvor-apache-live", "LogsDirectory=nimvor-apache", "LogsDirectory=nimvor-apache-live", "NimVor Apache staging instance (loopback only)", "NimVor Apache (the web server)").Replace(stageUnitText(bin))
+	set.Write(filepath.Join(e.M.UnitDir, webserver.LiveUnit), []byte(unit), 0o644, agentfs.RootOwner)
+	if _, err := set.Commit(func() error { return e.ApacheTest(ctx, bin, webserver.LiveConf()) }); err != nil {
+		return 0, host.FailWithValidation("The Apache configuration was not accepted. Nothing was changed.", err)
+	}
+	_ = e.DaemonReload(ctx)
+	return panelPort, nil
+}
+
+func modsecPath(e *host.Env, domain string) string {
+	// ModSecurity's per-website file (the Nginx rules); its presence means the website relies on it.
+	return filepath.Join(filepath.Dir(e.M.NginxAvailable), "nimvor-modsec", domain+".conf")
+}
+
+// runSwitchToApache is the cut-over from Nginx to the live Apache instance (see the comment at the top of the file).
+func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []Spec) (result error) {
+	e := m.Env
+	var domains []string
+	for _, s := range specs {
+		if s.Enabled {
+			domains = append(domains, s.Domain)
+		}
+	}
+	sort.Strings(domains)
+	ports := webPorts(specs)
+
+	fmt.Fprintln(log, "Checking that the web server may be switched.")
+	if webserver.Active(e).ID() != "nginx" {
+		return actions.Conflict("Apache is already the web server.")
+	}
+	if mk, ok := m.readMarker(); ok {
+		return actions.Conflict("A switch started at " + mk.Started + " did not finish; it is being undone.")
+	}
+	if !e.UnitActive(ctx, e.M.NginxUnit) {
+		return actions.Conflict("Nginx is not running, so there is nothing to compare Apache with. Start Nginx first.")
+	}
+	gate, checks := m.gate()
+	if !gate {
+		var names []string
+		for _, c := range checks {
+			if !c.Met {
+				names = append(names, c.Name)
+			}
+		}
+		return actions.Conflict("The web server cannot be switched yet: " + strings.Join(names, "; "))
+	}
+
+	fmt.Fprintln(log, "Writing and testing the Apache configuration (Nginx keeps serving).")
+	panelPort, err := m.writeLive(ctx, specs)
+	if err != nil {
+		return err
+	}
+
+	fmt.Fprintln(log, "Asking Nginx what every website and the panel answer.")
+	baseSites, basePanel := m.probeAll(ctx, domains, panelPort)
+
+	fmt.Fprintln(log, "Archiving Nginx's configuration.")
+	archive, err := m.nginxArchive()
+	if err != nil {
+		return actions.Failed("Nginx's configuration could not be archived, so nothing was changed.", err.Error())
+	}
+	backup := filepath.Join(e.Cfg.StateDir, "webserver-switch", "nginx-"+e.Now().UTC().Format("20060102T150405Z")+".tar.gz")
+	bset := e.Changes("webserver-switch-backup")
+	bset.Mkdir(filepath.Dir(backup), 0o700, agentfs.RootOwner)
+	bset.Write(backup, archive, 0o600, agentfs.RootOwner)
+	if _, err := bset.Commit(nil); err != nil {
+		return actions.Failed("The archive of Nginx's configuration could not be saved, so nothing was changed.", err.Error())
+	}
+	fmt.Fprintf(log, "Archive: %s\n", backup)
+
+	if err := m.writeMarker(switchMarker{From: "nginx", To: "apache", Backup: backup, Started: webserver.Stamp(e)}); err != nil {
+		return actions.Failed("The switch could not be recorded, so nothing was changed.", err.Error())
+	}
+	// From here on, any failure puts Nginx back.
+	defer func() {
+		if result == nil {
+			return
+		}
+		fmt.Fprintf(log, "The switch failed: %v\n", result)
+		if rerr := m.goBackToNginx(context.Background(), log, ports); rerr != nil {
+			result = fmt.Errorf("%v; and going back failed: %w", result, rerr)
+			return // the marker stays: the agent tries again when it starts
+		}
+		m.clearMarker()
+	}()
+
+	fmt.Fprintln(log, "Stopping Nginx and starting Apache.")
+	if err := e.Systemctl(ctx, "stop", e.M.NginxUnit); err != nil {
+		return fmt.Errorf("Nginx did not stop: %w", err)
+	}
+	if !m.waitOwner(ctx, "", ports) {
+		return fmt.Errorf("the web ports were not freed")
+	}
+	if err := e.Systemctl(ctx, "start", webserver.LiveUnit); err != nil {
+		return fmt.Errorf("Apache did not start: %w", err)
+	}
+	if !m.waitOwner(ctx, "apache", ports) {
+		return fmt.Errorf("Apache does not own the web ports after starting")
+	}
+
+	fmt.Fprintln(log, "Asking Apache the same questions.")
+	afterSites, afterPanel := m.probeAll(ctx, domains, panelPort)
+	var diff []string
+	for _, d := range domains {
+		if baseSites[d].Error != "" {
+			continue // it did not answer on Nginx either: nothing to compare with
+		}
+		if !sameAnswer(baseSites[d], afterSites[d]) {
+			diff = append(diff, fmt.Sprintf("%s (Nginx %d, Apache %d)", d, baseSites[d].Status, afterSites[d].Status))
+		}
+	}
+	if panelPort > 0 && basePanel.Error == "" && !sameAnswer(basePanel, afterPanel) {
+		diff = append(diff, fmt.Sprintf("the panel (Nginx %d, Apache %d)", basePanel.Status, afterPanel.Status))
+	}
+	if len(diff) > 0 {
+		return fmt.Errorf("Apache answers differently from Nginx for: %s", strings.Join(diff, "; "))
+	}
+
+	fmt.Fprintln(log, "Apache serves everything the same way. Making it the web server.")
+	if err := webserver.SaveState(e, "apache"); err != nil {
+		return fmt.Errorf("the choice could not be saved: %w", err)
+	}
+	_ = e.Systemctl(ctx, "enable", webserver.LiveUnit)
+	// Nginx stays installed with its configuration; it just does not start at boot (two servers must not fight for the ports).
+	_ = e.Systemctl(ctx, "disable", e.M.NginxUnit)
+	e.Web = webserver.Apache
+	m.clearMarker()
+	fmt.Fprintf(log, "Done. Nginx and its configuration are untouched; the archive is %s.\n", backup)
+	return nil
+}
+
+// runSwitchToNginx goes back to Nginx on purpose: the same checks the other way round.
+func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []Spec) (result error) {
+	e := m.Env
+	var domains []string
+	for _, s := range specs {
+		if s.Enabled {
+			domains = append(domains, s.Domain)
+		}
+	}
+	ports := webPorts(specs)
+	if webserver.Active(e).ID() != "apache" {
+		return actions.Conflict("Nginx is already the web server.")
+	}
+	if err := e.NginxTest(ctx); err != nil {
+		return host.FailWithValidation("Nginx's configuration is not valid, so it was not started. Fix it first.", err)
+	}
+	panelPort := 0
+	if conf, err := e.Root.ReadFile(panelSitePath(e)); err == nil {
+		if ps, perr := webserver.ParsePanelSite(string(conf)); perr == nil {
+			panelPort = ps.Ports[0]
+		}
+	}
+	baseSites, basePanel := m.probeAll(ctx, domains, panelPort)
+	fmt.Fprintln(log, "Stopping Apache and starting Nginx.")
+	if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
+		return fmt.Errorf("Apache did not stop: %w", err)
+	}
+	if !m.waitOwner(ctx, "", ports) {
+		_ = e.Systemctl(ctx, "start", webserver.LiveUnit)
+		return fmt.Errorf("the web ports were not freed")
+	}
+	defer func() {
+		if result == nil {
+			return
+		}
+		fmt.Fprintf(log, "Going back to Apache: %v\n", result)
+		_ = e.Systemctl(context.Background(), "stop", e.M.NginxUnit)
+		m.waitOwner(context.Background(), "", ports)
+		if err := e.Systemctl(context.Background(), "start", webserver.LiveUnit); err != nil {
+			result = fmt.Errorf("%v; and Apache could not be started again: %w", result, err)
+		}
+	}()
+	if err := e.Systemctl(ctx, "start", e.M.NginxUnit); err != nil {
+		return fmt.Errorf("Nginx did not start: %w", err)
+	}
+	if !m.waitOwner(ctx, "nginx", ports) {
+		return fmt.Errorf("Nginx does not own the web ports after starting")
+	}
+	afterSites, afterPanel := m.probeAll(ctx, domains, panelPort)
+	var diff []string
+	for _, d := range domains {
+		if baseSites[d].Error == "" && !sameAnswer(baseSites[d], afterSites[d]) {
+			diff = append(diff, d)
+		}
+	}
+	if panelPort > 0 && basePanel.Error == "" && !sameAnswer(basePanel, afterPanel) {
+		diff = append(diff, "the panel")
+	}
+	if len(diff) > 0 {
+		return fmt.Errorf("Nginx answers differently from Apache for: %s", strings.Join(diff, "; "))
+	}
+	if err := webserver.SaveState(e, "nginx"); err != nil {
+		return fmt.Errorf("the choice could not be saved: %w", err)
+	}
+	_ = e.Systemctl(ctx, "enable", e.M.NginxUnit)
+	_ = e.Systemctl(ctx, "disable", webserver.LiveUnit)
+	e.Web = nil
+	fmt.Fprintln(log, "Nginx is the web server again.")
+	return nil
+}
+
+// recoverSwitch undoes a switch that was interrupted (the marker is still there): Nginx is started again.
+func (m *Manager) recoverSwitch() {
+	mk, ok := m.readMarker()
+	if !ok {
+		return
+	}
+	e := m.Env
+	log := &logWriter{e: e}
+	fmt.Fprintf(log, "A switch to %s started at %s did not finish: going back to Nginx.\n", mk.To, mk.Started)
+	ctx := context.Background()
+	if err := m.goBackToNginx(ctx, log, []int{80}); err != nil {
+		e.Log.Error("web server switch recovery failed", "error", err)
+		return
+	}
+	_ = webserver.SaveState(e, "nginx")
+	m.clearMarker()
+}
+
+type logWriter struct{ e *host.Env }
+
+func (w *logWriter) Write(p []byte) (int, error) {
+	w.e.Log.Info("web server switch", "message", strings.TrimSpace(string(p)))
+	return len(p), nil
+}
+
+func (m *Manager) gate() (bool, []webserver.Check) {
+	if m.switchGate != nil {
+		return m.switchGate()
+	}
+	return webserver.SwitchGate(m.Env, apacheBinary(m.Env) != "")
+}
+
+func (m *Manager) registerSwitch(r *actions.Registry) {
+	e := m.Env
+	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns,
+		webserver.LiveDir, webserver.LiveDir+"/*", webserver.LiveDir+"/sites", webserver.LiveDir+"/sites/*", webserver.LiveDir+"/panel.d", webserver.LiveDir+"/panel.d/*",
+		webserver.LiveRunDir, webserver.LiveLogDir, filepath.Join(e.M.UnitDir, webserver.LiveUnit),
+		e.Cfg.StateDir+"/webserver-switch", e.Cfg.StateDir+"/webserver-switch/*", markerPath(e))
+	r.Register(actions.Action{Name: "webserver.switch", Mutating: true, Description: "Switch the web server (Nginx to Apache, or back) as a job: write and test the new configuration while the old server serves, archive Nginx's configuration, compare every website and the panel before and after, and put Nginx back on any failure. Only runs when every condition of the switch checklist is met.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			To    string `json:"to"`
+			Sites []Spec `json:"sites"`
+		}
+		if err := host.Decode(p, &in); err != nil {
+			return nil, err
+		}
+		if in.To != "apache" && in.To != "nginx" {
+			return nil, actions.InvalidParams("to: apache or nginx")
+		}
+		if len(in.Sites) > stageMaxSites {
+			return nil, actions.InvalidParams("at most 500 websites")
+		}
+		if in.To == "apache" {
+			if ok, checks := m.gate(); !ok {
+				var names []string
+				for _, c := range checks {
+					if !c.Met {
+						names = append(names, c.Name)
+					}
+				}
+				return nil, actions.Conflict("The web server cannot be switched yet: " + strings.Join(names, "; "))
+			}
+		}
+		j := e.Jobs.Start("webserver.switch", "server:webserver", func(jctx context.Context, log io.Writer) (any, error) {
+			var err error
+			if in.To == "apache" {
+				err = m.runSwitchToApache(jctx, log, in.Sites)
+			} else {
+				err = m.runSwitchToNginx(jctx, log, in.Sites)
+			}
+			if err != nil {
+				return nil, err
+			}
+			return map[string]any{"active": in.To}, nil
+		})
+		return map[string]any{"job_id": j.ID}, nil
+	}})
+	go m.recoverSwitch()
+}

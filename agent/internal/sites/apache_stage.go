@@ -90,6 +90,22 @@ var baseModules = []string{"mpm_event", "authz_core", "dir", "mime", "log_config
 // stageConf renders httpd.conf of the staging instance. modules are the module names to load (without "mod_"); a module
 // that is built in is skipped, one that is neither built in nor on disk is an error naming it.
 func stageConf(env *host.Env, ctx context.Context, bin string, modules []string, anySSL, panel bool) (string, error) {
+	listens := []string{StageAddr + ":" + StageHTTP}
+	if anySSL {
+		listens = append(listens, StageAddr+":"+StageHTTPS)
+	}
+	if panel {
+		listens = append(listens, StageAddr+":"+StagePanel)
+	}
+	return instanceConf(env, ctx, bin, modules, anySSL || panel, "/etc/nimvor-apache", "/run/nimvor-apache", "/var/log/nimvor-apache", listens)
+}
+
+// instanceConf renders the main configuration of one of NimVor's own Apache instances (the staging one on the loopback address,
+// the live one on the real ports): the same modules, limits and refusals, only the folders and the Listen lines differ.
+func instanceConf(env *host.Env, ctx context.Context, bin string, modules []string, ssl bool, root, runDir, logDir string, listens []string) (string, error) {
+	anySSL := ssl
+	panel := false
+	_ = panel
 	built := compiledIn(ctx, env, bin)
 	dir := ""
 	for _, d := range apacheModuleDirs() {
@@ -105,7 +121,7 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	for _, m := range modules {
 		want[m] = true
 	}
-	if anySSL || panel {
+	if anySSL {
 		want["ssl"], want["http2"] = true, true
 	}
 	var names []string
@@ -115,17 +131,13 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	sort.Strings(names)
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n# A private Apache for checking the translated websites: loopback only, never on ports 80 or 443.\n", header)
-	b.WriteString("ServerRoot \"/etc/nimvor-apache\"\nServerName localhost\nServerTokens Prod\nServerSignature Off\n")
-	b.WriteString("PidFile /run/nimvor-apache/apache.pid\nDefaultRuntimeDir /run/nimvor-apache\nMutex file:/run/nimvor-apache default\n")
+	fmt.Fprintf(&b, "ServerRoot \"%s\"\nServerName localhost\nServerTokens Prod\nServerSignature Off\n", root)
+	fmt.Fprintf(&b, "PidFile %s/apache.pid\nDefaultRuntimeDir %s\nMutex file:%s default\n", runDir, runDir, runDir)
 	fmt.Fprintf(&b, "User %s\nGroup %s\n", env.M.WebUser, env.M.WebUser)
-	b.WriteString("ErrorLog /var/log/nimvor-apache/error.log\nLogLevel warn\n")
+	fmt.Fprintf(&b, "ErrorLog %s/error.log\nLogLevel warn\n", logDir)
 	b.WriteString("LogFormat \"%h %l %u %t \\\"%r\\\" %>s %b\" combined\nTypesConfig /etc/mime.types\n")
-	fmt.Fprintf(&b, "Listen %s:%s\n", StageAddr, StageHTTP)
-	if anySSL {
-		fmt.Fprintf(&b, "Listen %s:%s\n", StageAddr, StageHTTPS)
-	}
-	if panel {
-		fmt.Fprintf(&b, "Listen %s:%s\n", StageAddr, StagePanel)
+	for _, l := range listens {
+		fmt.Fprintf(&b, "Listen %s\n", l)
 	}
 	for _, m := range names {
 		if built[m] {
@@ -138,11 +150,10 @@ func stageConf(env *host.Env, ctx context.Context, bin string, modules []string,
 	}
 	b.WriteString("StartServers 1\nServerLimit 2\nThreadsPerChild 5\nMinSpareThreads 5\nMaxSpareThreads 10\nThreadLimit 10\nMaxRequestWorkers 10\n")
 	b.WriteString("<Directory />\n    AllowOverride None\n    Require all denied\n</Directory>\n")
-	if anySSL || panel {
+	if anySSL {
 		b.WriteString("SSLSessionCache none\n")
 	}
-	b.WriteString("IncludeOptional /etc/nimvor-apache/realip.conf\n")
-	b.WriteString("IncludeOptional /etc/nimvor-apache/sites/*.conf\n")
+	fmt.Fprintf(&b, "IncludeOptional %s/realip.conf\nIncludeOptional %s/sites/*.conf\n", root, root)
 	return b.String(), nil
 }
 

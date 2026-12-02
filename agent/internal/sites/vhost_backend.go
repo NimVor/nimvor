@@ -8,6 +8,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // vhostBackend writes and removes a website's virtual host for the active web engine. Only what differs between engines
@@ -73,35 +74,29 @@ type apacheBackend struct{ m *Manager }
 func (apacheBackend) id() string { return "apache" }
 
 func (b apacheBackend) dirs() []string {
-	// The folder Apache includes from belongs to Apache's own package.
-	return []string{b.m.Env.M.ApacheAvailable}
+	return []string{webserver.LiveDir, webserver.LiveDir + "/sites"}
 }
 
+// file is the website's virtual host in the live Apache instance; there is no separate "enabled" entry: a website that is
+// enabled has its file, and a disabled one has none.
 func (b apacheBackend) file(s Spec) (string, string) {
-	name := "nimvor-" + s.Domain + ".conf"
-	return filepath.Join(b.m.Env.M.ApacheAvailable, name), filepath.Join(b.m.Env.M.ApacheEnabled, name)
+	return filepath.Join(webserver.LiveDir, "sites", "nimvor-"+s.Domain+".conf"), ""
 }
 
-// write renders the website for Apache. The modules the virtual host needs are loaded by the file itself, each inside
-// <IfModule !x_module>, so a module the distribution already loads (or has built in) is never loaded twice; one that is not
-// installed makes the file fail Apache's configuration test, and nothing is kept.
+// write renders the website for Apache. The live instance loads its modules itself (see liveConf), so the file only holds the
+// virtual hosts; a module that is not installed makes the instance's configuration test fail, and nothing is kept.
 func (b apacheBackend) write(cfg *changeset.Set, s Spec, l Layout) {
-	e := b.m.Env
-	file, link := b.file(s)
-	pv := RenderApache(s, b.m.withProtection(l, s.Domain))
-	conf := apacheModuleLoads(e, pv.Modules) + pv.Conf
-	cfg.Write(file, []byte(conf), ConfigMode, agentfs.RootOwner)
-	if s.Enabled {
-		cfg.Link(file, link)
-	} else {
-		cfg.Remove(link)
+	file, _ := b.file(s)
+	if !s.Enabled {
+		cfg.Remove(file)
+		return
 	}
+	pv := RenderApache(s, b.m.withProtection(l, s.Domain))
+	cfg.Write(file, []byte(pv.Conf), ConfigMode, agentfs.RootOwner)
 }
 
 func (b apacheBackend) remove(set *changeset.Set, domain string) {
-	name := "nimvor-" + domain + ".conf"
-	set.Remove(filepath.Join(b.m.Env.M.ApacheEnabled, name))
-	set.Remove(filepath.Join(b.m.Env.M.ApacheAvailable, name))
+	set.Remove(filepath.Join(webserver.LiveDir, "sites", "nimvor-"+domain+".conf"))
 }
 
 // apacheModuleLoads is the LoadModule block of a virtual host file: one guarded line per module that is on disk. Modules

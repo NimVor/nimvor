@@ -304,9 +304,51 @@ final class WebServerTest extends HttpTestCase
         self::assertStringContainsString('1 of 2 conditions met', $page);
         self::assertStringContainsString('A failed switch restores Nginx', $page);
         self::assertStringContainsString('Switching stays unavailable until every condition is met', $page);
+        self::assertStringNotContainsString('Switch to Apache', $page, 'no button while a condition is unmet');
         self::assertStringContainsString('What each engine does with each feature', $page);
         self::assertStringContainsString('Not translated yet', $page);
         self::assertStringContainsString('Translated', $page);
         self::assertStringContainsString('never dropped silently', $page);
+    }
+
+    public function testTheSwitchButtonAppearsOnlyWhenEveryConditionIsMetAndSendsTheEnabledWebsites(): void
+    {
+        $this->addSite('shop.test');
+        $st = $this->wsStatus();
+        $st['switch_available'] = true;
+        $this->agent->succeed('webserver.status', $st);
+        $this->agent->succeed('webserver.switch', ['job_id' => 'abcdefabcdefabcd']);
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Every condition is met', $page);
+        self::assertStringContainsString('Switch to Apache', $page);
+        $this->post('/server/web-server/switch', ['to' => 'apache']);
+        $sent = $this->lastCall('webserver.switch');
+        self::assertSame('apache', $sent['to']);
+        self::assertSame(['shop.test'], array_column($sent['sites'], 'domain'));
+        self::assertStringContainsString('started again', (string) $this->flash('success'));
+        $this->post('/server/web-server/switch', ['to' => 'lighttpd; rm -rf /']);
+        self::assertSame(1, $this->calls('webserver.switch'), 'an unknown engine never reaches the agent');
+    }
+
+    public function testWhenApacheIsTheWebServerThePageSaysSoAndOffersTheWayBack(): void
+    {
+        $st = $this->wsStatus();
+        $st['active'] = 'apache';
+        $st['engines'][1]['installed'] = true;
+        $st['engines'][1]['running'] = true;
+        $this->agent->succeed('webserver.status', $st);
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Go back to Nginx', $page);
+        self::assertStringContainsString('Apache is the web server', $page);
+        self::assertStringNotContainsString('<span class="badge text-bg-secondary">Default</span>', $page);
+    }
+
+    public function testACustomerCannotSwitchTheWebServer(): void
+    {
+        $this->login('cust');
+        self::assertContains($this->post('/server/web-server/switch', ['to' => 'apache'])->status(), [302, 403]);
+        self::assertSame(0, $this->calls('webserver.switch'));
     }
 }

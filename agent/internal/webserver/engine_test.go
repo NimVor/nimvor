@@ -11,7 +11,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 )
 
-func TestNginxStaysActiveEvenIfTheSavedChoiceSaysApache(t *testing.T) {
+func TestNginxStaysActiveUnlessALiveApacheInstanceExistsToo(t *testing.T) {
 	h := testhost.New(t)
 	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "webserver.json")
 	os.MkdirAll(filepath.Dir(p), 0o755)
@@ -20,12 +20,19 @@ func TestNginxStaysActiveEvenIfTheSavedChoiceSaysApache(t *testing.T) {
 		t.Fatal("the saved choice is read")
 	}
 	if Active(h.Env).ID() != "nginx" {
-		t.Error("while switching is not available the saved choice must be ignored and Nginx stay active")
+		t.Error("a saved choice without a live Apache instance must be ignored: Nginx stays active")
 	}
+	live := filepath.Join(h.Base, strings.TrimPrefix(LiveConf(), "/"))
+	os.MkdirAll(filepath.Dir(live), 0o755)
+	os.WriteFile(live, []byte("# live"), 0o644)
+	if Active(h.Env).ID() != "apache" {
+		t.Error("with the choice saved and the live instance written, Apache is active")
+	}
+	os.Remove(live)
 	r := actions.NewRegistry(true)
 	Register(r, h.Env)
 	if h.Env.Engine().ID() != "nginx" {
-		t.Error("Register must leave Nginx as the engine")
+		t.Error("Register must leave Nginx as the engine without a live instance")
 	}
 }
 
@@ -49,8 +56,8 @@ func TestTheApacheEngineValidatesBeforeItReloadsAndOnlyReloadsARunningServer(t *
 	if err := Apache.Reload(ctx, h.Env); err != nil {
 		t.Fatal(err)
 	}
-	if !h.Runner.Called("apache2ctl configtest") || !h.Runner.Called("systemctl reload -- apache2.service") {
-		t.Error("Apache must be tested, then reloaded through its own unit")
+	if !h.Runner.Called("apache2 -t -f /etc/nimvor-apache-live/httpd.conf") || !h.Runner.Called("systemctl reload -- nimvor-apache.service") {
+		t.Error("the live Apache instance must be tested, then reloaded through its own unit")
 	}
 	if h.Runner.Called("nginx -t") || h.Runner.Called("systemctl reload -- nginx.service") {
 		t.Error("the Apache engine must never touch Nginx")
@@ -60,7 +67,7 @@ func TestTheApacheEngineValidatesBeforeItReloadsAndOnlyReloadsARunningServer(t *
 func TestAnInvalidApacheConfigurationIsNeverReloaded(t *testing.T) {
 	h := testhost.New(t)
 	h.Respond = func(id string, args []string) (string, error, bool) {
-		if id == "apache2ctl" {
+		if id == "apache2" && len(args) > 0 && args[0] == "-t" {
 			return "AH00526: Syntax error", os.ErrInvalid, true
 		}
 		return "", nil, false
@@ -68,7 +75,7 @@ func TestAnInvalidApacheConfigurationIsNeverReloaded(t *testing.T) {
 	if err := Apache.Reload(context.Background(), h.Env); err == nil {
 		t.Fatal("a refused configuration must be an error")
 	}
-	if h.Runner.Called("systemctl reload -- apache2.service") {
+	if h.Runner.Called("systemctl reload -- nimvor-apache.service") {
 		t.Error("an invalid configuration must never be reloaded")
 	}
 	if err := Apache.Precheck(context.Background(), h.Env); err == nil || !strings.Contains(err.Error(), "already invalid") {

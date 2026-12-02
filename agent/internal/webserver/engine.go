@@ -5,14 +5,26 @@ import (
 	"encoding/json"
 	"path/filepath"
 
+	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/changeset"
 	"github.com/NimVor/nimvor/agent/internal/host"
 )
 
-// SwitchAvailable says whether an engine other than Nginx may become the active one. It is false in this release: every
-// writer of Nginx-syntax files (see host's nginxBound list) needs an Apache translation first, and the switch with its
-// rollback is not built. While it is false the saved choice is ignored and Nginx stays active.
-const SwitchAvailable = false
+// The live Apache instance is NimVor's own Apache, run from its own complete configuration: nothing of the distribution's
+// Apache configuration is involved, and the distribution's apache2/httpd service stays off. It is what "Apache is the active web
+// server" means. Its configuration is written by the switch (see sites/web_switch.go) and is only ever started by it.
+const (
+	LiveDir    = "/etc/nimvor-apache-live"
+	LiveUnit   = "nimvor-apache.service"
+	LiveRunDir = "/run/nimvor-apache-live"
+	LiveLogDir = "/var/log/nimvor-apache-live"
+)
+
+// LiveConf is the live instance's main configuration file.
+func LiveConf() string { return LiveDir + "/httpd.conf" }
+
+// LiveExists says whether a live Apache instance has been written.
+func LiveExists(env *host.Env) bool { return env.Root.Exists(LiveConf()) }
 
 // State is the saved choice of web engine.
 type State struct {
@@ -35,44 +47,47 @@ func LoadState(env *host.Env) State {
 	return st
 }
 
-// Active returns the engine that serves the websites. It is Nginx unless a switch was made, and a switch cannot be made
-// while SwitchAvailable is false.
+// SaveState records the active engine. Only the switch calls it, after the new engine has served the panel and every website.
+func SaveState(env *host.Env, active string) error {
+	b, _ := json.MarshalIndent(State{Active: active}, "", "  ")
+	set := env.Changes("webserver-state")
+	set.Write(statePath(env), b, 0o600, agentfs.RootOwner)
+	_, err := set.Commit(nil)
+	return err
+}
+
+// Active returns the engine that serves the websites: Nginx unless a switch was made and the live Apache instance exists.
 func Active(env *host.Env) host.WebEngine {
-	if SwitchAvailable && LoadState(env).Active == "apache" {
+	if LoadState(env).Active == "apache" && LiveExists(env) {
 		return Apache
 	}
 	return host.Nginx
 }
 
 // Apache is the Apache HTTP Server engine (Event MPM, PHP-FPM through proxy_fcgi). It validates and reloads the
-// distribution's own Apache service; it is not selectable while SwitchAvailable is false.
+// distribution's own Apache service; it becomes active only through the switch.
 var Apache host.WebEngine = apacheEngine{}
 
 type apacheEngine struct{}
 
 func (apacheEngine) ID() string { return "apache" }
 
-func (apacheEngine) Unit(e *host.Env) string {
-	if e.Platform.PackageManager() == "dnf" {
-		return "httpd.service"
-	}
-	return "apache2.service"
-}
+func (apacheEngine) Unit(*host.Env) string { return LiveUnit }
 
-// ctl is the program that tests the distribution's own configuration: apache2ctl on Debian and Ubuntu (it sets up the
-// environment the configuration needs), httpd on AlmaLinux and Rocky.
+// ctl tests the live instance's own configuration with the Apache program of this system.
 func ctl(e *host.Env) (id string, args []string) {
-	if e.Platform.PackageManager() == "dnf" {
-		return "httpd", []string{"-t"}
+	id = "apache2"
+	if !e.Runner.Available(id) && e.Runner.Available("httpd") {
+		id = "httpd"
 	}
-	return "apache2ctl", []string{"configtest"}
+	return id, []string{"-t", "-f", LiveConf()}
 }
 
 func (apacheEngine) Test(ctx context.Context, e *host.Env) error {
 	id, args := ctl(e)
 	out, err := e.Runner.Run(ctx, id, args...)
 	if err != nil {
-		return &changeset.ValidationError{Step: id + " " + args[0], Output: host.Output(out), Err: err}
+		return &changeset.ValidationError{Step: id + " -t", Output: host.Output(out), Err: err}
 	}
 	return nil
 }

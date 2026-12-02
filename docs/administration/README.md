@@ -1500,6 +1500,19 @@ website configuration for**; installations and websites work exactly as before. 
   proxies, protection and real-IP carried over; the Nginx configuration backed up; automatic rollback), and a table of what each
   engine does with each feature: native, translated, not translated yet, not integrated or not available. The evidence behind
   the checklist is saved by *Stage* and *Compare with Nginx*. Several conditions are not built yet, so switching stays unavailable.
+- **Switching the web server.** Apache becomes the web server through *Switch to Apache* on the Engines tab, which is offered only when
+  every condition of the checklist is met (today that is not the case: certificate renewal, the host-name site and the way changes made
+  after the switch reach Apache are still open, and a website that uses a setting without an Apache translation blocks it). The switch
+  runs as a background task: it writes and tests NimVor's own Apache instance (`/etc/nimvor-apache-live`, service
+  `nimvor-apache.service`, on the real ports; nothing of the distribution's Apache configuration is used and its service stays off)
+  while Nginx keeps serving; asks Nginx what every website and the panel answer; archives all of `/etc/nginx` under
+  `<state>/webserver-switch/`; writes a marker; stops Nginx, starts Apache and waits until it owns the ports; asks the same questions
+  again; and only if every answer matches saves the choice, enables Apache at boot and stops Nginx from starting at boot. Any failure
+  after Nginx was stopped (Apache does not start, does not own the ports, or answers differently) starts Nginx again and checks that it
+  owns its ports. Nginx's configuration and service are never touched, so going back is a restart. If the agent or the server is
+  interrupted mid-switch, the marker is still there when the agent starts and Nginx is started again. *Go back to Nginx* does the
+  same in the other direction, with the same comparison, and is refused while Nginx's configuration is invalid. The panel may be
+  unreachable for a few seconds during the cut-over.
 - **Websites:** each website, the web server serving it and its runtime (PHP-FPM version, reverse-proxy target or static files).
 - **Migration preview:** *Preview the Apache translation* shows, for every website, the Apache virtual host it would get (Event MPM,
   PHP through PHP-FPM with `proxy_fcgi` on the website's own socket, redirects, HTTPS with the redirect that leaves certificate checks

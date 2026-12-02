@@ -27,6 +27,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/users"
 	"github.com/NimVor/nimvor/agent/internal/validate"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // Register adds the website actions.
@@ -45,6 +46,7 @@ func Register(r *actions.Registry, env *host.Env) {
 	m.registerTiming(r)
 	m.registerApachePreview(r)
 	m.registerApacheStage(r)
+	m.registerSwitch(r)
 	r.Register(actions.Action{Name: "sites.delete", Mutating: true, Description: "Remove a NimVor website's configuration; optionally move its files to the trash.", Handler: m.handleDelete})
 	r.Register(actions.Action{Name: "sites.page_cache_purge", Mutating: true, Description: "Empty a website's Nginx page cache (cached PHP pages).", Handler: m.handlePageCachePurge})
 	r.Register(actions.Action{Name: "sites.inspect", Description: "State of a NimVor website on disk.", Handler: m.handleInspect})
@@ -54,7 +56,14 @@ func Register(r *actions.Registry, env *host.Env) {
 }
 
 // Manager implements the site lifecycle.
-type Manager struct{ Env *host.Env }
+type Manager struct {
+	Env *host.Env
+	// switchGate replaces the web server switch's readiness check (tests only).
+	switchGate func() (bool, []webserver.Check)
+	// probeSite and probeTLS replace the requests the switch makes (tests only).
+	probeSite func(ctx context.Context, addr, domain string) ProbeResult
+	probeTLS  func(ctx context.Context, addr string) ProbeResult
+}
 
 func (m *Manager) layout(s Spec) Layout {
 	e := m.Env

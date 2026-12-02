@@ -25,6 +25,8 @@ foreach ((array) ($status['engines'] ?? []) as $e) {
     $engines[(string) $e['id']] = (array) $e;
 }
 $nginx = $engines['nginx'] ?? [];
+$activeId = (string) ($status['active'] ?? 'nginx');
+$activeEngine = $engines[$activeId] ?? $nginx;
 $listeners = (array) ($status['listeners'] ?? []);
 $conflicts = (array) ($status['conflicts'] ?? []);
 $owner = static function (int $port) use ($listeners): ?array {
@@ -59,10 +61,10 @@ $owner = static function (int $port) use ($listeners): ?array {
     <?php endforeach; ?>
     <div class="card mb-3"><div class="card-body">
         <div class="d-flex flex-wrap align-items-center gap-3">
-            <div class="fs-4 fw-semibold"><i class="bi bi-hdd-network me-2"></i>Nginx</div>
+            <div class="fs-4 fw-semibold"><i class="bi bi-hdd-network me-2"></i><?= e((string) ($activeEngine['name'] ?? 'Nginx')) ?></div>
             <span class="badge text-bg-primary">Active web server</span>
-            <span class="badge text-bg-secondary">Default</span>
-            <?php if (!empty($nginx['installed'])): ?>
+            <?php if ($activeId === 'nginx'): ?><span class="badge text-bg-secondary">Default</span><?php endif; ?>
+            <?php $nginx = $activeEngine; if (!empty($nginx['installed'])): ?>
                 <span class="badge <?= !empty($nginx['running']) ? 'text-bg-success' : 'text-bg-danger' ?>"><?= !empty($nginx['running']) ? 'Running' : 'Stopped' ?></span>
                 <?php if (($nginx['version'] ?? '') !== ''): ?><span class="text-body-secondary small">Version <?= e((string) $nginx['version']) ?></span><?php endif; ?>
                 <?php if (isset($nginx['memory_bytes'])): ?><span class="text-body-secondary small">Memory <?= e(format_bytes((int) $nginx['memory_bytes'])) ?></span><?php endif; ?>
@@ -103,7 +105,7 @@ $owner = static function (int $port) use ($listeners): ?array {
             <div class="mb-2">
                 <?php if (empty($e['installed'])): ?><span class="badge text-bg-secondary">Not installed</span>
                 <?php else: ?><span class="badge <?= !empty($e['running']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($e['running']) ? 'Running' : 'Installed, not running' ?></span><?php endif; ?>
-                <?php if ($id === 'nginx'): ?><span class="badge text-bg-primary">Active</span><?php endif; ?>
+                <?php if ($id === $activeId): ?><span class="badge text-bg-primary">Active</span><?php endif; ?>
             </div>
             <dl class="row small mb-2">
                 <dt class="col-5">Version</dt><dd class="col-7"><?= ($e['version'] ?? '') !== '' ? e((string) $e['version']) : '<span class="text-body-secondary">—</span>' ?></dd>
@@ -124,7 +126,18 @@ $owner = static function (int $port) use ($listeners): ?array {
             <li class="list-group-item small"><i class="bi bi-<?= !empty($c['met']) ? 'check-circle-fill text-success' : 'circle text-body-secondary' ?> me-2"></i><?= e((string) $c['name']) ?><?php if (($c['detail'] ?? '') !== ''): ?> <span class="text-body-secondary">— <?= e((string) $c['detail']) ?></span><?php endif; ?></li>
         <?php endforeach; ?>
     </ul>
-    <div class="card-footer small text-body-secondary">Switching stays unavailable until every condition is met, and the switch itself with its automatic rollback is not built yet. Nginx keeps serving everything.</div></div>
+    <div class="card-footer">
+        <?php $gate = !empty($status['switch_available']); ?>
+        <?php if ($activeId === 'apache'): ?>
+            <p class="small text-body-secondary mb-2">Apache is the web server. Nginx is still installed with its configuration, and you can go back to it: it is started, checked against Apache's answers, and Apache is started again if anything differs.</p>
+            <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-confirm="Go back to Nginx? The panel may be unreachable for a few seconds."><?= $this->csrfField() ?><input type="hidden" name="to" value="nginx"><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i>Go back to Nginx</button></form><?php endif; ?>
+        <?php elseif ($gate): ?>
+            <p class="small text-body-secondary mb-2">Every condition is met. The switch writes and tests Apache's configuration while Nginx serves, archives Nginx's configuration, stops Nginx, starts Apache, asks it the same questions about every website and the panel, and starts Nginx again if any answer differs or anything fails. The panel may be unreachable for a few seconds.</p>
+            <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-confirm="Switch the web server to Apache? Nginx is stopped for a moment and started again if Apache does not answer like Nginx."><?= $this->csrfField() ?><input type="hidden" name="to" value="apache"><button class="btn btn-warning btn-sm" type="submit"><i class="bi bi-arrow-left-right me-1"></i>Switch to Apache</button></form><?php endif; ?>
+        <?php else: ?>
+            <span class="small text-body-secondary">Switching stays unavailable until every condition is met. Nginx keeps serving everything.</span>
+        <?php endif; ?>
+    </div></div>
     <?php endif; ?>
     <?php if ($caps !== []): ?>
     <div class="card mt-3"><div class="card-header fw-semibold">What each engine does with each feature</div>
