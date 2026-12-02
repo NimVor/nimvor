@@ -188,3 +188,17 @@
         obs.observe(el);
     });
 })();
+
+// Supported-services carousel: the arrows scroll the row by most of its width; the row itself also scrolls by touch and keyboard.
+(function () {
+    'use strict';
+    document.querySelectorAll('[data-carousel]').forEach(function (box) {
+        var track = box.querySelector('[data-carousel-track]');
+        if (!track) { return; }
+        function by(dir) { track.scrollBy({ left: dir * Math.max(160, track.clientWidth * 0.8), behavior: 'smooth' }); }
+        var prev = box.querySelector('[data-carousel-prev]');
+        var next = box.querySelector('[data-carousel-next]');
+        if (prev) { prev.addEventListener('click', function () { by(-1); }); }
+        if (next) { next.addEventListener('click', function () { by(1); }); }
+    });
+})();

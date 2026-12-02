@@ -20,6 +20,7 @@ foreach ($all as $r) {
 $date = static fn (?string $d): string => $d === null || $d === '' || strtotime($d) === false ? '' : gmdate('j F Y', (int) strtotime($d));
 $size = static fn (int $b): string => $b >= 1048576 ? number_format($b / 1048576, 1) . ' MB' : max(1, (int) round($b / 1024)) . ' KB';
 $rows = $series === '' ? $all : array_values(array_filter($all, static fn (array $r): bool => str_starts_with($r['version'], $series . '.')));
+$catLabels = ['added' => 'new features', 'changed' => 'improvements', 'fixed' => 'bug fixes', 'security' => 'security updates', 'performance' => 'performance'];
 $kinds = ['major' => ['Major', 'badge-new'], 'minor' => ['Minor', ''], 'patch' => ['Patch', 'badge-off'], 'pre' => ['Pre-release', 'badge-warn']];
 $totals = ['added' => 0, 'changed' => 0, 'fixed' => 0, 'security' => 0];
 foreach ($all as $r) {
@@ -63,7 +64,7 @@ foreach (array_reverse($all) as $r) {
                 <div class="rel-hero-side">
                     <h3>In this release</h3>
                     <ul class="rel-counts">
-                        <?php foreach ($latest['sections'] as $s): ?><li><strong><?= count($s['items']) ?></strong> <?= e($s['name']) ?></li><?php endforeach; ?>
+                        <?php foreach ($latest['sections'] as $s): ?><li><strong><?= count($s["items"]) ?></strong> <?= e(ucfirst($catLabels[$s["key"]] ?? $s["name"])) ?></li><?php endforeach; ?>
                     </ul>
                     <?php $hl = []; foreach ($latest['sections'] as $s) { foreach ($s['items'] as $it) { if (count($hl) < 4 && in_array($s['key'], ['added', 'security'], true)) { $hl[] = $it; } } } ?>
                     <?php if ($hl !== []): ?>
@@ -100,20 +101,30 @@ foreach (array_reverse($all) as $r) {
                 <?php foreach ($seriesList as $sv): ?><a href="/resources/releases?series=<?= e($sv) ?>#history"<?= $series === $sv ? ' aria-current="true"' : '' ?>><?= e($sv) ?>.x</a><?php endforeach; ?>
             </nav>
             <ol class="rel-timeline">
-                <?php foreach ($rows as $r): [$kl, $kb] = $kinds[$r['kind']] ?? ['Release', '']; $href = '/resources/releases/' . rawurlencode($r['version']); ?>
+                <?php foreach ($rows as $rowNo => $r): [$kl, $kb] = $kinds[$r['kind']] ?? ['Release', '']; $href = '/resources/releases/' . rawurlencode($r['version']); ?>
                     <li id="v<?= e($r['version']) ?>">
                         <article class="rel-card">
-                            <header>
-                                <h3><a href="<?= e($href) ?>"><?= e($r['version']) ?></a></h3>
-                                <span class="badge <?= e($kb) ?>"><?= e($kl) ?></span>
-                                <?php if ($date($r['date']) !== ''): ?><time class="muted" datetime="<?= e((string) $r['date']) ?>"><?= e($date($r['date'])) ?></time><?php endif; ?>
-                                <span class="rel-links">
-                                    <?php if (!$r['published']): ?><span class="muted">included in the next release</span><?php else: ?><a href="<?= e((string) $r['url']) ?>" rel="noopener">GitHub release</a><?php endif; ?>
-                                </span>
-                            </header>
-                            <?php if ($r['summary'] !== ''): ?><p class="rel-summary"><?= $inline($r['summary']) ?></p><?php endif; ?>
-                            <?= $v->partial('partials/release-body', ['r' => $r, 'inline' => $inline, 'brief' => $brief, 'limit' => 4]) ?>
-                            <a class="link-arrow" href="<?= e($href) ?>">Release notes for <?= e($r['version']) ?> <?= $v->icon('arrow', 16) ?></a>
+                            <details class="rel-details"<?= $rowNo === 0 ? ' open' : '' ?>>
+                                <summary>
+                                    <span class="rel-head">
+                                        <span class="rel-ver-sm"><?= e($r['version']) ?></span>
+                                        <span class="badge <?= e($kb) ?>"><?= e($kl) ?></span>
+                                        <?php if ($date($r['date']) !== ''): ?><time class="muted" datetime="<?= e((string) $r['date']) ?>"><?= e($date($r['date'])) ?></time><?php endif; ?>
+                                    </span>
+                                    <?php $line = $r['summary'] !== '' ? $r['summary'] : ($r['sections'][0]['items'][0] ?? ''); ?>
+                                    <?php if ($line !== ''): ?><span class="rel-oneline"><?= ($brief)($line) ?></span><?php endif; ?>
+                                    <span class="rel-chips">
+                                        <?php foreach ($r['sections'] as $s): ?><span class="rel-chip rel-chip-<?= e($s['key']) ?>"><strong><?= count($s['items']) ?></strong> <?= e($catLabels[$s['key']] ?? $s['name']) ?></span><?php endforeach; ?>
+                                    </span>
+                                </summary>
+                                <div class="rel-body">
+                                    <?= $v->partial('partials/release-body', ['r' => $r, 'inline' => $inline, 'brief' => $brief, 'limit' => 6]) ?>
+                                    <p class="rel-links">
+                                        <a class="link-arrow" href="<?= e($href) ?>">Full notes for <?= e($r['version']) ?> <?= $v->icon('arrow', 16) ?></a>
+                                        <?php if (!$r['published']): ?><span class="muted">included in the next release</span><?php else: ?><a href="<?= e((string) $r['url']) ?>" rel="noopener">GitHub release</a><?php endif; ?>
+                                    </p>
+                                </div>
+                            </details>
                         </article>
                     </li>
                 <?php endforeach; ?>

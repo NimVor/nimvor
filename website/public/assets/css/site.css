@@ -749,3 +749,35 @@ a.row-cell:hover .arrow { transform: translateX(6px); }
 .site-footer .trustpilot-link { display: inline-flex; align-items: center; gap: 8px; margin-top: 16px; color: #fff; font-weight: 600; }
 .site-footer .trustpilot-link svg { color: #00b67a; fill: currentColor; }
 .site-footer .trustpilot-link:hover { text-decoration: underline; }
+
+/* Releases: one compact, expandable row per version */
+.rel-details > summary { list-style: none; cursor: pointer; display: grid; gap: 8px; }
+.rel-details > summary::-webkit-details-marker { display: none; }
+.rel-details > summary::after { content: "Show details"; justify-self: start; font-family: var(--mono); font-size: .78rem; color: var(--brand-ink); }
+.rel-details[open] > summary::after { content: "Hide details"; }
+.rel-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.rel-ver-sm { font-size: 1.8rem; letter-spacing: -.045em; font-weight: 700; }
+.rel-oneline { overflow-wrap: anywhere; }
+.rel-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.rel-chip { font-family: var(--mono); font-size: .74rem; padding: 2px 9px; background: var(--cream-2); border: 1px solid var(--line); }
+.rel-chip-added { border-color: rgba(48, 177, 85, .5); }
+.rel-chip-fixed { border-color: rgba(234, 97, 19, .5); }
+.rel-chip-security { border-color: rgba(179, 52, 31, .5); }
+.rel-body { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 4px; }
+.rel-body .rel-links { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 18px 0 0; }
+.rel-cat-performance .rel-cat-icon { background: rgba(59, 130, 246, .16); color: var(--brand-ink); }
+
+/* Supported services */
+.carousel { display: flex; align-items: center; gap: 10px; }
+.carousel-track { list-style: none; margin: 0; padding: 4px; display: flex; gap: 14px; overflow-x: auto; scroll-snap-type: x proximity; scroll-behavior: smooth; flex: 1; min-width: 0; scrollbar-width: thin; }
+.carousel-track li { flex: 0 0 auto; scroll-snap-align: start; }
+.carousel-item { display: grid; justify-items: center; gap: 8px; width: 130px; padding: 16px 8px; background: var(--bg-card); border: 1px solid var(--rule); text-decoration: none; color: inherit; text-align: center; font-weight: 600; font-size: .9rem; transition: background .15s, transform .15s; }
+.carousel-item:hover, .carousel-item:focus-visible { background: var(--sage); transform: translateY(-3px); color: inherit; }
+.carousel-btn { flex: 0 0 auto; width: 40px; height: 40px; display: grid; place-items: center; background: var(--bg-card); border: 1px solid var(--rule); cursor: pointer; color: inherit; }
+.carousel-btn:hover { background: var(--sage); }
+.carousel .flip { display: inline-grid; transform: scaleX(-1); }
+.svc-logo { object-fit: contain; }
+.svc-icon { display: inline-grid; place-items: center; width: 44px; height: 44px; background: var(--blue); color: #fff; }
+.svc-head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
+.legend { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 8px; }
+.card-link .svc-logo, .card-link .svc-icon { margin-bottom: 14px; }

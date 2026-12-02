@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NimVorSite\Tests\Http;
+
+use NimVorSite\Tests\Support\SiteTestCase;
+
+/** The feature pages, the supported-services pages and the credits page. */
+final class CatalogPagesTest extends SiteTestCase
+{
+    public function testEveryFeatureOnTheFeaturesPageLinksToItsOwnPage(): void
+    {
+        $groups = require dirname(__DIR__, 2) . '/content/features.php';
+        $list = $this->get('/features')->body;
+        foreach ($groups as [$slug, , $title]) {
+            self::assertStringContainsString('href="/features/' . $slug . '"', $list, $slug);
+            $res = $this->get('/features/' . $slug);
+            self::assertSame(200, $res->status, $slug);
+            self::assertStringContainsString($title, $res->body);
+            self::assertStringContainsString('<div class="crumbs">', $res->body, 'breadcrumbs');
+            self::assertStringContainsString('Key capabilities', $res->body);
+            self::assertStringContainsString('How it works', $res->body);
+            self::assertStringContainsString('Related features', $res->body);
+            self::assertMatchesRegularExpression('#<meta name="description" content="[^"]{20,}#', $res->body);
+        }
+    }
+
+    public function testEveryFeatureHasItsDetails(): void
+    {
+        $groups = require dirname(__DIR__, 2) . '/content/features.php';
+        $details = require dirname(__DIR__, 2) . '/content/feature-details.php';
+        $slugs = array_column($groups, 0);
+        foreach ($slugs as $slug) {
+            self::assertArrayHasKey($slug, $details, $slug);
+            foreach (['how', 'benefits', 'options', 'related'] as $k) {
+                self::assertNotEmpty($details[$slug][$k], $slug . ' ' . $k);
+            }
+            foreach ($details[$slug]['related'] as $rel) {
+                self::assertContains($rel, $slugs, $slug . ' relates to a page that does not exist');
+            }
+        }
+        self::assertSame(404, $this->get('/features/nope')->status);
+    }
+
+    public function testTheServicesPageHasACarouselAndEveryServiceHasAPage(): void
+    {
+        $services = require dirname(__DIR__, 2) . '/content/services.php';
+        $list = $this->get('/services');
+        self::assertSame(200, $list->status);
+        self::assertStringContainsString('data-carousel', $list->body);
+        foreach (['Fully integrated', 'Optional integration', 'Host technology'] as $label) {
+            self::assertStringContainsString($label, $list->body);
+        }
+        $slugs = array_column($services, 'slug');
+        self::assertSame($slugs, array_values(array_unique($slugs)));
+        foreach ($services as $s) {
+            self::assertContains($s['status'], ['integrated', 'optional', 'host'], $s['slug']);
+            self::assertStringContainsString('href="/services/' . $s['slug'] . '"', $list->body, $s['slug']);
+            $res = $this->get('/services/' . $s['slug']);
+            self::assertSame(200, $res->status, $s['slug']);
+            foreach (['Overview', 'Why it is used', 'How NimVor works with it', 'Supported versions', 'Advantages', 'Things to know'] as $part) {
+                self::assertStringContainsString($part, $res->body, $s['slug'] . ' ' . $part);
+            }
+            foreach ($s['related'] as $rel) {
+                self::assertContains($rel, $slugs, $s['slug'] . ' relates to a page that does not exist');
+            }
+            if (!empty($s['logo'])) {
+                self::assertFileExists(dirname(__DIR__, 2) . '/public/assets/img/services/' . $s['logo'] . '.png');
+            }
+        }
+        self::assertSame(404, $this->get('/services/apache')->status);
+    }
+
+    public function testTheServicesPageMakesNoClaimsAboutSoftwareNimVorDoesNotManage(): void
+    {
+        $body = $this->get('/services')->body;
+        self::assertStringContainsString('not managed by NimVor', $body);
+        foreach (['/services/apache', '/services/openlitespeed'] as $path) {
+            self::assertStringNotContainsString('href="' . $path . '"', $body);
+        }
+    }
+
+    public function testCreditsNameOnlySourcesThatAreRecorded(): void
+    {
+        $res = $this->get('/credits');
+        self::assertSame(200, $res->status);
+        self::assertStringContainsString('devicon', $res->body);
+        self::assertStringContainsString('Simple Icons', $res->body);
+    }
+
+    public function testTheNewPagesAreInTheSitemapAndNavigation(): void
+    {
+        $map = $this->get('/sitemap.xml')->body;
+        self::assertStringContainsString('/features/websites', $map);
+        self::assertStringContainsString('/services/nginx', $map);
+        self::assertStringContainsString('/credits', $map);
+        self::assertStringContainsString('href="/services"', $this->get('/')->body);
+    }
+}

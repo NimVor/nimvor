@@ -174,3 +174,16 @@ so when it skips).
 - Password reset by email (there is no mail sending in the site). An administrator can reset a password on the server with `php bin/site user:password EMAIL`.
 - Email notifications for new messages and requests: they appear in the admin area.
 - Two-factor sign-in.
+
+## Feature and service pages, credits
+
+- `content/features.php` lists the feature groups (shown on `/features`); `content/feature-details.php` holds what each group's own page
+  (`/features/{slug}`) says: how it works, benefits, options and related features. Add both when a feature is added.
+- `content/services.php` lists the software NimVor works with (`/services`, `/services/{slug}`). Each entry has a `status`: `integrated`
+  (managed from the panel), `optional` (only installed on request) or `host` (used, not managed). Only claim what the code does today;
+  never add a version number the agent does not install.
+- `content/credits.php` lists where the logos and icons come from (`/credits`). Add a line, with the author and link exactly as the
+  source gives them, for every asset you add; Flaticon icons need their author's credit. Logos in `public/assets/img/services/` are only
+  those whose licence allows it.
+- The Releases page shows one expandable row per version, with the changelog headings under the names readers look for (New features,
+  Improvements, Bug fixes, Security updates, Performance improvements).
