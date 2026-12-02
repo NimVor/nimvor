@@ -87,6 +87,8 @@ final class CatalogPagesTest extends SiteTestCase
         self::assertSame(200, $res->status);
         self::assertStringContainsString('devicon', $res->body);
         self::assertStringContainsString('Simple Icons', $res->body);
+        self::assertStringContainsString('Flaticon', $res->body);
+        self::assertStringContainsString('Dashboard Icons', $res->body);
     }
 
     public function testTheNewPagesAreInTheSitemapAndNavigation(): void
