@@ -344,11 +344,9 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 		}
 		modsecPath := filepath.Join(StageDir, "modsec.conf")
 		if modset["security2"] {
-			if mc := modsec.ApacheGlobal(e); mc != "" {
-				set.Write(modsecPath, []byte(mc), 0o644, agentfs.RootOwner)
-			} else {
-				return nil, actions.Conflict("A website uses ModSecurity but its rules are not written: turn ModSecurity on under Security first.")
-			}
+			dataDir := filepath.Join(StageDir, "modsec-data")
+			m.modsecDataDir(set, dataDir)
+			set.Write(modsecPath, []byte(modsec.ApacheGlobal(e, dataDir)), 0o644, agentfs.RootOwner)
 		} else if e.Root.Exists(modsecPath) {
 			set.Remove(modsecPath)
 		}

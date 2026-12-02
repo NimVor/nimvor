@@ -19,6 +19,7 @@ import (
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
+	"github.com/NimVor/nimvor/agent/internal/changeset"
 	"github.com/NimVor/nimvor/agent/internal/execx"
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
@@ -337,11 +338,9 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 	// ModSecurity's rules are global, as they are in Nginx; only websites that turned it on inspect anything.
 	modsecConf := filepath.Join(dir, "modsec.conf")
 	if mods["security2"] {
-		if mc := modsec.ApacheGlobal(e); mc != "" {
-			set.Write(modsecConf, []byte(mc), 0o644, agentfs.RootOwner)
-		} else {
-			return 0, nil, actions.Conflict("A website uses ModSecurity but its rules are not written: turn ModSecurity on under Security first.")
-		}
+		dataDir := filepath.Join(dir, "modsec-data")
+		m.modsecDataDir(set, dataDir)
+		set.Write(modsecConf, []byte(modsec.ApacheGlobal(e, dataDir)), 0o644, agentfs.RootOwner)
 	} else if e.Root.Exists(modsecConf) {
 		set.Remove(modsecConf)
 	}
@@ -740,4 +739,13 @@ func (m *Manager) renewalWorks(ctx context.Context, log io.Writer) bool {
 		return false
 	}
 	return true
+}
+
+// modsecDataDir makes the folder ModSecurity keeps its counters in (the traffic limits'): writable by the account Apache's workers run as.
+func (m *Manager) modsecDataDir(set *changeset.Set, dir string) {
+	owner := agentfs.RootOwner
+	if u, err := m.Env.WebUser(); err == nil {
+		owner = agentfs.Owner{UID: u.UID, GID: u.GID}
+	}
+	set.Mkdir(dir, 0o700, owner)
 }

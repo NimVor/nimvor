@@ -56,16 +56,6 @@ func Apache(e *host.Env, domain string) ApacheProtect {
 	if s.Countries != nil {
 		find("Country restriction", "unsupported", "The country restriction needs a GeoIP module that NimVor does not set up for Apache.")
 	}
-	active := 0
-	for _, l := range s.Limits {
-		if l.Enabled {
-			active++
-		}
-	}
-	if active > 0 {
-		find("Traffic limits", "unsupported", fmt.Sprintf("%d traffic limit%s (request rates per address) would not apply: Apache has no built-in equivalent of Nginx's request limiting.", active, plural(active, "", "s")))
-	}
-
 	// Password protection: the longest matching path decides, so the shortest comes first and the longest last.
 	if len(s.Password) > 0 {
 		mods["auth_basic"], mods["authn_core"], mods["authn_file"], mods["authz_user"], mods["authz_core"] = true, true, true, true, true

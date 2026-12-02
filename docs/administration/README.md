@@ -1519,8 +1519,9 @@ website configuration for**; installations and websites work exactly as before. 
   alone, reverse proxies with WebSocket support) and the modules it needs, and lists what cannot be carried over. Translated (checked
   on a real Apache): the website's security-header policy, browser-cache rules, allow and deny lists (allow wins, the most specific
   network decides; refused visitors get 403), password, hotlink and WordPress protection, and ModSecurity (the same rule files run in
-  Apache's `mod_security2`; reported as lost when that module is not installed). Reported as *Not translated*: page cache, Nginx tuning,
-  country restrictions, traffic limits, the bandwidth-limit page and the response-time log. The server-wide TLS
+  Apache's `mod_security2`; reported as lost when that module is not installed). Traffic limits run as ModSecurity rules (a per-address counter that drains at the limit's rate; only the limit's path is refused;
+  needs Apache's ModSecurity module; 444 answers 429). Reported as *Not translated*: page cache, Nginx tuning,
+  country restrictions, the bandwidth-limit page and the response-time log. The server-wide TLS
   policy is reported for review. Nothing is dropped silently. The preview only renders text: nothing is written, installed or
   switched, and your websites keep running on Nginx (agent action `sites.apache_preview`, read-only).
 - **Apache staging instance:** a private Apache of NimVor's own for checking the translation for real. *Install Apache* installs the

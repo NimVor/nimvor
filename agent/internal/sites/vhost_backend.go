@@ -2,6 +2,7 @@ package sites
 
 import (
 	"path/filepath"
+	"strings"
 
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/changeset"
@@ -132,8 +133,25 @@ func apacheModuleLoads(e *host.Env, modules []string) string {
 func (m *Manager) withProtection(l Layout, domain string) Layout {
 	p := webprotect.Apache(m.Env, domain)
 	l.ApacheProtect, l.ApacheProtectModules, l.ApacheProtectFindings = p.Conf, p.Modules, p.Findings
-	if l.ModSecActive && modsec.ModuleInstalled(m.Env) {
-		l.ApacheModSec = modsec.ApacheSite(m.Env, domain)
+	rules, nLimits, lf := webprotect.ApacheLimits(m.Env, domain)
+	l.ApacheProtectFindings = append(l.ApacheProtectFindings, lf...)
+	if modsec.ModuleInstalled(m.Env) {
+		site := ""
+		if l.ModSecActive {
+			site = modsec.ApacheSite(m.Env, domain)
+		}
+		switch {
+		case nLimits > 0 && strings.Contains(site, "DetectionOnly"):
+			// The engine only watches on this website, so a limit could not refuse anything.
+			l.ApacheProtectFindings = append(l.ApacheProtectFindings, webserver.Finding{Feature: "Traffic limits", Level: "unsupported", Message: "ModSecurity only detects on this website, and the limits run in the same engine, so they could not refuse anything. Turn ModSecurity to blocking or off, or keep this website on Nginx."})
+			l.ApacheModSec = site
+		case nLimits > 0 && site == "":
+			l.ApacheModSec = modsec.LimitsOnly + rules
+		default:
+			l.ApacheModSec = site + rules
+		}
+	} else if nLimits > 0 {
+		l.ApacheProtectFindings = append(l.ApacheProtectFindings, webserver.Finding{Feature: "Traffic limits", Level: "unsupported", Message: "Traffic limits on Apache run as ModSecurity rules and Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed: the limits would not apply."})
 	}
 	return l
 }

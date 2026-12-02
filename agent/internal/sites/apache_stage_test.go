@@ -395,3 +395,73 @@ func TestAWebsiteWithModSecurityIsStagedWithTheSameRulesWhenTheModuleIsInstalled
 		t.Error("no website uses ModSecurity any more: the global file must be removed")
 	}
 }
+
+func limitsHost(t *testing.T, modsecMode string) (*testhost.Host, *actions.Registry) {
+	t.Helper()
+	h, r := stageHost(t)
+	mods := filepath.Join(h.Base, "usr/lib/apache2/modules")
+	for _, m := range []string{"security2", "unique_id"} {
+		os.WriteFile(filepath.Join(mods, "mod_"+m+".so"), nil, 0o644)
+	}
+	put := func(p, text string) {
+		os.MkdirAll(filepath.Join(h.Base, filepath.Dir(p)), 0o755)
+		os.WriteFile(filepath.Join(h.Base, p), []byte(text), 0o644)
+	}
+	put("/var/lib/nimvor-agent/webprotect.json", `{"sites":{"new.test":{"limits":[{"name":"login","match":"prefix","path":"/login","rate":5,"unit":"m","burst":1,"enabled":true}]}}}`)
+	if modsecMode != "" {
+		put("/var/lib/nimvor-agent/modsec.json", `{"config":{"enabled":true}}`)
+		put("/etc/nginx/nimvor-modsec/main.conf", "SecRuleEngine On\n")
+		put(modsec.SitePath(h.Env, "new.test"), modsec.RenderSite(modsec.Site{Mode: modsecMode}))
+	}
+	return h, r
+}
+
+func TestAWebsiteWithOnlyTrafficLimitsRunsTheEngineWithNoOtherRule(t *testing.T) {
+	h, r := limitsHost(t, "")
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
+	for _, want := range []string{"SecRuleEngine On\n", "SecRuleRemoveById 200000-200003 10000-99999 900000-999999", `id:700000,phase:1,pass,nolog,skipAfter:NVL_END_700000`, `@gt 60`} {
+		if !strings.Contains(site, want) {
+			t.Errorf("site lacks %q:\n%s", want, site)
+		}
+	}
+	g := h.Read("etc/nimvor-apache/modsec.conf")
+	if !strings.Contains(g, "SecDataDir /etc/nimvor-apache/modsec-data\nSecRuleEngine Off\n") || strings.Contains(g, "Include") {
+		t.Errorf("the global part is the engine and its counter folder only:\n%s", g)
+	}
+	if st, err := os.Stat(filepath.Join(h.Base, "etc/nimvor-apache/modsec-data")); err != nil || !st.IsDir() {
+		t.Error("the counter folder must exist")
+	}
+}
+
+func TestLimitsRunAlongsideBlockingModSecurityInTheSameEngine(t *testing.T) {
+	h, r := limitsHost(t, modsec.ModeOn)
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}}); err != nil {
+		t.Fatal(err)
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
+	if !strings.Contains(site, "SecRuleEngine On") || strings.Contains(site, "SecRuleRemoveById 200000-200003") || !strings.Contains(site, "id:700004") {
+		t.Errorf("the website's own ModSecurity stays, the limits are added:\n%s", site)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache/modsec.conf"), "Include /etc/nginx/nimvor-modsec/main.conf") {
+		t.Error("the rules are still loaded")
+	}
+}
+
+func TestLimitsCannotRefuseAnythingWhileModSecurityOnlyDetects(t *testing.T) {
+	h, r := limitsHost(t, modsec.ModeDetect)
+	res, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{spec()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
+	if strings.Contains(site, "id:700004") || !strings.Contains(site, "SecRuleEngine DetectionOnly") {
+		t.Errorf("no limit rule may be written where it could not refuse:\n%s", site)
+	}
+	b, _ := json.Marshal(res)
+	if !strings.Contains(string(b), "ModSecurity only detects on this website") {
+		t.Errorf("the lost limit must be said: %s", b)
+	}
+}

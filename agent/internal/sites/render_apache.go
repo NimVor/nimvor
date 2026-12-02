@@ -189,7 +189,7 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	if l.ModSecActive && l.ApacheModSec == "" {
 		find("ModSecurity", "unsupported", "ModSecurity is on for this website, but Apache's ModSecurity module (libapache2-mod-security2, or mod_security) is not installed: the website would not be protected.")
 	}
-	if l.ApacheModSec != "" {
+	if l.ModSecActive && l.ApacheModSec != "" {
 		find("ModSecurity", "review", "The same rule files run in Apache's mod_security2 (ModSecurity 2) instead of Nginx's libmodsecurity 3; rules can behave slightly differently between the two, so watch the audit log after the switch.")
 	}
 	if s.BandwidthExceeded {

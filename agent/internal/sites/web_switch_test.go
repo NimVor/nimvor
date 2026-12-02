@@ -428,12 +428,12 @@ func TestASettingWithoutAnApacheTranslationChangedLaterIsAWarningNotAnOutage(t *
 	h, m, _ := liveHost(t)
 	hostLiveRefresh(t, m)
 	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "webprotect.json")
-	os.WriteFile(p, []byte(`{"sites":{"new.test":{"limits":[{"name":"x","match":"prefix","path":"/","rate":5,"unit":"s","enabled":true}]}}}`), 0o600)
+	os.WriteFile(p, []byte(`{"sites":{"new.test":{"countries":{"mode":"deny","codes":["XX"]}}}}`), 0o600)
 	if err := h.Env.ReloadNginx(context.Background()); err != nil {
 		t.Fatalf("an untranslatable setting must not stop the refresh: %v", err)
 	}
 	w := webserver.LoadState(h.Env).LiveWarnings
-	if len(w) != 1 || !strings.Contains(w[0], "new.test: Traffic limits") {
+	if len(w) != 1 || !strings.Contains(w[0], "new.test: Country restriction") {
 		t.Errorf("the lost setting must be written down: %v", w)
 	}
 	if !strings.Contains(h.Read("etc/nimvor-apache-live/sites/nimvor-new.test.conf"), "ServerName new.test") {

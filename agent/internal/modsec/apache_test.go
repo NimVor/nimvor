@@ -53,15 +53,15 @@ func TestTheSwitchesComeFromTheSameFileNginxIncludes(t *testing.T) {
 func TestTheRulesAreLoadedOnceWithTheEngineOffAndOnlyWhenTheyExist(t *testing.T) {
 	h := testhost.New(t)
 	e := h.Env
-	if ApacheGlobal(e) != "" {
-		t.Error("nothing is written while ModSecurity is not turned on")
+	if got := ApacheGlobal(e, "/d"); strings.Contains(got, "Include") || !strings.Contains(got, "SecDataDir /d\nSecRuleEngine Off\n") {
+		t.Errorf("without ModSecurity only the engine and its folder:\n%s", got)
 	}
 	put(t, h, "/var/lib/nimvor-agent/modsec.json", `{"config":{"enabled":true}}`)
-	if ApacheGlobal(e) != "" {
+	if strings.Contains(ApacheGlobal(e, "/d"), "Include") {
 		t.Error("the rules file does not exist yet")
 	}
 	put(t, h, filepath.Join(Dir(e), "main.conf"), "SecRuleEngine On\n")
-	got := ApacheGlobal(e)
+	got := ApacheGlobal(e, "/d")
 	if !strings.Contains(got, "Include "+filepath.Join(Dir(e), "main.conf")+"\nSecRuleEngine Off\n") {
 		t.Errorf("rules included, then switched off globally:\n%s", got)
 	}
