@@ -33,6 +33,9 @@ const (
 	Shoutcast = "shoutcast"
 )
 
+// MaxExtraMounts is how many mountpoints a stream may have besides its main one.
+const MaxExtraMounts = 4
+
 const (
 	// PortFirst..PortLast is the range streams get their port from. A SHOUTcast server also uses the next port,
 	// so every stream reserves two.
@@ -62,10 +65,13 @@ type Stream struct {
 	// Mount is the stream's path on the server (Icecast: chosen; SHOUTcast: fixed), Format and Bitrate describe what
 	// the broadcaster sends (Icecast and SHOUTcast take whatever arrives; they are shown to listeners and used by
 	// the player, not enforced). Token is the public id of the stream's player and its proxied address.
-	Mount   string `json:"mount"`
-	Format  string `json:"format"`
-	Bitrate int    `json:"bitrate_kbps"`
-	Token   string `json:"token"`
+	Mount string `json:"mount"`
+	// ExtraMounts are further Icecast mountpoints of the same server (up to MaxExtraMounts); each is a separate
+	// stream that a broadcaster can feed, with the stream's listener limit. They have no HTTPS address.
+	ExtraMounts []string `json:"extra_mounts,omitempty"`
+	Format      string   `json:"format"`
+	Bitrate     int      `json:"bitrate_kbps"`
+	Token       string   `json:"token"`
 	// Passwords: the one the broadcasting software uses, and the administration one.
 	SourcePassword string `json:"source_password"`
 	AdminPassword  string `json:"admin_password"`
@@ -176,7 +182,9 @@ func (s Stream) config(env *host.Env, hostname string) string {
 	fmt.Fprintf(&b, "  <authentication>\n    <source-password>%s</source-password>\n    <relay-password>%s</relay-password>\n    <admin-user>admin</admin-user>\n    <admin-password>%s</admin-password>\n  </authentication>\n", s.SourcePassword, s.AdminPassword, s.AdminPassword)
 	fmt.Fprintf(&b, "  <hostname>%s</hostname>\n  <listen-socket>\n    <port>%d</port>\n  </listen-socket>\n  <fileserve>1</fileserve>\n", xmlEscape(hostname), s.Port)
 	fmt.Fprintf(&b, "  <paths>\n    <basedir>%s</basedir>\n    <logdir>%s/logs</logdir>\n    <webroot>%s/web</webroot>\n    <adminroot>%s/admin</adminroot>\n    <pidfile>%s/icecast.pid</pidfile>\n    <alias source=\"/\" destination=\"/status.xsl\"/>\n  </paths>\n", share, dir, share, share, dir)
-	fmt.Fprintf(&b, "  <mount type=\"normal\">\n    <mount-name>%s</mount-name>\n    <max-listeners>%d</max-listeners>\n    <stream-name>%s</stream-name>\n    <public>0</public>\n  </mount>\n", xmlEscape(s.Mount), s.Listeners, xmlEscape(s.Name))
+	for _, m := range append([]string{s.Mount}, s.ExtraMounts...) {
+		fmt.Fprintf(&b, "  <mount type=\"normal\">\n    <mount-name>%s</mount-name>\n    <max-listeners>%d</max-listeners>\n    <stream-name>%s</stream-name>\n    <public>0</public>\n  </mount>\n", xmlEscape(m), s.Listeners, xmlEscape(s.Name))
+	}
 	b.WriteString("  <logging>\n    <accesslog>access.log</accesslog>\n    <errorlog>error.log</errorlog>\n    <loglevel>3</loglevel>\n  </logging>\n  <security>\n    <chroot>0</chroot>\n  </security>\n</icecast>\n")
 	return b.String()
 }
@@ -249,7 +257,7 @@ func hostName(env *host.Env) string {
 func public(env *host.Env, s Stream) map[string]any {
 	return map[string]any{
 		"id": s.ID, "kind": s.Kind, "user": s.User, "name": s.Name, "port": s.Port, "ports": s.Ports(),
-		"max_listeners": s.Listeners, "mount": s.Mount, "format": s.Format, "bitrate_kbps": s.Bitrate, "token": s.Token, "unit": s.Unit(), "active": env.UnitActive(context.Background(), s.Unit()),
+		"max_listeners": s.Listeners, "mount": s.Mount, "extra_mounts": append([]string{}, s.ExtraMounts...), "format": s.Format, "bitrate_kbps": s.Bitrate, "token": s.Token, "unit": s.Unit(), "active": env.UnitActive(context.Background(), s.Unit()),
 		"program_present": s.program(env) != "",
 	}
 }
@@ -278,6 +286,30 @@ func validateMedia(kind, mount, format string, bitrate int) error {
 	}
 	if bitrate < 0 || bitrate > 512 {
 		return &validate.Error{Field: "bitrate_kbps", Message: "0 (unknown) to 512"}
+	}
+	return nil
+}
+
+// validateExtraMounts checks the extra mountpoints of an Icecast stream: valid paths, no duplicates, none the main one.
+func validateExtraMounts(kind, main string, extra []string) error {
+	if len(extra) == 0 {
+		return nil
+	}
+	if kind != Icecast {
+		return &validate.Error{Field: "extra_mounts", Message: "only Icecast has more than one mountpoint"}
+	}
+	if len(extra) > MaxExtraMounts {
+		return &validate.Error{Field: "extra_mounts", Message: fmt.Sprintf("at most %d", MaxExtraMounts)}
+	}
+	seen := map[string]bool{main: true}
+	for _, m := range extra {
+		if !mountRe.MatchString(m) {
+			return &validate.Error{Field: "extra_mounts", Message: m + " is not a valid mountpoint"}
+		}
+		if seen[m] {
+			return &validate.Error{Field: "extra_mounts", Message: m + " is used twice"}
+		}
+		seen[m] = true
 	}
 	return nil
 }

@@ -301,3 +301,65 @@ func TestAnOutOfDateServiceFileIsRewrittenOnStart(t *testing.T) {
 		t.Errorf("not rewritten:\n%s", got)
 	}
 }
+
+func TestExtraMountpointsAreConfiguredAndCounted(t *testing.T) {
+	for name, c := range map[string]struct {
+		kind, main string
+		extra      []string
+		ok         bool
+	}{
+		"none":            {Icecast, "/live", nil, true},
+		"two":             {Icecast, "/live", []string{"/rock", "/jazz"}, true},
+		"the main one":    {Icecast, "/live", []string{"/live"}, false},
+		"twice":           {Icecast, "/live", []string{"/a", "/a"}, false},
+		"bad path":        {Icecast, "/live", []string{"rock"}, false},
+		"too many":        {Icecast, "/live", []string{"/a", "/b", "/c", "/d", "/e"}, false},
+		"shoutcast":       {Shoutcast, "/stream", []string{"/a"}, false},
+		"path traversal":  {Icecast, "/live", []string{"/../etc"}, false},
+		"space and quote": {Icecast, "/live", []string{"/a b", "/a\"b"}, false},
+	} {
+		if err := validateExtraMounts(c.kind, c.main, c.extra); (err == nil) != c.ok {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	h, r := setup(t)
+	h.Env.Cfg.SimulateCommands = true
+	res, _ := call(t, r, "streams.create", map[string]any{"kind": "icecast", "user": "example", "name": "M"})
+	id := res["id"].(string)
+	up, err := call(t, r, "streams.update", map[string]any{"id": id, "extra_mounts": []string{"/rock", "/jazz"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf := h.Read("/etc/nimvor-streams/" + id + ".xml")
+	for _, want := range []string{"<mount-name>/live</mount-name>", "<mount-name>/rock</mount-name>", "<mount-name>/jazz</mount-name>"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("config lacks %q", want)
+		}
+	}
+	if got := up["extra_mounts"].([]any); len(got) != 2 {
+		t.Errorf("extra_mounts = %v", got)
+	}
+	if _, err := call(t, r, "streams.update", map[string]any{"id": id, "extra_mounts": []string{"/live"}}); err == nil {
+		t.Error("the main mount was accepted as an extra one")
+	}
+	// Removing them again.
+	if _, err := call(t, r, "streams.update", map[string]any{"id": id, "extra_mounts": []string{}}); err != nil || strings.Contains(h.Read("/etc/nimvor-streams/"+id+".xml"), "/rock") {
+		t.Errorf("not removed: %v", err)
+	}
+
+	// Statistics: the stream's listeners and traffic are those of all its mountpoints; on air means the main one.
+	doc := `<icestats><listeners>5</listeners>
+<source mount="/live"><listeners>2</listeners><listener_peak>3</listener_peak><bitrate>128</bitrate><total_bytes_sent>1000</total_bytes_sent><stream_start_iso8601>2026-12-01T10:00:00+0000</stream_start_iso8601></source>
+<source mount="/rock"><listeners>3</listeners><listener_peak>4</listener_peak><total_bytes_sent>500</total_bytes_sent></source>
+<source mount="/not-ours"><listeners>9</listeners><total_bytes_sent>9999</total_bytes_sent></source></icestats>`
+	port := serve(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(doc)) }))
+	st := collect(context.Background(), Stream{ID: "ic-00000009", Kind: Icecast, Port: port, Mount: "/live", ExtraMounts: []string{"/rock"}})
+	if !st.Online || st.Listeners != 5 || st.Peak != 7 || st.BytesSent != 1500 || st.Bitrate != 128 {
+		t.Errorf("%+v", st)
+	}
+	// Only the extra mount has a broadcaster: the station is not on air.
+	st = collect(context.Background(), Stream{ID: "ic-00000009", Kind: Icecast, Port: port, Mount: "/main-down", ExtraMounts: []string{"/rock"}})
+	if st.Online || st.Listeners != 3 {
+		t.Errorf("only extra: %+v", st)
+	}
+}

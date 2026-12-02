@@ -75,6 +75,20 @@ func get(ctx context.Context, url, user, pass string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 2<<20))
 }
 
+// addKnown appends the names that are not in list yet.
+func addKnown(list []string, names ...string) []string {
+	for _, n := range names {
+		have := false
+		for _, l := range list {
+			have = have || l == n
+		}
+		if !have {
+			list = append(list, n)
+		}
+	}
+	return list
+}
+
 func atoi(v string) int { n, _ := strconv.Atoi(strings.TrimSpace(v)); return n }
 
 // bitrateOf reads the bitrate from Icecast's source element ("128" or "bitrate=128;channels=2").
@@ -150,17 +164,25 @@ func collect(ctx context.Context, s Stream) Stats {
 	st.Reachable = true
 	st.ServerStart = is.ServerStart
 	st.Known = append(st.Known, "online")
+	extra := map[string]bool{}
+	for _, m := range s.ExtraMounts {
+		extra[m] = true
+	}
 	for _, src := range is.Sources {
-		if src.Mount != s.Mount {
-			continue
-		}
-		st.Online = true
-		st.Listeners, st.Peak, st.StreamStart = src.Listeners, src.Peak, src.Start
-		st.BytesSent = src.BytesSent
-		st.Known = append(st.Known, "listeners", "peak_listeners", "bytes_sent")
-		if br := bitrateOf(src.Bitrate, src.AudioInfo); br > 0 {
-			st.Bitrate = br
-			st.Known = append(st.Known, "bitrate")
+		switch {
+		case src.Mount == s.Mount:
+			st.Online = true
+			st.Listeners, st.Peak, st.StreamStart = st.Listeners+src.Listeners, st.Peak+src.Peak, src.Start
+			st.BytesSent += src.BytesSent
+			st.Known = addKnown(st.Known, "listeners", "peak_listeners", "bytes_sent")
+			if br := bitrateOf(src.Bitrate, src.AudioInfo); br > 0 {
+				st.Bitrate = br
+				st.Known = addKnown(st.Known, "bitrate")
+			}
+		case extra[src.Mount]:
+			// Another mountpoint of the same server: its listeners and traffic are the stream's too.
+			st.Listeners, st.Peak, st.BytesSent = st.Listeners+src.Listeners, st.Peak+src.Peak, st.BytesSent+src.BytesSent
+			st.Known = addKnown(st.Known, "listeners", "peak_listeners", "bytes_sent")
 		}
 	}
 	return st

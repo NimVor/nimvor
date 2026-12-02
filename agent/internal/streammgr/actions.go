@@ -188,13 +188,14 @@ func Register(r *actions.Registry, env *host.Env) {
 
 	r.Register(actions.Action{Name: "streams.update", Mutating: true, Description: "Change a stream's name, listener limit, mount (Icecast), audio format, declared bitrate and/or give it new passwords (rotate_passwords); the stream restarts with the new file.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
-			ID        string  `json:"id"`
-			Name      *string `json:"name"`
-			Listeners *int    `json:"max_listeners"`
-			Mount     *string `json:"mount"`
-			Format    *string `json:"format"`
-			Bitrate   *int    `json:"bitrate_kbps"`
-			Rotate    bool    `json:"rotate_passwords"`
+			ID        string    `json:"id"`
+			Name      *string   `json:"name"`
+			Listeners *int      `json:"max_listeners"`
+			Mount     *string   `json:"mount"`
+			Extra     *[]string `json:"extra_mounts"`
+			Format    *string   `json:"format"`
+			Bitrate   *int      `json:"bitrate_kbps"`
+			Rotate    bool      `json:"rotate_passwords"`
 		}
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
@@ -206,7 +207,7 @@ func Register(r *actions.Registry, env *host.Env) {
 		if !ok {
 			return nil, actions.NotFound("There is no stream " + in.ID + ".")
 		}
-		if in.Listeners == nil && in.Name == nil && in.Mount == nil && in.Format == nil && in.Bitrate == nil && !in.Rotate {
+		if in.Listeners == nil && in.Name == nil && in.Mount == nil && in.Extra == nil && in.Format == nil && in.Bitrate == nil && !in.Rotate {
 			return nil, actions.InvalidParams("give something to change: name, max_listeners, mount, format, bitrate_kbps or rotate_passwords")
 		}
 		s := st.Streams[i]
@@ -219,6 +220,9 @@ func Register(r *actions.Registry, env *host.Env) {
 		if in.Mount != nil && s.Kind == Icecast {
 			s.Mount = *in.Mount
 		}
+		if in.Extra != nil {
+			s.ExtraMounts = append([]string{}, *in.Extra...)
+		}
 		if in.Format != nil {
 			s.Format = *in.Format
 		}
@@ -226,6 +230,9 @@ func Register(r *actions.Registry, env *host.Env) {
 			s.Bitrate = *in.Bitrate
 		}
 		if err := validateMedia(s.Kind, s.Mount, s.Format, s.Bitrate); err != nil {
+			return nil, host.Invalid(err)
+		}
+		if err := validateExtraMounts(s.Kind, s.Mount, s.ExtraMounts); err != nil {
 			return nil, host.Invalid(err)
 		}
 		if in.Listeners != nil {

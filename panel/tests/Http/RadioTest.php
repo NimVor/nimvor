@@ -326,6 +326,25 @@ final class RadioTest extends HttpTestCase
         self::assertStringContainsString('class="nim-bar"', $this->request('GET', '/radio-services/' . self::MINE)->body());
     }
 
+    public function testAdministratorsSetExtraMountpoints(): void
+    {
+        $this->login('admin');
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/Rock, /jazz  /rock']);
+        self::assertSame(['id' => self::MINE, 'extra_mounts' => ['/rock', '/jazz']], $this->lastCall('streams.update'));
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/ok, bad path']);
+        self::assertArrayHasKey('extra_mounts', (array) $this->flash('errors'));
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/a,/b,/c,/d,/e']);
+        self::assertArrayHasKey('extra_mounts', (array) $this->flash('errors'));
+        self::assertSame(1, $this->calls('streams.update'));
+        // An empty field removes them.
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '']);
+        self::assertSame(['id' => self::MINE, 'extra_mounts' => []], $this->lastCall('streams.update'));
+        // Customers cannot.
+        $this->switchToCustomer();
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'extra_mounts' => '/x']);
+        self::assertSame(2, $this->calls('streams.update'));
+    }
+
     private function switchToCustomer(): void
     {
         $this->session = new \NimVor\Http\Session\ArraySession();

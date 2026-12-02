@@ -352,6 +352,18 @@ final class StreamingController extends Controller
                 }
                 $params['mount'] = $mount;
             }
+            if ($request->input('back') === 'detail' && $request->input('extra_mounts') !== null) {
+                $extra = array_values(array_unique(preg_split('/[\s,]+/', strtolower(trim((string) $request->input('extra_mounts'))), -1, PREG_SPLIT_NO_EMPTY) ?: []));
+                foreach ($extra as $m) {
+                    if (!preg_match('#^/[a-z0-9][a-z0-9._-]{0,39}$#', $m)) {
+                        throw new ValidationException(['extra_mounts' => $m . ' is not a valid mountpoint. Use paths such as /rock, separated by commas.']);
+                    }
+                }
+                if (count($extra) > 4) {
+                    throw new ValidationException(['extra_mounts' => 'At most 4 extra mountpoints.']);
+                }
+                $params['extra_mounts'] = $extra;
+            }
             if (count($params) === 1) {
                 throw new UserFacingException('Nothing to change.');
             }
