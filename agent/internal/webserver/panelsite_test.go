@@ -64,7 +64,7 @@ func TestAnythingUnknownInThePanelsSiteIsReportedNotDropped(t *testing.T) {
 	if len(ps.Unrecognised) < 1 || !strings.Contains(strings.Join(ps.Unrecognised, "|"), "add_header X-Custom") {
 		t.Errorf("unrecognised: %v", ps.Unrecognised)
 	}
-	_, _, f := RenderApachePanel(ps, "127.0.0.1", "8444")
+	_, _, f := RenderApachePanel(ps, "127.0.0.1", "8444", nil)
 	got := ""
 	for _, x := range f {
 		if x.Level == "unsupported" {
@@ -87,7 +87,7 @@ func TestASiteWithoutACertificateOrBackendIsRefused(t *testing.T) {
 
 func TestTheApachePanelSiteForwardsLikeNginxButCannotBeGivenAForgedClientAddress(t *testing.T) {
 	ps, _ := ParsePanelSite(installerSite)
-	conf, mods, f := RenderApachePanel(ps, "127.0.0.1", "8444")
+	conf, mods, f := RenderApachePanel(ps, "127.0.0.1", "8444", nil)
 	for _, want := range []string{
 		"<VirtualHost 127.0.0.1:8444>", "SSLCertificateFile /etc/ssl/certs/nimvor-panel.crt", "ProxyPreserveHost On",
 		"RequestHeader unset X-Forwarded-For early", `RequestHeader set X-Forwarded-Proto "https"`,

@@ -13,7 +13,9 @@ import (
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/execx"
+	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/testhost"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // stageHost is a host with Apache's program and every module a staged PHP website needs.
@@ -251,5 +253,45 @@ func TestThePanelsOwnSiteIsStagedOnItsOwnLoopbackPort(t *testing.T) {
 func TestPanelProbingRefusesNonLoopbackAndNeedsAStagedPanel(t *testing.T) {
 	if got := probeTLS(context.Background(), "203.0.113.7:8443"); got.Error == "" || got.Status != 0 {
 		t.Errorf("a non-loopback address must be refused: %+v", got)
+	}
+}
+
+func TestThePanelsDatabaseToolAndStreamSnippetsAreStagedAndIncluded(t *testing.T) {
+	h, r := stageHost(t)
+	webserver.RegisterPanelSnippet("dbtools", func(*host.Env) string { return "# dbtools in Apache form\n" })
+	webserver.RegisterPanelSnippet("streams", func(*host.Env) string { return "# streams in Apache form\n" })
+	defer webserver.RegisterPanelSnippet("dbtools", func(*host.Env) string { return "" })
+	defer webserver.RegisterPanelSnippet("streams", func(*host.Env) string { return "" })
+	panelConf := "server {\n    listen 8443 ssl;\n    server_name _;\n    ssl_certificate /etc/ssl/certs/p.crt;\n    ssl_certificate_key /etc/ssl/private/p.key;\n    client_max_body_size 256m;\n    include /etc/nginx/nimvor-dbtools.d/*.conf;\n    include /etc/nginx/nimvor-streams.d/*.conf;\n    location / {\n        proxy_pass http://127.0.0.1:8090;\n    }\n}\n"
+	dir := filepath.Join(h.Base, strings.TrimPrefix(h.Env.M.NginxAvailable, "/"))
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "nimvor-panel.conf"), []byte(panelConf), 0o644)
+	res, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache/panel.d/dbtools.conf"), "dbtools in Apache form") || !strings.Contains(h.Read("etc/nimvor-apache/panel.d/streams.conf"), "streams in Apache form") {
+		t.Error("both snippets must be staged")
+	}
+	site := h.Read("etc/nimvor-apache/sites/nimvor-panel.conf")
+	if !strings.Contains(site, "IncludeOptional /etc/nimvor-apache/panel.d/*.conf") || strings.Index(site, "IncludeOptional") > strings.Index(site, "ProxyPass / ") {
+		t.Errorf("the snippets must be included before the catch-all proxy:\n%s", site)
+	}
+	var unsupported []string
+	for _, f := range res.(map[string]any)["panel_findings"].([]webserver.Finding) {
+		if f.Level == "unsupported" {
+			unsupported = append(unsupported, f.Feature)
+		}
+	}
+	if len(unsupported) != 0 {
+		t.Errorf("with both snippets translated nothing in the panel's site is lost: %v", unsupported)
+	}
+	// Removing a tool removes its staged snippet again.
+	webserver.RegisterPanelSnippet("dbtools", func(*host.Env) string { return "" })
+	if _, err := call(t, r, "webserver.stage_apply", map[string]any{"sites": []Spec{}}); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/nimvor-apache/panel.d/dbtools.conf") {
+		t.Error("a snippet with nothing in it must not stay staged")
 	}
 }

@@ -2,6 +2,7 @@ package webserver
 
 import (
 	"fmt"
+	"github.com/NimVor/nimvor/agent/internal/host"
 	"net"
 	"regexp"
 	"strconv"
@@ -131,9 +132,10 @@ type Finding struct {
 // RenderApachePanel translates the panel's site to an Apache virtual host listening on addr:port. The panel and the web
 // terminal are forwarded exactly as Nginx does: the visitor's address is the only X-Forwarded-For value (a header the visitor
 // sent is removed first, because the panel trusts the proxy's), Host is kept, the protocol is https, and the terminal is a
-// WebSocket that may stay open for an hour.
-func RenderApachePanel(ps PanelSite, addr, port string) (conf string, modules []string, findings []Finding) {
-	modules = []string{"mpm_event", "headers", "proxy", "proxy_http", "ssl", "http2", "setenvif", "rewrite"}
+// WebSocket that may stay open for an hour. translated names the Nginx snippets ("dbtools", "streams") whose Apache
+// equivalents were written to panel.d/ and are included; the others are reported.
+func RenderApachePanel(ps PanelSite, addr, port string, translated map[string]bool) (conf string, modules []string, findings []Finding) {
+	modules = []string{"mpm_event", "headers", "proxy", "proxy_http", "ssl", "http2", "setenvif", "rewrite", "alias"}
 	var b strings.Builder
 	b.WriteString("# Managed by NimVor. Do not edit: changes are overwritten when the panel's HTTPS site is saved.\n# NimVor's own HTTPS site (translated from its Nginx configuration)\n\n")
 	fmt.Fprintf(&b, "<VirtualHost %s:%s>\n", addr, port)
@@ -151,12 +153,19 @@ func RenderApachePanel(ps PanelSite, addr, port string) (conf string, modules []
 		modules = append(modules, "proxy_wstunnel")
 		fmt.Fprintf(&b, "    ProxyPassMatch \"^/terminal/ws$\" \"ws://%s/\" timeout=3600\n", ps.Terminal)
 	}
+	// The snippets (database tools, radio streams) come before the catch-all that forwards everything else to the panel.
+	b.WriteString("    IncludeOptional /etc/nimvor-apache/panel.d/*.conf\n")
 	fmt.Fprintf(&b, "    ProxyPass / http://%s/ timeout=300\n    ProxyPassReverse / http://%s/\n", ps.Backend, ps.Backend)
 	b.WriteString("</VirtualHost>\n")
 
 	findings = append(findings, Finding{"Plain HTTP on the HTTPS port", "changed", "Nginx answers a plain-HTTP request on the panel's port with a redirect to https (error 497). Apache answers it with a 400 error page."})
 	for _, inc := range ps.Includes {
 		switch {
+		case strings.Contains(inc, "nimvor-dbtools.d") && translated["dbtools"]:
+			modules = append(modules, "proxy_fcgi")
+			findings = append(findings, Finding{"Database tools", "review", "phpMyAdmin and Adminer are translated: only a tool's front PHP files run, through the tools' PHP-FPM pool. Not run against PHP-FPM in testing."})
+		case strings.Contains(inc, "nimvor-streams.d") && translated["streams"]:
+			findings = append(findings, Finding{"Radio streams", "translated", "Each stream's HTTPS address (/radio/<token>) is forwarded to the stream's loopback port."})
 		case strings.Contains(inc, "nimvor-dbtools.d"):
 			findings = append(findings, Finding{"Database tools", "unsupported", "The phpMyAdmin and Adminer locations are Nginx snippets and are not translated yet: they would not be reachable through Apache."})
 		case strings.Contains(inc, "nimvor-streams.d"):
@@ -172,4 +181,23 @@ func RenderApachePanel(ps PanelSite, addr, port string) (conf string, modules []
 		findings = append(findings, Finding{"Panel address", "review", "The panel is not on the loopback address."})
 	}
 	return b.String(), modules, findings
+}
+
+// panelSnippets are the Apache forms of the panel site's Nginx snippets, by name. The packages that write the Nginx snippets
+// (database tools, radio streams) register their Apache renderer here when their actions are registered, so the code that
+// stages or writes the panel's Apache site needs to import neither of them.
+var panelSnippets = map[string]func(*host.Env) string{}
+
+// RegisterPanelSnippet adds the Apache renderer of a panel snippet; it returns "" when there is nothing to include.
+func RegisterPanelSnippet(name string, render func(*host.Env) string) { panelSnippets[name] = render }
+
+// PanelSnippets renders every registered snippet that has something to include.
+func PanelSnippets(env *host.Env) map[string]string {
+	out := map[string]string{}
+	for name, render := range panelSnippets {
+		if text := render(env); text != "" {
+			out[name] = text
+		}
+	}
+	return out
 }

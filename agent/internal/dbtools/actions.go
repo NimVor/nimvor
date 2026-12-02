@@ -19,6 +19,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/logging"
 	"github.com/NimVor/nimvor/agent/internal/selinux"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 var mu sync.Mutex
@@ -63,6 +64,7 @@ func (e env) installedIDs(st State) []string {
 }
 
 func Register(r *actions.Registry, he *host.Env) {
+	webserver.RegisterPanelSnippet("dbtools", ApacheSnippet)
 	e := env{he}
 	registerSignon(r, e)
 

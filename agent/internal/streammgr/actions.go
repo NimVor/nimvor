@@ -13,10 +13,12 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/validate"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // Register adds the streaming actions.
 func Register(r *actions.Registry, env *host.Env) {
+	webserver.RegisterPanelSnippet("streams", ApacheSnippet)
 	registerStats(r, env)
 	r.Register(actions.Action{Name: "streams.status", Description: "Streaming servers: whether Icecast and SHOUTcast are installed, and every stream with its account, port and whether it runs (read-only; no passwords).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		st := load(env)

@@ -178,7 +178,7 @@ func (m *Manager) stageStatus(ctx context.Context) map[string]any {
 
 func (m *Manager) registerApacheStage(r *actions.Registry) {
 	e := m.Env
-	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns, StageDir, StageDir+"/*", StageDir+"/sites/*", stageUnitPath(e), "/run/nimvor-apache", "/var/log/nimvor-apache")
+	e.Writer.Policy.Patterns = append(e.Writer.Policy.Patterns, StageDir, StageDir+"/*", StageDir+"/sites/*", StageDir+"/panel.d", StageDir+"/panel.d/*", stageUnitPath(e), "/run/nimvor-apache", "/var/log/nimvor-apache")
 
 	r.Register(actions.Action{Name: "webserver.stage_status", Description: "The Apache staging instance: whether Apache is installed, whether the websites are staged and the instance runs (loopback only).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return m.stageStatus(ctx), nil
@@ -265,7 +265,21 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			if err != nil {
 				panelFindings = append(panelFindings, webserver.Finding{Feature: "Panel site", Level: "invalid", Message: "Not staged: " + err.Error()})
 			} else {
-				pconf, pmods, pf := webserver.RenderApachePanel(ps, StageAddr, StagePanel)
+				// The panel's snippets (database tools, radio streams) in their Apache form, included by the panel's site.
+				translated := map[string]bool{}
+				set.Mkdir(filepath.Join(StageDir, "panel.d"), 0o755, agentfs.RootOwner)
+				snippets := webserver.PanelSnippets(e)
+				for _, name := range []string{"dbtools", "streams"} {
+					text := snippets[name]
+					path := filepath.Join(StageDir, "panel.d", name+".conf")
+					if text != "" {
+						set.Write(path, []byte(text), 0o644, agentfs.RootOwner)
+						translated[name] = true
+					} else if e.Root.Exists(path) {
+						set.Remove(path)
+					}
+				}
+				pconf, pmods, pf := webserver.RenderApachePanel(ps, StageAddr, StagePanel, translated)
 				panelFindings = pf
 				set.Write(filepath.Join(StageDir, "sites", "nimvor-panel.conf"), []byte(pconf), 0o644, agentfs.RootOwner)
 				keep["nimvor-panel.conf"] = true
