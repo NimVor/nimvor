@@ -1,6 +1,8 @@
 package webserver
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -19,7 +21,7 @@ func TestNothingIsMetOnAFreshHostExceptWhatIsInstalled(t *testing.T) {
 	h := testhost.New(t)
 	m := byID(Readiness(h.Env, false))
 	for id, c := range m {
-		if c.Met && id != "backup" && id != "rollback" && id != "hostname_site" && id != "writers" {
+		if c.Met && id != "backup" && id != "rollback" && id != "hostname_site" && id != "writers" && id != "ssl_renewal" {
 			t.Errorf("%s must not be met before anything was staged or compared", id)
 		}
 	}
@@ -98,5 +100,29 @@ func TestTheCapabilityMatrixIsConsistent(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("capability %s missing", want)
 		}
+	}
+}
+
+func TestRenewalIsReadyOnlyWhenTheHookKnowsTheLiveApacheOnceCertificatesExist(t *testing.T) {
+	h := testhost.New(t)
+	certs := filepath.Join(h.Base, h.Env.M.LiveDir())
+	os.RemoveAll(certs)
+	if !byID(Readiness(h.Env, true))["ssl_renewal"].Met {
+		t.Fatal("no certificates, nothing to renew")
+	}
+	os.MkdirAll(filepath.Join(certs, "shop.test"), 0o755)
+	c := byID(Readiness(h.Env, true))["ssl_renewal"]
+	if c.Met || !strings.Contains(c.Detail, "Stage the websites") {
+		t.Fatalf("a certificate exists and the hook is old: %+v", c)
+	}
+	hook := filepath.Join(h.Base, DeployHookPath)
+	os.MkdirAll(filepath.Dir(hook), 0o755)
+	os.WriteFile(hook, []byte("systemctl reload nginx\n"), 0o755)
+	if byID(Readiness(h.Env, true))["ssl_renewal"].Met {
+		t.Fatal("a hook that does not name the live Apache is not enough")
+	}
+	os.WriteFile(hook, []byte("systemctl reload "+LiveUnit+"\n"), 0o755)
+	if !byID(Readiness(h.Env, true))["ssl_renewal"].Met {
+		t.Fatal("the hook reloads the live Apache")
 	}
 }

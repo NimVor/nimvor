@@ -444,6 +444,9 @@ func (e *Env) ReloadNginx(ctx context.Context) error {
 // and reloads it. Set by package sites.
 var LiveRefresh func(ctx context.Context, e *Env) error
 
+// RefreshCertHook writes the certificate renewal hook that reloads whichever web server runs (set by the certificate package; nil in tests of other packages).
+var RefreshCertHook func(e *Env) error
+
 func (e *Env) reloadNginxOnly(ctx context.Context) error {
 	if err := e.NginxTest(ctx); err != nil {
 		return err

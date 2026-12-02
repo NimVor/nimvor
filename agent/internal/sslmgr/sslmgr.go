@@ -62,6 +62,7 @@ type customReq struct {
 // Register adds certificate actions.
 func Register(r *actions.Registry, env *host.Env) {
 	registerServices(r, env)
+	host.RefreshCertHook = RefreshHook
 	webserver.RegisterExtraVhosts("hostname", ApacheHostnameVhost)
 	env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, DeployHook)
 	registerKeys(r, env)
@@ -318,10 +319,15 @@ func deployHookScript(mailDir string) string {
 		"    ( umask 077; cat \"$RENEWED_LINEAGE/privkey.pem\" \"$RENEWED_LINEAGE/fullchain.pem\" > \"$p.new\" ) && mv \"$p.new\" \"$p\"\n  fi\ndone\n" +
 		// Whichever web server is running is the one that serves the certificates, so the hook needs no change when the web server is switched.
 		"if systemctl -q is-active nginx.service; then nginx -t -q && systemctl reload nginx; fi\n" +
+		// NimVor's own Apache instance (the one the web server switch starts) has its own unit and configuration file.
+		"if systemctl -q is-active " + webserver.LiveUnit + "; then ( apache2 -t -f " + webserver.LiveConf() + " || httpd -t -f " + webserver.LiveConf() + " ) >/dev/null 2>&1 && systemctl reload " + webserver.LiveUnit + "; fi\n" +
 		"if systemctl -q is-active apache2.service; then apache2ctl configtest >/dev/null 2>&1 && systemctl reload apache2; fi\n" +
 		"if systemctl -q is-active httpd.service; then httpd -t >/dev/null 2>&1 && systemctl reload httpd; fi\n" +
 		"for u in postfix.service dovecot.service; do systemctl -q is-active \"$u\" && systemctl reload \"$u\"; done\nexit 0\n"
 }
+
+// RefreshHook writes the current renewal hook; the web server switch calls it before it changes anything.
+func RefreshHook(env *host.Env) error { return ensureDeployHook(env) }
 
 func ensureDeployHook(env *host.Env) error {
 	script := deployHookScript(env.M.MailDir)

@@ -239,6 +239,10 @@ func (m *Manager) registerApacheStage(r *actions.Registry) {
 			return nil, actions.Conflict("Apache is not installed. Install it first.")
 		}
 		defer e.LockWebConfig()()
+		// The hook certbot runs after a renewal must know NimVor's Apache before it can be the web server.
+		if host.RefreshCertHook != nil {
+			_ = host.RefreshCertHook(e)
+		}
 		set := e.Changes("apache-stage")
 		// Folders first: the changes are applied in the order they were added.
 		set.Mkdir(StageDir, 0o755, agentfs.RootOwner)

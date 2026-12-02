@@ -3,6 +3,7 @@ package webserver
 import (
 	"encoding/json"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
@@ -57,6 +58,9 @@ type Check struct {
 
 // Readiness lists what must be true before the web server may be switched to Apache, and which of it is. Conditions that
 // cannot be evaluated yet (not built) are unmet and say so. Nothing here changes anything.
+// DeployHookPath is certbot's deploy hook written by NimVor (kept in step with sslmgr.DeployHook).
+const DeployHookPath = "/etc/letsencrypt/renewal-hooks/deploy/nimvor-reload-nginx.sh"
+
 func Readiness(env *host.Env, apacheInstalled bool) []Check {
 	ev := LoadEvidence(env)
 	staged := ev.StagedAt != ""
@@ -76,7 +80,7 @@ func Readiness(env *host.Env, apacheInstalled bool) []Check {
 	hostnameSite := env.Root.Exists(filepath.Join(env.M.NginxAvailable, "nimvor-hostname.conf"))
 	_ = hostnameSite
 	checks = append(checks,
-		Check{ID: "ssl_renewal", Name: "Certificate renewal works with Apache", Detail: "The renewal hook, the challenge path and the certificate pages are ready; the panel's certificate is not, and no renewal has been run against Apache."},
+		renewalCheck(env),
 		Check{ID: "hostname_site", Name: "The server's host-name site is served by Apache", Met: true, Detail: ifElse(hostnameSite, "The host-name site (it answers the certificate challenge for the host name) is written for Apache with the other sites and compared when the websites are staged.", "")},
 		Check{ID: "writers", Name: "Changes made after the switch are written to Apache", Met: true, Detail: "Every change to streams, database tools, webmail, real-IP, protection or a website refreshes Apache from the saved websites and the services' own state, tests it and reloads it; a setting without an Apache translation is listed as a warning."},
 		Check{ID: "backup", Name: "The Nginx configuration is backed up before the switch", Met: true, Detail: "The whole of /etc/nginx is archived before anything changes, and Nginx stays installed and untouched."},
@@ -110,3 +114,26 @@ func itoa(n int) string {
 
 // Stamp is the time as the checklist shows it.
 func Stamp(env *host.Env) string { return env.Now().UTC().Format(time.RFC3339) }
+
+// renewalCheck: with certificates from Let's Encrypt on the server, the hook that runs after every renewal must reload NimVor's own
+// Apache (it is refreshed whenever the websites are staged); the renewal itself is tried against Apache during the switch.
+func renewalCheck(env *host.Env) Check {
+	c := Check{ID: "ssl_renewal", Name: "Certificate renewal reloads Apache"}
+	dirs, _ := env.Root.ReadDir(env.M.LiveDir())
+	n := 0
+	for _, d := range dirs {
+		if d.IsDir() {
+			n++
+		}
+	}
+	if n == 0 {
+		c.Met, c.Detail = true, "No Let's Encrypt certificates exist on this server, so there is nothing to renew yet; the hook is written when the first one is issued."
+		return c
+	}
+	if b, err := env.Root.ReadFile(DeployHookPath); err == nil && strings.Contains(string(b), LiveUnit) {
+		c.Met, c.Detail = true, "The renewal hook reloads NimVor's Apache after a renewal; a renewal dry run is made against Apache during the switch and the switch is undone if it fails."
+		return c
+	}
+	c.Detail = "The renewal hook does not know NimVor's Apache yet. Stage the websites on the Migration preview tab; that rewrites it."
+	return c
+}

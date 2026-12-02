@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -216,6 +217,39 @@ func TestADifferentAnswerFromApacheMeansNginxComesBack(t *testing.T) {
 	}
 	if sim.enabled["nimvor-apache.service"] {
 		t.Error("Apache must not have been enabled for the next boot")
+	}
+}
+
+func TestARenewalThatWorkedOnNginxButFailsOnApacheMeansNginxComesBack(t *testing.T) {
+	_, m, sim := switchHost(t)
+	runs := 0
+	m.renewDryRun = func(context.Context) error {
+		runs++
+		if sim.server() == "apache" {
+			return fmt.Errorf("the challenge was not answered")
+		}
+		return nil
+	}
+	var log bytes.Buffer
+	err := m.runSwitchToApache(context.Background(), &log, theSite())
+	if err == nil || !strings.Contains(err.Error(), "renewal that worked on Nginx fails on Apache") {
+		t.Fatalf("the failed renewal must undo the switch: %v", err)
+	}
+	if runs != 2 || sim.server() != "nginx" || sim.enabled["nimvor-apache.service"] {
+		t.Errorf("runs=%d server=%s enabled=%v", runs, sim.server(), sim.enabled)
+	}
+}
+
+func TestARenewalThatAlreadyFailsOnNginxIsNotHeldAgainstApache(t *testing.T) {
+	_, m, sim := switchHost(t)
+	runs := 0
+	m.renewDryRun = func(context.Context) error { runs++; return fmt.Errorf("rate limited") }
+	var log bytes.Buffer
+	if err := m.runSwitchToApache(context.Background(), &log, theSite()); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if runs != 1 || sim.server() != "apache" {
+		t.Errorf("runs=%d server=%s", runs, sim.server())
 	}
 }
 

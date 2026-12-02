@@ -19,6 +19,7 @@ import (
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
+	"github.com/NimVor/nimvor/agent/internal/execx"
 	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/realip"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
@@ -453,6 +454,9 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	fmt.Fprintln(log, "Asking Nginx what every website and the panel answer.")
 	baseSites, basePanel := m.probeAll(ctx, domains, panelPort)
 
+	// Does certificate renewal work today? Only if it does is a failure afterwards the switch's doing.
+	renewedBefore := m.renewalWorks(ctx, log)
+
 	fmt.Fprintln(log, "Archiving Nginx's configuration.")
 	archive, err := m.nginxArchive()
 	if err != nil {
@@ -513,6 +517,13 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	}
 	if len(diff) > 0 {
 		return fmt.Errorf("Apache answers differently from Nginx for: %s", strings.Join(diff, "; "))
+	}
+
+	if renewedBefore {
+		fmt.Fprintln(log, "Trying a certificate renewal (dry run) through Apache.")
+		if err := m.renewDry(ctx); err != nil {
+			return fmt.Errorf("a certificate renewal that worked on Nginx fails on Apache: %w", err)
+		}
 	}
 
 	fmt.Fprintln(log, "Apache serves everything the same way. Making it the web server.")
@@ -690,4 +701,36 @@ func (m *Manager) registerSwitch(r *actions.Registry) {
 		return m.refreshLive(ctx)
 	}
 	go m.recoverSwitch()
+}
+
+// renewDry runs certbot's own test renewal; it asks the certificate authority's staging service for every certificate that is due
+// for a check, through whichever web server answers on port 80, without changing any certificate.
+func (m *Manager) renewDry(ctx context.Context) error {
+	if m.renewDryRun != nil {
+		return m.renewDryRun(ctx)
+	}
+	e := m.Env
+	out, err := e.Runner.RunWith(ctx, "certbot", execx.Opts{Timeout: 4 * time.Minute}, "renew", "--dry-run", "--non-interactive")
+	if err != nil {
+		return fmt.Errorf("%s", host.Output(out))
+	}
+	return nil
+}
+
+// renewalWorks says whether a test renewal succeeds on the web server that runs now; with no certbot or no certificates there is
+// nothing to try and the answer is no (the switch then does not try it on Apache either).
+func (m *Manager) renewalWorks(ctx context.Context, log io.Writer) bool {
+	e := m.Env
+	if m.renewDryRun == nil && !e.Runner.Available("certbot") {
+		return false
+	}
+	if dirs, _ := e.Root.ReadDir(e.M.LiveDir()); len(dirs) == 0 {
+		return false
+	}
+	fmt.Fprintln(log, "Trying a certificate renewal (dry run) through Nginx first.")
+	if err := m.renewDry(ctx); err != nil {
+		fmt.Fprintln(log, "It does not work on Nginx either, so it is not held against Apache.")
+		return false
+	}
+	return true
 }

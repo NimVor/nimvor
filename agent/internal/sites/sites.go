@@ -63,6 +63,8 @@ type Manager struct {
 	// probeSite and probeTLS replace the requests the switch makes (tests only).
 	probeSite func(ctx context.Context, addr, domain string) ProbeResult
 	probeTLS  func(ctx context.Context, addr string) ProbeResult
+	// renewDryRun is the test renewal made before and after the switch (certbot renew --dry-run); tests replace it.
+	renewDryRun func(ctx context.Context) error
 }
 
 func (m *Manager) layout(s Spec) Layout {

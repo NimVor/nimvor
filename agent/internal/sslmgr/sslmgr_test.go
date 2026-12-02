@@ -198,6 +198,7 @@ func TestTheRenewalHookReloadsWhicheverWebServerIsRunning(t *testing.T) {
 		"systemctl -q is-active nginx.service; then nginx -t -q && systemctl reload nginx",
 		"systemctl -q is-active apache2.service; then apache2ctl configtest",
 		"systemctl -q is-active httpd.service; then httpd -t",
+		"systemctl -q is-active nimvor-apache.service; then ( apache2 -t -f /etc/nimvor-apache-live/httpd.conf",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("the hook lacks %q:\n%s", want, s)
