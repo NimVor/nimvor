@@ -7,6 +7,7 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- **Website apply and delete go through the web engine.** The website's virtual host is written by a backend for the active engine: Nginx exactly as before, and an Apache backend (virtual host in `sites-available`, enabled by link, modules loaded by the file itself behind `<IfModule !x_module>`) that validates with Apache's own test, reloads Apache and rolls back on refusal. It is not reachable while the switch is unavailable; the generated file was checked on Apache 2.4.58 (configuration test, a served page, dot files refused).
 - **The web server is an engine inside the agent.** Validating and reloading "the web server" after a website or certificate change now goes through one interface (`host.WebEngine`) with Nginx as its implementation, unchanged in behaviour; an Apache implementation exists behind it but cannot be selected yet. A test lists the packages that still call Nginx by name, so the list can only shrink.
 
 ### Added

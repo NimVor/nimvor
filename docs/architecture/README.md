@@ -109,7 +109,11 @@ Code that only has to validate or reload "the web server" after a change goes th
 `env.WebPrecheck`, so it keeps working when another engine is active. Code that writes Nginx-syntax files still calls the Nginx
 methods by name. Which packages those are is written down in `agent/internal/host/webengine_test.go` (`nginxBound`), and the test
 fails when another package starts calling them: the list may only shrink. Each package on it needs an Apache translation (the
-website virtual hosts already have one, see `sites/render_apache.go`) before the web server can be switched. Ports 80 and 443 have
+website virtual hosts already have one, see `sites/render_apache.go`) before the web server can be switched. A website's lifecycle (account, folders, PHP-FPM pool, validation, reload, rollback) is the same for every
+engine; only its virtual host differs, through `sites.vhostBackend` (file syntax and place, and the files only that engine needs).
+The Apache backend writes `sites-available/nimvor-<domain>.conf` and enables it, with each module the host needs loaded by the file
+itself inside `<IfModule !x_module>`, so a module the distribution already loads is never loaded twice, and a missing one fails
+Apache's configuration test and nothing is kept. Ports 80 and 443 have
 one owner: `webserver.CheckStart` refuses to start Nginx while another web server holds them.
 
 ## Design rules

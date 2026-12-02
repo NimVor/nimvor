@@ -66,6 +66,8 @@ func (d debianFamily) Managed() Managed {
 	return Managed{
 		NginxAvailable:  "/etc/nginx/sites-available",
 		NginxEnabled:    "/etc/nginx/sites-enabled",
+		ApacheAvailable: "/etc/apache2/sites-available",
+		ApacheEnabled:   "/etc/apache2/sites-enabled",
 		PHPPoolDir:      "/etc/php/%s/fpm/pool.d",
 		PHPSocketDir:    "/run/php",
 		PHPFPMUnit:      "php%s-fpm.service",
@@ -215,11 +217,13 @@ func (r rhelFamily) PHPFPMUnitPatterns() []string {
 // Managed for RHEL: Nginx from the distribution, PHP versions from Remi.
 func (r rhelFamily) Managed() Managed {
 	return Managed{
-		NginxAvailable: "/etc/nginx/nimvor-available",
-		NginxEnabled:   "/etc/nginx/conf.d",
-		PHPPoolDir:     "/etc/opt/remi/php%s/php-fpm.d",
-		PHPCompact:     true,
-		PHPSocketDir:   "/run/php-fpm",
+		NginxAvailable:  "/etc/nginx/nimvor-available",
+		NginxEnabled:    "/etc/nginx/conf.d",
+		ApacheAvailable: "/etc/httpd/nimvor-available",
+		ApacheEnabled:   "/etc/httpd/conf.d",
+		PHPPoolDir:      "/etc/opt/remi/php%s/php-fpm.d",
+		PHPCompact:      true,
+		PHPSocketDir:    "/run/php-fpm",
 		// Only RHEL's own php-fpm package creates /run/php-fpm; Remi's
 		// parallel versions do not.
 		PHPSocketTmpfiles: "/etc/tmpfiles.d/nimvor-php-fpm.conf",

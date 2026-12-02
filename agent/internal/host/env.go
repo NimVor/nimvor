@@ -59,6 +59,8 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 	patterns := []string{
 		filepath.Join(m.NginxAvailable, "nimvor-*.conf"),
 		filepath.Join(m.NginxEnabled, "nimvor-*.conf"),
+		filepath.Join(m.ApacheAvailable, "nimvor-*.conf"),
+		filepath.Join(m.ApacheEnabled, "nimvor-*.conf"),
 		filepath.Join(m.PoolDir("*"), "nimvor-*.conf"),
 		filepath.Join(m.CronDir, "nimvor-*"),
 		filepath.Join(m.UnitDir, "nimvor-worker-*.service"),
@@ -153,6 +155,7 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		// (EnsurePHPSocketDir; only the folder, not what is in it).
 		m.PHPSocketDir,
 		m.NginxAvailable,
+		m.ApacheAvailable,
 		filepath.Join(filepath.Dir(m.NginxAvailable), "nimvor-tls.conf"),
 		// NimVor's managed Nginx tuning drop-in (http context), nothing else in conf.d.
 		filepath.Join(filepath.Dir(m.NginxAvailable), "conf.d", "zz-nimvor-tuning.conf"),

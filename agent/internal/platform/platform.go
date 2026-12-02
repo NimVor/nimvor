@@ -107,6 +107,10 @@ type Managed struct {
 	// symlinks Nginx actually includes.
 	NginxAvailable string `json:"nginx_available"`
 	NginxEnabled   string `json:"nginx_enabled"`
+	// ApacheAvailable and ApacheEnabled are the same for Apache HTTP Server (used only when Apache is the active web
+	// engine): generated site files, and the folder Apache includes them from.
+	ApacheAvailable string `json:"apache_available"`
+	ApacheEnabled   string `json:"apache_enabled"`
 	// PHPPoolDir returns the pool directory for a version (%s = version).
 	PHPPoolDir string `json:"php_pool_dir"`
 	// PHPSocketDir is where per-site FPM sockets are created.

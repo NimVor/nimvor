@@ -210,8 +210,10 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 	if newDocroot {
 		dirs.Write(filepath.Join(s.DocumentRoot, "index.html"), []byte(DefaultIndex(s.Domain)), 0o644, agentfs.Owner{UID: u.UID, GID: web.GID})
 	}
-	if !e.Root.Exists(e.M.NginxAvailable) {
-		dirs.Mkdir(e.M.NginxAvailable, 0o755, agentfs.RootOwner)
+	for _, d := range m.backend().dirs() {
+		if !e.Root.Exists(d) {
+			dirs.Mkdir(d, 0o755, agentfs.RootOwner)
+		}
 	}
 	if s.PHPVersion != "" {
 		e.EnsurePHPSocketDir(dirs)
@@ -252,19 +254,7 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 
 	// 3. Configuration, validated before anything is reloaded.
 	cfg := e.Changes("site-" + s.Domain)
-	cfg.Write(filepath.Join(e.M.NginxEnabled, "nimvor-00-proxy-map.conf"), []byte(RenderProxyMap()), 0o644, agentfs.RootOwner)
-	if s.Cache != nil {
-		cfg.Write(filepath.Join(e.M.NginxEnabled, "nimvor-00-cache-flags.conf"), []byte(RenderCacheFlags()), 0o644, agentfs.RootOwner)
-	}
-	if s.HTTPS {
-		tlsprofile.Ensure(m.Env, cfg)
-	}
-	cfg.Write(l.NginxFile, []byte(RenderNginx(s, l)), ConfigMode, agentfs.RootOwner)
-	if s.Enabled {
-		cfg.Link(l.NginxFile, l.NginxLink)
-	} else {
-		cfg.Remove(l.NginxLink)
-	}
+	m.backend().write(cfg, s, l)
 	fpm := newFPMTargets()
 	for _, old := range m.poolFiles(s.Domain) {
 		if old != l.PoolFile {
@@ -509,13 +499,11 @@ func (m *Manager) handleDelete(ctx context.Context, p json.RawMessage) (any, err
 		return nil, host.Invalid(err)
 	}
 	e := m.Env
-	name := "nimvor-" + in.Domain + ".conf"
 	if err := e.WebPrecheck(ctx); err != nil {
 		return nil, err
 	}
 	set := e.Changes("site-delete-" + in.Domain)
-	set.Remove(filepath.Join(e.M.NginxEnabled, name))
-	set.Remove(filepath.Join(e.M.NginxAvailable, name))
+	m.backend().remove(set, in.Domain)
 	if ms := modsec.SitePath(e, in.Domain); e.Root.Exists(ms) {
 		set.Remove(ms)
 	}
