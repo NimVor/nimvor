@@ -252,3 +252,17 @@ func TestBrowserCacheRulesAreTranslatedWithTheSamePrivatePageRules(t *testing.T)
 		t.Errorf("leaving caching to the application writes nothing:\n%s", q.Conf)
 	}
 }
+
+func TestTheBrotliSwitchIsHonouredAndSaidNotReportedLost(t *testing.T) {
+	h := testhost.New(t)
+	off := false
+	s := spec()
+	s.Cache = &CachePolicy{DynamicMode: "app", Brotli: &off}
+	p := preview(t, h, s)
+	if got := findings(p, "unsupported"); len(got) != 0 {
+		t.Errorf("Brotli off is what Apache does: %v", got)
+	}
+	if got := strings.Join(findings(p, "review"), ","); !strings.Contains(got, "Brotli compression") {
+		t.Errorf("the difference must still be said: %s", got)
+	}
+}

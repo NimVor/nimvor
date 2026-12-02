@@ -176,8 +176,8 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	if s.Cache != nil && s.Cache.PageCache != nil && s.Cache.PageCache.Enabled {
 		find("Page cache", "unsupported", "Nginx's page cache for PHP pages has no Apache equivalent in NimVor; the website would be slower under load.")
 	}
-	if s.Cache != nil && s.Cache.Brotli != nil {
-		find("Brotli compression", "unsupported", "The per-website Brotli setting is not translated; Apache's compression modules are configured server-wide.")
+	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
+		find("Brotli compression", "review", "Brotli is off for this website, as set; NimVor does not turn Brotli on for Apache at all, so nothing is compressed with it (Nginx compresses the other websites by default).")
 	}
 	if s.Nginx != nil {
 		find("Nginx tuning", "unsupported", "The administrator's per-website Nginx tuning (timeouts, buffers, limits) is not translated; Apache's defaults would apply.")
