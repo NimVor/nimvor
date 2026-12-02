@@ -97,4 +97,19 @@ final class CatalogPagesTest extends SiteTestCase
         self::assertStringContainsString('/credits', $map);
         self::assertStringContainsString('href="/services"', $this->get('/')->body);
     }
+
+    public function testScreenshotsExistAndAreCaptionedAsADemonstration(): void
+    {
+        $details = require dirname(__DIR__, 2) . '/content/feature-details.php';
+        $services = require dirname(__DIR__, 2) . '/content/services.php';
+        $shots = array_filter(array_column($details, 'shot')) + array_filter(array_column($services, 'shot'));
+        self::assertNotEmpty($shots);
+        foreach ($shots as $shot) {
+            self::assertFileExists(dirname(__DIR__, 2) . '/public/assets/img/screens/panel-' . $shot . '.jpg');
+        }
+        $page = $this->get('/features/websites')->body;
+        self::assertStringContainsString('<figure class="shot">', $page);
+        self::assertStringContainsString('read-only demonstration server', $page);
+        self::assertStringContainsString('<figure class="shot">', $this->get('/services/nginx')->body);
+    }
 }

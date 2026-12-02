@@ -33,6 +33,11 @@ $code = static fn (string $t): string => preg_replace('/`([^`]+)`/', '<code>$1</
         </div>
     </div>
 </section>
+<?php if (!empty($s['shot'])): ?>
+<section class="section">
+    <div class="container"><?= $v->partial('partials/panel-shot', ['shot' => $s['shot'], 'alt' => 'The page of the NimVor panel that manages ' . $s['name']]) ?></div>
+</section>
+<?php endif; ?>
 <section class="section section-soft">
     <div class="container grid grid-2">
         <div class="card"><h3>Advantages</h3><ul class="checks mt-0"><?php foreach ($s['pros'] as $p): ?><li><?= $v->icon('check', 18) ?><span><?= $code($p) ?></span></li><?php endforeach; ?></ul></div>

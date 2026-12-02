@@ -8,6 +8,7 @@
  */
 return [
     'websites' => [
+        'shot' => 'websites',
         'how' => [
             'You create a website (or adopt one that already runs) and NimVor writes its Nginx virtual host, its system user and its own PHP-FPM pool.',
             'Every change to Nginx is generated, checked with `nginx -t` and only then reloaded; the previous working file is kept so a refused change is rolled back.',
@@ -28,6 +29,7 @@ return [
         'related' => ['security', 'websites', 'monitoring'],
     ],
     'php' => [
+        'shot' => 'php',
         'how' => [
             'You choose the PHP versions and extensions the server should have; NimVor shows the whole change before it is applied.',
             'Versions are installed side by side, and each website picks one through its own PHP-FPM pool.',
@@ -108,6 +110,7 @@ return [
         'related' => ['websites', 'email', 'backups'],
     ],
     'security' => [
+        'shot' => 'security',
         'how' => [
             'The security overview rates the server and offers fixes; each fix is applied through a named agent action.',
             'Changes that could lock you out, such as firewall and SSH rules, roll back unless you confirm them.',

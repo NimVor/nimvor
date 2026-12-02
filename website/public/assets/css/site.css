@@ -781,3 +781,7 @@ a.row-cell:hover .arrow { transform: translateX(6px); }
 .svc-head { display: flex; align-items: center; gap: 16px; margin-bottom: 8px; }
 .legend { list-style: none; margin: 22px 0 0; padding: 0; display: grid; gap: 8px; }
 .card-link .svc-logo, .card-link .svc-icon { margin-bottom: 14px; }
+
+.shot { margin: 0; }
+.shot img { display: block; width: 100%; height: auto; border: 1px solid var(--rule); box-shadow: 0 10px 30px rgba(10, 20, 40, .12); }
+.shot figcaption { margin-top: 10px; font-size: .88rem; color: var(--muted); }

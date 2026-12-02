@@ -29,6 +29,11 @@ $code = static fn (string $t): string => preg_replace('/`([^`]+)`/', '<code>$1</
         </div>
     </div>
 </section>
+<?php if (!empty($f['shot'])): ?>
+<section class="section">
+    <div class="container"><?= $v->partial('partials/panel-shot', ['shot' => $f['shot'], 'alt' => 'The ' . $f['title'] . ' page of the NimVor panel']) ?></div>
+</section>
+<?php endif; ?>
 <?php if ($f['how'] !== []): ?>
 <section class="section section-soft">
     <div class="container">
