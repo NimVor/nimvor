@@ -19,7 +19,7 @@ func TestNothingIsMetOnAFreshHostExceptWhatIsInstalled(t *testing.T) {
 	h := testhost.New(t)
 	m := byID(Readiness(h.Env, false))
 	for id, c := range m {
-		if c.Met && id != "backup" && id != "rollback" && id != "hostname_site" {
+		if c.Met && id != "backup" && id != "rollback" && id != "hostname_site" && id != "writers" {
 			t.Errorf("%s must not be met before anything was staged or compared", id)
 		}
 	}
@@ -70,11 +70,13 @@ func TestTheSwitchGateStaysClosedWhileConditionsAreUnmet(t *testing.T) {
 	})
 	ok, checks := SwitchGate(h.Env, true)
 	m := byID(checks)
-	if ok || m["ssl_renewal"].Met || m["writers"].Met {
-		t.Errorf("renewal and the post-switch writers are not built, so the gate must stay closed: %+v", m)
+	if ok || m["ssl_renewal"].Met {
+		t.Errorf("certificate renewal has not been run against Apache, so the gate must stay closed: %+v", m)
 	}
-	if !m["backup"].Met || !m["rollback"].Met {
-		t.Error("the backup and the rollback are built")
+	for _, id := range []string{"backup", "rollback", "writers"} {
+		if !m[id].Met {
+			t.Errorf("%s is built", id)
+		}
 	}
 }
 

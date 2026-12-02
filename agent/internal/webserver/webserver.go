@@ -274,6 +274,11 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 		}
 	}
 	out["conflicts"] = dedupe(conflicts)
+	warn := LoadState(env).LiveWarnings
+	if warn == nil {
+		warn = []string{}
+	}
+	out["live_warnings"] = warn
 	out["capabilities"] = Capabilities
 	gate, checks := SwitchGate(env, installed(env, Engines[1]))
 	out["readiness"], out["switch_available"] = checks, gate

@@ -429,6 +429,22 @@ func (e *Env) DaemonReload(ctx context.Context) error {
 
 // ReloadNginx tests the configuration and reloads Nginx if it is running.
 func (e *Env) ReloadNginx(ctx context.Context) error {
+	if err := e.reloadNginxOnly(ctx); err != nil {
+		return err
+	}
+	// Whoever changed an Nginx-syntax file (streams, database tools, webmail, real-IP, protection...) also needs the live
+	// Apache instance brought in line while Apache is the web server; a failure here undoes their change like any other.
+	if LiveRefresh != nil && e.Web != nil && e.Web.ID() == "apache" {
+		return LiveRefresh(ctx, e)
+	}
+	return nil
+}
+
+// LiveRefresh re-renders NimVor's live Apache instance from what NimVor knows (the saved websites and the services' own state)
+// and reloads it. Set by package sites.
+var LiveRefresh func(ctx context.Context, e *Env) error
+
+func (e *Env) reloadNginxOnly(ctx context.Context) error {
 	if err := e.NginxTest(ctx); err != nil {
 		return err
 	}

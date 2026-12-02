@@ -29,6 +29,9 @@ func LiveExists(env *host.Env) bool { return env.Root.Exists(LiveConf()) }
 // State is the saved choice of web engine.
 type State struct {
 	Active string `json:"active"`
+	// LiveWarnings are settings that were changed while Apache is the web server and have no Apache translation, so they do not
+	// take effect (they are listed on the Web Server page).
+	LiveWarnings []string `json:"live_warnings,omitempty"`
 }
 
 func statePath(env *host.Env) string { return filepath.Join(env.Cfg.StateDir, "webserver.json") }
@@ -49,7 +52,23 @@ func LoadState(env *host.Env) State {
 
 // SaveState records the active engine. Only the switch calls it, after the new engine has served the panel and every website.
 func SaveState(env *host.Env, active string) error {
-	b, _ := json.MarshalIndent(State{Active: active}, "", "  ")
+	st := LoadState(env)
+	st.Active = active
+	if active != "apache" {
+		st.LiveWarnings = nil
+	}
+	return saveState(env, st)
+}
+
+// SaveLiveWarnings records the settings of the live Apache instance that have no translation (replacing the previous list).
+func SaveLiveWarnings(env *host.Env, warnings []string) error {
+	st := LoadState(env)
+	st.LiveWarnings = warnings
+	return saveState(env, st)
+}
+
+func saveState(env *host.Env, st State) error {
+	b, _ := json.MarshalIndent(st, "", "  ")
 	set := env.Changes("webserver-state")
 	set.Write(statePath(env), b, 0o600, agentfs.RootOwner)
 	_, err := set.Commit(nil)

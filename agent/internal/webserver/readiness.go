@@ -77,7 +77,7 @@ func Readiness(env *host.Env, apacheInstalled bool) []Check {
 	checks = append(checks,
 		Check{ID: "ssl_renewal", Name: "Certificate renewal works with Apache", Detail: "The renewal hook, the challenge path and the certificate pages are ready; the panel's certificate is not, and no renewal has been run against Apache."},
 		Check{ID: "hostname_site", Name: "The server's host-name site is served by Apache", Met: !hostnameSite, Detail: ifElse(hostnameSite, "The host-name site (for the certificate challenge) is Nginx-only and has no translation yet.", "")},
-		Check{ID: "writers", Name: "Changes made after the switch are written to Apache", Detail: "Streams, database tools, webmail, real-IP and website protection still write Nginx files when they change; until they also refresh Apache's, a change after the switch would not take effect."},
+		Check{ID: "writers", Name: "Changes made after the switch are written to Apache", Met: true, Detail: "Every change to streams, database tools, webmail, real-IP, protection or a website refreshes Apache from the saved websites and the services' own state, tests it and reloads it; a setting without an Apache translation is listed as a warning."},
 		Check{ID: "backup", Name: "The Nginx configuration is backed up before the switch", Met: true, Detail: "The whole of /etc/nginx is archived before anything changes, and Nginx stays installed and untouched."},
 		Check{ID: "rollback", Name: "A failed switch restores Nginx and its configuration automatically", Met: true, Detail: "Any failure after Nginx is stopped starts it again and checks that it owns its ports; an interrupted switch is undone when the agent starts."},
 	)

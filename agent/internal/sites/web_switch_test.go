@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
@@ -345,5 +346,115 @@ func TestGoingBackIsRefusedWhileNginxsConfigurationIsInvalidAndLeavesApacheRunni
 	}
 	if sim.server() != "apache" {
 		t.Error("Apache must keep serving")
+	}
+}
+
+// liveHost is a host on which Apache has already become the web server (as after a switch).
+func liveHost(t *testing.T) (*testhost.Host, *Manager, *simSystem) {
+	t.Helper()
+	h, m, sim := switchHost(t)
+	if err := m.runSwitchToApache(context.Background(), io.Discard, theSite()); err != nil {
+		t.Fatal(err)
+	}
+	m.saveSpec(spec())
+	return h, m, sim
+}
+
+func TestAChangeToTheRealVisitorAddressReachesTheLiveApacheAndReloadsIt(t *testing.T) {
+	h, m, sim := liveHost(t)
+	sim.calls = nil
+	hostLiveRefresh(t, m)
+	os.WriteFile(filepath.Join(h.Base, "usr/lib/apache2/modules/mod_remoteip.so"), nil, 0o644)
+	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "realip.json")
+	os.WriteFile(p, []byte(`{"enabled":true,"ranges":["203.0.113.0/24"]}`), 0o600)
+	// What the real-IP writer does last: reload Nginx.
+	if err := h.Env.ReloadNginx(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache-live/realip.conf"), "RemoteIPTrustedProxy 203.0.113.0/24") {
+		t.Error("the live instance must have the trusted network")
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache-live/httpd.conf"), "LoadModule remoteip_module") {
+		t.Error("and the module it needs")
+	}
+	if !strings.Contains(strings.Join(sim.calls, ","), "reload nimvor-apache.service") || !h.Runner.Called("apache2 -t -f /etc/nimvor-apache-live/httpd.conf") {
+		t.Errorf("Apache is tested, then reloaded: %v", sim.calls)
+	}
+}
+
+// hostLiveRefresh points the hook ReloadNginx calls at this manager (Register does it in production).
+func hostLiveRefresh(t *testing.T, m *Manager) {
+	t.Helper()
+	old := host.LiveRefresh
+	host.LiveRefresh = func(ctx context.Context, _ *host.Env) error { return m.refreshLive(ctx) }
+	t.Cleanup(func() { host.LiveRefresh = old })
+}
+
+func TestASettingWithoutAnApacheTranslationChangedLaterIsAWarningNotAnOutage(t *testing.T) {
+	h, m, _ := liveHost(t)
+	hostLiveRefresh(t, m)
+	p := filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "webprotect.json")
+	os.WriteFile(p, []byte(`{"sites":{"new.test":{"limits":[{"name":"x","match":"prefix","path":"/","rate":5,"unit":"s","enabled":true}]}}}`), 0o600)
+	if err := h.Env.ReloadNginx(context.Background()); err != nil {
+		t.Fatalf("an untranslatable setting must not stop the refresh: %v", err)
+	}
+	w := webserver.LoadState(h.Env).LiveWarnings
+	if len(w) != 1 || !strings.Contains(w[0], "new.test: Traffic limits") {
+		t.Errorf("the lost setting must be written down: %v", w)
+	}
+	if !strings.Contains(h.Read("etc/nimvor-apache-live/sites/nimvor-new.test.conf"), "ServerName new.test") {
+		t.Error("the website itself stays served")
+	}
+	// And the warning goes away once the setting does.
+	os.WriteFile(p, []byte(`{"sites":{}}`), 0o600)
+	if err := h.Env.ReloadNginx(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if w := webserver.LoadState(h.Env).LiveWarnings; len(w) != 0 {
+		t.Errorf("%v", w)
+	}
+}
+
+func TestARefreshThatApacheRefusesIsAnErrorForTheWriterAndLeavesTheLiveFilesAlone(t *testing.T) {
+	h, m, _ := liveHost(t)
+	hostLiveRefresh(t, m)
+	before := h.Read("etc/nimvor-apache-live/httpd.conf")
+	// Something that changes the live files, so that Apache's test is asked about them.
+	os.WriteFile(filepath.Join(h.Base, "usr/lib/apache2/modules/mod_remoteip.so"), nil, 0o644)
+	os.WriteFile(filepath.Join(h.Base, strings.TrimPrefix(h.Env.Cfg.StateDir, "/"), "realip.json"), []byte(`{"enabled":true,"ranges":["203.0.113.0/24"]}`), 0o600)
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "apache2" && len(args) > 0 && args[0] == "-t" {
+			return "AH00526: Syntax error", errors.New("exit 1"), true
+		}
+		return "", nil, false
+	}
+	if err := h.Env.ReloadNginx(context.Background()); err == nil || !strings.Contains(err.Error(), "could not be applied to Apache") {
+		t.Fatalf("the writer must hear it: %v", err)
+	}
+	if h.Read("etc/nimvor-apache-live/httpd.conf") != before || h.Exists("etc/nimvor-apache-live/realip.conf") {
+		t.Error("a refused configuration must be rolled back")
+	}
+}
+
+func TestWebsitesMadeWhileApacheServedAreWrittenForNginxBeforeItTakesOverAgain(t *testing.T) {
+	h, m, sim := liveHost(t)
+	// A website saved while Apache was the web server: no Nginx file exists for it.
+	other := spec()
+	other.Domain, other.Aliases, other.User = "later.test", nil, "later"
+	if _, err := m.Apply(context.Background(), other); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/nginx/sites-available/nimvor-later.test.conf") {
+		t.Fatal("while Apache is active no Nginx file is written for a website")
+	}
+	if !h.Exists("etc/nimvor-apache-live/sites/nimvor-later.test.conf") {
+		t.Fatal("it is in the live instance")
+	}
+	sim.answers["nginx"]["later.test"], sim.answers["apache"]["later.test"] = 200, 200
+	if err := m.runSwitchToNginx(context.Background(), io.Discard, []Spec{spec(), other}); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Exists("etc/nginx/sites-available/nimvor-later.test.conf") || !h.Exists("etc/nginx/sites-enabled/nimvor-later.test.conf") {
+		t.Error("going back must first write Nginx's configuration for every saved website")
 	}
 }

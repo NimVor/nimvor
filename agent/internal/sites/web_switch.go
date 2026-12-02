@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
@@ -216,12 +217,28 @@ func webPorts(specs []Spec) []int {
 // address, the main configuration (on the real ports) and the service file, and tests it with Apache's own test. It returns the
 // port of the panel's HTTPS site (0 when there is none). Nothing is started.
 func (m *Manager) writeLive(ctx context.Context, specs []Spec) (int, error) {
+	port, lost, err := m.writeLiveCore(ctx, specs, false)
+	if err == nil && len(lost) > 0 {
+		sort.Strings(lost)
+		return 0, actions.Conflict("These settings have no Apache translation yet and would be lost: " + strings.Join(lost, "; ") + ". Nothing was changed.")
+	}
+	return port, err
+}
+
+// liveMu serialises every write of the live instance (the switch and the refresh after a change).
+var liveMu sync.Mutex
+
+// writeLiveCore renders the live instance. With allowLost false, settings without an Apache translation make it stop before
+// anything is written (the switch's rule); with true they are returned, and everything else is written (the refresh after a
+// change made while Apache already is the web server).
+func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost bool) (int, []string, error) {
+	liveMu.Lock()
+	defer liveMu.Unlock()
 	e := m.Env
 	bin := apacheBinary(e)
 	if bin == "" {
-		return 0, actions.Conflict("Apache is not installed.")
+		return 0, nil, actions.Conflict("Apache is not installed.")
 	}
-	defer e.LockWebConfig()()
 	dir := webserver.LiveDir
 	set := e.Changes("apache-live")
 	set.Mkdir(dir, 0o755, agentfs.RootOwner)
@@ -237,7 +254,7 @@ func (m *Manager) writeLive(ctx context.Context, specs []Spec) (int, error) {
 			continue
 		}
 		if err := s.Normalize(e.Cfg.SitesRoot, e.Cfg.StateDir); err != nil {
-			return 0, actions.InvalidParams("website " + s.Domain + ": " + err.Error())
+			return 0, nil, actions.InvalidParams("website " + s.Domain + ": " + err.Error())
 		}
 		l := m.withProtection(m.layout(s), s.Domain)
 		l.ModSecActive = e.Root.Exists(modsecPath(e, s.Domain))
@@ -255,15 +272,14 @@ func (m *Manager) writeLive(ctx context.Context, specs []Spec) (int, error) {
 		}
 		anySSL = anySSL || s.HTTPS
 	}
-	if len(lost) > 0 {
-		sort.Strings(lost)
-		return 0, actions.Conflict("These settings have no Apache translation yet and would be lost: " + strings.Join(lost, "; ") + ". Nothing was changed.")
+	if len(lost) > 0 && !allowLost {
+		return 0, lost, nil
 	}
 	panelPort := 0
 	if conf, err := e.Root.ReadFile(panelSitePath(e)); err == nil {
 		ps, perr := webserver.ParsePanelSite(string(conf))
 		if perr != nil {
-			return 0, actions.Conflict("The panel's own site cannot be translated: " + perr.Error())
+			return 0, nil, actions.Conflict("The panel's own site cannot be translated: " + perr.Error())
 		}
 		panelPort = ps.Ports[0]
 		translated := map[string]bool{}
@@ -278,7 +294,10 @@ func (m *Manager) writeLive(ctx context.Context, specs []Spec) (int, error) {
 		pconf, pmods, pf := webserver.RenderApachePanelAt(ps, "*", strconv.Itoa(panelPort), translated, filepath.Join(dir, "panel.d"))
 		for _, f := range pf {
 			if f.Level == "unsupported" || f.Level == "invalid" {
-				return 0, actions.Conflict("The panel's own site has a part that cannot be translated: " + f.Feature + ". Nothing was changed.")
+				if !allowLost {
+					return 0, nil, actions.Conflict("The panel's own site has a part that cannot be translated: " + f.Feature + ". Nothing was changed.")
+				}
+				lost = append(lost, "the panel's own site: "+f.Feature)
 			}
 		}
 		set.Write(filepath.Join(dir, "sites", "nimvor-panel.conf"), []byte(pconf), 0o644, agentfs.RootOwner)
@@ -326,21 +345,70 @@ func (m *Manager) writeLive(ctx context.Context, specs []Spec) (int, error) {
 	}
 	httpd, err := instanceConf(e, ctx, bin, modList, anySSL, dir, webserver.LiveRunDir, webserver.LiveLogDir, listens)
 	if err != nil {
-		return 0, actions.Conflict(err.Error())
+		return 0, nil, actions.Conflict(err.Error())
 	}
 	set.Write(filepath.Join(dir, "httpd.conf"), []byte(httpd), 0o644, agentfs.RootOwner)
 	unit := strings.NewReplacer("nimvor-apache/", "nimvor-apache-live/", "/etc/nimvor-apache/", dir+"/", "RuntimeDirectory=nimvor-apache", "RuntimeDirectory=nimvor-apache-live", "LogsDirectory=nimvor-apache", "LogsDirectory=nimvor-apache-live", "NimVor Apache staging instance (loopback only)", "NimVor Apache (the web server)").Replace(stageUnitText(bin))
 	set.Write(filepath.Join(e.M.UnitDir, webserver.LiveUnit), []byte(unit), 0o644, agentfs.RootOwner)
 	if _, err := set.Commit(func() error { return e.ApacheTest(ctx, bin, webserver.LiveConf()) }); err != nil {
-		return 0, host.FailWithValidation("The Apache configuration was not accepted. Nothing was changed.", err)
+		return 0, nil, host.FailWithValidation("The Apache configuration was not accepted. Nothing was changed.", err)
 	}
 	_ = e.DaemonReload(ctx)
-	return panelPort, nil
+	return panelPort, lost, nil
 }
 
 func modsecPath(e *host.Env, domain string) string {
 	// ModSecurity's per-website file (the Nginx rules); its presence means the website relies on it.
 	return filepath.Join(filepath.Dir(e.M.NginxAvailable), "nimvor-modsec", domain+".conf")
+}
+
+// savedSpecs are the websites NimVor has applied, with their last settings.
+func (m *Manager) savedSpecs() []Spec {
+	var out []Spec
+	files, _ := m.Env.Root.Glob(filepath.Join(m.Env.Cfg.StateDir, specDir, "*.json"))
+	sort.Strings(files)
+	for _, f := range files {
+		d := strings.TrimSuffix(filepath.Base(f), ".json")
+		if s, ok := m.loadSpec(d); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// refreshLive brings the live Apache instance in line after something that writes Nginx files changed (a stream, a database tool,
+// webmail, the real visitor address, a website's protection): everything is rendered again from the saved websites and the
+// services' own state, tested with Apache's own test and reloaded. Settings that have no Apache translation are written down as
+// warnings, since they cannot take effect; the rest is applied.
+func (m *Manager) refreshLive(ctx context.Context) error {
+	e := m.Env
+	_, lost, err := m.writeLiveCore(ctx, m.savedSpecs(), true)
+	if err != nil {
+		return fmt.Errorf("the change could not be applied to Apache, so it was not applied: %w", err)
+	}
+	sort.Strings(lost)
+	if werr := webserver.SaveLiveWarnings(e, lost); werr != nil {
+		e.Log.Warn("live apache warnings not saved", "error", werr)
+	}
+	if err := e.WebReload(ctx); err != nil {
+		return fmt.Errorf("Apache did not accept the change: %w", err)
+	}
+	return nil
+}
+
+// syncNginx writes every saved website's Nginx configuration again (through the Nginx engine), so that Nginx, which is not
+// serving while Apache is, is in line with what changed in the meantime before it takes over again.
+func (m *Manager) syncNginx(ctx context.Context, log io.Writer) error {
+	e2 := *m.Env
+	e2.Web = nil
+	nm := &Manager{Env: &e2}
+	for _, s := range m.savedSpecs() {
+		if _, err := nm.Apply(ctx, s); err != nil {
+			return fmt.Errorf("Nginx's configuration for %s could not be brought up to date: %w", s.Domain, err)
+		}
+	}
+	fmt.Fprintln(log, "Nginx's website configuration is up to date.")
+	return nil
 }
 
 // runSwitchToApache is the cut-over from Nginx to the live Apache instance (see the comment at the top of the file).
@@ -482,6 +550,13 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 			panelPort = ps.Ports[0]
 		}
 	}
+	// Websites that were created or changed while Apache served exist only in Apache's files: write them for Nginx first.
+	if err := m.syncNginx(ctx, log); err != nil {
+		return err
+	}
+	if err := e.NginxTest(ctx); err != nil {
+		return host.FailWithValidation("Nginx's configuration is not valid after bringing it up to date, so it was not started.", err)
+	}
 	baseSites, basePanel := m.probeAll(ctx, domains, panelPort)
 	fmt.Fprintln(log, "Stopping Apache and starting Nginx.")
 	if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
@@ -608,5 +683,11 @@ func (m *Manager) registerSwitch(r *actions.Registry) {
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})
+	host.LiveRefresh = func(ctx context.Context, env *host.Env) error {
+		if env != m.Env {
+			return (&Manager{Env: env}).refreshLive(ctx)
+		}
+		return m.refreshLive(ctx)
+	}
 	go m.recoverSwitch()
 }

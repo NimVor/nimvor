@@ -1510,8 +1510,8 @@ website configuration for**; installations and websites work exactly as before. 
   again; and only if every answer matches saves the choice, enables Apache at boot and stops Nginx from starting at boot. Any failure
   after Nginx was stopped (Apache does not start, does not own the ports, or answers differently) starts Nginx again and checks that it
   owns its ports. Nginx's configuration and service are never touched, so going back is a restart. If the agent or the server is
-  interrupted mid-switch, the marker is still there when the agent starts and Nginx is started again. *Go back to Nginx* does the
-  same in the other direction, with the same comparison, and is refused while Nginx's configuration is invalid. The panel may be
+  interrupted mid-switch, the marker is still there when the agent starts and Nginx is started again. While Apache is the web server, every change that writes Nginx files (streams, database tools, webmail, the real visitor address, a website's protection, a website itself) also refreshes the live Apache instance from the saved websites and the services' own state, tests it and reloads it; a change Apache refuses is undone like any other, and a setting that has no Apache translation is written down and shown as a warning on the Overview tab instead of silently doing nothing. *Go back to Nginx* does the
+  same in the other direction, first writing Nginx's configuration again for every saved website (so websites created while Apache served exist for Nginx), with the same comparison, and is refused while Nginx's configuration is invalid. The panel may be
   unreachable for a few seconds during the cut-over.
 - **Websites:** each website, the web server serving it and its runtime (PHP-FPM version, reverse-proxy target or static files).
 - **Migration preview:** *Preview the Apache translation* shows, for every website, the Apache virtual host it would get (Event MPM,

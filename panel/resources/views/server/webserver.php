@@ -56,6 +56,9 @@ $owner = static function (int $port) use ($listeners): ?array {
 <div class="tab-content">
 
 <div class="tab-pane fade <?= !$migrationOpen ? 'show active' : '' ?>" id="ws-tab-overview" role="tabpanel">
+    <?php foreach ((array) ($status['live_warnings'] ?? []) as $w): ?>
+        <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i>Apache is the web server and this setting has no Apache translation, so it does not take effect: <?= e((string) $w) ?></div>
+    <?php endforeach; ?>
     <?php foreach ($conflicts as $c): ?>
         <div class="alert alert-warning small"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) $c) ?> Only one web server may own ports 80 and 443 on an address; NimVor will not start Nginx while another web server holds them.</div>
     <?php endforeach; ?>

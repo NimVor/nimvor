@@ -351,4 +351,16 @@ final class WebServerTest extends HttpTestCase
         self::assertContains($this->post('/server/web-server/switch', ['to' => 'apache'])->status(), [302, 403]);
         self::assertSame(0, $this->calls('webserver.switch'));
     }
+
+    public function testSettingsThatCannotTakeEffectOnApacheAreShownAsWarnings(): void
+    {
+        $st = $this->wsStatus();
+        $st['active'] = 'apache';
+        $st['live_warnings'] = ['shop.test: Traffic limits'];
+        $this->agent->succeed('webserver.status', $st);
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('this setting has no Apache translation, so it does not take effect', $page);
+        self::assertStringContainsString('shop.test: Traffic limits', $page);
+    }
 }
