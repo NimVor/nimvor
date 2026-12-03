@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.1] — 2026-12-03
+
+### Fixed
+- **The setup wizard's "Spam filter, port 465 and greylisting" step no longer fails with "the marking score must be 1–50…".** Before the spam filter or greylisting was ever set up the agent reports 0 for the scores and delays, and the wizard only used its defaults for values that were missing, so it sent 0 and was refused. It now keeps saved values only when they are valid and otherwise uses the usual ones (mark at 6, reject at 15; greylisting 5 minutes, 240 minutes, 4320 minutes). Found on a real VPS.
+
 ## [2.15.0] — 2026-12-03
 
 Multi web server: NimVor can run Apache instead of Nginx (verified switch, automatic return to Nginx), Tomcat for Java applications, guarded removal of installed services, and fixes found by testing all of it on a real server.

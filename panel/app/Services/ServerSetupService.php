@@ -680,7 +680,14 @@ final class ServerSetupService
             if (empty($st['spam_installed'])) {
                 throw new UserFacingException('The spam filter (Rspamd) is not installed: install it on the Email page.');
             }
-            $this->agent->call('mail.spam_configure', ['enabled' => true, 'add_header' => (float) ($spam['add_header'] ?? 6), 'reject' => (float) ($spam['reject'] ?? 15)], 120);
+            // Before the filter was ever set up the status reports 0 for both scores (not "missing"), which the agent refuses:
+            // keep the saved scores only when they are valid, otherwise use the usual 6 and 15.
+            $mark = (float) ($spam['add_header'] ?? 0);
+            $reject = (float) ($spam['reject'] ?? 0);
+            if ($mark < 1 || $mark > 50 || $reject <= $mark || $reject > 100) {
+                [$mark, $reject] = [6.0, 15.0];
+            }
+            $this->agent->call('mail.spam_configure', ['enabled' => true, 'add_header' => $mark, 'reject' => $reject], 120);
             $done[] = 'spam filter on';
         }
         if (empty($st['smtps'])) {
@@ -695,9 +702,9 @@ final class ServerSetupService
             }
             $this->agent->call('mail.greylist_set', [
                 'enabled' => true,
-                'deferral' => (int) ($grey['deferral'] ?? 5),
-                'resend' => (int) ($grey['resend'] ?? 240),
-                'expire' => (int) ($grey['expire'] ?? 4320),
+                'deferral' => ((int) ($grey['deferral'] ?? 0)) > 0 ? (int) $grey['deferral'] : 5,
+                'resend' => ((int) ($grey['resend'] ?? 0)) > 0 ? (int) $grey['resend'] : 240,
+                'expire' => ((int) ($grey['expire'] ?? 0)) > 0 ? (int) $grey['expire'] : 4320,
                 'spf_bypass' => !empty($grey['spf_bypass']),
                 'auto_trust_new' => !empty($grey['auto_trust_new']),
                 'trusted' => array_values(array_map(static fn ($t): array => ['range' => (string) ((array) $t)['range'], 'comment' => (string) (((array) $t)['comment'] ?? '')], (array) ($grey['trusted'] ?? []))),

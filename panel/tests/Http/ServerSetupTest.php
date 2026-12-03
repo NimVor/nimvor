@@ -303,6 +303,20 @@ final class ServerSetupTest extends HttpTestCase
         self::assertStringContainsString('not complete', $this->service()->last()['steps']['mail']['detail']);
     }
 
+    /** The agent reports 0 for every score and delay before the spam filter and greylisting were ever set up (found on a real VPS). */
+    public function testTheMailExtrasUseTheUsualValuesWhenNothingWasSavedYet(): void
+    {
+        $this->agent->succeed('mail.status', ['configured' => true, 'smtps' => false, 'spam_installed' => true, 'spam' => ['enabled' => false, 'add_header' => 0, 'reject' => 0], 'webmail' => ['installed' => false, 'enabled' => false]]);
+        $this->agent->succeed('mail.greylist_get', ['config' => ['enabled' => false, 'deferral' => 0, 'resend' => 0, 'expire' => 0, 'trusted' => [], 'providers' => []]]);
+        $res = $this->service()->run('full', ['hostname' => 'server.example.com'], static function (string $l): void {
+        });
+        $spam = $this->lastCall('mail.spam_configure');
+        self::assertEquals([6.0, 15.0], [$spam['add_header'], $spam['reject']], json_encode($res));
+        $grey = $this->lastCall('mail.greylist_set');
+        self::assertSame([5, 240, 4320], [$grey['deferral'], $grey['resend'], $grey['expire']]);
+        self::assertNotSame('fail', self::byStep($res)['mail_extras'] ?? 'ok', json_encode($res));
+    }
+
     public function testMailNeedsAFullHostName(): void
     {
         $res = $this->service()->run('full', ['hostname' => '', 'only' => ['mail']]);
