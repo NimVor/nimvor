@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **`sudo nimvor …` works on AlmaLinux, Rocky and RHEL.** The installer put the command in `/usr/local/bin`, which `sudo` does not search on the RHEL family (`secure_path`), so `sudo nimvor update` said "command not found". The installer now also links it from `/usr/bin` (never over a file that is not its own link), and the uninstaller removes the link.
+
 ## [2.15.1] — 2026-12-03
 
 ### Fixed

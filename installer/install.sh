@@ -725,6 +725,9 @@ run install -m 0755 -o root -g root "$AGENT_SRC" "$BIN"
 if [[ $AGENT_ONLY -eq 0 ]]; then
     # The short command: "sudo nimvor user:password admin".
     run install -m 0755 -o root -g root "$SRC_DIR/installer/config/nimvor-cli" /usr/local/bin/nimvor
+    # sudo on AlmaLinux, Rocky and RHEL only searches /sbin:/bin:/usr/sbin:/usr/bin (secure_path), not /usr/local/bin, so
+    # "sudo nimvor update" would say "command not found": a link in /usr/bin is found everywhere. A file that is not our link is left alone.
+    if [[ ! -e /usr/bin/nimvor || -L /usr/bin/nimvor ]]; then run ln -sfn /usr/local/bin/nimvor /usr/bin/nimvor; fi
     # Where the source lives, so "sudo nimvor update" finds it wherever it was cloned.
     # Written directly, not by piping into install: the install of Ubuntu 26.04 (uutils coreutils) cannot take standard input
     # as its source and fails with a bare "No such file or directory" when the destination exists, as it does on --reinstall.
