@@ -1552,6 +1552,20 @@ website configuration for**; installations and websites work exactly as before. 
   buffer size and free-form Nginx directives. The server-wide TLS
   policy is reported for review. Nothing is dropped silently. The preview only renders text: nothing is written, installed or
   switched, and your websites keep running on Nginx (agent action `sites.apache_preview`, read-only).
+- **Known differences between Nginx and Apache** (the same requests made to both on a real server; the switch's comparison covers
+  each website's home page and the panel, so these are listed here and do not block it):
+  - *Error pages* have each server's own look: a refused request, a limit's 429, a 404 and the "plain HTTP sent to a TLS port" 400
+    carry the same status with a different page.
+  - *`OPTIONS /`* on a path with no PHP script: Nginx answers 405, Apache 200 (the server answers it itself). `OPTIONS` on a PHP
+    script is 200 on both.
+  - *`PATH_INFO`*: for `/index.php/extra/path` Nginx's front controller rule gives PHP an empty `PATH_INFO`; Apache gives
+    `/extra/path`. Applications that read `PATH_INFO` see the standard PHP value on Apache.
+  - *Encoded traversal and NUL bytes*: `/..%2f..%2fetc/passwd` and `/index.php%00.txt` are 400 on Nginx and 404 on Apache
+    (`/%2e%2e/…` is 400 on both). Neither reaches a file outside the website.
+  - *Traffic limits* are counted by ModSecurity: they need Apache's ModSecurity module and a website ModSecurity mode other than
+    *detect only*; the counters are kept in `/var/lib/nimvor-apache-live/modsec-data`.
+  - The same on both (checked): the home page, dot files and settings files (403), a path below a static file (served by the front
+    controller), a body over the upload limit (413), ModSecurity blocks, traffic limits and country restrictions.
 - **Apache staging instance:** a private Apache of NimVor's own for checking the translation for real. *Install Apache* installs the
   program and its modules only (`apache2-bin` on Debian and Ubuntu, `httpd`, `mod_ssl` and `mod_http2` on AlmaLinux and Rocky), starts
   nothing and switches off any Apache service of the distribution, so it cannot take port 80 or 443. *Stage the websites* writes each
