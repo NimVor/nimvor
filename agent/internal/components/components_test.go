@@ -1,10 +1,14 @@
 package components
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/NimVor/nimvor/agent/internal/testhost"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 func byID(cs []Component) map[string]Component {
@@ -96,5 +100,35 @@ func TestStatusSteps(t *testing.T) {
 	// Local-only services have no ports to open.
 	if s := step(cs["database"], "ports"); s.Status != NA {
 		t.Errorf("database ports: %+v", s)
+	}
+}
+
+// While Apache serves, the web server component describes and checks Apache's unit, not the idle Nginx's
+// (found on a real server: it said "Not running: nginx.service" with every website answering from Apache).
+func TestTheWebComponentFollowsTheActiveWebServer(t *testing.T) {
+	h := testhost.New(t)
+	h.Runner.Outputs = map[string]string{"sshd -T": "port 22\n"}
+	if err := os.MkdirAll(filepath.Join(h.Base, "etc/nimvor-apache-live"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(h.Base, strings.TrimPrefix(webserver.LiveConf(), "/")), []byte("# live\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := webserver.SaveState(h.Env, "apache"); err != nil {
+		t.Fatal(err)
+	}
+	var web Component
+	for _, c := range Status(context.Background(), h.Env) {
+		if c.ID == "web" {
+			web = c
+		}
+	}
+	if !strings.HasPrefix(web.Description, "Apache serves") {
+		t.Errorf("description still names Nginx: %q", web.Description)
+	}
+	for _, u := range web.Units {
+		if u == "nginx.service" {
+			t.Errorf("the idle Nginx unit is checked: %v", web.Units)
+		}
 	}
 }

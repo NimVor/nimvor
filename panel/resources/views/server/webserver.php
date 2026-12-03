@@ -78,7 +78,11 @@ $owner = static function (int $port) use ($listeners): ?array {
             <?php endif; ?>
         </div>
         <?php if (($nginx['config_error'] ?? '') !== ''): ?><pre class="nim-pre small mt-3 mb-0"><?= e((string) $nginx['config_error']) ?></pre><?php endif; ?>
+        <?php if ($activeId === 'apache'): ?>
+        <p class="small text-body-secondary mt-3 mb-0">Apache serves the websites and the panel from NimVor's own instance (<code>nimvor-apache.service</code>). Nginx and its configuration are kept untouched, so you can go back from the <strong>Engines</strong> tab. Start, stop and restart are on <a href="<?= e($this->url('services')) ?>">Services</a>; a configuration is always tested before Apache is reloaded.</p>
+        <?php else: ?>
         <p class="small text-body-secondary mt-3 mb-0">Nginx is the default web server and the one NimVor builds every website's configuration for. Its configuration is validated before every reload and put back if a change is refused. Start, stop and restart are on <a href="<?= e($this->url('services')) ?>">Services</a>; the configuration test, reload and tuning are on the <a href="<?= e($this->url('nginx')) ?>">Nginx page</a>.</p>
+        <?php endif; ?>
     </div></div>
     <div class="card mb-3"><div class="card-header fw-semibold">Who owns ports 80 and 443</div>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0">

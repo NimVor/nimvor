@@ -14,6 +14,8 @@ return [
         'Discovery finds websites that already run on the server so you can adopt them',
         'Git deployment with webhooks, and an IP address overview showing which sites use which address',
         'A page cache for PHP websites and Brotli compression, switched on per website, with a purge button',
+        'Nginx by default, or Apache: every website and the panel are rendered for Apache, tested on a private copy, compared with Nginx and switched with an archive of Nginx\'s configuration and an automatic return to Nginx if anything differs or the switch is interrupted',
+        'Tomcat for Java applications, kept on 127.0.0.1 behind the web server',
         'Environment variables per website, and quick PHP-FPM and Nginx settings from the websites list',
     ]],
     ['protection', 'shield', 'Website protection', 'Decide who may reach a site, how fast, and what its accounts may run.', [
@@ -118,6 +120,7 @@ return [
     ['server', 'server', 'Server management', 'Look after the machine itself.', [
         'A setup wizard that shows what is done and what is left, by server profile',
         'Components: what each part (web, PHP, email, DNS, FTP, caches, security) needs, and what is installed',
+        'Remove an installed service (MongoDB, PostgreSQL, MariaDB, Redis, Memcached, FTP, BIND, Tomcat, ClamAV, Fail2ban) after a plan: its data stays on disk, a server that holds databases needs an accepted backup warning and a typed confirmation, and nothing else is removed with it',
         'Start, stop and restart services; install and update server software; host name, time, updates and reboot',
         'Nginx state, config test and tuning; the FTP server and its settings; Linux system accounts',
         'Node.js and Python runtimes for website workers, cron jobs and background workers, and FFmpeg for media',

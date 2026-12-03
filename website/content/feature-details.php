@@ -15,7 +15,7 @@ return [
             'The website page gathers files, databases, email, DNS, SSL, PHP, cron, logs and backups for that site in one place.',
         ],
         'benefits' => ['No hand-edited Nginx files and no reload of a broken configuration', 'Sites are isolated from each other by user and PHP-FPM pool', 'Existing sites can be taken over without downtime and the import can be undone'],
-        'options' => ['Site type: PHP, static or reverse proxy', 'Aliases, redirects and subdomains', 'PHP version and php.ini values per site', 'Page cache and Brotli compression per site', 'Environment variables'],
+        'options' => ['Site type: PHP, static or reverse proxy', 'Aliases, redirects and subdomains', 'PHP version and php.ini values per site', 'Page cache and Brotli compression per site', 'Environment variables', 'Web server: Nginx or Apache, and Tomcat for Java'],
         'related' => ['php', 'dns-ssl', 'protection'],
     ],
     'protection' => [
@@ -155,9 +155,10 @@ return [
             'The setup wizard shows what is done and what is left for your server profile.',
             'Components are installed, started and updated through named actions; the panel never runs shell commands itself.',
             'Remote servers are managed through an agent over pinned TLS 1.3.',
+            'A service can be removed again: the page lists what goes and what the server holds, the packages are removed but never purged, and the services that were running are started again if the removal fails.',
         ],
         'benefits' => ['See exactly what a server needs', 'Manage several servers from one panel', 'Services and updates in one place'],
-        'options' => ['Server profile', 'Components to install', 'Node.js and Python runtimes', 'Remote servers'],
+        'options' => ['Server profile', 'Components to install and remove', 'Node.js and Python runtimes', 'Remote servers'],
         'related' => ['dashboard', 'security', 'hosting'],
     ],
     'hosting' => [

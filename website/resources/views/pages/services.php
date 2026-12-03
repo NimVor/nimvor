@@ -48,6 +48,6 @@ foreach ($services as $s) {
 <?php endforeach; ?>
 <section class="section">
     <div class="container">
-        <p class="muted mb-0">Software not listed here, such as the Apache and OpenLiteSpeed web servers, is not managed by NimVor. The names and marks belong to their projects and owners; see <a href="/credits">Credits</a>.</p>
+        <p class="muted mb-0">Software not listed here, such as the OpenLiteSpeed web server, is not managed by NimVor. The names and marks belong to their projects and owners; see <a href="/credits">Credits</a>.</p>
     </div>
 </section>

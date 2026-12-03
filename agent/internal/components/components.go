@@ -23,6 +23,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/pkgs"
 	"github.com/NimVor/nimvor/agent/internal/security"
 	"github.com/NimVor/nimvor/agent/internal/systemd"
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 // Step states.
@@ -88,7 +89,12 @@ func tcp(ports ...string) func(*host.Env) []security.PortSpec {
 // Defs are the components, in the order the page shows them.
 var defs = []def{
 	{id: "web", name: "Web server", desc: "Nginx serves the websites and the panel.", packages: []string{"nginx"},
-		units: func(env *host.Env, _ map[string]bool) []string { return []string{env.M.NginxUnit} }, ports: tcp("80", "443")},
+		units: func(env *host.Env, _ map[string]bool) []string {
+			if webserver.Active(env).ID() == "apache" {
+				return []string{webserver.LiveUnit} // the engine that serves now, not the one that is kept
+			}
+			return []string{env.M.NginxUnit}
+		}, ports: tcp("80", "443")},
 	{id: "php", name: "PHP", desc: "PHP-FPM runs the websites' PHP code, one service per version."},
 	{id: "database", name: "Database server", desc: "MariaDB for the websites' databases (local connections only).", packages: []string{"mariadb-server"},
 		units: func(env *host.Env, _ map[string]bool) []string { return env.M.MySQLUnit }},
@@ -193,6 +199,9 @@ func Status(ctx context.Context, env *host.Env) []Component {
 	out := make([]Component, 0, len(defs))
 	for _, d := range defs {
 		c := Component{ID: d.id, Name: d.name, Description: d.desc, Packages: []string{}, Units: []string{}}
+		if d.id == "web" && webserver.Active(env).ID() == "apache" {
+			c.Name, c.Description = "Web server", "Apache serves the websites and the panel (NimVor's own instance); Nginx is kept and can take over again."
+		}
 		// Installed.
 		var missing []string
 		for _, p := range d.packages {

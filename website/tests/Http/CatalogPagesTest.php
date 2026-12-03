@@ -69,14 +69,16 @@ final class CatalogPagesTest extends SiteTestCase
                 self::assertFileExists(dirname(__DIR__, 2) . '/public/assets/img/services/' . $s['logo'] . '.png');
             }
         }
-        self::assertSame(404, $this->get('/services/apache')->status);
+        self::assertSame(404, $this->get('/services/openlitespeed')->status, 'OpenLiteSpeed is only detected, never managed');
+        self::assertSame(200, $this->get('/services/apache')->status);
+        self::assertSame(200, $this->get('/services/tomcat')->status);
     }
 
     public function testTheServicesPageMakesNoClaimsAboutSoftwareNimVorDoesNotManage(): void
     {
         $body = $this->get('/services')->body;
         self::assertStringContainsString('not managed by NimVor', $body);
-        foreach (['/services/apache', '/services/openlitespeed'] as $path) {
+        foreach (['/services/openlitespeed'] as $path) {
             self::assertStringNotContainsString('href="' . $path . '"', $body);
         }
     }
