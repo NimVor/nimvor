@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.4] — 2026-12-03
+
+### Fixed
+- **A server with no website yet can be switched to Apache.** The condition "Every staged website answers like it does on Nginx" required at least one website to have been compared, so on a server with none the switch stopped at step 6 even though the preparation (including the comparison of the panel's own site) had passed. It now requires that the comparison ran and covered every staged website, and zero of zero counts. Found on a real AlmaLinux VPS.
+- **A panel with no HTTPS site of its own no longer blocks the switch.** With the panel reached on the loopback address only there is nothing for Apache to serve, so "NimVor's own site is served by Apache the same way" is met instead of waiting for a comparison that cannot be made.
+
 ## [2.15.3] — 2026-12-03
 
 ### Fixed

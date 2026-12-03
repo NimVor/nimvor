@@ -211,6 +211,7 @@ func (m *Manager) prepareApache(ctx context.Context, st *stepLog, specs []Spec) 
 	}
 	if len(domains) == 0 && !panelStaged {
 		st.skip("There is nothing to compare yet (no website and no HTTPS panel site).")
+		webserver.UpdateEvidence(e, func(ev *webserver.Evidence) { ev.ProbedAt, ev.ProbeSites, ev.ProbeSame = webserver.Stamp(e), 0, 0 })
 		return nil
 	}
 	pr, perr := m.stageProbe(ctx, domains, panelStaged)

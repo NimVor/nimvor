@@ -218,3 +218,27 @@ func TestOnlyTheLiveApacheRestartsOnFailure(t *testing.T) {
 		t.Errorf("the web server's own unit restarts on failure:\n%s", b)
 	}
 }
+
+// A server with no website yet (found on a real AlmaLinux VPS): every step passes, and the real checklist, not the test stand-in, must let
+// the switch through once the panel's own site answers the same.
+func TestAServerWithoutWebsitesPassesTheRealChecklistAfterThePreparation(t *testing.T) {
+	h, m, _ := switchHost(t)
+	m.switchGate = nil // the real checklist
+	// The panel's own HTTPS site is what there is to compare.
+	panel := "# panel\nserver {\n    listen 8443 ssl;\n    server_name _;\n    ssl_certificate /etc/ssl/certs/nimvor-panel.crt;\n    ssl_certificate_key /etc/ssl/private/nimvor-panel.key;\n    client_max_body_size 256m;\n    location / {\n        proxy_pass http://127.0.0.1:8090;\n    }\n}\n"
+	dir := filepath.Join(h.Base, strings.TrimPrefix(h.Env.M.NginxAvailable, "/"))
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "nimvor-panel.conf"), []byte(panel), 0o644)
+	var log bytes.Buffer
+	m.sw = &stepLog{log: &log, total: apacheSteps}
+	if err := m.prepareApache(context.Background(), m.sw, nil); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	_, checks := m.gate()
+	for _, c := range checks {
+		// (Certificate renewal depends on certbot's hook, which this test host does not have.)
+		if !c.Met && c.ID != "ssl_renewal" {
+			t.Errorf("%q blocks a server with no website after the preparation passed: %s\n%s", c.Name, c.Detail, log.String())
+		}
+	}
+}

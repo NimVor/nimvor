@@ -19,6 +19,7 @@ func byID(cs []Check) map[string]Check {
 
 func TestNothingIsMetOnAFreshHostExceptWhatIsInstalled(t *testing.T) {
 	h := testhost.New(t)
+	withPanelSite(t, h)
 	m := byID(Readiness(h.Env, false))
 	for id, c := range m {
 		if c.Met && id != "backup" && id != "rollback" && id != "hostname_site" && id != "writers" && id != "ssl_renewal" {
@@ -47,10 +48,11 @@ func TestStagingAndComparingMeetTheChecksThatTheyProve(t *testing.T) {
 
 func TestASettingThatWouldBeLostBlocksTheChecklistAndAnythingDifferentToo(t *testing.T) {
 	h := testhost.New(t)
+	withPanelSite(t, h)
 	no := false
 	UpdateEvidence(h.Env, func(e *Evidence) {
 		e.StagedAt, e.LostSettings, e.PanelStaged, e.PanelSame = Stamp(h.Env), 2, true, &no
-		e.ProbedAt, e.ProbeSites, e.ProbeSame = Stamp(h.Env), 4, 3
+		e.Websites, e.ProbedAt, e.ProbeSites, e.ProbeSame = 4, Stamp(h.Env), 4, 3
 	})
 	m := byID(Readiness(h.Env, true))
 	if m["sites_translated"].Met || !strings.Contains(m["sites_translated"].Detail, "2 setting(s)") {
@@ -68,7 +70,7 @@ func TestTheSwitchGateStaysClosedWhileConditionsAreUnmet(t *testing.T) {
 	h := testhost.New(t)
 	yes := true
 	UpdateEvidence(h.Env, func(e *Evidence) {
-		e.StagedAt, e.PanelStaged, e.PanelSame, e.ProbedAt, e.ProbeSites, e.ProbeSame = Stamp(h.Env), true, &yes, Stamp(h.Env), 1, 1
+		e.StagedAt, e.Websites, e.PanelStaged, e.PanelSame, e.ProbedAt, e.ProbeSites, e.ProbeSame = Stamp(h.Env), 1, true, &yes, Stamp(h.Env), 1, 1
 	})
 	ok, checks := SwitchGate(h.Env, true)
 	m := byID(checks)
@@ -124,5 +126,50 @@ func TestRenewalIsReadyOnlyWhenTheHookKnowsTheLiveApacheOnceCertificatesExist(t 
 	os.WriteFile(hook, []byte("systemctl reload "+LiveUnit+"\n"), 0o755)
 	if !byID(Readiness(h.Env, true))["ssl_renewal"].Met {
 		t.Fatal("the hook reloads the live Apache")
+	}
+}
+
+// A server with no website yet (found on a real AlmaLinux VPS) has nothing to compare but the panel: the comparison having run, with
+// zero websites, must count, and a comparison that missed a staged website, or never ran, must not.
+func TestAServerWithoutWebsitesCanBeSwitchedOnceTheComparisonRan(t *testing.T) {
+	h := testhost.New(t)
+	yes := true
+	UpdateEvidence(h.Env, func(e *Evidence) {
+		e.StagedAt, e.Websites, e.PanelStaged, e.PanelSame, e.ProbedAt, e.ProbeSites, e.ProbeSame = Stamp(h.Env), 0, true, &yes, Stamp(h.Env), 0, 0
+	})
+	if m := byID(Readiness(h.Env, true)); !m["sites_probed"].Met {
+		t.Errorf("zero of zero websites answer the same: %+v", m["sites_probed"])
+	}
+	UpdateEvidence(h.Env, func(e *Evidence) { e.Websites, e.ProbeSites, e.ProbeSame = 3, 2, 2 })
+	if m := byID(Readiness(h.Env, true)); m["sites_probed"].Met {
+		t.Errorf("a staged website that was not compared must keep the gate closed: %+v", m["sites_probed"])
+	}
+	UpdateEvidence(h.Env, func(e *Evidence) { e.Websites, e.ProbedAt, e.ProbeSites, e.ProbeSame = 0, "", 0, 0 })
+	if m := byID(Readiness(h.Env, true)); m["sites_probed"].Met {
+		t.Errorf("a comparison that never ran proves nothing: %+v", m["sites_probed"])
+	}
+}
+
+// withPanelSite gives the test host NimVor's own HTTPS site, which is what the "panel site" condition is about (without it there is
+// nothing to serve and the condition is met).
+func withPanelSite(t *testing.T, h *testhost.Host) {
+	t.Helper()
+	dir := filepath.Join(h.Base, strings.TrimPrefix(h.Env.M.NginxAvailable, "/"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "nimvor-panel.conf"), []byte("server { listen 8443 ssl; }\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAPanelWithoutAnHTTPSSiteLeavesNothingForApacheToServe(t *testing.T) {
+	h := testhost.New(t)
+	if m := byID(Readiness(h.Env, true)); !m["panel_site"].Met {
+		t.Errorf("no panel site, nothing to compare: %+v", m["panel_site"])
+	}
+	withPanelSite(t, h)
+	if m := byID(Readiness(h.Env, true)); m["panel_site"].Met {
+		t.Errorf("a panel site that was not compared is not ready: %+v", m["panel_site"])
 	}
 }

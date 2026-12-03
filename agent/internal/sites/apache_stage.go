@@ -631,7 +631,7 @@ func (m *Manager) stageProbe(ctx context.Context, domains []string, panel bool) 
 		out["panel"] = map[string]any{"apache": ap, "nginx": ng, "same": ps2}
 		webserver.UpdateEvidence(e, func(ev *webserver.Evidence) { ev.PanelSame = &ps2 })
 	}
-	if len(rows) > 0 {
+	if len(rows) > 0 || len(in.Domains) == 0 {
 		webserver.UpdateEvidence(e, func(ev *webserver.Evidence) {
 			ev.ProbedAt, ev.ProbeSites, ev.ProbeSame = webserver.Stamp(e), len(rows), same
 		})

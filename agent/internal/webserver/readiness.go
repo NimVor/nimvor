@@ -71,12 +71,17 @@ func Readiness(env *host.Env, apacheInstalled bool) []Check {
 	lost := staged && ev.LostSettings == 0
 	checks = append(checks, Check{ID: "sites_translated", Name: "Every enabled website translates without losing a setting", Met: lost,
 		Detail: ifElse(!staged, "Not staged yet.", ifElse(lost, "", itoa(ev.LostSettings)+" setting(s) have no translation yet (see the preview)."))})
-	panel := ev.PanelStaged && ev.PanelSame != nil && *ev.PanelSame
+	// A panel that has no HTTPS site of NimVor's own (it is reached on the loopback address only) leaves nothing for Apache to serve.
+	panelSite := env.Root.Exists(filepath.Join(env.M.NginxAvailable, "nimvor-panel.conf"))
+	panel := !panelSite || (ev.PanelStaged && ev.PanelSame != nil && *ev.PanelSame)
 	checks = append(checks, Check{ID: "panel_site", Name: "NimVor's own site is served by Apache the same way", Met: panel,
-		Detail: ifElse(panel, "", "Stage the websites, start the staging Apache and compare it with Nginx.")})
-	sites := ev.ProbeSites > 0 && ev.ProbeSame == ev.ProbeSites
+		Detail: ifElse(!panelSite, "This server's panel has no HTTPS site of NimVor's own, so there is nothing to serve.", ifElse(panel, "", "Not compared yet: the switch stages the websites, starts the private Apache and compares it with Nginx."))})
+	// The comparison must have been made and have covered every staged website. A server with no website yet has nothing to compare:
+	// zero of zero answer the same, and the panel's own site (above) is the one that counts.
+	sites := ev.ProbedAt != "" && ev.ProbeSites == ev.Websites && ev.ProbeSame == ev.ProbeSites
 	checks = append(checks, Check{ID: "sites_probed", Name: "Every staged website answers like it does on Nginx", Met: sites,
-		Detail: ifElse(ev.ProbedAt == "", "Not compared yet.", ifElse(sites, "", itoa(ev.ProbeSites-ev.ProbeSame)+" of "+itoa(ev.ProbeSites)+" answer differently."))})
+		Detail: ifElse(ev.ProbedAt == "", "Not compared yet.", ifElse(sites, ifElse(ev.ProbeSites == 0, "There is no website to compare yet.", ""),
+			ifElse(ev.ProbeSites != ev.Websites, "Only "+itoa(ev.ProbeSites)+" of "+itoa(ev.Websites)+" staged websites were compared.", itoa(ev.ProbeSites-ev.ProbeSame)+" of "+itoa(ev.ProbeSites)+" answer differently.")))})
 	hostnameSite := env.Root.Exists(filepath.Join(env.M.NginxAvailable, "nimvor-hostname.conf"))
 	_ = hostnameSite
 	checks = append(checks,
