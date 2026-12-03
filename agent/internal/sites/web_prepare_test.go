@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
 func init() { stageSettle = time.Millisecond }
@@ -153,7 +155,12 @@ func TestOnAnEnforcingSystemApacheMayUseItsPortsAndReachTheApplications(t *testi
 		t.Fatalf("%v\n%s", err, log.String())
 	}
 	all := strings.Join(ran, "\n")
-	for _, want := range []string{"semanage port -a -t http_port_t -p tcp 8088", "semanage port -a -t http_port_t -p tcp 8444", "setsebool -P httpd_can_network_connect on"} {
+	// Every port the private Apache listens on, whatever the numbers are: one that SELinux refuses makes the service exit at once.
+	want := []string{"setsebool -P httpd_can_network_connect on"}
+	for _, p := range []string{StageHTTP, StageHTTPS, StagePanel} {
+		want = append(want, "semanage port -a -t http_port_t -p tcp "+p)
+	}
+	for _, want := range want {
 		if !strings.Contains(all, want) {
 			t.Errorf("%q was not run:\n%s", want, all)
 		}
@@ -190,5 +197,24 @@ func TestABusyStagingPortIsNamedBeforeTheStart(t *testing.T) {
 	err := m.prepareApache(context.Background(), m.sw, theSite())
 	if err == nil || !strings.Contains(err.Error(), "port 8445") || !strings.Contains(err.Error(), "nginx") {
 		t.Fatalf("what holds the port must be named: %v", err)
+	}
+}
+
+// The private copy must stay down when it fails (a loop of restarts hides the reason and ends in "start request repeated too quickly"),
+// while the web server itself restarts on failure.
+func TestOnlyTheLiveApacheRestartsOnFailure(t *testing.T) {
+	_, m, _ := switchHost(t)
+	if !strings.Contains(stageUnitText("apache2"), "Restart=no") || strings.Contains(stageUnitText("apache2"), "on-failure") {
+		t.Errorf("the staging unit must not restart:\n%s", stageUnitText("apache2"))
+	}
+	if _, err := m.writeLive(context.Background(), theSite()); err != nil {
+		t.Fatal(err)
+	}
+	b, err := m.Env.Root.ReadFile(filepath.Join(m.Env.M.UnitDir, webserver.LiveUnit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "Restart=on-failure") || strings.Contains(string(b), "Restart=no") {
+		t.Errorf("the web server's own unit restarts on failure:\n%s", b)
 	}
 }

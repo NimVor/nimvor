@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.3] — 2026-12-03
+
+### Fixed
+- **Switching to Apache on AlmaLinux, Rocky and RHEL: SELinux was not told about every port the private Apache uses.** The SELinux step allowed 8088, 8443 and 8444 but not 8445, the private HTTPS port, so the start failed with "Permission denied: could not bind to address 127.0.0.1:8445". The step now allows every staging port, and a test checks that whatever the staging ports are, each one is allowed.
+- **The private Apache no longer restarts itself in a loop when it fails** (that hid the reason and ended in "start request repeated too quickly"). It stays down, a failure left by an earlier attempt is cleared before a new start, and the log shown with a failure is only the last minute's. The web server's own unit still restarts on failure.
+
 ## [2.15.2] — 2026-12-03
 
 The web server switch is one button that checks each step in turn, and it now works on AlmaLinux, Rocky and RHEL (found on a real AlmaLinux VPS).

@@ -157,12 +157,16 @@ func instanceConf(env *host.Env, ctx context.Context, bin string, modules []stri
 	return b.String(), nil
 }
 
+// restartPolicy is the line that decides what happens when Apache exits: the staging copy stays down (a start that fails must say so, not
+// loop), and the live unit replaces it with Restart=on-failure.
+const restartPolicy = "Restart=no\n"
+
 func stageUnitText(bin string) string {
 	return "# " + header + "\n[Unit]\nDescription=NimVor Apache staging instance (loopback only)\nAfter=network.target\n\n[Service]\nType=simple\n" +
 		"ExecStart=/usr/sbin/" + bin + " -f /etc/nimvor-apache/httpd.conf -DFOREGROUND\n" +
 		// A reload with a configuration that does not pass the test would make Apache exit: it is refused instead.
 		"ExecReload=/usr/sbin/" + bin + " -f /etc/nimvor-apache/httpd.conf -t\nExecReload=/bin/kill -USR1 $MAINPID\n" +
-		"RuntimeDirectory=nimvor-apache\nLogsDirectory=nimvor-apache\nRestart=on-failure\nNoNewPrivileges=true\nProtectSystem=full\nPrivateTmp=true\n\n[Install]\nWantedBy=multi-user.target\n"
+		"RuntimeDirectory=nimvor-apache\nLogsDirectory=nimvor-apache\n" + restartPolicy + "NoNewPrivileges=true\nProtectSystem=full\nPrivateTmp=true\n\n[Install]\nWantedBy=multi-user.target\n"
 }
 
 // StageStatus describes the staging instance.

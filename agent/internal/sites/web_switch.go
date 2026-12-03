@@ -391,7 +391,7 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 		return 0, nil, actions.Conflict(err.Error())
 	}
 	set.Write(filepath.Join(dir, "httpd.conf"), []byte(httpd), 0o644, agentfs.RootOwner)
-	unit := strings.NewReplacer("nimvor-apache/", "nimvor-apache-live/", "/etc/nimvor-apache/", dir+"/", "RuntimeDirectory=nimvor-apache", "RuntimeDirectory=nimvor-apache-live", "LogsDirectory=nimvor-apache", "LogsDirectory=nimvor-apache-live", "NimVor Apache staging instance (loopback only)", "NimVor Apache (the web server)").Replace(stageUnitText(bin))
+	unit := strings.NewReplacer("nimvor-apache/", "nimvor-apache-live/", "/etc/nimvor-apache/", dir+"/", "RuntimeDirectory=nimvor-apache", "RuntimeDirectory=nimvor-apache-live", "LogsDirectory=nimvor-apache", "LogsDirectory=nimvor-apache-live", "NimVor Apache staging instance (loopback only)", "NimVor Apache (the web server)", restartPolicy, "Restart=on-failure\n").Replace(stageUnitText(bin))
 	set.Write(filepath.Join(e.M.UnitDir, webserver.LiveUnit), []byte(unit), 0o644, agentfs.RootOwner)
 	if _, err := set.Commit(func() error { return e.ApacheTest(ctx, bin, webserver.LiveConf()) }); err != nil {
 		return 0, nil, host.FailWithValidation("The Apache configuration was not accepted. Nothing was changed.", err)

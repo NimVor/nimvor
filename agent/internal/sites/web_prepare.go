@@ -68,7 +68,8 @@ func (m *Manager) installApache(ctx context.Context, log io.Writer) (any, error)
 // apachePorts are the ports Apache listens on besides 80 and 443: the staging copy's, and the ones the websites and the panel use.
 func (m *Manager) apachePorts(_ []Spec) []int {
 	set := map[int]bool{}
-	for _, p := range []string{StageHTTP, StagePanel} {
+	// Every port the private Apache listens on: a missing one is refused by SELinux and the service exits at once.
+	for _, p := range []string{StageHTTP, StageHTTPS, StagePanel} {
 		var n int
 		fmt.Sscan(p, &n)
 		set[n] = true
@@ -125,7 +126,7 @@ func (m *Manager) confirmStageRunning(ctx context.Context) error {
 	}
 	detail := ""
 	if e.Runner.Available("journalctl") {
-		out, _ := e.Runner.Run(ctx, "journalctl", "-u", StageUnit, "-n", "15", "--no-pager", "-o", "cat")
+		out, _ := e.Runner.Run(ctx, "journalctl", "-u", StageUnit, "--since", "-1min", "-n", "8", "--no-pager", "-o", "cat")
 		detail = strings.TrimSpace(string(out))
 	}
 	if detail == "" {
@@ -190,6 +191,8 @@ func (m *Manager) prepareApache(ctx context.Context, st *stepLog, specs []Spec) 
 	if e.UnitActive(ctx, StageUnit) {
 		_ = e.Systemctl(ctx, "stop", StageUnit)
 	}
+	// A service that failed before is held back by systemd ("start request repeated too quickly") until the failure is cleared.
+	_, _ = e.Runner.Run(ctx, "systemctl", "reset-failed", "--", StageUnit)
 	if busy := m.busyStagePorts(ctx); len(busy) > 0 {
 		return fmt.Errorf("the private Apache needs a port that something else already uses: %s", strings.Join(busy, "; "))
 	}
