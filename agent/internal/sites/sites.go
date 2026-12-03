@@ -65,6 +65,8 @@ type Manager struct {
 	probeTLS  func(ctx context.Context, addr string) ProbeResult
 	// renewDryRun is the test renewal made before and after the switch (certbot renew --dry-run); tests replace it.
 	renewDryRun func(ctx context.Context) error
+	// sw numbers the steps of the switch that is running (nil outside a switch).
+	sw *stepLog
 }
 
 func (m *Manager) layout(s Spec) Layout {

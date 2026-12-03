@@ -1,0 +1,194 @@
+package sites
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func init() { stageSettle = time.Millisecond }
+
+func TestTheSwitchGoesThroughNumberedStepsInOrderAndEndsOnApache(t *testing.T) {
+	_, m, sim := switchHost(t)
+	var log bytes.Buffer
+	m.sw = &stepLog{log: &log, total: apacheSteps}
+	if err := m.preflight(context.Background(), &log); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.prepareApache(context.Background(), m.sw, theSite()); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	if err := m.runSwitchToApache(context.Background(), &log, theSite()); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	last := -1
+	for i := 1; i <= apacheSteps; i++ {
+		at := strings.Index(log.String(), "Step "+strconv.Itoa(i)+" of 10:")
+		if at < 0 || at < last {
+			t.Fatalf("step %d is missing or out of order:\n%s", i, log.String())
+		}
+		last = at
+	}
+	if sim.server() != "apache" {
+		t.Error("Apache must be the web server at the end")
+	}
+	if sim.running[StageUnit] {
+		t.Error("the private copy must not stay running")
+	}
+}
+
+func TestAPrivateApacheThatExitsAtOnceStopsTheSwitchWithItsLogAndNginxKeepsServing(t *testing.T) {
+	h, m, sim := switchHost(t)
+	inner := h.Respond
+	h.Respond = func(id string, a []string) (string, error, bool) {
+		if id == "systemctl" && len(a) >= 3 && (a[0] == "start" || a[0] == "restart") && a[2] == StageUnit {
+			sim.calls = append(sim.calls, "start "+StageUnit)
+			return "", nil, true // the process is launched and then dies: systemctl itself reports success
+		}
+		if id == "journalctl" {
+			return "(13)Permission denied: AH00072: make_sock: could not bind to address 127.0.0.1:8088", nil, true
+		}
+		return inner(id, a)
+	}
+	var log bytes.Buffer
+	m.sw = &stepLog{log: &log, total: apacheSteps}
+	err := m.prepareApache(context.Background(), m.sw, theSite())
+	if err == nil || !strings.Contains(err.Error(), "stopped right after") {
+		t.Fatalf("a server that is not running must not count as started: %v", err)
+	}
+	if !strings.Contains(err.Error(), "Nothing was changed: Nginx keeps serving") {
+		t.Errorf("the message must say nothing changed: %v", err)
+	}
+	if !strings.Contains(err.Error(), "could not bind to address 127.0.0.1:8088") {
+		t.Errorf("the service's own log must be in the message, it is what says why: %v", err)
+	}
+	if !sim.running["nginx.service"] || strings.Contains(strings.Join(sim.calls, ","), "stop nginx.service") {
+		t.Error("Nginx must not be touched")
+	}
+	if _, ok := m.readMarker(); ok {
+		t.Error("no switch was started, so there is no marker")
+	}
+}
+
+func TestADifferentAnswerStopsTheSwitchBeforeNginxIsStopped(t *testing.T) {
+	_, m, sim := switchHost(t)
+	m.probeSite = func(_ context.Context, addr, _ string) ProbeResult {
+		if strings.HasSuffix(addr, ":"+StageHTTP) {
+			return ProbeResult{Status: 403}
+		}
+		return ProbeResult{Status: 200}
+	}
+	var log bytes.Buffer
+	m.sw = &stepLog{log: &log, total: apacheSteps}
+	err := m.prepareApache(context.Background(), m.sw, theSite())
+	if err == nil || !strings.Contains(err.Error(), "answers differently") || !strings.Contains(err.Error(), "Nginx 200") {
+		t.Fatalf("the difference must be named: %v", err)
+	}
+	if strings.Contains(strings.Join(sim.calls, ","), "stop nginx.service") {
+		t.Error("Nginx must keep serving")
+	}
+}
+
+// The staging Apache's runtime folder is removed by systemd whenever the service stops, so the test before every start has to make it again
+// (seen on AlmaLinux: "DefaultRuntimeDir must be a valid directory").
+func TestApachesConfigurationTestMakesItsRuntimeFolder(t *testing.T) {
+	h, _, _ := switchHost(t)
+	m := &Manager{Env: h.Env}
+	if _, err := m.stageApply(context.Background(), theSite()); err != nil {
+		t.Fatal(err)
+	}
+	run := filepath.Join(h.Base, "run/nimvor-apache")
+	if err := os.RemoveAll(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Env.ApacheTest(context.Background(), "apache2", filepath.Join(StageDir, "httpd.conf")); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(run); err != nil || !st.IsDir() {
+		t.Error("the runtime folder must exist when Apache's test runs")
+	}
+}
+
+func TestASwitchThatCannotStartSaysWhy(t *testing.T) {
+	_, m, sim := switchHost(t)
+	sim.running["nginx.service"] = false
+	if err := m.preflight(context.Background(), io.Discard); err == nil || !strings.Contains(err.Error(), "Nginx is not running") {
+		t.Errorf("a stopped Nginx must be named: %v", err)
+	}
+	sim.running["nginx.service"] = true
+	if err := m.writeMarker(switchMarker{From: "nginx", To: "apache", Started: "2026-01-01T00:00:00Z"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.preflight(context.Background(), io.Discard); err == nil || !strings.Contains(err.Error(), "did not finish") {
+		t.Errorf("an unfinished switch must be named: %v", err)
+	}
+}
+
+// On AlmaLinux, Rocky and RHEL SELinux only lets web servers listen on its http_port_t ports (80, 443, 8008, 8009, 8443, …), so the private
+// Apache's 8088 and 8444 were refused and it exited at once (found on a real server).
+func TestOnAnEnforcingSystemApacheMayUseItsPortsAndReachTheApplications(t *testing.T) {
+	h, m, _ := switchHost(t)
+	inner := h.Respond
+	var ran []string
+	h.Respond = func(id string, a []string) (string, error, bool) {
+		switch id {
+		case "getenforce":
+			return "Enforcing\n", nil, true
+		case "getsebool":
+			return "httpd_can_network_connect --> off\n", nil, true
+		case "semanage", "setsebool":
+			ran = append(ran, id+" "+strings.Join(a, " "))
+			return "", nil, true
+		}
+		return inner(id, a)
+	}
+	var log bytes.Buffer
+	if err := m.prepareSELinux(context.Background(), &stepLog{log: &log, total: 10}, theSite()); err != nil {
+		t.Fatalf("%v\n%s", err, log.String())
+	}
+	all := strings.Join(ran, "\n")
+	for _, want := range []string{"semanage port -a -t http_port_t -p tcp 8088", "semanage port -a -t http_port_t -p tcp 8444", "setsebool -P httpd_can_network_connect on"} {
+		if !strings.Contains(all, want) {
+			t.Errorf("%q was not run:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "tcp 80\n") || strings.Contains(all, "tcp 443") {
+		t.Errorf("ports 80 and 443 are allowed already:\n%s", all)
+	}
+}
+
+// The private Apache must not use a port the panel or anything else holds: 8443 is where NimVor's own HTTPS site listens after a default
+// --public-https install, and a staging copy on it died at once (found on a real server).
+func TestThePrivateApacheNeverUsesThePanelsPorts(t *testing.T) {
+	for _, p := range []string{StageHTTP, StageHTTPS, StagePanel} {
+		if p == "8443" || p == "8090" || p == "80" || p == "443" {
+			t.Errorf("staging port %s is one NimVor or the web servers use", p)
+		}
+	}
+	if StageHTTP == StageHTTPS || StageHTTPS == StagePanel || StageHTTP == StagePanel {
+		t.Error("the staging ports must differ")
+	}
+}
+
+func TestABusyStagingPortIsNamedBeforeTheStart(t *testing.T) {
+	h, m, _ := switchHost(t)
+	inner := h.Respond
+	h.Respond = func(id string, a []string) (string, error, bool) {
+		if id == "ss" {
+			return "LISTEN 0 511 0.0.0.0:8445 0.0.0.0:* users:((\"nginx\",pid=11,fd=6))\n", nil, true
+		}
+		return inner(id, a)
+	}
+	var log bytes.Buffer
+	m.sw = &stepLog{log: &log, total: apacheSteps}
+	err := m.prepareApache(context.Background(), m.sw, theSite())
+	if err == nil || !strings.Contains(err.Error(), "port 8445") || !strings.Contains(err.Error(), "nginx") {
+		t.Fatalf("what holds the port must be named: %v", err)
+	}
+}

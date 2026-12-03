@@ -11,6 +11,7 @@ use NimVor\Http\Response;
 use NimVor\Http\Session\SessionInterface;
 use NimVor\Repositories\WebsiteRepository;
 use NimVor\Services\AuditLogger;
+use NimVor\Services\JobTracker;
 use NimVor\Services\ServerContext;
 use NimVor\Services\WebsiteService;
 use NimVor\View\View;
@@ -30,11 +31,12 @@ final class WebServerController extends Controller
         private readonly WebsiteRepository $sites,
         private readonly ServerContext $server,
         private readonly AuditLogger $audit,
+        private readonly JobTracker $jobs,
     ) {
         parent::__construct($view, $session);
     }
 
-    public function index(Request $request, ?array $preview = null, ?array $probe = null): Response
+    public function index(Request $request, ?array $preview = null): Response
     {
         $status = null;
         try {
@@ -47,15 +49,8 @@ final class WebServerController extends Controller
             $tomcat = (array) json_decode((string) json_encode($this->agent->call('tomcat.status', [], 30)), true);
         } catch (AgentException) {
         }
-        $stage = null;
-        try {
-            $stage = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_status', [], 30)), true);
-        } catch (AgentException) {
-        }
         return $this->render('server/webserver', [
             'status' => $status,
-            'stage' => $stage,
-            'probe' => $probe,
             'tomcat' => $tomcat,
             'preview' => $preview,
             'runtimes' => $this->runtimes($this->user($request)),
@@ -88,6 +83,7 @@ final class WebServerController extends Controller
 
     private const BACK = '/server/web-server#ws-tab-migration';
     private const BACK_ENGINES = '/server/web-server#ws-tab-engines';
+    private const BACK_JAVA = '/server/web-server#ws-tab-java';
 
     /** @return list<array<string, mixed>> the agent specs of the enabled websites */
     private function enabledSpecs(Request $request): array
@@ -119,53 +115,10 @@ final class WebServerController extends Controller
         }
         $this->audit->record('webserver.switch', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['to' => $to], $this->userId($request));
         if (!empty($res['job_id'])) {
+            $this->jobs->track((string) $res['job_id'], 'Switch the web server to ' . ($to === 'apache' ? 'Apache' : 'Nginx'), 'server', (string) $this->server->id(), $this->userId($request));
             $this->flashJob((string) $res['job_id']);
         }
-        return $this->redirectWithSuccess(self::BACK_ENGINES, 'Switching the web server to ' . ($to === 'apache' ? 'Apache' : 'Nginx') . '. The panel may be unreachable for a few seconds; if the new server does not answer like the old one, the old one is started again.');
-    }
-
-    /** Installs Apache (program and modules only; no Apache service is started or enabled). A background task. */
-    public function stageInstall(Request $request): Response
-    {
-        try {
-            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.apache_install', [], 60)), true);
-        } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
-        }
-        $this->audit->record('webserver.apache_install', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
-        if (!empty($res['job_id'])) {
-            $this->flashJob((string) $res['job_id']);
-            return $this->redirectWithSuccess(self::BACK, 'Installing Apache. It is not started: Nginx keeps ports 80 and 443.');
-        }
-        return $this->redirectWithSuccess(self::BACK, 'Apache is already installed.');
-    }
-
-    /** Writes the translated virtual hosts into the staging instance (validated by Apache's own test, rolled back if refused). */
-    public function stageApply(Request $request): Response
-    {
-        try {
-            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_apply', ['sites' => $this->enabledSpecs($request)], 120)), true);
-        } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
-        }
-        $this->audit->record('webserver.stage_apply', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['staged' => (int) ($res['staged'] ?? 0), 'panel' => !empty($res['panel_staged'])], $this->userId($request));
-        $unsupported = array_filter((array) ($res['panel_findings'] ?? []), static fn ($f): bool => in_array(((array) $f)['level'] ?? '', ['unsupported', 'invalid'], true));
-        return $this->redirectWithSuccess(self::BACK, (int) ($res['staged'] ?? 0) . ' website(s)' . (!empty($res['panel_staged']) ? ' and the panel\'s own site' : '') . ' staged on Apache (loopback only). Nginx still serves everything.' . ($unsupported !== [] ? ' The panel\'s site has parts that are not translated yet: see the staging card.' : ''));
-    }
-
-    public function stageControl(Request $request): Response
-    {
-        $op = (string) $request->input('op', '');
-        if (!in_array($op, ['start', 'stop', 'restart'], true)) {
-            return $this->redirectWithError(self::BACK, 'Choose start, stop or restart.');
-        }
-        try {
-            $this->agent->call('webserver.stage_control', ['op' => $op], 60);
-        } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
-        }
-        $this->audit->record('webserver.stage_' . $op, 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
-        return $this->redirectWithSuccess(self::BACK, 'The staging Apache was ' . ($op === 'stop' ? 'stopped' : ($op === 'start' ? 'started' : 'restarted')) . '.');
+        return $this->redirectWithSuccess(self::BACK_ENGINES, 'Switching the web server to ' . ($to === 'apache' ? 'Apache' : 'Nginx') . ': every step is checked in turn and the switch stops at the first one that fails. The panel may be unreachable for a few seconds at the end.');
     }
 
     /** Installs Tomcat from the distribution's packages (a job); its connectors end up on 127.0.0.1 only. */
@@ -174,14 +127,15 @@ final class WebServerController extends Controller
         try {
             $res = (array) json_decode((string) json_encode($this->agent->call('tomcat.install', [], 60)), true);
         } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
+            return $this->redirectWithFailure(self::BACK_JAVA, $e);
         }
         $this->audit->record('tomcat.install', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
         if (!empty($res['job_id'])) {
+            $this->jobs->track((string) $res['job_id'], 'Install Tomcat', 'server', (string) $this->server->id(), $this->userId($request));
             $this->flashJob((string) $res['job_id']);
-            return $this->redirectWithSuccess(self::BACK, 'Installing Tomcat. Its connectors will listen on 127.0.0.1 only.');
+            return $this->redirectWithSuccess(self::BACK_JAVA, 'Installing Tomcat. Its connectors will listen on 127.0.0.1 only.');
         }
-        return $this->redirectWithSuccess(self::BACK, 'Tomcat is already installed.');
+        return $this->redirectWithSuccess(self::BACK_JAVA, 'Tomcat is already installed.');
     }
 
     /** Makes Tomcat's connectors listen on 127.0.0.1 only (server.xml is changed in one validated step and Tomcat restarted). */
@@ -190,38 +144,10 @@ final class WebServerController extends Controller
         try {
             $res = (array) json_decode((string) json_encode($this->agent->call('tomcat.restrict_to_loopback', [], 90)), true);
         } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
+            return $this->redirectWithFailure(self::BACK_JAVA, $e);
         }
         $this->audit->record('tomcat.restrict_to_loopback', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['changed' => !empty($res['changed'])], $this->userId($request));
-        return $this->redirectWithSuccess(self::BACK, !empty($res['changed']) ? 'Tomcat now listens on 127.0.0.1 only.' : 'Tomcat already listened on 127.0.0.1 only.');
-    }
-
-    public function stageRemove(Request $request): Response
-    {
-        try {
-            $this->agent->call('webserver.stage_remove', [], 60);
-        } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
-        }
-        $this->audit->record('webserver.stage_remove', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, [], $this->userId($request));
-        return $this->redirectWithSuccess(self::BACK, 'The Apache staging configuration was removed.');
-    }
-
-    /** Requests every staged website from Apache (staging) and from Nginx, both on the loopback address, and compares the answers. */
-    public function stageProbe(Request $request): Response
-    {
-        try {
-            $st = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_status', [], 30)), true);
-            $domains = array_values(array_map('strval', (array) ($st['sites'] ?? [])));
-            $panel = !empty($st['panel_staged']);
-            if ($domains === [] && !$panel) {
-                return $this->redirectWithError(self::BACK, 'Nothing is staged yet. Stage the websites first.');
-            }
-            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.stage_probe', ['domains' => $domains, 'panel' => $panel], 120)), true);
-        } catch (AgentException $e) {
-            return $this->redirectWithFailure(self::BACK, $e);
-        }
-        return $this->index($request, null, ['results' => array_map(static fn ($r): array => (array) $r, (array) ($res['results'] ?? [])), 'panel' => isset($res['panel']) ? (array) $res['panel'] : null]);
+        return $this->redirectWithSuccess(self::BACK_JAVA, !empty($res['changed']) ? 'Tomcat now listens on 127.0.0.1 only.' : 'Tomcat already listened on 127.0.0.1 only.');
     }
 
     /**

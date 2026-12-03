@@ -461,7 +461,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	sort.Strings(domains)
 	ports := webPorts(specs)
 
-	fmt.Fprintln(log, "Checking that the web server may be switched.")
+	m.step(log, "Check that the web server may be switched")
 	if webserver.Active(e).ID() != "nginx" {
 		return actions.Conflict("Apache is already the web server.")
 	}
@@ -482,7 +482,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 		return actions.Conflict("The web server cannot be switched yet: " + strings.Join(names, "; "))
 	}
 
-	fmt.Fprintln(log, "Writing and testing the Apache configuration (Nginx keeps serving).")
+	m.step(log, "Write the live Apache configuration, test it and note what Nginx answers (Nginx keeps serving)")
 	panelPort, err := m.writeLive(ctx, specs)
 	if err != nil {
 		return err
@@ -494,7 +494,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	// Does certificate renewal work today? Only if it does is a failure afterwards the switch's doing.
 	renewedBefore := m.renewalWorks(ctx, log)
 
-	fmt.Fprintln(log, "Archiving Nginx's configuration.")
+	m.step(log, "Archive Nginx's configuration")
 	archive, err := m.nginxArchive()
 	if err != nil {
 		return actions.Failed("Nginx's configuration could not be archived, so nothing was changed.", err.Error())
@@ -524,7 +524,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 		m.clearMarker()
 	}()
 
-	fmt.Fprintln(log, "Stopping Nginx and starting Apache.")
+	m.step(log, "Stop Nginx and start Apache")
 	if err := e.Systemctl(ctx, "stop", e.M.NginxUnit); err != nil {
 		return fmt.Errorf("Nginx did not stop: %w", err)
 	}
@@ -538,7 +538,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 		return fmt.Errorf("Apache does not own the web ports after starting")
 	}
 
-	fmt.Fprintln(log, "Asking Apache the same questions.")
+	m.step(log, "Ask Apache the same questions and compare")
 	afterSites, afterPanel := m.probeAll(ctx, log, "Apache", specs, panelPort)
 	var diff []string
 	for _, d := range domains {
@@ -589,6 +589,7 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	if webserver.Active(e).ID() != "apache" {
 		return actions.Conflict("Nginx is already the web server.")
 	}
+	m.step(log, "Check Nginx's configuration and bring it up to date with the websites")
 	if err := e.NginxTest(ctx); err != nil {
 		return host.FailWithValidation("Nginx's configuration is not valid, so it was not started. Fix it first.", err)
 	}
@@ -605,8 +606,9 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	if err := e.NginxTest(ctx); err != nil {
 		return host.FailWithValidation("Nginx's configuration is not valid after bringing it up to date, so it was not started.", err)
 	}
+	m.step(log, "Note what Apache answers for every website and the panel")
 	baseSites, basePanel := m.probeAll(ctx, log, "Apache", specs, panelPort)
-	fmt.Fprintln(log, "Stopping Apache and starting Nginx.")
+	m.step(log, "Stop Apache and start Nginx")
 	if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
 		return fmt.Errorf("Apache did not stop: %w", err)
 	}
@@ -631,6 +633,7 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	if !m.waitOwner(ctx, "nginx", ports) {
 		return fmt.Errorf("Nginx does not own the web ports after starting")
 	}
+	m.step(log, "Ask Nginx the same questions and compare")
 	afterSites, afterPanel := m.probeAll(ctx, log, "Nginx", specs, panelPort)
 	var diff []string
 	for _, d := range domains {
@@ -706,25 +709,25 @@ func (m *Manager) registerSwitch(r *actions.Registry) {
 		if len(in.Sites) > stageMaxSites {
 			return nil, actions.InvalidParams("at most 500 websites")
 		}
-		if in.To == "apache" {
-			if ok, checks := m.gate(); !ok {
-				var names []string
-				for _, c := range checks {
-					if !c.Met {
-						names = append(names, c.Name)
-					}
-				}
-				return nil, actions.Conflict("The web server cannot be switched yet: " + strings.Join(names, "; "))
-			}
-		}
 		j := e.Jobs.Start("webserver.switch", "server:webserver", func(jctx context.Context, log io.Writer) (any, error) {
 			var err error
 			if in.To == "apache" {
-				err = m.runSwitchToApache(jctx, log, in.Sites)
+				m.sw = &stepLog{log: log, total: apacheSteps}
+				defer func() { m.sw = nil }()
+				// Every step before the cut-over, one by one; the first one that fails stops the switch with Nginx untouched.
+				if err = m.preflight(jctx, log); err == nil {
+					err = m.prepareApache(jctx, m.sw, in.Sites)
+				}
+				if err == nil {
+					err = m.runSwitchToApache(jctx, log, in.Sites)
+				}
 			} else {
+				m.sw = &stepLog{log: log, total: nginxSteps}
+				defer func() { m.sw = nil }()
 				err = m.runSwitchToNginx(jctx, log, in.Sites)
 			}
 			if err != nil {
+				fmt.Fprintf(log, "\n✗ Stopped: %v\n", err)
 				return nil, err
 			}
 			return map[string]any{"active": in.To}, nil

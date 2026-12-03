@@ -1527,10 +1527,16 @@ website configuration for**; installations and websites work exactly as before. 
   proxies, protection and real-IP carried over; the Nginx configuration backed up; automatic rollback), and a table of what each
   engine does with each feature: native, translated, not translated yet, not integrated or not available. The evidence behind
   the checklist is saved by *Stage* and *Compare with Nginx*. Several conditions are not built yet, so switching stays unavailable.
-- **Switching the web server.** Apache becomes the web server through *Switch to Apache* on the Engines tab, which is offered only when
-  every condition of the checklist is met (today that is not the case: certificate renewal, the host-name site and the way changes made
-  after the switch reach Apache are still open, and a website that uses a setting without an Apache translation blocks it). The switch
-  runs as a background task: it writes and tests NimVor's own Apache instance (`/etc/nimvor-apache-live`, service
+- **Switching the web server.** The Engines tab has one button: *Switch to Apache* while Nginx serves, *Switch to Nginx* while Apache does.
+  Nothing is installed, staged or compared by hand: the switch is one background task that goes through numbered steps (`Step n of 10`
+  in the job log, each with ✓ or the reason it stopped) and **stops at the first step that fails**. Steps 1 to 8 leave the web server as it
+  was: install Apache if missing; prepare SELinux on the RHEL family (`semanage port -a -t http_port_t` for the ports Apache uses and
+  `httpd_can_network_connect`); write every website and the panel for a private Apache on `127.0.0.1` (staging ports 8088, 8445 and 8444 for
+  the panel's site) and test it; start it and check it **keeps running** (when it exits at once the job shows the service's own log, and
+  anything else holding a staging port is named); compare what it and Nginx answer; check the remaining conditions (certificate renewal,
+  the host-name site, the way later changes reach Apache, the backup); write the live instance; archive Nginx. Steps 9 and 10 are the cut-over.
+  The task writes and tests NimVor's own Apache instance
+ (`/etc/nimvor-apache-live`, service
   `nimvor-apache.service`, on the real ports; nothing of the distribution's Apache configuration is used and its service stays off)
   while Nginx keeps serving; asks Nginx what every website and the panel answer; archives all of `/etc/nginx` under
   `<state>/webserver-switch/`; writes a marker; stops Nginx, starts Apache and waits until it owns the ports; asks the same questions
@@ -1566,11 +1572,11 @@ website configuration for**; installations and websites work exactly as before. 
     *detect only*; the counters are kept in `/var/lib/nimvor-apache-live/modsec-data`.
   - The same on both (checked): the home page, dot files and settings files (403), a path below a static file (served by the front
     controller), a body over the upload limit (413), ModSecurity blocks, traffic limits and country restrictions.
-- **Apache staging instance:** a private Apache of NimVor's own for checking the translation for real. *Install Apache* installs the
+- **Apache staging instance:** a private Apache of NimVor's own for checking the translation for real. The switch installs the
   program and its modules only (`apache2-bin` on Debian and Ubuntu, `httpd`, `mod_ssl` and `mod_http2` on AlmaLinux and Rocky), starts
-  nothing and switches off any Apache service of the distribution, so it cannot take port 80 or 443. *Stage the websites* writes each
+  nothing and switches off any Apache service of the distribution, so it cannot take port 80 or 443. Staging writes each
   enabled website's virtual host to `/etc/nimvor-apache/sites/`, tests it with Apache's own configuration test and puts the previous
-  files back if it is refused. *Start* runs `nimvor-apache-stage.service`, which listens on `127.0.0.1:8088` and `127.0.0.1:8443`
+  files back if it is refused. *Start* runs `nimvor-apache-stage.service`, which listens on `127.0.0.1:8088` and `127.0.0.1:8445`
   only. NimVor's own HTTPS site (the panel, `nimvor-panel.conf`) is staged too, on `127.0.0.1:8444`: TLS with the same certificate, the panel and the web terminal WebSocket forwarded as Nginx does, and the visitor's own `X-Forwarded-For` header removed before proxying, because the panel trusts the proxy's. The database-tools and radio-stream snippets are staged in Apache form under `/etc/nimvor-apache/panel.d/` and included by the staged panel site (only the front PHP files of a tool run, every other `.php` answers 404, dot files and settings are refused; each `/radio/<token>` is forwarded to its loopback port unbuffered). The real visitor address behind Cloudflare is staged globally as `realip.conf` (`mod_remoteip`, trusting the header only from the listed networks). Webmail and the mail names are staged beside them as `nimvor-ext-*.conf`. Any directive the translation does not know is reported, never dropped. *Compare with Nginx* requests each website's home page from both servers on the loopback address (no redirects followed) and
   shows where the status codes differ. *Remove staging* stops it and deletes its files. Nginx serves every website throughout; none of
   your websites' configuration is touched. Agent actions: `webserver.apache_install`, `webserver.stage_status`, `webserver.stage_apply`,

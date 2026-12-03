@@ -57,7 +57,7 @@ func (s *simSystem) respond(id string, args []string) (string, error, bool) {
 			verb, unit := args[0], args[2]
 			s.calls = append(s.calls, verb+" "+unit)
 			switch verb {
-			case "start":
+			case "start", "restart":
 				if s.failStart[unit] {
 					return "Job failed", errors.New("exit 1"), true
 				}
@@ -304,6 +304,7 @@ func TestASwitchThatWasInterruptedIsUndoneWhenTheAgentStarts(t *testing.T) {
 	}
 }
 
+// (The checklist is checked after the preparation steps, inside the job; the preparation has its own tests.)
 func TestTheSwitchRefusesBeforeTouchingNginxWhenTheChecklistIsNotMet(t *testing.T) {
 	h, m, sim := switchHost(t)
 	m.switchGate = func() (bool, []webserver.Check) {
@@ -315,10 +316,6 @@ func TestTheSwitchRefusesBeforeTouchingNginxWhenTheChecklistIsNotMet(t *testing.
 	}
 	if strings.Contains(strings.Join(sim.calls, ","), "stop nginx.service") || h.Exists("etc/nimvor-apache-live/httpd.conf") {
 		t.Error("nothing may have changed")
-	}
-	// The same gate guards the action itself.
-	if _, err := call(t, m.registryForTest(h), "webserver.switch", map[string]any{"to": "apache", "sites": theSite()}); err == nil {
-		t.Error("the action must refuse too")
 	}
 }
 

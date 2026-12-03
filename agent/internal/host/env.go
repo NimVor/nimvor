@@ -312,11 +312,30 @@ func (e *Env) NginxTest(ctx context.Context) error {
 // ApacheTest runs the Apache configuration test ("apache2 -t -f file") on a configuration of NimVor's own and returns a
 // ValidationError on failure.
 func (e *Env) ApacheTest(ctx context.Context, bin, file string) error {
+	e.ensureApacheRuntimeDir(file)
 	out, err := e.Runner.Run(ctx, bin, "-t", "-f", file)
 	if err != nil {
 		return &changeset.ValidationError{Step: bin + " -t", Output: Output(out), Err: err}
 	}
 	return nil
+}
+
+// ensureApacheRuntimeDir makes the runtime folder NimVor's own Apache configuration names. Apache's configuration test fails with
+// "DefaultRuntimeDir must be a valid directory" when it is missing, and systemd removes it (RuntimeDirectory=) every time the
+// service stops, so a test made while the service is stopped, as before every start, needs it created again.
+func (e *Env) ensureApacheRuntimeDir(file string) {
+	b, err := e.Root.ReadFile(file)
+	if err != nil {
+		return
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		f := strings.Fields(l)
+		if len(f) == 2 && f[0] == "DefaultRuntimeDir" && strings.HasPrefix(f[1], "/run/nimvor-apache") && !strings.Contains(f[1], "..") {
+			if p, err := e.Root.Path(f[1]); err == nil {
+				_ = os.MkdirAll(p, 0o755)
+			}
+		}
+	}
 }
 
 // FPMTest validates the PHP-FPM configuration of version v.

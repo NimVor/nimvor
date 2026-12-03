@@ -8,16 +8,12 @@
  * @var array<string, mixed>|null $status
  * @var array<string, mixed>|null $tomcat
  * @var array{sites: list<array<string, mixed>>}|null $preview the Apache preview just asked for
- * @var array<string, mixed>|null $stage the Apache staging instance
- * @var array{results: list<array<string, mixed>>}|null $probe the comparison just asked for
  * @var list<array{domain: string, kind: string, runtime: string, detail: string}> $runtimes
  */
 $status = is_array($status ?? null) ? $status : null;
 $tomcat = is_array($tomcat ?? null) ? $tomcat : null;
 $preview = is_array($preview ?? null) ? $preview : null;
-$stage = is_array($stage ?? null) ? $stage : null;
-$probe = is_array($probe ?? null) ? $probe : null;
-$migrationOpen = $preview !== null || $probe !== null;
+$migrationOpen = $preview !== null;
 $canManage = $this->can(\NimVor\Security\Permissions::SERVER_MANAGE);
 $levels = ['invalid' => ['danger', 'Invalid'], 'unsupported' => ['danger', 'Not translated'], 'changed' => ['warning', 'Changed'], 'review' => ['info', 'Review']];
 $engines = [];
@@ -105,6 +101,39 @@ $owner = static function (int $port) use ($listeners): ?array {
 </div>
 
 <div class="tab-pane fade" id="ws-tab-engines" role="tabpanel">
+    <?php $toApache = $activeId !== 'apache'; ?>
+    <div class="card mb-3"><div class="card-header fw-semibold"><?= $toApache ? 'Switch the web server to Apache' : 'Switch the web server back to Nginx' ?></div>
+    <div class="card-body">
+        <p class="small text-body-secondary mb-2"><?= $toApache
+            ? 'One button does everything, one step at a time, and stops at the first step that fails. Nginx keeps serving until the very last steps.'
+            : 'Nginx is still installed with its configuration. One button brings it up to date with the websites, stops Apache, starts Nginx and checks that it answers like Apache did; if it does not, Apache is started again.' ?></p>
+        <ol class="small mb-3">
+        <?php if ($toApache): ?>
+            <li>Install Apache if it is missing (its program and modules only; no Apache service takes port 80 or 443)</li>
+            <li>Prepare SELinux on AlmaLinux, Rocky Linux and RHEL (the ports Apache uses, and its access to the panel and applications)</li>
+            <li>Write every website and the panel for Apache and test the result, on a private copy on 127.0.0.1</li>
+            <li>Start that private copy and check that it keeps running</li>
+            <li>Ask Apache and Nginx the same questions about every website and the panel, and compare</li>
+            <li>Check that nothing else blocks the switch (certificate renewal, host-name site, the backup)</li>
+            <li>Write the live Apache configuration, test it and note what Nginx answers</li>
+            <li>Archive Nginx's configuration, stop Nginx and start Apache</li>
+            <li>Ask Apache the same questions: if any answer differs, Nginx is started again</li>
+        <?php else: ?>
+            <li>Check Nginx's configuration and bring it up to date with the websites</li>
+            <li>Note what Apache answers for every website and the panel</li>
+            <li>Stop Apache and start Nginx</li>
+            <li>Ask Nginx the same questions: if any answer differs, Apache is started again</li>
+        <?php endif; ?>
+        </ol>
+        <?php if ($canManage): ?>
+            <form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-confirm="<?= $toApache ? 'Switch the web server to Apache? Each step is checked in turn and Nginx is only stopped at the end; if anything fails, Nginx keeps serving.' : 'Switch the web server back to Nginx? The panel may be unreachable for a few seconds.' ?>">
+                <?= $this->csrfField() ?><input type="hidden" name="to" value="<?= $toApache ? 'apache' : 'nginx' ?>">
+                <button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span><i class="bi bi-arrow-left-right me-1"></i><?= $toApache ? 'Switch to Apache' : 'Switch to Nginx' ?></button>
+            </form>
+        <?php else: ?>
+            <span class="small text-body-secondary">Only an administrator can switch the web server.</span>
+        <?php endif; ?>
+    </div></div>
     <div class="row g-3">
     <?php foreach ($engines as $id => $e): ?>
         <div class="col-md-4"><div class="card h-100"><div class="card-body">
@@ -125,28 +154,8 @@ $owner = static function (int $port) use ($listeners): ?array {
         </div></div></div>
     <?php endforeach; ?>
     </div>
-    <?php $readiness = (array) ($status['readiness'] ?? []); $caps = (array) ($status['capabilities'] ?? []);
+    <?php $caps = (array) ($status['capabilities'] ?? []);
     $sup = ['native' => ['success', 'Native'], 'translated' => ['success', 'Translated'], 'not_translated' => ['warning', 'Not translated yet'], 'not_integrated' => ['secondary', 'Not integrated'], 'not_available' => ['secondary', 'Not available']]; ?>
-    <?php if ($readiness !== []): $metN = count(array_filter($readiness, static fn ($c): bool => !empty(((array) $c)['met']))); ?>
-    <div class="card mt-3"><div class="card-header fw-semibold">Before the web server can be switched: <?= $metN ?> of <?= count($readiness) ?> conditions met</div>
-    <ul class="list-group list-group-flush">
-        <?php foreach ($readiness as $c): $c = (array) $c; ?>
-            <li class="list-group-item small"><i class="bi bi-<?= !empty($c['met']) ? 'check-circle-fill text-success' : 'circle text-body-secondary' ?> me-2"></i><?= e((string) $c['name']) ?><?php if (($c['detail'] ?? '') !== ''): ?> <span class="text-body-secondary">— <?= e((string) $c['detail']) ?></span><?php endif; ?></li>
-        <?php endforeach; ?>
-    </ul>
-    <div class="card-footer">
-        <?php $gate = !empty($status['switch_available']); ?>
-        <?php if ($activeId === 'apache'): ?>
-            <p class="small text-body-secondary mb-2">Apache is the web server. Nginx is still installed with its configuration, and you can go back to it: it is started, checked against Apache's answers, and Apache is started again if anything differs.</p>
-            <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-confirm="Go back to Nginx? The panel may be unreachable for a few seconds."><?= $this->csrfField() ?><input type="hidden" name="to" value="nginx"><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-arrow-counterclockwise me-1"></i>Go back to Nginx</button></form><?php endif; ?>
-        <?php elseif ($gate): ?>
-            <p class="small text-body-secondary mb-2">Every condition is met. The switch writes and tests Apache's configuration while Nginx serves, archives Nginx's configuration, stops Nginx, starts Apache, asks it the same questions about every website and the panel, and starts Nginx again if any answer differs or anything fails. The panel may be unreachable for a few seconds.</p>
-            <?php if ($canManage): ?><form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-confirm="Switch the web server to Apache? Nginx is stopped for a moment and started again if Apache does not answer like Nginx."><?= $this->csrfField() ?><input type="hidden" name="to" value="apache"><button class="btn btn-warning btn-sm" type="submit"><i class="bi bi-arrow-left-right me-1"></i>Switch to Apache</button></form><?php endif; ?>
-        <?php else: ?>
-            <span class="small text-body-secondary">Switching stays unavailable until every condition is met. Nginx keeps serving everything.</span>
-        <?php endif; ?>
-    </div></div>
-    <?php endif; ?>
     <?php if ($caps !== []): ?>
     <div class="card mt-3"><div class="card-header fw-semibold">What each engine does with each feature</div>
     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
@@ -178,62 +187,6 @@ $owner = static function (int $port) use ($listeners): ?array {
 
 <div class="tab-pane fade <?= $migrationOpen ? 'show active' : '' ?>" id="ws-tab-migration" role="tabpanel">
     <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>This shows what each website's configuration would look like on <strong>Apache HTTP Server</strong> (Event MPM, PHP through PHP-FPM with <code>proxy_fcgi</code>) and which Nginx settings cannot be carried over. The preview itself only renders text: nothing is written, installed or switched, and your websites keep running on Nginx. The staging instance below checks the translation on this server, and the switch is on the Engines tab.</div>
-    <div class="card mb-3"><div class="card-header fw-semibold">Apache staging instance</div><div class="card-body">
-        <?php if ($stage === null): ?>
-            <p class="small text-body-secondary mb-0">The staging state is not available: the agent did not answer, or it is older than this page expects.</p>
-        <?php else: ?>
-            <p class="small text-body-secondary">A private Apache of NimVor's own that serves the translated websites on <code><?= e((string) $stage['address']) ?>:<?= e((string) $stage['http_port']) ?></code> and <code><?= e((string) $stage['address']) ?>:<?= e((string) $stage['https_port']) ?></code> only, so you can check them for real. It never uses port 80 or 443, is not reachable from outside, and does not replace Apache's own service. Nginx keeps serving every website.</p>
-            <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-                <span class="badge <?= !empty($stage['apache_installed']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['apache_installed']) ? 'Apache installed' : 'Apache not installed' ?></span>
-                <span class="badge <?= !empty($stage['staged']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['staged']) ? count((array) $stage['sites']) . ' website(s) staged' : 'Nothing staged' ?></span>
-                <span class="badge <?= !empty($stage['panel_staged']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['panel_staged']) ? 'Panel site staged' : 'Panel site not staged' ?></span>
-                <span class="badge <?= !empty($stage['running']) ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= !empty($stage['running']) ? 'Staging Apache running' : 'Staging Apache stopped' ?></span>
-            </div>
-            <?php if ($canManage): ?>
-            <div class="d-flex flex-wrap gap-2">
-                <?php if (empty($stage['apache_installed'])): ?>
-                    <form method="post" action="<?= e($this->url('server.webserver.install')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-download me-1"></i>Install Apache (<?= e(implode(', ', array_map('strval', (array) $stage['packages']))) ?>)</button></form>
-                <?php else: ?>
-                    <form method="post" action="<?= e($this->url('server.webserver.stage')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-box-arrow-in-down me-1"></i><?= !empty($stage['staged']) ? 'Stage the websites again' : 'Stage the websites' ?></button></form>
-                    <?php if (!empty($stage['staged'])): ?>
-                        <?php if (empty($stage['running'])): ?>
-                            <form method="post" action="<?= e($this->url('server.webserver.control')) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="op" value="start"><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-play-fill me-1"></i>Start</button></form>
-                        <?php else: ?>
-                            <form method="post" action="<?= e($this->url('server.webserver.control')) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="op" value="stop"><button class="btn btn-outline-secondary btn-sm" type="submit"><i class="bi bi-stop-fill me-1"></i>Stop</button></form>
-                            <form method="post" action="<?= e($this->url('server.webserver.probe')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-outline-primary btn-sm" type="submit"><i class="bi bi-check2-circle me-1"></i>Compare with Nginx</button></form>
-                        <?php endif; ?>
-                        <form method="post" action="<?= e($this->url('server.webserver.remove')) ?>" data-nim-busy data-nim-confirm="Stop the staging Apache and remove its configuration? Nginx and your websites are not touched."><?= $this->csrfField() ?><button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash me-1"></i>Remove staging</button></form>
-                    <?php endif; ?>
-                <?php endif; ?>
-            </div>
-            <?php endif; ?>
-        <?php endif; ?>
-    </div></div>
-    <?php if ($probe !== null): $rows = (array) $probe['results']; $all = array_merge($rows, !empty($probe['panel']) ? [(array) $probe['panel']] : []); $same = count(array_filter($all, static fn ($r): bool => !empty($r['same']))); ?>
-        <div class="card mb-3"><div class="card-header fw-semibold">Apache (staging) against Nginx: <?= $same ?> of <?= count($all) ?> answer the same</div>
-        <div class="table-responsive"><table class="table table-sm align-middle mb-0">
-            <thead><tr><th>Website</th><th>Nginx</th><th>Apache</th><th></th></tr></thead>
-            <tbody>
-            <?php if (!empty($probe['panel'])): $pp = (array) $probe['panel']; $png = (array) $pp['nginx']; $pap = (array) $pp['apache']; ?>
-                <tr>
-                    <td><strong>NimVor panel</strong> <span class="text-body-secondary small">(HTTPS)</span></td>
-                    <td><?= ($png['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $png['error']) . '</span>' : (int) $png['status'] . (($png['location'] ?? '') !== '' ? ' <span class="small text-body-secondary">→ ' . e((string) $png['location']) . '</span>' : '') ?></td>
-                    <td><?= ($pap['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $pap['error']) . '</span>' : (int) $pap['status'] . (($pap['location'] ?? '') !== '' ? ' <span class="small text-body-secondary">→ ' . e((string) $pap['location']) . '</span>' : '') ?></td>
-                    <td><?= !empty($pp['same']) ? '<span class="badge text-bg-success">Same</span>' : '<span class="badge text-bg-warning">Differs</span>' ?></td>
-                </tr>
-            <?php endif; ?>
-            <?php foreach ($rows as $r): $ng = (array) $r['nginx']; $ap = (array) $r['apache']; ?>
-                <tr>
-                    <td><?= e((string) $r['domain']) ?></td>
-                    <td><?= ($ng['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $ng['error']) . '</span>' : (int) $ng['status'] ?></td>
-                    <td><?= ($ap['error'] ?? '') !== '' ? '<span class="text-body-secondary">' . e((string) $ap['error']) . '</span>' : (int) $ap['status'] ?></td>
-                    <td><?= !empty($r['same']) ? '<span class="badge text-bg-success">Same</span>' : '<span class="badge text-bg-warning">Differs</span>' ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table></div>
-        <div class="card-footer small text-body-secondary">Each website's home page is requested over HTTP on the loopback address, without following redirects, so a website that forces HTTPS answers with its redirect on both. A difference is a reason to look, not proof of a fault.</div></div>
-    <?php endif; ?>
     <?php if ($canManage): ?>
         <form method="post" action="<?= e($this->url('server.webserver.preview')) ?>" data-nim-busy class="mb-3"><?= $this->csrfField() ?><button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-eye me-1"></i><?= $preview === null ? 'Preview the Apache translation' : 'Preview again' ?></button></form>
     <?php endif; ?>

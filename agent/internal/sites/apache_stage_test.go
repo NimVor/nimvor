@@ -58,7 +58,7 @@ func TestStagingListensOnTheLoopbackOnlyNeverOn80Or443(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf := h.Read("etc/nimvor-apache/httpd.conf")
-	for _, want := range []string{"Listen 127.0.0.1:8088", "Listen 127.0.0.1:8443", "LoadModule proxy_fcgi_module", "LoadModule ssl_module", "IncludeOptional /etc/nimvor-apache/sites/*.conf", "<Directory />\n    AllowOverride None\n    Require all denied"} {
+	for _, want := range []string{"Listen 127.0.0.1:8088", "Listen 127.0.0.1:8445", "LoadModule proxy_fcgi_module", "LoadModule ssl_module", "IncludeOptional /etc/nimvor-apache/sites/*.conf", "<Directory />\n    AllowOverride None\n    Require all denied"} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("httpd.conf lacks %q:\n%s", want, conf)
 		}
@@ -69,7 +69,7 @@ func TestStagingListensOnTheLoopbackOnlyNeverOn80Or443(t *testing.T) {
 		}
 	}
 	site := h.Read("etc/nimvor-apache/sites/nimvor-new.test.conf")
-	if !strings.Contains(site, "<VirtualHost 127.0.0.1:8088>") || !strings.Contains(site, "<VirtualHost 127.0.0.1:8443>") || strings.Contains(site, ":80>") || strings.Contains(site, ":443>") {
+	if !strings.Contains(site, "<VirtualHost 127.0.0.1:8088>") || !strings.Contains(site, "<VirtualHost 127.0.0.1:8445>") || strings.Contains(site, ":80>") || strings.Contains(site, ":443>") {
 		t.Errorf("the virtual hosts must be on the staging ports:\n%s", site)
 	}
 	unit := h.Read("etc/systemd/system/nimvor-apache-stage.service")
@@ -92,7 +92,7 @@ func TestAnHTTPOnlyStageLoadsNoSSLAndUsesNoSSLDirective(t *testing.T) {
 		t.Fatal(err)
 	}
 	conf := h.Read("etc/nimvor-apache/httpd.conf")
-	if strings.Contains(conf, "ssl_module") || strings.Contains(conf, "SSL") || strings.Contains(conf, ":8443") {
+	if strings.Contains(conf, "ssl_module") || strings.Contains(conf, "SSL") || strings.Contains(conf, ":8445") {
 		t.Errorf("without HTTPS the instance must not load or configure SSL (Apache rejects SSL directives without the module):\n%s", conf)
 	}
 }

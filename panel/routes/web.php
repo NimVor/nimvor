@@ -519,11 +519,6 @@ return static function (Router $r): void {
     $r->post('/apps-manager/app', [\NimVor\Http\Controllers\AppManagerController::class, 'app'], ['name' => 'apps.manager.app', 'permission' => P::SETTINGS_MANAGE]);
     $r->get('/server/web-server', [\NimVor\Http\Controllers\WebServerController::class, 'index'], ['name' => 'server.webserver', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/web-server/preview', [\NimVor\Http\Controllers\WebServerController::class, 'preview'], ['name' => 'server.webserver.preview', 'permission' => P::SERVER_MANAGE]);
-    $r->post('/server/web-server/apache/install', [\NimVor\Http\Controllers\WebServerController::class, 'stageInstall'], ['name' => 'server.webserver.install', 'permission' => P::SERVER_MANAGE]);
-    $r->post('/server/web-server/apache/stage', [\NimVor\Http\Controllers\WebServerController::class, 'stageApply'], ['name' => 'server.webserver.stage', 'permission' => P::SERVER_MANAGE]);
-    $r->post('/server/web-server/apache/control', [\NimVor\Http\Controllers\WebServerController::class, 'stageControl'], ['name' => 'server.webserver.control', 'permission' => P::SERVER_MANAGE]);
-    $r->post('/server/web-server/apache/remove', [\NimVor\Http\Controllers\WebServerController::class, 'stageRemove'], ['name' => 'server.webserver.remove', 'permission' => P::SERVER_MANAGE]);
-    $r->post('/server/web-server/apache/probe', [\NimVor\Http\Controllers\WebServerController::class, 'stageProbe'], ['name' => 'server.webserver.probe', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/switch', [\NimVor\Http\Controllers\WebServerController::class, 'switchEngine'], ['name' => 'server.webserver.switch', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/tomcat/install', [\NimVor\Http\Controllers\WebServerController::class, 'tomcatInstall'], ['name' => 'server.webserver.tomcat.install', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/tomcat/restrict', [\NimVor\Http\Controllers\WebServerController::class, 'tomcatRestrict'], ['name' => 'server.webserver.tomcat.restrict', 'permission' => P::SERVER_MANAGE]);

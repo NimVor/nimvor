@@ -6,7 +6,19 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.2] — 2026-12-03
+
+The web server switch is one button that checks each step in turn, and it now works on AlmaLinux, Rocky and RHEL (found on a real AlmaLinux VPS).
+
+### Changed
+- **One button switches the web server, one checked step at a time.** The Engines tab now has only *Switch to Apache* (or *Switch to Nginx*). The switch runs every step itself and shows `Step n of 10` in its log: install Apache, prepare SELinux, write and test every website and the panel on a private copy, start it and check it keeps running, compare it with Nginx, check the remaining conditions, write the live configuration, archive Nginx, cut over, verify. It stops at the first step that fails, with the reason, and Nginx keeps serving until the cut-over. The manual Install, Stage, Start, Compare and Remove staging buttons are gone.
+
 ### Fixed
+- **Switching to Apache on AlmaLinux, Rocky and RHEL.** SELinux only lets web servers listen on its `http_port_t` ports, so the private Apache on 8088 and 8444 was refused and exited at once while the panel still said "started". The switch now allows those ports and `httpd_can_network_connect`.
+- **Starting the private Apache after it was stopped failed with "DefaultRuntimeDir must be a valid directory".** systemd removes the service's runtime folder whenever it stops; Apache's configuration test now creates it.
+- **The private Apache no longer collides with the panel's port.** Its HTTPS test port was 8443, where NimVor's own HTTPS site listens after a default `--public-https` install, so any server with an HTTPS website failed the start. It uses 8445, and anything else on a staging port is named before the start.
+- **"Started" now means still running.** A start is reported only if the service is still up a moment later; otherwise its log is shown.
+- **The progress window no longer says "Job not found"** for the web server switch, the Apache install and the Tomcat install: the panel did not register those jobs.
 - **`sudo nimvor …` works on AlmaLinux, Rocky and RHEL.** The installer put the command in `/usr/local/bin`, which `sudo` does not search on the RHEL family (`secure_path`), so `sudo nimvor update` said "command not found". The installer now also links it from `/usr/bin` (never over a file that is not its own link), and the uninstaller removes the link.
 
 ## [2.15.1] — 2026-12-03

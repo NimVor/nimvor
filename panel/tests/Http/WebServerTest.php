@@ -221,135 +221,50 @@ final class WebServerTest extends HttpTestCase
         self::assertSame(0, $this->calls('sites.apply'));
     }
 
-    public function testTheStagingCardSaysItIsLoopbackOnlyAndNeverOnTheWebPorts(): void
+    public function testThereIsOnlyOneSwitchButtonAndNoManualStagingControls(): void
     {
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('Apache staging instance', $page);
-        self::assertStringContainsString('127.0.0.1:8088', $page);
-        self::assertStringContainsString('It never uses port 80 or 443', $page);
-        self::assertStringContainsString('1 website(s) staged', $page);
-        self::assertStringContainsString('Compare with Nginx', $page, 'the comparison is offered while the staging Apache runs');
-    }
-
-    public function testApacheCanBeInstalledWithoutBeingStarted(): void
-    {
-        $this->agent->succeed('webserver.stage_status', $this->stage(['apache_installed' => false, 'staged' => false, 'running' => false, 'sites' => []]));
-        $this->agent->succeed('webserver.apache_install', ['job_id' => 'abcdefabcdefabcd']);
-        $this->login('admin');
-        $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('Install Apache (apache2-bin)', $page);
-        $this->post('/server/web-server/apache/install');
-        self::assertSame(1, $this->calls('webserver.apache_install'));
-        self::assertSame(0, $this->calls('services.control'), 'installing must not start any service');
-        self::assertStringContainsString('Nginx keeps ports 80 and 443', (string) $this->flash('success'));
-    }
-
-    public function testStagingSendsOnlyTheEnabledWebsitesAndChangesNoLiveConfiguration(): void
-    {
-        $this->addSite('shop.test');
-        $this->addSite('off.test');
-        $db = $this->app->container->get(\NimVor\Database\Connection::class);
-        $db->run("UPDATE websites SET enabled = 0 WHERE domain = 'off.test'");
-        $this->agent->succeed('webserver.stage_apply', ['staged' => 1, 'previews' => []]);
-        $this->login('admin');
-        $this->post('/server/web-server/apache/stage');
-        $sent = $this->lastCall('webserver.stage_apply');
-        self::assertSame(['shop.test'], array_column($sent['sites'], 'domain'));
-        self::assertSame(0, $this->calls('sites.apply') + $this->calls('nginx.reload') + $this->calls('services.control'));
-        self::assertStringContainsString('1 website(s) staged on Apache', (string) $this->flash('success'));
-    }
-
-    public function testStartStopAndRemoveOnlyTouchTheStagingInstance(): void
-    {
-        $this->agent->succeed('webserver.stage_control', $this->stage());
-        $this->agent->succeed('webserver.stage_remove', $this->stage(['staged' => false]));
-        $this->login('admin');
-        $this->post('/server/web-server/apache/control', ['op' => 'start']);
-        self::assertSame('start', $this->lastCall('webserver.stage_control')['op']);
-        $this->post('/server/web-server/apache/control', ['op' => 'reload; rm -rf /']);
-        self::assertSame(1, $this->calls('webserver.stage_control'), 'an unknown operation never reaches the agent');
-        $this->post('/server/web-server/apache/remove');
-        self::assertSame(1, $this->calls('webserver.stage_remove'));
-        self::assertSame(0, $this->calls('services.control') + $this->calls('nginx.reload'));
-    }
-
-    public function testTheComparisonShowsWhereApacheAndNginxDiffer(): void
-    {
-        $this->agent->succeed('webserver.stage_probe', ['results' => [
-            ['domain' => 'shop.test', 'apache' => ['status' => 200], 'nginx' => ['status' => 200], 'same' => true],
-            ['domain' => 'blog.test', 'apache' => ['status' => 500], 'nginx' => ['status' => 200], 'same' => false],
-            ['domain' => 'old.test', 'apache' => ['status' => 0, 'error' => 'no answer'], 'nginx' => ['status' => 301], 'same' => false],
-        ]]);
-        $this->login('admin');
-        $page = $this->post('/server/web-server/apache/probe')->body();
-        self::assertStringContainsString('1 of 3 answer the same', $page);
-        self::assertStringContainsString('Differs', $page);
-        self::assertStringContainsString('no answer', $page);
-        self::assertStringContainsString('without following redirects', $page);
-    }
-
-    public function testACustomerCannotUseAnyStagingAction(): void
-    {
-        $this->login('cust');
+        self::assertSame(1, substr_count($page, 'Switch to Apache</button>'), 'one button, not a row of steps');
+        self::assertStringNotContainsString('Compare with Nginx', $page);
+        self::assertStringNotContainsString('Stage the websites', $page);
+        self::assertStringNotContainsString('Apache staging instance', $page);
+        self::assertStringNotContainsString('Install Apache (', $page);
         foreach (['install', 'stage', 'control', 'remove', 'probe'] as $a) {
-            self::assertContains($this->post('/server/web-server/apache/' . $a, ['op' => 'start'])->status(), [302, 403], $a);
+            self::assertSame(404, $this->post('/server/web-server/apache/' . $a)->status(), 'the old manual step ' . $a . ' is gone');
         }
-        self::assertSame(0, $this->calls('webserver.apache_install') + $this->calls('webserver.stage_apply') + $this->calls('webserver.stage_control') + $this->calls('webserver.stage_remove') + $this->calls('webserver.stage_probe'));
     }
 
-    public function testThePanelsOwnSiteIsStagedAndProbedToo(): void
-    {
-        $this->agent->succeed('webserver.stage_apply', ['staged' => 1, 'panel_staged' => true, 'panel_findings' => [['feature' => 'Database tools', 'level' => 'unsupported', 'message' => 'x']], 'previews' => []]);
-        $this->agent->succeed('webserver.stage_probe', ['results' => [], 'panel' => ['apache' => ['status' => 302, 'location' => '/login'], 'nginx' => ['status' => 302, 'location' => '/login'], 'same' => true]]);
-        $this->login('admin');
-        $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('Panel site staged', $page);
-        $this->post('/server/web-server/apache/stage');
-        $msg = (string) $this->flash('success');
-        self::assertStringContainsString("the panel's own site", $msg);
-        self::assertStringContainsString('not translated yet', $msg);
-        $page = $this->post('/server/web-server/apache/probe')->body();
-        self::assertStringContainsString('NimVor panel', $page);
-        self::assertStringContainsString('1 of 1 answer the same', $page);
-        self::assertTrue($this->lastCall('webserver.stage_probe')['panel']);
-    }
-
-    public function testTheEnginesTabShowsTheSwitchChecklistAndWhatEachEngineDoes(): void
+    public function testThePageListsTheStepsTheSwitchGoesThrough(): void
     {
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('1 of 2 conditions met', $page);
-        self::assertStringContainsString('A failed switch restores Nginx', $page);
-        self::assertStringContainsString('Switching stays unavailable until every condition is met', $page);
-        self::assertStringNotContainsString('Switch to Apache', $page, 'no button while a condition is unmet');
+        self::assertStringContainsString('stops at the first step that fails', $page);
+        foreach (['Install Apache if it is missing', 'Prepare SELinux', 'private copy on 127.0.0.1', 'keeps running', 'Ask Apache and Nginx the same questions', 'Archive Nginx'] as $step) {
+            self::assertStringContainsString($step, $page);
+        }
         self::assertStringContainsString('What each engine does with each feature', $page);
         self::assertStringContainsString('Not translated yet', $page);
-        self::assertStringContainsString('Translated', $page);
         self::assertStringContainsString('never dropped silently', $page);
     }
 
-    public function testTheSwitchButtonAppearsOnlyWhenEveryConditionIsMetAndSendsTheEnabledWebsites(): void
+    public function testTheSwitchSendsTheEnabledWebsitesAndTracksItsJobSoTheProgressWindowFindsIt(): void
     {
         $this->addSite('shop.test');
-        $st = $this->wsStatus();
-        $st['switch_available'] = true;
-        $this->agent->succeed('webserver.status', $st);
         $this->agent->succeed('webserver.switch', ['job_id' => 'abcdefabcdefabcd']);
         $this->login('admin');
-        $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('Every condition is met', $page);
-        self::assertStringContainsString('Switch to Apache', $page);
         $this->post('/server/web-server/switch', ['to' => 'apache']);
         $sent = $this->lastCall('webserver.switch');
         self::assertSame('apache', $sent['to']);
         self::assertSame(['shop.test'], array_column($sent['sites'], 'domain'));
-        self::assertStringContainsString('started again', (string) $this->flash('success'));
+        self::assertStringContainsString('every step is checked in turn', (string) $this->flash('success'));
+        // The window polls /jobs/<id>; before, the job was not registered and it answered "Job not found".
+        self::assertNotSame(404, $this->request('GET', '/jobs/abcdefabcdefabcd')->status(), 'the job is registered');
         $this->post('/server/web-server/switch', ['to' => 'lighttpd; rm -rf /']);
         self::assertSame(1, $this->calls('webserver.switch'), 'an unknown engine never reaches the agent');
     }
 
-    public function testWhenApacheIsTheWebServerThePageSaysSoAndOffersTheWayBack(): void
+    public function testWhenApacheIsTheWebServerThePageSaysSoAndOffersOnlyTheWayBack(): void
     {
         $st = $this->wsStatus();
         $st['active'] = 'apache';
@@ -358,8 +273,10 @@ final class WebServerTest extends HttpTestCase
         $this->agent->succeed('webserver.status', $st);
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
-        self::assertStringContainsString('Go back to Nginx', $page);
-        self::assertStringContainsString('Apache is the web server', $page);
+        self::assertStringContainsString('Switch to Nginx</button>', $page);
+        self::assertStringNotContainsString('Switch to Apache</button>', $page);
+        self::assertStringContainsString('Stop Apache and start Nginx', $page);
+        self::assertStringContainsString('Apache serves the websites and the panel', $page);
         self::assertStringNotContainsString('<span class="badge text-bg-secondary">Default</span>', $page);
     }
 
