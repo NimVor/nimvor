@@ -48,7 +48,7 @@ final class ProductPagesTest extends SiteTestCase
             }
             $res = $this->get('/addons/' . $a['slug']);
             self::assertSame(200, $res->status, $a['slug']);
-            foreach (['What ' . $a['name'] . ' adds', 'How it works', 'Who it is for', 'Frequently asked questions'] as $part) {
+            foreach (['On this page', 'Who it is for', 'Frequently asked questions'] as $part) {
                 self::assertStringContainsString($part, $res->body, $a['slug'] . ' ' . $part);
             }
         }
