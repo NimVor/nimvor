@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.17.1] — 2026-12-07
+
+### Fixed
+- **Website: layout leftovers from the dark restyle on the home page.** The three numbered cards touched each other and the left edge with hairlines above and below, the numbered list rows had no spacing, and the "Join the community" button turned white with white text on hover. Cards now have gaps and padding (also on phones), and the button stays violet with white text.
+
 ## [2.17.0] — 2026-12-07
 
 ### Added
