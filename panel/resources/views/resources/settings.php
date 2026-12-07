@@ -42,7 +42,7 @@
 <?php if ($timing !== null): ?>
 <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-center">
     <div class="flex-grow-1">
-        <div class="fw-semibold">Response times<?= $this->hint('Writes one more small log per website (about 30 bytes a request, buffered) with how long Nginx took to answer, which only the monitor reads. The access logs and their format, which the statistics read, are not changed. NimVor adds one access_log line to each website\'s Nginx file and a logrotate rule that keeps the logs small, checks the configuration (nginx -t) before reloading Nginx, leaves files you edited by hand alone and puts everything back if a step fails.', 'Response times') ?>
+        <div class="fw-semibold">Response times<?= $this->hint('Writes one more small log per website (about 30 bytes a request, buffered) with how long the web server took to answer, which only the monitor reads. The access logs and their format, which the statistics read, are not changed. NimVor adds one access_log line to each website\'s Nginx file and a logrotate rule that keeps the logs small, checks the configuration (nginx -t) before reloading Nginx, leaves files you edited by hand alone and puts everything back if a step fails.', 'Response times') ?>
             <?= $timing['enabled'] ? '<span class="badge text-bg-success fw-normal">On</span>' : '<span class="badge text-bg-secondary fw-normal">Off</span>' ?></div>
         <div class="small nim-muted"><?= $timing['enabled'] ? 'Logged for ' . (int) $timing['with_log'] . ' of ' . (int) $timing['sites'] . ' websites. Average and slow responses are recorded.' : 'Off: the access log has no request time, so no response times are recorded. Switching it on reloads Nginx once.' ?></div>
     </div>

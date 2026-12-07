@@ -114,9 +114,9 @@ final class App
         $pt = (array) ($config['patreon'] ?? []);
         $this->patreon = new Patreon($http ?? new CurlHttp(), ['access_token' => (string) ($pt['access_token'] ?? ''), 'campaign_id' => (string) ($pt['campaign_id'] ?? '')]);
         $this->sponsorSync = new SponsorSync($this->github, $this->sponsors, $cache, (string) ($gh['sponsorable'] ?? 'NimVor'), $this->patreon);
-        $this->stats = new Stats($this->installs, $cache);
         $this->captcha = new Captcha($this->state, $cache, $http ?? new CurlHttp(), (array) ($config['captcha'] ?? []));
         $this->telemetry = new Telemetry($db);
+        $this->stats = new Stats($this->installs, $this->telemetry, $cache);
         $this->telemetryService = new TelemetryService($this->telemetry, $this->limiter);
         $this->router = new Router();
         $this->routes();

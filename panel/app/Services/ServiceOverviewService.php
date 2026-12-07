@@ -19,6 +19,7 @@ final class ServiceOverviewService
         private readonly AgentClient $agent,
         private readonly Connection $db,
         private readonly ServerContext $server,
+        private readonly WebEngineService $engine,
     ) {
     }
 
@@ -153,7 +154,7 @@ final class ServiceOverviewService
     }
 
     /**
-     * Nginx (running, configuration valid) and PHP-FPM per PHP version in use:
+     * The web server (Nginx or Apache: running, configuration valid) and PHP-FPM per PHP version in use:
      * running, and how often a pool reached its worker limit in 24 hours.
      * Request rates need Nginx's stub_status, which is not enabled by NimVor,
      * so they are not shown (and never shown as zero).
@@ -162,7 +163,11 @@ final class ServiceOverviewService
      */
     public function webStack(): array
     {
-        $nginx = $this->read('nginx.status');
+        // The web server that serves the websites now: Nginx as before, or NimVor's Apache after a switch.
+        $web = $this->engine->active();
+        $nginx = $web['id'] === 'nginx' ? $this->read('nginx.status') : [
+            'installed' => $web['installed'], 'running' => $web['running'], 'config_ok' => $web['config_ok'] !== false, 'config_error' => $web['config_error'],
+        ];
         $rows = $this->db->fetchAll("SELECT DISTINCT php_version FROM websites WHERE server_id = ? AND enabled = 1 AND php_version <> '' ORDER BY php_version", [$this->server->id()]);
         $versions = array_values(array_filter(array_map(static fn (array $r): string => (string) $r['php_version'], $rows), static fn (string $v): bool => (bool) preg_match('/^\d+\.\d+$/', $v)));
         $fpm = $versions === [] ? ['versions' => []] : $this->read('php.fpm_health', ['versions' => array_slice($versions, 0, 12)]);
@@ -183,7 +188,9 @@ final class ServiceOverviewService
             ];
         }
         return [
-            'nginx' => $nginx === null ? null : [
+            'web' => $nginx === null ? null : [
+                'id' => $web['id'],
+                'name' => $web['short'],
                 'installed' => !empty($nginx['installed']),
                 'running' => !empty($nginx['running']),
                 'config_ok' => !empty($nginx['config_ok']),

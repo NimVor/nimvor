@@ -210,6 +210,6 @@ $bar = static function (int $value, int $max, string $class = 'nim-bar-req'): st
 </div>
 <ul class="small text-body-secondary">
     <li>"Refused or limited" counts the answers 403, 429 and 444. A 403 can also be a file the web server may not read, so check a surprising number against the URL list.</li>
-    <li>Addresses are those Nginx sees: behind a CDN or proxy every visitor has the proxy's address unless the real address is restored first.</li>
+    <li>Addresses are those the web server sees: behind a CDN or proxy every visitor has the proxy's address unless the real address is restored first.</li>
     <li>Query strings are never shown (they can carry tokens). The report reads the website's own access log only.</li>
 </ul>

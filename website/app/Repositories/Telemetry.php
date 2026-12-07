@@ -315,6 +315,31 @@ final class Telemetry
         return $out;
     }
 
+    /**
+     * The numbers the public statistics page adds to the old installer reports: the installations that opted in and have not
+     * unregistered, those heard from in the last 30 days and those registered in the last 30 days.
+     *
+     * @return array{total: int, active_30: int, new_30: int, latest: ?string} latest: when one of them was last heard from
+     */
+    public function publicTotals(): array
+    {
+        $r = $this->db->one("SELECT COUNT(*) AS total, SUM(last_seen > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS active, SUM(registered_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS fresh, MAX(last_seen) AS latest FROM telemetry_installations WHERE status = 'active'") ?? [];
+        return ['total' => (int) ($r['total'] ?? 0), 'active_30' => (int) ($r['active'] ?? 0), 'new_30' => (int) ($r['fresh'] ?? 0), 'latest' => isset($r['latest']) ? (string) $r['latest'] : null];
+    }
+
+    /** @return array<string, int> Y-m => installations registered that month, the last $months months, oldest first, zeros included */
+    public function registrationsPerMonth(int $months): array
+    {
+        $rows = $this->db->all("SELECT DATE_FORMAT(registered_at, '%Y-%m') AS m, COUNT(*) AS n FROM telemetry_installations WHERE status = 'active' AND registered_at >= DATE_SUB(DATE_FORMAT(UTC_DATE(), '%Y-%m-01'), INTERVAL ? MONTH) GROUP BY m", [$months - 1]);
+        $by = array_column($rows, 'n', 'm');
+        $out = [];
+        for ($i = $months - 1; $i >= 0; $i--) {
+            $m = gmdate('Y-m', (int) strtotime('first day of -' . $i . ' month 00:00:00 UTC'));
+            $out[$m] = (int) ($by[$m] ?? 0);
+        }
+        return $out;
+    }
+
     /** @return list<string> */
     public function versions(): array
     {

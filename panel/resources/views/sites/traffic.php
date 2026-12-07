@@ -22,7 +22,7 @@ $tabs = ['limits' => 'Traffic limits'];
 </ul>
 <?php endif; ?>
 
-<p class="small text-body-secondary">Traffic limits keep one visitor from using up a website: above the rate you set, Nginx answers with an error instead of loading the page. They suit login pages, search and APIs. Certificate renewal (<code>/.well-known/acme-challenge/</code>) is never limited.</p>
+<p class="small text-body-secondary">Traffic limits keep one visitor from using up a website: above the rate you set, the web server answers with an error instead of loading the page. They suit login pages, search and APIs. Certificate renewal (<code>/.well-known/acme-challenge/</code>) is never limited.</p>
 
 <div class="row g-3">
     <div class="col-lg-7">

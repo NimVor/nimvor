@@ -280,6 +280,7 @@ final class Application
                 return $this->container->get(\NimVor\Services\ThemeService::class)->resolve($user, $view->simpleLayout(), is_string($preview) ? $preview : null);
             });
             $view->share('theme_account', fn (array $u): array => $this->container->get(\NimVor\Services\ThemeService::class)->account($u));
+            $view->share('web_engine', fn (): array => $this->container->get(\NimVor\Services\WebEngineService::class)->active());
             $view->share('plugin_nav', fn (): array => $this->container->get(\NimVor\Plugins\PluginManager::class)->nav());
             try {
                 $view->share('panel_name', $this->container->get(SettingsService::class)->string('panel_name'));

@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.6] — 2026-12-07
+
+### Fixed
+- **The dashboard, the Websites list and other pages follow the web server that is serving.** After a switch they still showed Nginx. The Web server card and tile on the dashboard now describe Apache (running, configuration test) and link to Server → Web Server; the chip beside *Add site* on the Websites list names the active server and its version (and says that websites found in Nginx's configuration are not served while Apache is); the Nginx page, the per-website Nginx window and the TLS page say that Apache is the web server and that only what NimVor translates reaches the websites; and statements that were plainly wrong while Apache serves ("Nginx serves every website; there is no Apache", "how long Nginx took to answer") are corrected. The pages ask the agent which server is active on every load, so they follow a switch at once (the dashboard card is cached for up to half a minute). New `WebEngineService` and `$this->webEngine()` for views.
+- **Website: the public statistics now count installations that opted in to telemetry.** The page only read the reports old installers sent without asking, which no installer sends any more, so a new installation never changed the numbers (its README said the telemetry was included; it was not). Registered, not unregistered, installations are now added to the totals, versions, systems, processors and months. Only servers that answered yes to the telemetry question (or turned it on under Settings → Telemetry) are counted, so the numbers are lower bounds.
+
 ## [2.15.5] — 2026-12-07
 
 ### Fixed

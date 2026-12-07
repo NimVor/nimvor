@@ -11,6 +11,7 @@ $p = (array) ($tls['profile'] ?? []);
 <?= $this->partial('ssl/_tabs', get_defined_vars()) ?>
 <?php if ($tls === null) { return; } ?>
 
+<?= $this->partial('partials/engine_notice', ['what' => 'These TLS settings']) ?>
 <div class="row g-3">
     <div class="col-xl-6">
         <form class="card h-100" method="post" action="<?= e($this->url('ssl.tls.save')) ?>" data-nim-busy data-nim-confirm="Apply this TLS configuration to every NimVor website and webmail? Nginx is checked and reloaded; if the check fails nothing changes.">

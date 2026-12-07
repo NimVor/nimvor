@@ -43,6 +43,7 @@ $post = function (string $route, string $label, string $icon) : string {
     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 </div>
 <div class="modal-body">
+<?= $this->partial('partials/engine_notice', ['what' => 'This window and its tuning']) ?>
     <?php if ($status === null): ?>
         <?= $this->partial('partials/agent_error', ['error' => $agentError ?? null]) ?>
     <?php elseif (!$status['installed']): ?>

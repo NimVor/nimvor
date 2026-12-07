@@ -271,6 +271,9 @@ final class View
     public function logo(string $id, int $size = 28, string $class = ''): string
     {
         $file = self::LOGOS[strtolower($id)] ?? null;
+        if ($file === 'nginx' && strtolower($id) === 'web' && $this->webEngine()['id'] !== 'nginx') {
+            return '';
+        }
         if ($file === null || !is_file($this->publicDir . '/assets/img/services/' . $file . '.png')) {
             return '';
         }
@@ -352,6 +355,21 @@ final class View
     {
         $user = $this->shared['user'] ?? null;
         return is_array($user) && \NimVor\Services\WebsiteService::mayDelete($user, $site);
+    }
+
+    /**
+     * The web server that serves the websites now ({@see \NimVor\Services\WebEngineService}): id "nginx" or "apache", its name, version and
+     * state. Pages that name the web server use this, so they follow a switch. Nginx when the agent cannot say.
+     *
+     * @return array{id: string, name: string, short: string, version: string, installed: bool, running: bool, unit: string, config_ok: ?bool, config_error: string, memory_bytes: ?int, known: bool}
+     */
+    public function webEngine(): array
+    {
+        $load = $this->shared['web_engine'] ?? null;
+        if (is_callable($load)) {
+            return $load();
+        }
+        return ['id' => 'nginx', 'name' => 'Nginx', 'short' => 'Nginx', 'version' => '', 'installed' => true, 'running' => true, 'unit' => 'nginx.service', 'config_ok' => null, 'config_error' => '', 'memory_bytes' => null, 'known' => false];
     }
 
     public function serverScope(): bool

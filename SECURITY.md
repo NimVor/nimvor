@@ -13,7 +13,8 @@ mitigation within 30 days, coordinating disclosure with the reporter.
 
 | Version | Supported |
 |---|---|
-| 2.15.5 | yes — latest release |
+| 2.15.6 | yes — latest release |
+| 2.15.5 | no — upgrade with `nimvor update` |
 | 2.15.4 | no — upgrade with `nimvor update` |
 | 2.15.3 | no — upgrade with `nimvor update` |
 | 2.15.2 | no — upgrade with `nimvor update` |

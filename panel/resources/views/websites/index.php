@@ -9,6 +9,7 @@ $ssl ??= [];
 $nginxVersion ??= null;
 $canCreate = $this->can(P::WEBSITES_MANAGE);
 $showOwner = $this->can(P::USERS_VIEW);
+$we = $this->webEngine();
 ?>
 <?php $this->start(); ?>Websites<?php $this->end('title'); ?>
 <?php $this->start(); ?><?= $this->simpleLayout() ? count($managed) . ' website' . (count($managed) === 1 ? '' : 's') : count($managed) . ' managed by NimVor' ?><?= $discoveredAt !== null ? ' · ' . (int) $total . ' other website(s) found on this server' : '' ?><?php $this->end('subtitle'); ?>
@@ -92,7 +93,10 @@ $showOwner = $this->can(P::USERS_VIEW);
     <div class="nim-actionbar">
         <?php if ($canCreate): ?><a class="btn btn-primary btn-sm" href="<?= e($this->url('sites.create')) ?>" data-nim-site-modal data-nim-modal-href="<?= e($this->url('sites.create.modal')) ?>"><i class="bi bi-plus-lg me-1"></i>Add site</a><?php endif; ?>
         <?php if ($discoveredAt !== null && $total > 0): ?><a class="btn btn-outline-secondary btn-sm" href="#other-websites"><i class="bi bi-box-arrow-in-down me-1"></i>Import existing (<?= (int) $total ?>)</a><?php endif; ?>
-        <?php if ($nginxVersion !== null && $nginxVersion !== ''): ?>
+        <?php if ($we['id'] !== 'nginx'): ?>
+            <?php $weLink = $this->can(P::SERVER_VIEW) && $this->hasRoute('server.webserver'); $weTag = $weLink ? 'a' : 'span'; ?>
+            <<?= $weTag ?> class="nim-svc"<?= $weLink ? ' href="' . e($this->url('server.webserver')) . '"' : '' ?> title="Web server: <?= e($we['name']) ?><?= $we['running'] ? '' : ' (not running)' ?>"><i class="bi bi-hdd-network" aria-hidden="true"></i><?= e($we['short']) ?> <?= e($we['version']) ?> <i class="bi bi-<?= $we['running'] ? 'play-fill' : 'stop-fill' ?>" aria-hidden="true"></i></<?= $weTag ?>>
+        <?php elseif ($nginxVersion !== null && $nginxVersion !== ''): ?>
             <?php
             // Nginx opens its settings in a window (with Start / Stop at the top); hovering shows its state. Others get the Services page.
             $nginxWindow = $this->can(P::SERVER_VIEW) && $this->hasRoute('nginx.modal');
@@ -223,7 +227,7 @@ $showOwner = $this->can(P::USERS_VIEW);
 
 <div class="nim-panel" data-nim-dt id="nim-other-dt">
     <div class="nim-actionbar">
-        <span class="small nim-muted"><?= (int) $total ?> found in the Nginx configuration<?= $catchAll > 0 ? ' · ' . (int) $catchAll . ' catch-all/default server block(s) not listed' : '' ?></span>
+        <span class="small nim-muted"><?= (int) $total ?> found in the Nginx configuration<?= $we['id'] !== 'nginx' ? ' (not served while ' . e($we['short']) . ' is the web server)' : '' ?><?= $catchAll > 0 ? ' · ' . (int) $catchAll . ' catch-all/default server block(s) not listed' : '' ?></span>
         <div class="nim-actionbar-end">
             <select class="form-select form-select-sm w-auto" aria-label="Filter" data-nim-dt-select="state">
                 <?php foreach (['' => 'All websites', 'enabled' => 'Enabled', 'disabled' => 'Disabled (not enabled in Nginx)', 'https' => 'With HTTPS', 'nohttps' => 'Without HTTPS'] as $v => $label): ?>
