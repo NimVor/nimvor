@@ -37,7 +37,7 @@ final class ProductPage
         $related = [];
         foreach ($s['related'] as $k) {
             if (isset($all[$k])) {
-                $related[] = ['href' => '/services/' . $all[$k]['slug'], 'name' => $all[$k]['name'], 'tagline' => $all[$k]['tagline'], 'icon' => $all[$k]['icon']];
+                $related[] = ['href' => '/services/' . $all[$k]['slug'], 'name' => $all[$k]['name'], 'tagline' => $all[$k]['tagline'], 'icon' => $all[$k]['icon'], 'kind' => 'services', 'slug' => $all[$k]['slug']];
             }
         }
         return array_merge(self::base(), [
@@ -108,11 +108,11 @@ final class ProductPage
         $related = [];
         foreach ($same as $o) {
             if ($o['slug'] !== $a['slug'] && count($related) < 3) {
-                $related[] = ['href' => '/apps/' . $o['slug'], 'name' => $o['name'], 'tagline' => $o['about'], 'icon' => 'bolt'];
+                $related[] = ['href' => '/apps/' . $o['slug'], 'name' => $o['name'], 'tagline' => $o['about'], 'icon' => 'bolt', 'kind' => 'apps', 'slug' => $o['slug']];
             }
         }
         return array_merge(self::base(), [
-            'kind' => 'Application · ' . $a['category'], 'crumbs' => [['Applications', '/apps'], [$a['name'], '']], 'name' => $a['name'], 'tagline' => $a['about'], 'icon' => 'bolt',
+            'kind' => 'Application · ' . $a['category'], 'crumbs' => [['Applications', '/apps'], [$a['name'], '']], 'name' => $a['name'], 'tagline' => $a['about'], 'icon' => 'bolt', 'mark' => ['slug' => $a['slug'], 'icon' => 'bolt'], 'mark_kind' => 'apps',
             'badge' => ['Installer-ready', 'badge-ok'], 'overview' => $a['panel_text'],
             'stats' => [['Category', $a['category']], ['Installed by', match ($kind) { 'wordpress', 'wp-plugin' => 'WP-CLI', 'composer' => 'Composer', 'service' => 'A service', 'python' => 'pip', default => 'Staged files' }], ['Database', $a['database'] ? 'Created for you' : 'Not needed'], ['Cost', 'Free, MIT']],
             'features_title' => 'Install ' . $a['name'] . ' without the manual steps', 'features' => $features, 'steps' => $steps,
@@ -139,11 +139,11 @@ final class ProductPage
         $related = [];
         foreach ($a['related'] as $k) {
             if (isset($all[$k])) {
-                $related[] = ['href' => '/addons/' . $all[$k]['slug'], 'name' => $all[$k]['name'], 'tagline' => $all[$k]['tagline'], 'icon' => $all[$k]['icon']];
+                $related[] = ['href' => '/addons/' . $all[$k]['slug'], 'name' => $all[$k]['name'], 'tagline' => $all[$k]['tagline'], 'icon' => $all[$k]['icon'], 'kind' => 'addons', 'slug' => $all[$k]['slug']];
             }
         }
         return array_merge(self::base(), [
-            'kind' => 'Add-on · ' . $a['group'], 'crumbs' => [['Add-ons', '/addons'], [$a['name'], '']], 'name' => $a['name'], 'tagline' => $a['tagline'], 'icon' => $a['icon'],
+            'kind' => 'Add-on · ' . $a['group'], 'crumbs' => [['Add-ons', '/addons'], [$a['name'], '']], 'name' => $a['name'], 'tagline' => $a['tagline'], 'icon' => $a['icon'], 'mark' => ['slug' => $a['slug'], 'icon' => $a['icon']], 'mark_kind' => 'addons',
             'badge' => ['Add-on', 'badge-new'], 'overview' => $a['overview'], 'shot' => $a['shot'] ?? '',
             'stats' => [['Group', $a['group']], ['Added', 'On request'], ['Versions', self::short($a['versions'])], ['Cost', 'Free, MIT']],
             'features_title' => 'What ' . $a['name'] . ' adds', 'features' => $a['features'], 'steps' => $a['steps'], 'safe_title' => 'How NimVor works with it', 'safe' => $a['integration'],

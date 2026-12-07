@@ -19,7 +19,7 @@ foreach ($apps as $a) {
                 <div class="tile-grid">
                     <?php foreach ($list as $a): ?>
                         <a class="tile" href="/apps/<?= e($a['slug']) ?>" data-filter-item data-name="<?= e(strtolower($a['name'] . ' ' . $a['about'])) ?>">
-                            <span class="tile-icon"><?= $v->icon('bolt', 22) ?></span>
+                            <?= $v->partial('partials/service-mark', ['svc' => $a, 'kind' => 'apps', 'size' => 48]) ?>
                             <strong><?= e($a['name']) ?></strong>
                             <span class="muted"><?= e($a['about']) ?></span>
                         </a>
