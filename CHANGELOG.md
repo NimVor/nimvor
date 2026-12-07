@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.5] — 2026-12-07
+
+### Fixed
+- **Switching to Nginx no longer ends with "The panel could not be reached. Check the connection and try again."** The switch itself worked, but on a server with few websites it takes about a second and stops the web server that serves the panel while the browser is still loading the page with the progress window, so that request failed. The switch now waits a few seconds before the cut-over (and says so in its log), and if the connection drops anyway during a web server switch the page shows "Reconnecting to the panel…" and returns by itself as soon as the panel answers. Found on a real AlmaLinux VPS.
+
 ## [2.15.4] — 2026-12-03
 
 ### Fixed

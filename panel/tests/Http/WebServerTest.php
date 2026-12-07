@@ -226,6 +226,7 @@ final class WebServerTest extends HttpTestCase
         $this->login('admin');
         $page = $this->request('GET', '/server/web-server')->body();
         self::assertSame(1, substr_count($page, 'Switch to Apache</button>'), 'one button, not a row of steps');
+        self::assertStringContainsString('data-nim-reconnect="/server/web-server#ws-tab-engines"', $page, 'the page reconnects when the switch cuts the connection');
         self::assertStringNotContainsString('Compare with Nginx', $page);
         self::assertStringNotContainsString('Stage the websites', $page);
         self::assertStringNotContainsString('Apache staging instance', $page);

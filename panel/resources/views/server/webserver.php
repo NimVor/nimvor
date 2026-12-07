@@ -126,7 +126,7 @@ $owner = static function (int $port) use ($listeners): ?array {
         <?php endif; ?>
         </ol>
         <?php if ($canManage): ?>
-            <form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-confirm="<?= $toApache ? 'Switch the web server to Apache? Each step is checked in turn and Nginx is only stopped at the end; if anything fails, Nginx keeps serving.' : 'Switch the web server back to Nginx? The panel may be unreachable for a few seconds.' ?>">
+            <form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-reconnect="/server/web-server#ws-tab-engines" data-nim-confirm="<?= $toApache ? 'Switch the web server to Apache? Each step is checked in turn and Nginx is only stopped at the end; if anything fails, Nginx keeps serving.' : 'Switch the web server back to Nginx? The panel may be unreachable for a few seconds.' ?>">
                 <?= $this->csrfField() ?><input type="hidden" name="to" value="<?= $toApache ? 'apache' : 'nginx' ?>">
                 <button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span><i class="bi bi-arrow-left-right me-1"></i><?= $toApache ? 'Switch to Apache' : 'Switch to Nginx' ?></button>
             </form>

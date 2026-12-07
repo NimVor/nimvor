@@ -525,6 +525,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	}()
 
 	m.step(log, "Stop Nginx and start Apache")
+	m.pauseBeforeCutover(ctx, log)
 	if err := e.Systemctl(ctx, "stop", e.M.NginxUnit); err != nil {
 		return fmt.Errorf("Nginx did not stop: %w", err)
 	}
@@ -609,6 +610,7 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	m.step(log, "Note what Apache answers for every website and the panel")
 	baseSites, basePanel := m.probeAll(ctx, log, "Apache", specs, panelPort)
 	m.step(log, "Stop Apache and start Nginx")
+	m.pauseBeforeCutover(ctx, log)
 	if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
 		return fmt.Errorf("Apache did not stop: %w", err)
 	}

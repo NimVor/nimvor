@@ -14,7 +14,10 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
-func init() { stageSettle = time.Millisecond }
+func init() {
+	stageSettle = time.Millisecond
+	cutoverGrace = 0
+}
 
 func TestTheSwitchGoesThroughNumberedStepsInOrderAndEndsOnApache(t *testing.T) {
 	_, m, sim := switchHost(t)
@@ -240,5 +243,25 @@ func TestAServerWithoutWebsitesPassesTheRealChecklistAfterThePreparation(t *test
 		if !c.Met && c.ID != "ssl_renewal" {
 			t.Errorf("%q blocks a server with no website after the preparation passed: %s\n%s", c.Name, c.Detail, log.String())
 		}
+	}
+}
+
+// The progress window is still being loaded by the browser that pressed the button when the switch reaches the cut-over, and on a server with
+// few websites that is about a second later; the pause gives the page time to arrive.
+func TestTheCutoverWaitsSoThePanelCanDeliverItsPage(t *testing.T) {
+	_, m, _ := switchHost(t)
+	cutoverGrace = 30 * time.Millisecond
+	defer func() { cutoverGrace = 0 }()
+	var log bytes.Buffer
+	start := time.Now()
+	m.pauseBeforeCutover(context.Background(), &log)
+	if time.Since(start) < 30*time.Millisecond || !strings.Contains(log.String(), "finish loading this page") {
+		t.Errorf("the switch must wait and say why: %q", log.String())
+	}
+	cutoverGrace = 0
+	log.Reset()
+	m.pauseBeforeCutover(context.Background(), &log)
+	if log.Len() != 0 {
+		t.Error("no pause, no message")
 	}
 }

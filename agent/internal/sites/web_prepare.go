@@ -46,6 +46,23 @@ func (m *Manager) step(log io.Writer, title string) {
 const apacheSteps = 10 // prepare (1–5), conditions, live configuration, archive, cut-over, verification
 const nginxSteps = 4
 
+// cutoverGrace is how long the switch waits before it stops the web server that serves the panel: the browser that pressed the button is
+// still loading the page with the progress window, and on a server with few websites the whole switch takes about a second (a request cut
+// by the cut-over showed "The panel could not be reached"). Tests set it to nothing.
+var cutoverGrace = 5 * time.Second
+
+// pauseBeforeCutover gives the panel's page time to arrive before the web server that serves it is stopped.
+func (m *Manager) pauseBeforeCutover(ctx context.Context, log io.Writer) {
+	if cutoverGrace <= 0 {
+		return
+	}
+	fmt.Fprintf(log, "  Giving the panel a few seconds to finish loading this page before the web server is switched…\n")
+	select {
+	case <-ctx.Done():
+	case <-time.After(cutoverGrace):
+	}
+}
+
 // stageSettle is how long a freshly started staging Apache is given before it is judged to keep running; tests shorten it.
 var stageSettle = 1500 * time.Millisecond
 
