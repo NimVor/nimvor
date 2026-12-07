@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.15.7] — 2026-12-07
+
+### Added
+- **A warning before switching to Apache about websites NimVor did not create.** Apache's configuration is written only for the websites NimVor manages, so websites that exist only in hand-written Nginx files would stop being served. The Web Server page now lists them and asks for a confirmation before *Switch to Apache*; the agent refuses the switch without it (`accept_unmanaged`). The way back to Nginx asks nothing.
+
+### Security
+- **Adminer's raw `adminer.php` is no longer reachable.** The file accepted any database server (only `index.php` pins the local one). Both Nginx and Apache now answer 404 for it, and an existing installation gets the rule when the agent starts. Verified on a real test server on Apache and on Nginx, with the tool still working through `index.php`.
+
 ## [2.15.6] — 2026-12-07
 
 ### Fixed

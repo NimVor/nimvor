@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/NimVor/nimvor/agent/internal/testhost"
 	"github.com/NimVor/nimvor/agent/internal/webserver"
 )
 
@@ -263,5 +264,72 @@ func TestTheCutoverWaitsSoThePanelCanDeliverItsPage(t *testing.T) {
 	m.pauseBeforeCutover(context.Background(), &log)
 	if log.Len() != 0 {
 		t.Error("no pause, no message")
+	}
+}
+
+// NimVor writes Apache's configuration only for the websites it manages: a website found in Nginx's configuration that it did not create
+// would stop being served, so the switch names it and needs the administrator's word.
+func nginxSite(t *testing.T, h *testhost.Host, file, domain string) {
+	t.Helper()
+	dir := filepath.Join(h.Base, strings.TrimPrefix(h.Env.M.NginxAvailable, "/"))
+	enabled := filepath.Join(h.Base, strings.TrimPrefix(h.Env.M.NginxEnabled, "/"))
+	os.MkdirAll(dir, 0o755)
+	os.MkdirAll(enabled, 0o755)
+	// Discovery follows the includes of the main file (the switch tests' own nginx.conf is a bare comment).
+	os.WriteFile(filepath.Join(h.Base, "etc/nginx/nginx.conf"), []byte("events {}\nhttp {\n    include /etc/nginx/sites-enabled/*;\n}\n"), 0o644)
+	conf := "server {\n    listen 80;\n    server_name " + domain + ";\n    root /var/www/" + domain + ";\n}\n"
+	if err := os.WriteFile(filepath.Join(enabled, file), []byte(conf), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func domainsOf(un []webserver.UnmanagedSite) string {
+	var d []string
+	for _, u := range un {
+		d = append(d, u.Domain)
+	}
+	return strings.Join(d, ",")
+}
+
+func TestWebsitesNimVorDidNotCreateAreNamedBeforeTheSwitch(t *testing.T) {
+	h, m, sim := switchHost(t)
+	nginxSite(t, h, "legacy.conf", "legacy.example")
+	nginxSite(t, h, "nimvor-new.test.conf", "new.test") // NimVor's own: not a problem
+	un := webserver.UnmanagedSites(context.Background(), h.Env)
+	// (The test host's own fixture websites are not NimVor's either.)
+	if !strings.Contains(domainsOf(un), "legacy.example") || strings.Contains(domainsOf(un), "new.test") {
+		t.Fatalf("the website NimVor did not create is named and NimVor's own is not: %s", domainsOf(un))
+	}
+	r := m.registryForTest(h)
+	_, err := call(t, r, "webserver.switch", map[string]any{"to": "apache", "sites": theSite()})
+	if err == nil || !strings.Contains(err.Error(), "legacy.example") || !strings.Contains(err.Error(), "would stop being served") {
+		t.Fatalf("the switch must name the website and say what happens: %v", err)
+	}
+	if strings.Contains(strings.Join(sim.calls, ","), "nginx.service") || m.sw != nil {
+		t.Error("nothing may have started")
+	}
+	// With the administrator's word the switch starts.
+	if _, err := call(t, r, "webserver.switch", map[string]any{"to": "apache", "sites": theSite(), "accept_unmanaged": true}); err != nil {
+		t.Fatalf("accepted: %v", err)
+	}
+	h.Env.Jobs.Drain()
+}
+
+func TestSwitchingBackToNginxNeedsNoSuchWord(t *testing.T) {
+	h, m, _ := switchHost(t)
+	nginxSite(t, h, "legacy.conf", "legacy.example")
+	if _, err := call(t, m.registryForTest(h), "webserver.switch", map[string]any{"to": "nginx", "sites": theSite()}); err != nil && strings.Contains(err.Error(), "would stop being served") {
+		t.Fatalf("Nginx serves every website in its own configuration: %v", err)
+	}
+	h.Env.Jobs.Drain()
+}
+
+func TestTheStatusListsWhatTheSwitchWouldLeaveUnserved(t *testing.T) {
+	h, _, _ := switchHost(t)
+	nginxSite(t, h, "legacy.conf", "legacy.example")
+	st := webserver.Status(context.Background(), h.Env)
+	un, ok := st["unmanaged_sites"].([]webserver.UnmanagedSite)
+	if !ok || !strings.Contains(domainsOf(un), "legacy.example") {
+		t.Fatalf("the status must list the unmanaged website: %#v", st["unmanaged_sites"])
 	}
 }

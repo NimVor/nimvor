@@ -281,6 +281,48 @@ final class WebServerTest extends HttpTestCase
         self::assertStringNotContainsString('<span class="badge text-bg-secondary">Default</span>', $page);
     }
 
+    public function testWebsitesNimVorDidNotCreateAreListedWithAConfirmationBeforeTheSwitch(): void
+    {
+        $st = $this->wsStatus();
+        $st['unmanaged_sites'] = [['domain' => 'legacy.example', 'config' => '/etc/nginx/sites-enabled/legacy.conf'], ['domain' => 'old.example', 'config' => '/etc/nginx/conf.d/old.conf']];
+        $this->agent->succeed('webserver.status', $st);
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('2 websites will stop being served.', $page);
+        self::assertStringContainsString('legacy.example', $page);
+        self::assertStringContainsString('/etc/nginx/conf.d/old.conf', $page);
+        self::assertStringContainsString('name="accept_unmanaged"', $page);
+        self::assertMatchesRegularExpression('#name="accept_unmanaged" value="1" id="accept-unmanaged" required#', $page, 'the switch cannot be pressed without the box');
+    }
+
+    public function testNothingIsAskedWhenEveryWebsiteIsNimVors(): void
+    {
+        $this->login('admin');
+        $page = $this->request('GET', '/server/web-server')->body();
+        self::assertStringNotContainsString('will stop being served', $page);
+        self::assertStringNotContainsString('accept_unmanaged', $page);
+    }
+
+    public function testTheConfirmationReachesTheAgentAndIsNeverAssumed(): void
+    {
+        $this->agent->succeed('webserver.switch', ['job_id' => 'abcdefabcdefabcd']);
+        $this->login('admin');
+        $this->post('/server/web-server/switch', ['to' => 'apache']);
+        self::assertFalse($this->lastCall('webserver.switch')['accept_unmanaged'], 'no box, no word: the agent decides');
+        $this->post('/server/web-server/switch', ['to' => 'apache', 'accept_unmanaged' => '1']);
+        self::assertTrue($this->lastCall('webserver.switch')['accept_unmanaged']);
+    }
+
+    public function testTheWayBackToNginxAsksNothingAboutUnmanagedWebsites(): void
+    {
+        $st = $this->wsStatus();
+        $st['active'] = 'apache';
+        $st['unmanaged_sites'] = [['domain' => 'legacy.example', 'config' => 'x']];
+        $this->agent->succeed('webserver.status', $st);
+        $this->login('admin');
+        self::assertStringNotContainsString('will stop being served', $this->request('GET', '/server/web-server')->body());
+    }
+
     public function testACustomerCannotSwitchTheWebServer(): void
     {
         $this->login('cust');

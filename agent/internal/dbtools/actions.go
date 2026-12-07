@@ -67,6 +67,11 @@ func Register(r *actions.Registry, he *host.Env) {
 	webserver.RegisterPanelSnippet("dbtools", ApacheSnippet)
 	e := env{he}
 	registerSignon(r, e)
+	// An installation from before the raw Adminer file was refused gets the rule (a moment after start, when the web server is up).
+	go func() {
+		time.Sleep(10 * time.Second)
+		e.repairSnippet(context.Background())
+	}()
 
 	r.Register(actions.Action{Name: "dbtools.status", Description: "Which database tools (phpMyAdmin, Adminer) are installed, whether the panel is served over HTTPS so they can be reached, and for an installed Adminer whether it can open PostgreSQL databases (postgres.supported, with a hint when not).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		if err := host.Decode(raw, &struct{}{}); err != nil {

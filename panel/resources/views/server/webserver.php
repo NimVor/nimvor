@@ -116,7 +116,8 @@ $owner = static function (int $port) use ($listeners): ?array {
             <li>Ask Apache and Nginx the same questions about every website and the panel, and compare</li>
             <li>Check that nothing else blocks the switch (certificate renewal, host-name site, the backup)</li>
             <li>Write the live Apache configuration, test it and note what Nginx answers</li>
-            <li>Archive Nginx's configuration, stop Nginx and start Apache</li>
+            <li>Archive Nginx's configuration</li>
+            <li>Stop Nginx and start Apache</li>
             <li>Ask Apache the same questions: if any answer differs, Nginx is started again</li>
         <?php else: ?>
             <li>Check Nginx's configuration and bring it up to date with the websites</li>
@@ -128,6 +129,22 @@ $owner = static function (int $port) use ($listeners): ?array {
         <?php if ($canManage): ?>
             <form method="post" action="<?= e($this->url('server.webserver.switch')) ?>" data-nim-busy data-nim-reconnect="/server/web-server#ws-tab-engines" data-nim-confirm="<?= $toApache ? 'Switch the web server to Apache? Each step is checked in turn and Nginx is only stopped at the end; if anything fails, Nginx keeps serving.' : 'Switch the web server back to Nginx? The panel may be unreachable for a few seconds.' ?>">
                 <?= $this->csrfField() ?><input type="hidden" name="to" value="<?= $toApache ? 'apache' : 'nginx' ?>">
+                <?php $unmanaged = $toApache ? array_values(array_filter((array) ($status['unmanaged_sites'] ?? []), 'is_array')) : []; ?>
+                <?php if ($unmanaged !== []): ?>
+                    <div class="alert alert-warning small" role="alert" id="ws-unmanaged">
+                        <strong><?= count($unmanaged) ?> website<?= count($unmanaged) === 1 ? '' : 's' ?> will stop being served.</strong>
+                        NimVor writes Apache's configuration only for the websites it manages. These are in Nginx's configuration but were not created by NimVor, so Apache will not serve them:
+                        <ul class="mb-2 mt-1">
+                            <?php foreach (array_slice($unmanaged, 0, 12) as $u): ?><li><code><?= e((string) ($u['domain'] ?? '')) ?></code> <span class="text-body-secondary"><?= e((string) ($u['config'] ?? '')) ?></span></li><?php endforeach; ?>
+                            <?php if (count($unmanaged) > 12): ?><li>and <?= count($unmanaged) - 12 ?> more</li><?php endif; ?>
+                        </ul>
+                        Import them first (Websites → <em>Import existing</em>), or switch back to Nginx later to serve them again.
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" name="accept_unmanaged" value="1" id="accept-unmanaged" required>
+                        <label class="form-check-label small" for="accept-unmanaged">I understand that <?= count($unmanaged) === 1 ? 'this website stops' : 'these websites stop' ?> being served while Apache is the web server.</label>
+                    </div>
+                <?php endif; ?>
                 <button class="btn btn-primary" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span><i class="bi bi-arrow-left-right me-1"></i><?= $toApache ? 'Switch to Apache' : 'Switch to Nginx' ?></button>
             </form>
         <?php else: ?>
