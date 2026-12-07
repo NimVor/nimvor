@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.16.0] — 2026-12-07
+
+### Added
+- **Installing on a desktop or laptop (Ubuntu Desktop and the like).** The installer and the agent now tell a computer somebody signs in to on a screen (a display manager is installed and runs or is the boot default) from a server. On a desktop: no server profile is applied (`--profile=…` needs `--as-server`); every package installation is simulated first and refused, installing nothing, when it would remove a package or upgrade or replace one the graphical session stands on (C library, systemd, D-Bus, PAM, GNOME/GTK, Wayland/Xorg, graphics drivers, kernel, NetworkManager), including later installs from Server → Components; the panel is served at the computer's local address (`https://192.168.1.100:8443/`, `--local-only` keeps it on 127.0.0.1) and the new `sudo nimvor url` prints the current address after DHCP or a network change (several interfaces: the one in use first, virtual ones left out; no network: 127.0.0.1). New `server.graphical` field `desktop`, `installer/lib/desktop.sh`, `tests/integration/desktop.sh`.
+
+### Fixed
+- **GNOME stopped working after installing NimVor on Ubuntu Desktop.** Root cause: the full server profile turned on *Shell Fork Bomb Protection* (`/etc/security/limits.d/90-nimvor-forkbomb.conf`, 200 soft / 300 hard `nproc` for every account from UID 1000), and a desktop session needs more processes and threads than that, so its services could no longer start after the next sign-in. On a desktop the agent now refuses that protection, SMTP restrictions and root-only compilers (`allow_desktop` overrides), the setup wizard leaves the hardening, security defaults, kernel settings, automatic upgrades and firewall steps alone, and installing or updating sets an existing NimVor process cap on a desktop aside (`….disabled-by-nimvor`). See Troubleshooting for the recovery steps.
+
 ### Fixed
 - **Traffic limits no longer count images, style sheets, scripts and fonts.** A limit on `/` counted every file of a page, so a page with many images used up its own allowance and the rest answered 429. Static files are now skipped on Nginx and Apache unless the rule has *Also count images, style sheets, scripts and fonts* ticked (`count_static` in the API); a rule for exactly one file still applies to that file.
 

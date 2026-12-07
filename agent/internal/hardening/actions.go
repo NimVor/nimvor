@@ -48,11 +48,17 @@ func Register(r *actions.Registry, env *host.Env) {
 	}})
 	r.Register(actions.Action{Name: "hardening.compilers", Mutating: true, Description: "Restrict the C/C++ compilers and the assembler to root and the nimvor-compiler group (mode 0750), with these members; or open them again (earlier owner and mode restored).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
-			Restricted bool     `json:"restricted"`
-			Users      []string `json:"users"`
+			Restricted   bool     `json:"restricted"`
+			Users        []string `json:"users"`
+			AllowDesktop bool     `json:"allow_desktop"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
+		}
+		if in.Restricted {
+			if err := env.DesktopConflict(ctx, in.AllowDesktop, "Compiler access", "the compilers become root-only, so the programs the people using this computer build and the packages that compile drivers for them stop working."); err != nil {
+				return nil, err
+			}
 		}
 		if len(in.Users) > 1000 {
 			return nil, actions.InvalidParams("users: at most 1000")
@@ -88,10 +94,16 @@ func Register(r *actions.Registry, env *host.Env) {
 	}})
 	r.Register(actions.Action{Name: "hardening.forkbomb", Mutating: true, Description: "Shell fork bomb protection: cap the processes of accounts (UID 1000 and up) in their sessions with pam_limits, or remove the cap.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
-			Enabled bool `json:"enabled"`
+			Enabled      bool `json:"enabled"`
+			AllowDesktop bool `json:"allow_desktop"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
+		}
+		if in.Enabled {
+			if err := env.DesktopConflict(ctx, in.AllowDesktop, "Shell fork bomb protection", "it caps every account (UID 1000 and up) at 300 processes and threads, which a desktop session (the shell, the browser, the sound and file services) exceeds, so signing in fails."); err != nil {
+				return nil, err
+			}
 		}
 		if err := SetForkBomb(env, in.Enabled); err != nil {
 			return nil, actions.Failed("Fork bomb protection was not changed.", err.Error())
@@ -100,10 +112,16 @@ func Register(r *actions.Registry, env *host.Env) {
 	}})
 	r.Register(actions.Action{Name: "hardening.smtp", Mutating: true, Description: "SMTP restrictions: only root, the mail server, Mailman and the panel may connect to remote SMTP servers (nftables table loaded at boot); or remove the restriction.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
-			Enabled bool `json:"enabled"`
+			Enabled      bool `json:"enabled"`
+			AllowDesktop bool `json:"allow_desktop"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
+		}
+		if in.Enabled {
+			if err := env.DesktopConflict(ctx, in.AllowDesktop, "SMTP restrictions", "only the mail server may open outgoing mail connections, so the mail programs of the people using this computer stop sending."); err != nil {
+				return nil, err
+			}
 		}
 		if err := SetSMTP(ctx, env, in.Enabled); err != nil {
 			return nil, actions.Failed("SMTP restrictions were not changed.", err.Error())

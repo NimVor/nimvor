@@ -220,7 +220,7 @@ final class ServerSetupService
         if ($hostname !== '' && !preg_match('/^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $hostname)) {
             throw new ValidationException(['hostname' => 'Enter the server\'s full host name, e.g. server.example.com.']);
         }
-        return ['hostname' => $hostname, 'php' => $php, 'third_party_repos' => (bool) ($options['third_party_repos'] ?? true), 'phpmyadmin' => (bool) ($options['phpmyadmin'] ?? true)];
+        return ['hostname' => $hostname, 'php' => $php, 'third_party_repos' => (bool) ($options['third_party_repos'] ?? true), 'allow_desktop' => (bool) ($options['allow_desktop'] ?? false), 'phpmyadmin' => (bool) ($options['phpmyadmin'] ?? true)];
     }
 
     /**
@@ -232,6 +232,9 @@ final class ServerSetupService
     private function call(string $profile, array $opts, string $id): array
     {
         try {
+            if (in_array($id, self::DESKTOP_LEAVES_ALONE, true) && empty($opts['allow_desktop']) && $this->isDesktop()) {
+                return ['skip', 'Left alone: this computer runs a graphical desktop, and this step changes how every account signs in, the firewall or the system\'s packages. Run the setup with allow_desktop to apply it anyway.'];
+            }
             return $this->{'step' . str_replace('_', '', ucwords($id, '_'))}($profile, $opts);
         } catch (SetupJobStarted $e) {
             throw $e;
@@ -242,6 +245,24 @@ final class ServerSetupService
         } catch (UserFacingException $e) {
             return ['fail', $e->getMessage()];
         }
+    }
+
+    /** Steps that are not applied to a desktop or laptop (they can break the graphical session or the person's own programs). */
+    private const DESKTOP_LEAVES_ALONE = ['hardening', 'security_defaults', 'auto_updates', 'firewall', 'ports', 'protection', 'intrusion'];
+
+    private ?bool $desktop = null;
+
+    /** Whether the server is a desktop or laptop somebody signs in to on a screen. */
+    private function isDesktop(): bool
+    {
+        if ($this->desktop === null) {
+            try {
+                $this->desktop = !empty(((array) $this->agent->call('server.graphical', [], 30))['desktop']);
+            } catch (AgentException) {
+                $this->desktop = false;
+            }
+        }
+        return $this->desktop;
     }
 
     /** Steps whose job is the whole step: done when the job succeeded. */

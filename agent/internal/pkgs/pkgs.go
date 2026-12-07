@@ -95,6 +95,21 @@ func InstallNative(ctx context.Context, env *host.Env, log io.Writer, pkgs []str
 	if err := ensureAvailable(ctx, env, log, pkgs); err != nil {
 		return err
 	}
+	if env.DetectDesktop(ctx).Desktop {
+		sim, err := env.Runner.Run(ctx, "apt-get", append([]string{"-s", "install", "--no-install-recommends", "--"}, pkgs...)...)
+		if err != nil {
+			return fmt.Errorf("this computer runs a graphical desktop and the installation of %s could not be checked first, so it was not started: %s", strings.Join(pkgs, ", "), host.Why(sim, err))
+		}
+		if removed, upgraded := DesktopRisk(string(sim)); len(removed) > 0 || len(upgraded) > 0 {
+			what := "remove " + strings.Join(removed, ", ")
+			if len(removed) == 0 {
+				what = "upgrade or replace " + strings.Join(upgraded, ", ")
+			} else if len(upgraded) > 0 {
+				what += " and upgrade or replace " + strings.Join(upgraded, ", ")
+			}
+			return fmt.Errorf("installing %s on this computer (a graphical desktop) would %s, which its desktop session stands on; nothing was installed. Update the system first (sudo apt update && sudo apt upgrade, then restart) and try again", strings.Join(pkgs, ", "), what)
+		}
+	}
 	args := append([]string{"install", "-y", "-q", "--no-install-recommends", "-o", "Dpkg::Options::=--force-confold"}, aptLockWait...)
 	args = append(append(args, "--"), pkgs...)
 	return transact(ctx, env, log, "install", pkgs, func(ctx context.Context) ([]byte, error) {

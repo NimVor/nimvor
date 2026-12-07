@@ -335,6 +335,11 @@ mv "$PREFIX/panel" "$PREFIX/panel.old"
 mv "$PREFIX/panel.new" "$PREFIX/panel"
 rm -rf "$PREFIX/panel.old"
 install -m 0755 "$AGENT_SRC" "$BIN.new" && mv -f "$BIN.new" "$BIN"
+install -D -m 0644 "$SRC_DIR/installer/lib/desktop.sh" /usr/local/lib/nimvor/desktop.sh
+# shellcheck source=lib/desktop.sh
+source "$SRC_DIR/installer/lib/desktop.sh"
+nv_detect_desktop
+if [[ $NV_DESKTOP -eq 1 ]]; then msg=$(nv_repair_desktop) && [[ -z $msg ]] || echo "  ! $msg" >&2; fi
 install -m 0755 "$SRC_DIR/installer/config/nimvor-cli" "$(dirname "$BIN")/nimvor" # the short command (sudo nimvor ...), next to the agent binary
 port=$(sed -n 's/.*-S 127\.0\.0\.1:\([0-9]*\).*/\1/p' "$UNIT_DIR/nimvor-panel.service" | head -1)
 install -m 0644 "$SRC_DIR/installer/systemd/nimvor-agent.service" "$UNIT_DIR/nimvor-agent.service"

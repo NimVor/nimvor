@@ -270,6 +270,19 @@ final class ServerSetupTest extends HttpTestCase
         self::assertSame(['8.3', '8.4'], json_decode($settings->string('php_profile'), true)['versions']);
     }
 
+    public function testADesktopKeepsItsOwnSecurityAndPackageSettings(): void
+    {
+        $this->agent->succeed('server.graphical', ['desktop' => true, 'display_manager' => 'gdm.service']);
+        $res = self::byStep($this->service()->run('full', ['hostname' => 'server.example.com']));
+        foreach (['hardening', 'security_defaults', 'auto_updates', 'firewall', 'ports', 'protection', 'intrusion'] as $step) {
+            self::assertSame('skip', $res[$step], $step . ' is left alone on a desktop');
+        }
+        self::assertSame(0, $this->calls('hardening.forkbomb'));
+        self::assertSame(0, $this->calls('security.fix_kernel'));
+        self::assertSame(0, $this->calls('security.auto_updates'));
+        self::assertFalse($this->app->container->get(SettingsService::class)->bool('security_defaults_applied'));
+    }
+
     public function testRunningAgainKeepsWhatExists(): void
     {
         $this->service()->run('full', ['hostname' => 'server.example.com']);
