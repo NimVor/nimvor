@@ -529,3 +529,46 @@ Known limitations in 1.0.0:
   or later (see *Recovering on a new server* in the administration guide).
 - Rolling back an upgrade restores NimVor's files and panel database; it
   does not undo changes made on the server since (see *Upgrade*).
+
+
+## Desktops and laptops
+
+NimVor is a hosting control panel, but it also installs on a desktop or laptop
+(Ubuntu Desktop and the like) for testing or a home lab. The installer asks
+the system whether somebody signs in on its screen: a display manager (GDM,
+LightDM, SDDM) is installed and either runs or is the boot default. A server
+that has a desktop installed but boots to the text console is a server.
+
+On a desktop the installer:
+
+- applies **no server profile** (`--profile=…` is refused unless you add
+  `--as-server`): the profiles turn on the firewall, automatic upgrades, mail
+  restrictions and the other server hardening below;
+- **simulates every package installation** (`apt-get -s install`) first and
+  stops, installing nothing, if it would remove a package or upgrade or
+  replace one the graphical session stands on (the C library, systemd,
+  D-Bus, PAM, GNOME and GTK, Wayland and Xorg, graphics drivers, the kernel
+  and boot loader, NetworkManager). The same check guards later installs from
+  Server → Components;
+- leaves the firewall, the network configuration, the display manager, the
+  boot target, the kernel and the graphics drivers alone;
+- serves the panel on the computer's **local address**, for example
+  `https://192.168.1.100:8443/` (the first free port from 8443; `--local-only`
+  keeps it on `127.0.0.1`). The address is read each time: `sudo nimvor url`
+  prints the current one after DHCP or a change of network, lists the other
+  addresses when there are several (virtual interfaces such as Docker, bridges,
+  VMs and VPNs are not offered) and falls back to `127.0.0.1` with no network.
+
+These host-wide settings change how every account signs in or what the
+computer's own programs may do, so on a desktop the agent refuses them
+(`allow_desktop: true` overrides) and the setup wizard leaves them alone:
+Shell Fork Bomb Protection (a process cap for every account from UID 1000,
+which a graphical session exceeds), SMTP restrictions, root-only compilers,
+the recommended-security bundle, kernel settings, automatic upgrades and the
+firewall steps.
+
+Installing NimVor 2.15.7 or earlier on a desktop with the *full* profile turned
+on Shell Fork Bomb Protection, which can leave GNOME at "Oh no! Something has
+gone wrong" after the next restart. Installing or updating this release sets
+that file aside (`/etc/security/limits.d/90-nimvor-forkbomb.conf.disabled-by-nimvor`);
+see [Troubleshooting](../troubleshooting/README.md#the-graphical-login-fails-after-installing-nimvor-on-a-desktop).

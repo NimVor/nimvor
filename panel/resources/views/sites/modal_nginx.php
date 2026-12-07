@@ -18,6 +18,7 @@ $hints = [
 ];
 ?>
 <form method="post" action="<?= e($this->url('sites.nginx.update', ['id' => $id])) ?>" data-nim-site-modal-form novalidate>
+<?= $this->partial('partials/engine_notice', ['what' => 'These settings']) ?>
     <?= $this->csrfField() ?>
     <div class="modal-header">
         <h2 class="modal-title h5"><i class="bi bi-hdd-network me-1"></i>Nginx <span class="text-body-secondary fw-normal">· <?= e($site['domain']) ?></span></h2>

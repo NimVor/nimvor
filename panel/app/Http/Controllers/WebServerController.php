@@ -109,7 +109,7 @@ final class WebServerController extends Controller
             return $this->redirectWithError(self::BACK_ENGINES, 'Choose Apache or Nginx.');
         }
         try {
-            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.switch', ['to' => $to, 'sites' => $this->enabledSpecs($request)], 60)), true);
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.switch', ['to' => $to, 'sites' => $this->enabledSpecs($request), 'accept_unmanaged' => $request->string('accept_unmanaged') === '1'], 60)), true);
         } catch (AgentException $e) {
             return $this->redirectWithFailure(self::BACK_ENGINES, $e);
         }

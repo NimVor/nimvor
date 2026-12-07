@@ -31,6 +31,12 @@ func ApacheSnippet(he *host.Env) string {
 			extra = "(?!phpmyadmin/" + phpmyadminMessages + "$)"
 		}
 	}
+	// Adminer's raw engine file accepts any database server; only index.php, which pins it to this one, may be reached.
+	for _, id := range ids {
+		if id == "adminer" {
+			b.WriteString("RedirectMatch 404 \"^" + strings.ReplaceAll(rawAdminer, ".", "\\.") + "$\"\n")
+		}
+	}
 	fmt.Fprintf(&b, "RedirectMatch 404 \"^/dbtools/(?!(?:%s)/%s$)%s.*\\.php$\"\n", alt, frontPHP, extra)
 	b.WriteString("RedirectMatch 403 \"^/dbtools/.*/\\.\"\n")
 	b.WriteString("RedirectMatch 403 \"^/dbtools/[a-z]+/(libraries|setup|vendor|templates|sql|tmp|config|doc|examples)/\"\n")

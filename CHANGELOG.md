@@ -6,6 +6,36 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.16.0] — 2026-12-07
+
+### Added
+- **Installing on a desktop or laptop (Ubuntu Desktop and the like).** The installer and the agent now tell a computer somebody signs in to on a screen (a display manager is installed and runs or is the boot default) from a server. On a desktop: no server profile is applied (`--profile=…` needs `--as-server`); every package installation is simulated first and refused, installing nothing, when it would remove a package or upgrade or replace one the graphical session stands on (C library, systemd, D-Bus, PAM, GNOME/GTK, Wayland/Xorg, graphics drivers, kernel, NetworkManager), including later installs from Server → Components; the panel is served at the computer's local address (`https://192.168.1.100:8443/`, `--local-only` keeps it on 127.0.0.1) and the new `sudo nimvor url` prints the current address after DHCP or a network change (several interfaces: the one in use first, virtual ones left out; no network: 127.0.0.1). New `server.graphical` field `desktop`, `installer/lib/desktop.sh`, `tests/integration/desktop.sh`.
+
+### Fixed
+- **GNOME stopped working after installing NimVor on Ubuntu Desktop.** Root cause: the full server profile turned on *Shell Fork Bomb Protection* (`/etc/security/limits.d/90-nimvor-forkbomb.conf`, 200 soft / 300 hard `nproc` for every account from UID 1000), and a desktop session needs more processes and threads than that, so its services could no longer start after the next sign-in. On a desktop the agent now refuses that protection, SMTP restrictions and root-only compilers (`allow_desktop` overrides), the setup wizard leaves the hardening, security defaults, kernel settings, automatic upgrades and firewall steps alone, and installing or updating sets an existing NimVor process cap on a desktop aside (`….disabled-by-nimvor`). See Troubleshooting for the recovery steps.
+
+### Fixed
+- **Traffic limits no longer count images, style sheets, scripts and fonts.** A limit on `/` counted every file of a page, so a page with many images used up its own allowance and the rest answered 429. Static files are now skipped on Nginx and Apache unless the rule has *Also count images, style sheets, scripts and fonts* ticked (`count_static` in the API); a rule for exactly one file still applies to that file.
+
+## [2.15.7] — 2026-12-07
+
+### Added
+- **A warning before switching to Apache about websites NimVor did not create.** Apache's configuration is written only for the websites NimVor manages, so websites that exist only in hand-written Nginx files would stop being served. The Web Server page now lists them and asks for a confirmation before *Switch to Apache*; the agent refuses the switch without it (`accept_unmanaged`). The way back to Nginx asks nothing.
+
+### Security
+- **Adminer's raw `adminer.php` is no longer reachable.** The file accepted any database server (only `index.php` pins the local one). Both Nginx and Apache now answer 404 for it, and an existing installation gets the rule when the agent starts. Verified on a real test server on Apache and on Nginx, with the tool still working through `index.php`.
+
+## [2.15.6] — 2026-12-07
+
+### Fixed
+- **The dashboard, the Websites list and other pages follow the web server that is serving.** After a switch they still showed Nginx. The Web server card and tile on the dashboard now describe Apache (running, configuration test) and link to Server → Web Server; the chip beside *Add site* on the Websites list names the active server and its version (and says that websites found in Nginx's configuration are not served while Apache is); the Nginx page, the per-website Nginx window and the TLS page say that Apache is the web server and that only what NimVor translates reaches the websites; and statements that were plainly wrong while Apache serves ("Nginx serves every website; there is no Apache", "how long Nginx took to answer") are corrected. The pages ask the agent which server is active on every load, so they follow a switch at once (the dashboard card is cached for up to half a minute). New `WebEngineService` and `$this->webEngine()` for views.
+- **Website: the public statistics now count installations that opted in to telemetry.** The page only read the reports old installers sent without asking, which no installer sends any more, so a new installation never changed the numbers (its README said the telemetry was included; it was not). Registered, not unregistered, installations are now added to the totals, versions, systems, processors and months. Only servers that answered yes to the telemetry question (or turned it on under Settings → Telemetry) are counted, so the numbers are lower bounds.
+
+## [2.15.5] — 2026-12-07
+
+### Fixed
+- **Switching to Nginx no longer ends with "The panel could not be reached. Check the connection and try again."** The switch itself worked, but on a server with few websites it takes about a second and stops the web server that serves the panel while the browser is still loading the page with the progress window, so that request failed. The switch now waits a few seconds before the cut-over (and says so in its log), and if the connection drops anyway during a web server switch the page shows "Reconnecting to the panel…" and returns by itself as soon as the panel answers. Found on a real AlmaLinux VPS.
+
 ## [2.15.4] — 2026-12-03
 
 ### Fixed

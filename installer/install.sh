@@ -101,6 +101,10 @@ AGENT_ONLY=0
 REMOTE_ACCESS=""
 ALLOW_FROM=""
 PUBLIC_HTTPS=""
+AS_SERVER=0     # --as-server: treat a computer with a desktop as a server
+LOCAL_ONLY=0    # --local-only: on a desktop, keep the panel on 127.0.0.1
+NV_DESKTOP=0
+NV_DESKTOP_WHY=""
 TERMINAL_PORT=8091
 PROFILE=""
 PROFILE_SET=0
@@ -176,6 +180,8 @@ for arg in "$@"; do
         --public-https) PUBLIC_HTTPS=8443 ;;
         --public-https=*) PUBLIC_HTTPS="${arg#*=}" ;;
         --profile=*) PROFILE="${arg#*=}"; PROFILE_SET=1 ;;
+        --as-server) AS_SERVER=1 ;;
+        --local-only) LOCAL_ONLY=1 ;;
         --hostname=*) SETUP_HOSTNAME="${arg#*=}" ;;
         --php=*) SETUP_PHP="${arg#*=}" ;;
         --no-third-party-repos) THIRD_PARTY_REPOS=0 ;;
@@ -243,12 +249,75 @@ ok "family $([[ $PKG == dnf ]] && echo rhel || echo debian), $ARCH, package mana
 # of failing at once.
 APT_WAIT=(-o DPkg::Lock::Timeout=600)
 
+# ----------------------------------------------- 1a. desktop or server ----
+# A desktop or laptop (somebody signs in on its screen) is installed gently:
+# no server profile, no hardening that changes how every account signs in,
+# no change of the system's packages beyond what NimVor itself needs, and the
+# panel is shown at the computer's local address.
+# shellcheck source=lib/desktop.sh
+source "$SRC_DIR/installer/lib/desktop.sh"
+nv_detect_desktop
+if [[ $NV_DESKTOP -eq 1 && $AS_SERVER -eq 1 ]]; then
+    warn "this computer runs a desktop (${NV_DESKTOP_WHY}); --as-server treats it as a server"
+    NV_DESKTOP=0
+fi
+if [[ $NV_DESKTOP -eq 1 ]]; then
+    ok "desktop or laptop (${NV_DESKTOP_WHY}): the graphical session, its packages and the network are left alone"
+    if [[ -z $PUBLIC_HTTPS && $LOCAL_ONLY -eq 0 && $AGENT_ONLY -eq 0 && $REINSTALL -eq 0 ]]; then
+        # The panel is opened from this computer or from another one on the
+        # same network at this computer's own address (--local-only: only
+        # from this computer). A free port from 8443 on; the first install
+        # only: a reinstall keeps what the first one chose.
+        for cand in 8443 8444 8445 8446 8447 8448 8449 8450; do
+            (( cand != PORT )) || continue
+            if ! command -v ss >/dev/null || [[ -z $(ss -ltnH "sport = :${cand}" 2>/dev/null) ]]; then PUBLIC_HTTPS=$cand; break; fi
+        done
+        [[ -n $PUBLIC_HTTPS ]] || warn "no free port from 8443 to 8450: the panel stays on 127.0.0.1 (choose one with --public-https=PORT)"
+    fi
+fi
+
+# audit_apt_install: on a desktop, simulates the installation and refuses it
+# when it would remove a package or upgrade or replace what the graphical
+# session stands on (the C library, systemd, D-Bus, PAM, GNOME and its GTK
+# libraries, Wayland and Xorg, the graphics and network stacks, the kernel
+# and boot loader). Nothing is changed by the simulation.
+DESKTOP_CRITICAL='^(libc6|libc-bin|libc6-.*|libstdc\+\+6|libgcc-s1|systemd|systemd-.*|libsystemd.*|udev|libudev.*|dbus|dbus-.*|libdbus-.*|libpam.*|login|passwd|gdm3|gdm|lightdm|sddm|gnome-.*|libgnome.*|libgtk.*|gir1\.2-.*|libglib2.*|libgdk.*|libcairo.*|libpango.*|libmutter.*|mutter.*|libwayland.*|wayland.*|xserver-xorg.*|xorg.*|xwayland|libx11.*|libxcb.*|libdrm.*|libgl1.*|libegl.*|libgbm.*|mesa-.*|libmesa.*|nvidia-.*|libnvidia-.*|xserver-xorg-video-.*|linux-image.*|linux-modules.*|linux-generic.*|grub.*|shim.*|network-manager.*|libnm0|netplan.*|polkitd|libpolkit.*|accountsservice|libaccountsservice.*|ubuntu-desktop.*|ubuntu-session|pipewire.*|libpipewire.*|pulseaudio.*|plymouth.*|apparmor|snapd|ubuntu-drivers-common)$'
+audit_apt_install() {
+    [[ $NV_DESKTOP -eq 1 && $PKG == apt && $DRY_RUN -eq 0 ]] || return 0
+    local sim removed=() critical=() l name
+    if ! sim=$(env DEBIAN_FRONTEND=noninteractive apt-get "${APT_WAIT[@]}" -s install -y --no-install-recommends "$@" 2>&1); then
+        warn "the package installation could not be simulated; it is not run on a desktop without a check: $(tail -3 <<<"$sim" | tr '\n' ' ')"
+        die "nothing was installed. Fix the package problem above (apt-get -s install ${*}) and run the installer again."
+    fi
+    while read -r l; do
+        name=$(awk '{print $2}' <<<"$l")
+        case $l in
+            Remv*) removed+=("$name") ;;
+            Inst*) if [[ $l == *"["* ]] && grep -Eq "$DESKTOP_CRITICAL" <<<"$name"; then critical+=("$name"); fi ;;
+        esac
+    done < <(grep -E '^(Inst|Remv) ' <<<"$sim")
+    if (( ${#removed[@]} > 0 )); then
+        die "installing ${*} on this desktop would REMOVE: ${removed[*]}. Nothing was installed. Remove nothing by hand; install NimVor on a computer without these conflicts, or on a server."
+    fi
+    if (( ${#critical[@]} > 0 )); then
+        die "installing ${*} on this desktop would upgrade or replace packages the graphical session stands on: ${critical[*]}. Nothing was installed. Update the system first (sudo apt update && sudo apt upgrade, then reboot) and run the installer again."
+    fi
+    ok "package check: nothing is removed and no desktop package is upgraded or replaced"
+}
+
 # ---------------------------------------------------- 1b. server profile ----
 log "Server profile"
 MEM_MB=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo 2>/dev/null || true)
 MEM_MB=${MEM_MB:-0}
 DISK_FREE_GB=$(df -Pm / 2>/dev/null | awk 'NR==2 {print int($4/1024)}' || true)
 ok "memory ${MEM_MB} MB, free disk ${DISK_FREE_GB:-?} GB on /"
+if [[ $NV_DESKTOP -eq 1 && $PROFILE_SET -eq 1 && $PROFILE != none ]]; then
+    die "--profile=$PROFILE sets this computer up as a hosting server (every account's process cap, firewall, mail restrictions, automatic upgrades), which can break its graphical session. Install without a profile, or add --as-server if nobody signs in on this screen."
+fi
+if [[ $NV_DESKTOP -eq 1 && -z $PROFILE ]]; then
+    PROFILE=none
+    ok "no server profile on a desktop: NimVor is installed and the system is left as it is (host settings are changed one by one from the panel)"
+fi
 if [[ -z $PROFILE ]]; then
     busy=()
     # A server that already serves websites, mail, DNS or databases was set
@@ -461,6 +530,7 @@ if [[ ${#missing_pkgs[@]} -gt 0 ]]; then
         fi
         log "Installing dependencies: ${missing_pkgs[*]}"
         run apt-get "${APT_WAIT[@]}" update -q
+        audit_apt_install "${missing_pkgs[@]}"
         run env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l apt-get "${APT_WAIT[@]}" install -y -q --no-install-recommends "${missing_pkgs[@]}"
         keep_system_php
     else
@@ -691,7 +761,7 @@ if [[ $AGENT_ONLY -eq 0 && ( ! -f $SRC_DIR/panel/vendor/autoload.php || $vendor_
     COMPOSER=$(find_composer || true)
     if [[ -z $COMPOSER && $INSTALL_DEPS -eq 1 ]]; then
         log "Installing Composer"
-        if [[ $PKG == dnf ]]; then run dnf install -y -q composer; else run env DEBIAN_FRONTEND=noninteractive apt-get "${APT_WAIT[@]}" install -y -q --no-install-recommends composer; fi
+        if [[ $PKG == dnf ]]; then run dnf install -y -q composer; else audit_apt_install composer; run env DEBIAN_FRONTEND=noninteractive apt-get "${APT_WAIT[@]}" install -y -q --no-install-recommends composer; fi
         keep_system_php
         COMPOSER=$(find_composer || true)
     fi
@@ -724,7 +794,11 @@ log "Installing files"
 run install -m 0755 -o root -g root "$AGENT_SRC" "$BIN"
 if [[ $AGENT_ONLY -eq 0 ]]; then
     # The short command: "sudo nimvor user:password admin".
+    run install -D -m 0644 -o root -g root "$SRC_DIR/installer/lib/desktop.sh" /usr/local/lib/nimvor/desktop.sh
     run install -m 0755 -o root -g root "$SRC_DIR/installer/config/nimvor-cli" /usr/local/bin/nimvor
+    if [[ $NV_DESKTOP -eq 1 && $DRY_RUN -eq 0 ]]; then
+        msg=$(nv_repair_desktop) && [[ -z $msg ]] || warn "$msg"
+    fi
     # sudo on AlmaLinux, Rocky and RHEL only searches /sbin:/bin:/usr/sbin:/usr/bin (secure_path), not /usr/local/bin, so
     # "sudo nimvor update" would say "command not found": a link in /usr/bin is found everywhere. A file that is not our link is left alone.
     if [[ ! -e /usr/bin/nimvor || -L /usr/bin/nimvor ]]; then run ln -sfn /usr/local/bin/nimvor /usr/bin/nimvor; fi
@@ -931,6 +1005,12 @@ if [[ -n $PUBLIC_HTTPS ]]; then
         (( ${#cn} <= 64 )) || cn=$(hostname -s 2>/dev/null || true)
         [[ -n $cn && ${#cn} -le 64 ]] || cn="NimVor panel"
         for ip in $(hostname -I 2>/dev/null); do san="${san},IP:${ip}"; done
+        if [[ $NV_DESKTOP -eq 1 ]]; then
+            # A desktop's address is often handed out by DHCP: every local
+            # address now, and this computer itself.
+            for ip in $(nv_lan_ips) 127.0.0.1; do [[ $san == *"IP:${ip}"* ]] || san="${san},IP:${ip}"; done
+            san="${san},DNS:localhost"
+        fi
         run install -d -m 0755 "$(dirname "$PANEL_CERT")"
         # The private-key directory is a system directory (Debian's ssl-cert
         # package sets it to 0710 root:ssl-cert): create it when missing and
@@ -1134,7 +1214,40 @@ run again at any time (finished steps are skipped); its last results:
 
 EOF
 fi
-if [[ -n $PUBLIC_HTTPS ]]; then
+if [[ $NV_DESKTOP -eq 1 && -n $PUBLIC_HTTPS ]]; then
+    PANEL_ADDR=$(nv_panel_url https "$PUBLIC_HTTPS")
+    cat <<EOF
+This computer runs a desktop, so NimVor was installed without a server
+profile and nothing of the graphical session, its packages or the network
+was changed. Open the panel in your browser:
+
+    ${PANEL_ADDR}
+
+(also from another computer on the same network). The address is this
+computer's local one and is read again each time: after it changes (DHCP, a
+different network), run   sudo nimvor url   to see the current one. With no
+network, use https://127.0.0.1:${PUBLIC_HTTPS}/ on this computer. The
+certificate is self-signed, so the browser warns once: check the address and
+continue. Turn on two-factor authentication in your profile.
+
+Server hardening (fork bomb protection, SMTP restrictions, root-only
+compilers, firewall and automatic upgrades) is not applied to a desktop;
+it can be turned on one by one from the panel after reading what each does.
+
+EOF
+elif [[ $NV_DESKTOP -eq 1 ]]; then
+    cat <<EOF
+This computer runs a desktop, so NimVor was installed without a server
+profile and nothing of the graphical session was changed. The panel listens
+on this computer only (--local-only). Open it here:
+
+    http://127.0.0.1:${PORT}/
+
+To open it from other computers on the network at this computer's address:
+install.sh --reinstall --public-https
+
+EOF
+elif [[ -n $PUBLIC_HTTPS ]]; then
     cat <<EOF
 Open the panel in your browser:
 

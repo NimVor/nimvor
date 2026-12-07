@@ -26,7 +26,7 @@ $charts = [
     ['site_dbt', 'Database time', 'The average time a statement of this website\'s database users ran, in milliseconds.'],
     ['site_fpm', 'Concurrent requests', 'Busy PHP workers (each serves one request at a time) and the requests waiting for a free worker, from the pool\'s own status page.'],
     ['site_req', 'Requests', 'Requests per minute, counted from the website\'s own access log.'],
-    ['site_rt', 'Response time', 'How long Nginx took to answer, average and slowest (the request time of the response-time log, which an administrator switches on).'],
+    ['site_rt', 'Response time', 'How long the web server took to answer, average and slowest (the request time of the response-time log, which an administrator switches on).'],
     ['site_slow', 'Slow responses', 'The share of responses that took more than one second.'],
     ['site_traffic', 'Traffic', 'Response bytes sent to visitors per second (the access log\'s size field).'],
     ['site_err', 'Errors', 'Responses with status 5xx and 4xx per minute.'],

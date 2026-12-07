@@ -22,7 +22,7 @@ $tabs = ['limits' => 'Traffic limits'];
 </ul>
 <?php endif; ?>
 
-<p class="small text-body-secondary">Traffic limits keep one visitor from using up a website: above the rate you set, Nginx answers with an error instead of loading the page. They suit login pages, search and APIs. Certificate renewal (<code>/.well-known/acme-challenge/</code>) is never limited.</p>
+<p class="small text-body-secondary">Traffic limits keep one visitor from using up a website: above the rate you set, the web server answers with an error instead of loading the page. They suit login pages, search and APIs. Certificate renewal (<code>/.well-known/acme-challenge/</code>) is never limited.</p>
 
 <div class="row g-3">
     <div class="col-lg-7">
@@ -39,7 +39,7 @@ $tabs = ['limits' => 'Traffic limits'];
                             <tr<?= $on ? '' : ' class="text-body-secondary"' ?>>
                                 <td class="font-monospace small"><?= e((string) $l['name']) ?></td>
                                 <td class="font-monospace small text-break"><?= e($site['domain'] . $l['path']) ?><?= ($l['match'] ?? '') === 'exact' ? ' <span class="badge text-bg-light border">exact</span>' : '' ?><?= ($l['path'] ?? '') === '/' ? ' <span class="badge text-bg-secondary">whole website</span>' : '' ?></td>
-                                <td class="small"><?= (int) $l['rate'] ?> per <?= ($l['unit'] ?? 's') === 'm' ? 'minute' : 'second' ?><?= (int) ($l['burst'] ?? 0) > 0 ? ', burst ' . (int) $l['burst'] : '' ?><br><span class="text-body-secondary"><?= !empty($l['per_ua']) ? 'per address and browser' : 'per address' ?></span></td>
+                                <td class="small"><?= (int) $l['rate'] ?> per <?= ($l['unit'] ?? 's') === 'm' ? 'minute' : 'second' ?><?= (int) ($l['burst'] ?? 0) > 0 ? ', burst ' . (int) $l['burst'] : '' ?><br><span class="text-body-secondary"><?= !empty($l['per_ua']) ? 'per address and browser' : 'per address' ?><?= !empty($l['count_static']) ? ', files counted' : ', files not counted' ?></span></td>
                                 <td><?= $on ? '<span class="nim-state is-ok">On</span>' : '<span class="nim-state is-off">Off</span>' ?></td>
                                 <td class="text-end text-nowrap">
                                     <form class="d-inline" method="post" action="<?= e($this->url('sites.traffic.limit.toggle', ['id' => $id])) ?>" data-nim-busy>
@@ -113,6 +113,10 @@ $tabs = ['limits' => 'Traffic limits'];
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" id="st-ua" name="per_ua" value="1">
                         <label class="form-check-label small" for="st-ua">Count an address and its browser together</label>
+                    </div>
+                    <div class="form-check mb-3">
+                        <input class="form-check-input" type="checkbox" id="st-static" name="count_static" value="1">
+                        <label class="form-check-label small" for="st-static">Also count images, style sheets, scripts and fonts</label><?= $this->hint('Off by default: a page with many files would use up the allowance and answer its own images with 429.', 'Static files') ?>
                     </div>
                     <button class="btn btn-primary btn-sm"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Save limit</button>
                     <span class="small text-body-secondary ms-2">Up to <?= (int) $max ?> limits.</span>

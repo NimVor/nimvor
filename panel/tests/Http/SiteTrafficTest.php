@@ -63,7 +63,7 @@ final class SiteTrafficTest extends HttpTestCase
         self::assertSame('shop.test', $sent['domain']);
         self::assertSame(503, $sent['status']);
         self::assertCount(3, $sent['limits']);
-        self::assertSame(['name' => 'search', 'match' => 'prefix', 'path' => '/search/', 'rate' => 2, 'unit' => 's', 'burst' => 5, 'per_ua' => true, 'enabled' => true], $sent['limits'][2]);
+        self::assertSame(['name' => 'search', 'match' => 'prefix', 'path' => '/search/', 'rate' => 2, 'unit' => 's', 'burst' => 5, 'per_ua' => true, 'count_static' => false, 'enabled' => true], $sent['limits'][2]);
         self::assertStringContainsString('is on', (string) $this->flash('success'));
 
         // The same name changes the rule instead of adding one.

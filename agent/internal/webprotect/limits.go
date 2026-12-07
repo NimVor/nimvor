@@ -42,7 +42,18 @@ type Limit struct {
 	// PerUA counts an address and its browser identification together.
 	PerUA   bool `json:"per_ua"`
 	Enabled bool `json:"enabled"`
+	// CountStatic also counts images, style sheets, scripts and fonts. Off by
+	// default: a page with many files would otherwise use up the allowance
+	// and answer its own images with 429.
+	CountStatic bool `json:"count_static"`
 }
+
+// staticExt is what a rule does not count unless CountStatic is set.
+const staticExt = "jpe?g|png|gif|webp|avif|svg|ico|bmp|css|js|mjs|map|woff2?|ttf|otf|eot|mp3|mp4|webm|ogg|wav"
+
+// skipsStatic reports whether the rule leaves static files alone. A rule that
+// names exactly one file is always applied to it.
+func (l Limit) skipsStatic() bool { return !l.CountStatic && l.Match != "exact" }
 
 // LimitStatuses are the answers a limit can give: 429 Too Many Requests,
 // 503 Service Unavailable, 444 (Nginx closes the connection).
@@ -142,6 +153,9 @@ func renderLimitsHTTP(st State) string {
 			}
 			// Certificates keep renewing whatever the limit.
 			fmt.Fprintf(&b, "    \"~^%s%s/\\.well-known/acme-challenge/\" \"\";\n", pre, quoteRe(d))
+			if l.skipsStatic() {
+				fmt.Fprintf(&b, "    \"~*\\.(%s)$\" \"\";\n", staticExt)
+			}
 			fmt.Fprintf(&b, "    \"~^%s%s%s\" \"%s\";\n}\n", pre, quoteRe(d), l.pathRegex(), key)
 			fmt.Fprintf(&b, "limit_req_zone $nvl_%s zone=nvl_%s:5m rate=%dr/%s;\n", id, id, l.Rate, l.Unit)
 		}

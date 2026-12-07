@@ -274,7 +274,7 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
                         <input class="form-check-input" type="checkbox" id="f-after-apps" name="after_apps" value="1"<?= !empty($old['after_apps']) ? ' checked' : '' ?>>
                         <label class="form-check-label" for="f-after-apps">Open the app installer afterwards (WordPress, Joomla, Nextcloud …)</label>
                     </div>
-                    <p class="text-body-secondary small mt-3 mb-0">Nginx is validated before it is reloaded, and the website is removed again if anything fails. DNS and email follow your account's defaults.</p>
+                    <p class="text-body-secondary small mt-3 mb-0"><?= e($this->webEngine()['short']) ?>'s configuration is validated before it is reloaded, and the website is removed again if anything fails. DNS and email follow your account's defaults.</p>
                 </div>
             </div>
             <?php endif; ?>

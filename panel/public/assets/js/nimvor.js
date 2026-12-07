@@ -714,6 +714,22 @@
     };
     document.addEventListener('DOMContentLoaded', function () { NimVor.applyWidths(); });
 
+    // After a web server switch the panel is unreachable for a few seconds: try again until it answers, then open the page.
+    NimVor.reconnect = function (target) {
+        var url = new URL(target, window.location.href);
+        var probe = url.origin + url.pathname;
+        NimVor.toast('The web server is being switched. Reconnecting to the panel…', 'info');
+        var tries = 0;
+        (function attempt() {
+            tries++;
+            fetch(probe, { credentials: 'same-origin', cache: 'no-store', redirect: 'manual' }).then(function () {
+                window.location.href = url.href;
+            }).catch(function () {
+                if (tries < 60) { setTimeout(attempt, 2000); } else { NimVor.toast('The panel did not answer for two minutes. Open it again in your browser.', 'danger'); }
+            });
+        })();
+    };
+
     // Background job viewer: polls /jobs/<id> and streams the log.
     NimVor.showJob = function (jobId) {
         var modalEl = document.getElementById('nim-job');
@@ -2221,6 +2237,9 @@
             NimVor.toast('The request failed (HTTP ' + res.status + ').', 'danger');
         }).catch(function () {
             restore(form);
+            // A web server switch stops the server that serves this page for a moment: that is not a failure. Wait until the panel
+            // answers again and show the page.
+            if (form.hasAttribute('data-nim-reconnect')) { NimVor.reconnect(form.getAttribute('data-nim-reconnect')); return; }
             NimVor.toast('The panel could not be reached. Check the connection and try again.', 'danger');
         });
     });

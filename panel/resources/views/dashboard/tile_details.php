@@ -13,7 +13,7 @@ $links = [
     'mail' => [['mail.admin.server', 'Mail server', 'envelope'], ['mail.admin.queue', 'Mail queue', 'inbox'], ['mail.admin.reports', 'Delivery reports', 'bar-chart']],
     'redis' => [['redis', 'Redis', 'lightning-charge']],
     'memcached' => [['memcached', 'Memcached', 'lightning']],
-    'web' => [['nginx', 'Nginx', 'hdd-network'], ['php', 'PHP versions', 'filetype-php'], ['websites', 'Websites', 'globe2']],
+    'web' => [$this->webEngine()['id'] === 'nginx' ? ['nginx', 'Nginx', 'hdd-network'] : ['server.webserver', $this->webEngine()['short'] . ' and web server', 'hdd-network'], ['php', 'PHP versions', 'filetype-php'], ['websites', 'Websites', 'globe2']],
     'ssl' => [['ssl.hosts', 'Certificates', 'lock'], ['ssl.autossl', 'AutoSSL', 'arrow-repeat']],
     'php' => [['php', 'PHP versions', 'filetype-php'], ['websites', 'Websites', 'globe2']],
     'database' => [['databases.server', 'Database server', 'database'], ['databases', 'Databases and users', 'table'], ['databases.server.connections', 'Connections', 'plug']],

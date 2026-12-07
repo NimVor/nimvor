@@ -23,13 +23,17 @@ type Graphical struct {
 	DisplayManager string `json:"display_manager"` // unit, "" when none is installed
 	Active         bool   `json:"active"`
 	DefaultTarget  string `json:"default_target"`
+	// Desktop: this computer is used on its screen (a display manager is
+	// installed and runs or is the boot default). See host.Desktop.
+	Desktop  bool     `json:"desktop"`
+	Sessions []string `json:"sessions"`
 }
 
 var displayManagerRe = regexp.MustCompile(`^(gdm|gdm3|lightdm|sddm|lxdm|xdm)\.service$`)
 
 // ReadGraphical reports the display manager and the default target.
 func ReadGraphical(ctx context.Context, env *host.Env) Graphical {
-	g := Graphical{}
+	g := Graphical{Sessions: []string{}}
 	if t, err := env.Root.Readlink("/etc/systemd/system/display-manager.service"); err == nil {
 		if u := filepath.Base(t); displayManagerRe.MatchString(u) {
 			g.DisplayManager = u
@@ -50,6 +54,8 @@ func ReadGraphical(ctx context.Context, env *host.Env) Graphical {
 	if out, err := env.Runner.Run(ctx, "systemctl", "get-default"); err == nil {
 		g.DefaultTarget = strings.TrimSpace(string(out))
 	}
+	d := env.DetectDesktop(ctx)
+	g.Desktop, g.Sessions = d.Desktop, d.Sessions
 	return g
 }
 

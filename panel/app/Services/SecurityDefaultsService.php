@@ -86,6 +86,15 @@ final class SecurityDefaultsService
             'egress' => isset($h['egress']) && empty($h['egress']['available']) ? 'nftables is not installed.' : '',
             'modsec' => $mod === [] ? '' : (empty($mod['module_loaded']) ? 'The Nginx connector is not installed yet.' : (empty($on['modsec']) ? 'Installed, but turned off.' : '')),
         ];
+        // A desktop or laptop: these three would break the graphical session or the people's own programs.
+        $desktop = !empty($this->read('server.graphical')['desktop']);
+        if ($desktop) {
+            foreach (['forkbomb' => 'a process cap that a graphical session exceeds', 'smtp' => 'outgoing mail from the mail programs of the people here', 'compilers' => 'compilers for the people here'] as $k => $why) {
+                if (empty($on[$k])) {
+                    $detail[$k] = 'Not turned on: this computer runs a graphical desktop and it would stop ' . $why . '.';
+                }
+            }
+        }
         $out = [];
         foreach (self::ITEMS as $id => [$title, $help]) {
             $out[] = ['id' => $id, 'title' => $title, 'help' => $help, 'on' => $on[$id], 'available' => ($detail[$id] ?? '') === '' || $on[$id], 'detail' => $detail[$id] ?? ''];

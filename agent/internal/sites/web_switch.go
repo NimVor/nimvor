@@ -525,6 +525,7 @@ func (m *Manager) runSwitchToApache(ctx context.Context, log io.Writer, specs []
 	}()
 
 	m.step(log, "Stop Nginx and start Apache")
+	m.pauseBeforeCutover(ctx, log)
 	if err := e.Systemctl(ctx, "stop", e.M.NginxUnit); err != nil {
 		return fmt.Errorf("Nginx did not stop: %w", err)
 	}
@@ -609,6 +610,7 @@ func (m *Manager) runSwitchToNginx(ctx context.Context, log io.Writer, specs []S
 	m.step(log, "Note what Apache answers for every website and the panel")
 	baseSites, basePanel := m.probeAll(ctx, log, "Apache", specs, panelPort)
 	m.step(log, "Stop Apache and start Nginx")
+	m.pauseBeforeCutover(ctx, log)
 	if err := e.Systemctl(ctx, "stop", webserver.LiveUnit); err != nil {
 		return fmt.Errorf("Apache did not stop: %w", err)
 	}
@@ -699,6 +701,8 @@ func (m *Manager) registerSwitch(r *actions.Registry) {
 		var in struct {
 			To    string `json:"to"`
 			Sites []Spec `json:"sites"`
+			// AcceptUnmanaged confirms that websites NimVor did not create stop being served by Apache.
+			AcceptUnmanaged bool `json:"accept_unmanaged"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
@@ -708,6 +712,13 @@ func (m *Manager) registerSwitch(r *actions.Registry) {
 		}
 		if len(in.Sites) > stageMaxSites {
 			return nil, actions.InvalidParams("at most 500 websites")
+		}
+		// NimVor writes Apache's configuration only for the websites it manages. Websites found in Nginx's configuration that it did not
+		// create would stop being served, so they are named first and the switch needs the administrator's word.
+		if in.To == "apache" && !in.AcceptUnmanaged && webserver.Active(e).ID() == "nginx" {
+			if un := webserver.UnmanagedSites(ctx, e); len(un) > 0 {
+				return nil, actions.Conflict(unmanagedMessage(un))
+			}
 		}
 		j := e.Jobs.Start("webserver.switch", "server:webserver", func(jctx context.Context, log io.Writer) (any, error) {
 			var err error
@@ -874,4 +885,18 @@ func (l *listenSet) listens() []string {
 		out = []string{"80"}
 	}
 	return out
+}
+
+// unmanagedMessage names the websites a switch to Apache would leave unserved.
+func unmanagedMessage(un []webserver.UnmanagedSite) string {
+	names := make([]string, 0, len(un))
+	for _, u := range un {
+		names = append(names, u.Domain)
+	}
+	shown := names
+	more := ""
+	if len(shown) > 8 {
+		shown, more = shown[:8], fmt.Sprintf(" and %d more", len(names)-8)
+	}
+	return fmt.Sprintf("%d website(s) in Nginx's configuration were not created by NimVor and would stop being served, because NimVor writes Apache's configuration only for the websites it manages: %s%s. Import them on the Websites page first, or confirm that they may stop being served.", len(un), strings.Join(shown, ", "), more)
 }

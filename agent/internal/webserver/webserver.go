@@ -9,6 +9,7 @@ package webserver
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -274,6 +275,38 @@ type EngineStatus struct {
 }
 
 // Status describes every engine and the owners of ports 80 and 443.
+// UnmanagedSite is a website found in Nginx's configuration that NimVor did not create.
+type UnmanagedSite struct {
+	Domain string `json:"domain"`
+	Config string `json:"config"`
+}
+
+// UnmanagedSites lists the enabled websites in Nginx's configuration that NimVor did not create (their configuration file is not one of
+// NimVor's "nimvor-*.conf"). NimVor writes Apache's configuration only for the websites it manages, so after a switch to Apache these
+// stop being served: they are what the switch warns about.
+func UnmanagedSites(ctx context.Context, env *host.Env) []UnmanagedSite {
+	out := []UnmanagedSite{}
+	for _, w := range env.Discovery.Websites(ctx).Websites {
+		if !w.Enabled || w.Domain == "" {
+			continue
+		}
+		ours, first := false, ""
+		for _, f := range w.ConfigFiles {
+			if first == "" {
+				first = f
+			}
+			if strings.HasPrefix(filepath.Base(f), "nimvor-") {
+				ours = true
+			}
+		}
+		if !ours {
+			out = append(out, UnmanagedSite{Domain: w.Domain, Config: first})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Domain < out[j].Domain })
+	return out
+}
+
 func Status(ctx context.Context, env *host.Env) map[string]any {
 	var engines []EngineStatus
 	var units []string
@@ -314,6 +347,10 @@ func Status(ctx context.Context, env *host.Env) map[string]any {
 		ls = []Listener{}
 	}
 	out["listeners"] = ls
+	// What a switch to Apache would leave unserved (only meaningful while Nginx serves).
+	if Active(env).ID() == "nginx" {
+		out["unmanaged_sites"] = UnmanagedSites(ctx, env)
+	}
 	var conflicts []string
 	active := Active(env)
 	for _, l := range ls {

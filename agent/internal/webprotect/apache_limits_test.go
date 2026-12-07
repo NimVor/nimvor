@@ -74,3 +74,18 @@ func TestNoLimitsNoRules(t *testing.T) {
 		t.Errorf("%q %d %v", r, n, f)
 	}
 }
+
+func TestStaticFilesAreNotCountedUnlessAskedFor(t *testing.T) {
+	st := State{Sites: map[string]*Site{"a.test": {Limits: []Limit{
+		{Name: "all", Match: "prefix", Path: "/", Rate: 5, Unit: "s", Enabled: true},
+		{Name: "files", Match: "prefix", Path: "/", Rate: 5, Unit: "s", Enabled: true, CountStatic: true},
+		{Name: "login", Match: "exact", Path: "/x.png", Rate: 5, Unit: "s", Enabled: true},
+	}}}}
+	out := renderLimitsHTTP(st)
+	if n := strings.Count(out, `"~*\.(jpe?g|png`); n != 1 {
+		t.Fatalf("static skip lines = %d, want 1 (counting rule and exact rule keep files)\n%s", n, out)
+	}
+	if !(Limit{Match: "prefix"}).skipsStatic() || (Limit{Match: "prefix", CountStatic: true}).skipsStatic() || (Limit{Match: "exact"}).skipsStatic() {
+		t.Fatal("skipsStatic wrong")
+	}
+}

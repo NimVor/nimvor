@@ -20,6 +20,7 @@ $canReload = $this->can(P::SERVICES_MANAGE);
         <?php if ($canReload): ?><form method="post" action="<?= e($this->url('nginx.reload')) ?>" data-nim-busy class="d-inline"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-clockwise me-1"></i>Reload</button></form><?php endif; ?>
     <?php endif; ?>
 <?php $this->end('actions'); ?>
+<?= $this->partial('partials/engine_notice', ['what' => 'This page and its tuning']) ?>
 
 <?php if ($status === null): ?>
     <?= $this->partial('partials/agent_error', ['error' => $agentError ?? null]) ?>

@@ -271,6 +271,9 @@ func (e env) renderPool() string {
 // only directly under the tool's folder.
 const frontPHP = `[A-Za-z0-9_-]+\.php`
 
+// rawAdminer is Adminer's engine file. index.php includes it after pinning the server to this machine; it must never be requested directly.
+const rawAdminer = "/dbtools/adminer/adminer.php"
+
 // phpmyadminMessages is the one PHP file below a tool's top folder that has to run (phpMyAdmin's js/messages.php).
 const phpmyadminMessages = `js/messages\.php`
 
@@ -283,6 +286,14 @@ func (e env) renderSnippet(ids []string) string {
 	b.WriteString("# " + header + "\n")
 	b.WriteString("location ^~ /dbtools/ {\n    root " + e.wwwDir() + ";\n    index index.php;\n    absolute_redirect off;\n    client_max_body_size 110m;\n")
 	b.WriteString("    add_header X-Content-Type-Options \"nosniff\" always;\n    add_header X-Frame-Options \"SAMEORIGIN\" always;\n    add_header Referrer-Policy \"same-origin\" always;\n")
+	// Adminer's own file sits beside the front files, and it accepts any database server: only index.php (which pins it to this
+	// server) may be reached, so the raw file does not exist as far as a visitor can tell. An exact location wins over the
+	// regular expressions below.
+	for _, id := range ids {
+		if id == "adminer" {
+			b.WriteString("    location = " + rawAdminer + " {\n        return 404;\n    }\n")
+		}
+	}
 	php := func(pattern string) {
 		fmt.Fprintf(&b, "    location ~ %s {\n        include fastcgi_params;\n        fastcgi_param SCRIPT_FILENAME $document_root$fastcgi_script_name;\n        fastcgi_param HTTPS on;\n        fastcgi_pass unix:%s;\n        fastcgi_read_timeout 300s;\n    }\n", pattern, e.socket())
 	}

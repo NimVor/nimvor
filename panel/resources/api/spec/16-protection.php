@@ -31,6 +31,7 @@ return [
                 'unit' => ['type' => 'string', 'enum' => ['s', 'm'], 'default' => 's', 'description' => '`s` per second, `m` per minute.'],
                 'burst' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 1000, 'default' => 0, 'description' => 'Extra requests tolerated in a burst before the limit bites.'],
                 'per_ua' => ['type' => 'boolean', 'default' => false, 'description' => 'Count each browser (User-Agent) of an address separately.'],
+                'count_static' => ['type' => 'boolean', 'default' => false, 'description' => 'Also count images, style sheets, scripts and fonts (skipped by default).'],
                 'enabled' => ['type' => 'boolean', 'description' => 'False keeps the limit but does not apply it.'],
             ],
         ],

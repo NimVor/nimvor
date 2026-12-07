@@ -169,7 +169,7 @@ $serviceCard = function (string $key, string $title, string $icon, ?array $s, st
             <div class="card-header"><i class="bi bi-signpost-split me-1"></i>Where each SSL setting is</div>
             <div class="card-body small">
                 <table class="table table-sm align-top mb-0"><tbody>
-                    <tr><th class="fw-semibold w-40" scope="row">Websites' SSL ciphers</th><td>TLS configuration tab (Nginx serves every website and webmail; there is no Apache).</td></tr>
+                    <tr><th class="fw-semibold w-40" scope="row">Websites' SSL ciphers</th><td>TLS configuration tab (<?= e($this->webEngine()['short']) ?> serves every website and webmail<?= $this->webEngine()['id'] === 'nginx' ? '; there is no Apache' : '; the TLS policy is applied to Nginx, and Apache keeps its own' ?>).</td></tr>
                     <tr><th class="fw-semibold w-40" scope="row">Web services (panel) SSL</th><td>The panel card on this page; its ciphers follow the TLS configuration tab.</td></tr>
                     <tr><th class="fw-semibold w-40" scope="row">Mail server SSL and ciphers</th><td>The mail cards on this page.</td></tr>
                     <tr><th class="fw-semibold w-40" scope="row">Host name SSL</th><td>The host name bar above; renewed automatically like every Let's Encrypt certificate.</td></tr>

@@ -210,3 +210,44 @@ func TestNftOnlyRunsNimVorsTable(t *testing.T) {
 		}
 	}
 }
+
+// A desktop is somebody's own computer: the process cap that a hosting
+// server wants stops the first desktop user's session from starting.
+func TestADesktopIsNotHardenedUnlessAskedTo(t *testing.T) {
+	h, r := setup(t)
+	os.MkdirAll(filepath.Join(h.Base, "etc/systemd/system"), 0o755)
+	os.MkdirAll(filepath.Join(h.Base, "usr/lib/systemd/system"), 0o755)
+	os.Symlink("/usr/lib/systemd/system/gdm.service", filepath.Join(h.Base, "etc/systemd/system/display-manager.service"))
+	inner := h.Respond
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "systemctl" && len(args) > 0 && args[0] == "is-active" {
+			return "active\n", nil, true
+		}
+		if id == "systemctl" && len(args) > 0 && args[0] == "get-default" {
+			return "graphical.target\n", nil, true
+		}
+		return inner(id, args)
+	}
+	for _, a := range []struct {
+		name string
+		in   map[string]any
+	}{
+		{"hardening.forkbomb", map[string]any{"enabled": true}},
+		{"hardening.smtp", map[string]any{"enabled": true}},
+		{"hardening.compilers", map[string]any{"restricted": true}},
+	} {
+		if _, err := call(t, r, a.name, a.in); err == nil || !strings.Contains(err.Error(), "graphical desktop") {
+			t.Fatalf("%s on a desktop: %v", a.name, err)
+		}
+	}
+	if h.Exists(ForkBombFile) {
+		t.Fatal("the limits file was written on a desktop")
+	}
+	// Turning protection off is always allowed, and so is an explicit yes.
+	if _, err := call(t, r, "hardening.forkbomb", map[string]any{"enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := call(t, r, "hardening.forkbomb", map[string]any{"enabled": true, "allow_desktop": true}); err != nil || !h.Exists(ForkBombFile) {
+		t.Fatalf("explicit yes: %v", err)
+	}
+}

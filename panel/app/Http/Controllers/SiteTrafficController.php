@@ -65,6 +65,7 @@ final class SiteTrafficController extends Controller
             'name' => $request->string('name'), 'match' => $request->string('match'), 'path' => $request->string('path'),
             'rate' => $request->input('rate'), 'unit' => $request->string('unit'), 'burst' => $request->input('burst', 0),
             'per_ua' => $request->input('per_ua') === '1',
+            'count_static' => $request->input('count_static') === '1',
         ], $this->userId($request)));
     }
 

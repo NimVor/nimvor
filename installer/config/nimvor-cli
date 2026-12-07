@@ -4,6 +4,7 @@
 #   sudo nimvor user:password admin     reset a password (alias: reset-password)
 #   sudo nimvor user:2fa-reset admin    turn two-factor off (alias: reset-2fa)
 #   sudo nimvor doctor                  check the installation
+#   sudo nimvor url                     the panel's address on this computer (its local IP)
 #   sudo nimvor update                  update to the newest release (with its database migrations)
 #   sudo nimvor update --check          say whether a newer release exists, change nothing
 #   sudo nimvor help                    every command
@@ -144,6 +145,40 @@ update_main() {
     echo "$say Updating NimVor to $(tr -d ' \n' <"$src/VERSION" 2>/dev/null || echo "$ref") (database migrations run as part of it)"
     exec "$src/installer/install.sh" --reinstall --yes
 }
+
+# ---- nimvor url -----------------------------------------------------------
+# The address to open the panel at: this computer's local IP (read now, so a
+# new DHCP address or another network is followed), the HTTPS port NimVor
+# serves it on, or the loopback address when the panel is local only or there
+# is no network.
+url_main() {
+    local lib=${NIMVOR_LIB:-/usr/local/lib/nimvor/desktop.sh} site port="" ips ip
+    # shellcheck source=/dev/null
+    [[ -r $lib ]] && source "$lib" || { echo "Cannot read $lib; run: sudo nimvor update" >&2; return 1; }
+    for site in ${NIMVOR_PANEL_SITE:-} /etc/nginx/sites-available/nimvor-panel.conf /etc/nginx/nimvor-available/nimvor-panel.conf; do
+        [[ -r $site ]] && port=$(grep -oE 'listen[[:space:]]+(\[::\]:)?[0-9]+[[:space:]]+ssl' "$site" | grep -oE '[0-9]+' | head -1) && break
+    done
+    if [[ -z $port ]]; then
+        port=$(grep -oE '127\.0\.0\.1:[0-9]+' "$UNIT" 2>/dev/null | head -1 | cut -d: -f2 || true)
+        echo "http://127.0.0.1:${port:-8090}/   (this computer only; serve it on the network with: install.sh --reinstall --public-https)"
+        return 0
+    fi
+    ips=$(nv_lan_ips)
+    if [[ -z $ips ]]; then
+        echo "https://127.0.0.1:${port}/   (no network connection: this computer only)"
+        return 0
+    fi
+    echo "https://$(head -1 <<<"$ips"):${port}/"
+    if [[ $(wc -l <<<"$ips") -gt 1 ]]; then
+        echo "Other addresses of this computer:"
+        tail -n +2 <<<"$ips" | while read -r ip; do echo "  https://${ip}:${port}/"; done
+    fi
+}
+
+if [[ $cmd == url ]]; then
+    url_main
+    exit $?
+fi
 
 if [[ $cmd == update ]]; then
     update_main "$@"
