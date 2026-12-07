@@ -23,6 +23,8 @@ The configuration file belongs to the Memcached package. NimVor edits it only af
 
 ## Install and enable
 
+![The Memcached page before it is installed (NimVor panel, version 2.16.1)](/assets/docs/panel-memcached.jpg)
+
 The **web** and **full** setup profiles include Memcached. You can also install it later:
 
 :::steps

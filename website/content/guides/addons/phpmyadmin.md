@@ -29,6 +29,8 @@ phpMyAdmin is the best-known web interface for MySQL and MariaDB: tables, rows, 
 
 ## Install
 
+![The Database tools page: the built-in browser, phpMyAdmin and Adminer (NimVor panel, version 2.16.1)](/assets/docs/panel-dbtools.jpg)
+
 :::steps
 1. Sign in as an administrator and open **Databases → Database tools**.
 2. On the **phpMyAdmin** card press **Install**. It runs as a background job and the badge changes from "Not installed" to "Installed" when it is done.

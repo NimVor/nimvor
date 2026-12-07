@@ -25,6 +25,8 @@ The WordPress Toolkit gathers the routine work of WordPress sites in one place: 
 
 ## Find installations
 
+![The WordPress page before a scan: Scan all websites finds installations (NimVor panel, version 2.16.1)](/assets/docs/panel-wordpress.jpg)
+
 :::steps
 1. Open **WordPress** in the sidebar and press **Scan all websites** (or press **Scan for WordPress** on one website's WordPress page).
 2. The list has the tabs **All**, **Updates available** and **To review**, and the columns Website, Folder, Version, PHP, HTTPS, Updates and Checks.

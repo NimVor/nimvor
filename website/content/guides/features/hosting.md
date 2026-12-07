@@ -23,9 +23,13 @@ A user without a plan is unlimited. A limit of `0` always means unlimited. Custo
 
 ## Roles
 
+![The Roles page with the five built-in roles (NimVor panel, version 2.16.1)](/assets/docs/panel-roles.jpg)
+
 The built-in roles are **Administrator**, **Operator**, **Viewer**, **Reseller** and **Hosting customer**. The Administrator role has every permission. Under **Roles** you can open a built-in role to see what it allows (its name, label and description stay fixed), and press **New role** to create your own with the permissions you choose. A role's permissions are listed by menu page, so what you tick matches what the person will see.
 
 ## Create plans
+
+![The Hosting plans page, before any plan exists (NimVor panel, version 2.16.1)](/assets/docs/panel-plans.jpg)
 
 :::steps
 1. Open **Administration → Plans** and press **New plan**.
@@ -46,6 +50,8 @@ The Plans table lists each plan with its Websites, Databases, Cron, Workers, Cus
 On **Plans**, **Manage feature lists** opens the Feature Manager. A feature list names the panel features a plan's accounts may use. A feature that is off is refused by the server, not only hidden from the menu. A reseller's customers get only the features that both their own plan and the reseller's plan include. Plans without a list have every feature, and some features are off by default and must be switched on in the list.
 
 ## Create an account
+
+![The Create a new account page: domain and login, package, mail, reseller and DNS settings (NimVor panel, version 2.16.1)](/assets/docs/panel-account-new.jpg)
 
 Open **Administration → Users** and press **Create account** (the dashboard and the search palette also offer it). The form is *Create a new account*: a hosting account with its first website, DNS, email and SSL.
 

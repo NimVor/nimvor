@@ -31,6 +31,8 @@ The **Migrations** page copies websites and MySQL or MariaDB databases from anot
 
 ## Supported sources
 
+![New migration, step 1: choose the source panel (NimVor panel, version 2.16.1)](/assets/docs/panel-migrations-new.jpg)
+
 All of these are *Experimental*. On the first page of the wizard each card describes what it reads.
 
 | Source | What is read |
@@ -59,6 +61,8 @@ Virtualmin / Webmin is listed as **Not available yet**: it cannot be chosen.
 :::
 
 ## Run a migration
+
+![The Migrations page, before the first migration (NimVor panel, version 2.16.1)](/assets/docs/panel-migrations.jpg)
 
 Open **Operations → Migrations** and press **New migration**. The steps shown on the migration page are **Connect**, **Discover**, **Choose and map**, **Check**, **Migrate** and **Report**.
 

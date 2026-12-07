@@ -4,7 +4,7 @@ summary: Run internet-radio streams with Icecast, one isolated service per websi
 updated: 2.16.1
 applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9 (Icecast from the distribution packages; EPEL on the RHEL family)
 status: partial
-review: Screenshots of the Streaming and Radio pages are still to be added; the file paths, ports, unit settings and menu labels were checked against the code, but a live end-to-end run (installing the package, connecting a broadcaster) was not repeated for this guide
+review: The Radio streaming page is shown; a capture of a running stream's page is still to be added; the file paths, ports, unit settings and menu labels were checked against the code, but a live end-to-end run (installing the package, connecting a broadcaster) was not repeated for this guide
 related: shoutcast, firewall, dns, nginx
 ---
 Icecast is an open-source streaming server for internet radio. A broadcaster sends audio to it, and listeners tune in with a player or a browser. NimVor installs Icecast from your distribution, then creates one separate Icecast server for each stream, running as the website account that owns it.
@@ -26,6 +26,8 @@ Two pages use this:
 - **Hosting → Radio** is for customers: they see only the streams of their own accounts, within what their plan allows.
 
 ## Install Icecast
+
+![The Radio streaming page: SHOUTcast not installed, Icecast installed (NimVor panel, version 2.16.1)](/assets/docs/panel-streaming.jpg)
 
 Open **Hosting → Streaming** and the **Icecast Server** tab. If it is not installed, press **Install Icecast**. NimVor installs the `icecast2` package as a background job. On AlmaLinux, Rocky Linux and RHEL the package is called `icecast` and comes from EPEL.
 

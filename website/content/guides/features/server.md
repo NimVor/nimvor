@@ -49,6 +49,8 @@ The **System** tab lists the host name, operating system (with *supported* or *n
 
 ## Kernel and restarts
 
+![The Secure Kernel page, Kernel and restart tab (NimVor panel, version 2.16.1)](/assets/docs/panel-kernel.jpg)
+
 **Server → Secure Kernel** shows the running kernel, the newest installed kernel, kernel updates waiting and whether a restart is needed. A kernel update installed on disk takes effect after a restart; a live patching service applies the same security fixes to the running kernel without one. NimVor never installs a live patching client for you (follow your provider's instructions) and never restarts the server by itself. To restart, use **Server → Server settings → Restart**.
 
 ## Setup wizard
@@ -84,6 +86,8 @@ On **Components**, **Remove…** shows a plan first. It can remove MongoDB, Post
 ![The Services page (NimVor panel)](/assets/docs/panel-services.jpg)
 
 ## Runtimes
+
+![The Runtimes page (NimVor panel, version 2.16.1)](/assets/docs/panel-runtimes.jpg)
 
 **Server → Runtimes** installs **Node.js** and **Python** versions for website apps and workers. You tick stable versions in **Install Node.js** or **Install Python**; each is downloaded, verified against its published checksum and installed alongside others. Removing one makes workers that use it fail until you change them. System interpreters are listed separately.
 

@@ -4,7 +4,7 @@ summary: Script it or extend it. A REST API with personal access tokens, describ
 updated: 2.16.1
 applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
-review: Read from the panel routes, the OpenAPI file, the token view and docs/api and docs/plugins, not run against a live server; plugin development is only summarised from docs/plugins; there is no screenshot of the API tokens card in the capture set
+review: Read from the panel routes, the OpenAPI file, the token view and docs/api and docs/plugins, not run against a live server; plugin development is only summarised from docs/plugins
 related: hosting, server, security
 ---
 NimVor can be scripted and extended three ways: a REST API with personal access tokens, plugins that add pages to the panel, and a command-line tool for administrators on the server.
@@ -22,6 +22,8 @@ NimVor can be scripted and extended three ways: a REST API with personal access 
 The API is part of the panel (PHP), sessionless, and uses the same permissions as the panel. The panel asks the agent for named actions, and changes are written to the audit log. Long operations return a `job_id` you can follow with `GET /api/v1/jobs/{id}`.
 
 ## Create an API token
+
+![Your profile, API tokens tab: the create-token form with name, access, expiry and permissions (NimVor panel, version 2.16.1)](/assets/docs/panel-api-tokens.jpg)
 
 :::steps
 1. Open your **Profile** from the user menu at the top right and find the **API tokens** card.

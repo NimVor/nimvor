@@ -4,7 +4,7 @@ summary: Install the proprietary SHOUTcast DNAS server from its publisher after 
 updated: 2.16.1
 applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9 (64-bit Linux; the program is downloaded, not packaged)
 status: partial
-review: The download from shoutcast.com could not be tried from the development environment (the project documentation says so), so the install step is unverified on a live network; Screenshots of the Streaming and Radio pages are still to be added
+review: The download from shoutcast.com could not be tried from the development environment (the project documentation says so), so the install step is unverified on a live network; a capture of a running SHOUTcast stream is still to be added
 related: icecast, firewall, dns
 ---
 SHOUTcast DNAS is a proprietary streaming server that many broadcasters and directories already use. NimVor does not ship it and no distribution packages it. If you choose it, NimVor downloads the server program from its publisher, after you accept the licence, and manages one server per stream.
@@ -19,6 +19,8 @@ If you have no reason to use SHOUTcast, [Icecast](/services/icecast) is open sou
 - **Formats.** MP3 and AAC only.
 
 ## Install SHOUTcast
+
+![The Radio streaming page: SHOUTcast not installed, Icecast installed (NimVor panel, version 2.16.1)](/assets/docs/panel-streaming.jpg)
 
 :::steps
 1. Open **Hosting → Streaming** and choose the **SHOUTcast Server** tab.

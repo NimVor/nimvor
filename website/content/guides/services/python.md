@@ -23,6 +23,8 @@ The launcher script for the service lives under `/var/lib/nimvor-workers/`, read
 
 ## Install Python versions
 
+![The Runtimes page: Install Python and the interpreters already on the system (NimVor panel, version 2.16.1)](/assets/docs/panel-runtimes.jpg)
+
 Only administrators can install runtimes.
 
 :::steps

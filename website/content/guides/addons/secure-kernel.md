@@ -29,6 +29,8 @@ The token or key is handed to the client once and is not stored or written to lo
 
 ## The Kernel and restart tab
 
+![The Secure Kernel page: running kernel, updates waiting and the restart note (NimVor panel, version 2.16.1)](/assets/docs/panel-kernel.jpg)
+
 The first tab shows:
 
 - **Running kernel** and **Newest installed kernel**, with badges "not running" when a newer kernel is installed but not in use, and "unconfirmed" when the package database could not confirm the kernels and the answer comes from `/boot`.

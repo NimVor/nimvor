@@ -50,6 +50,8 @@ A jailed shell sees only that account's website folder. A normal shell sees the 
 
 ## For administrators
 
+![The Web terminal page for administrators: open sessions and how website owners reach their terminal (NimVor panel, version 2.16.1)](/assets/docs/panel-terminal.jpg)
+
 Open **Server → Web terminal** (or the terminal icon at the top of the panel). It has two tabs.
 
 - **Open sessions** lists account, shell mode, who opened it, address, start time, last input and traffic, with a **Close** button on each row.

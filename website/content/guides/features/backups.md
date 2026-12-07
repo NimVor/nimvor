@@ -61,6 +61,8 @@ When schedules are managed by your administrator, customers see them read-only.
 
 ## Remote storage
 
+![The Backups page, Remote storage tab, before any storage is added (NimVor panel, version 2.16.1)](/assets/docs/panel-backups-storage.jpg)
+
 Keep copies off the server. In **Backups → Remote storage → Add storage** pick a type, name it and fill in its fields. The panel tests the settings before it saves them.
 
 | Type | Fields |

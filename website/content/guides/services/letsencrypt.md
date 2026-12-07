@@ -60,6 +60,8 @@ $ sudo certbot renew --dry-run
 
 ## The panel, the mail server and the host name
 
+![SSL/TLS, Services SSL tab: certificate authority account, the panel's certificate and the mail server (NimVor panel, version 2.16.1)](/assets/docs/panel-ssl-services.jpg)
+
 Open **SSL/TLS** in the panel (the services page):
 
 - **The panel's HTTPS site and the mail server** can switch to a Let's Encrypt certificate and back. Each change is checked (`nginx -t`, `postfix check`, Dovecot's check) and rolled back if it fails.

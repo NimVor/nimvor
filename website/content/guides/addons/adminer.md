@@ -4,7 +4,7 @@ summary: A small database browser in a single PHP file, installed from the panel
 updated: 2.16.1
 applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · MySQL, MariaDB, PostgreSQL
 status: partial
-review: Adminer's own PostgreSQL driver and sign-in form are described in the NimVor administration guide as tested at the page, role and token level but not run against a real server; a screenshot of the Database tools page is still to be added
+review: Adminer's own PostgreSQL driver and sign-in form are described in the NimVor administration guide as tested at the page, role and token level but not run against a real server
 related: phpmyadmin
 ---
 Adminer is a database manager that fits in one PHP file: tables, rows, SQL queries, import and export. It is the tool NimVor uses when you want a browser for PostgreSQL, and it also opens MySQL and MariaDB databases.
@@ -29,6 +29,8 @@ Adminer is a database manager that fits in one PHP file: tables, rows, SQL queri
 > The tools need the panel to be served over HTTPS by NimVor's own Nginx site. Otherwise **Install** is disabled and the page asks you to run the installer again with `--public-https`.
 
 ## Install
+
+![The Database tools page: the built-in browser, phpMyAdmin and Adminer (NimVor panel, version 2.16.1)](/assets/docs/panel-dbtools.jpg)
 
 :::steps
 1. Sign in as an administrator and open **Databases → Database tools**.

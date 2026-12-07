@@ -25,6 +25,8 @@ Your start command is saved in a launcher script under `/var/lib/nimvor-workers/
 
 ## Install Node.js versions
 
+![The Runtimes page: Install Node.js and Install Python, and the interpreters already on the system (NimVor panel, version 2.16.1)](/assets/docs/panel-runtimes.jpg)
+
 Only administrators can install runtimes.
 
 :::steps

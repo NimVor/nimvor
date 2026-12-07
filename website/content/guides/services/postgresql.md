@@ -86,6 +86,8 @@ $ sudo -u postgres psql -c 'SHOW config_file;'
 
 ## Create a database and a user
 
+![The PostgreSQL page with the server running: databases, database users and registered servers (NimVor panel, version 2.16.1)](/assets/docs/panel-postgres.jpg)
+
 :::steps
 1. Click **Add database**. Type the name; for customers the account prefix is shown in front of it.
 2. Choose the **Owner**: "A new database user with the same name" (a generated password is shown once, so copy it) or an existing user.

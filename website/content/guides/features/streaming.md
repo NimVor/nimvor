@@ -23,6 +23,8 @@ The agent writes each stream's configuration in `/etc/nimvor-streams` (root-owne
 
 ## Install a streaming server
 
+![The Radio streaming page: SHOUTcast not installed, Icecast installed (NimVor panel, version 2.16.1)](/assets/docs/panel-streaming.jpg)
+
 :::steps
 1. Open **Streaming** in the sidebar (administrators).
 2. Choose the **Icecast** tab and click **Install Icecast**, or the **SHOUTcast** tab, tick the licence box and click **Install SHOUTcast Server**.

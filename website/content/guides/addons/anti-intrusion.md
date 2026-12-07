@@ -33,6 +33,8 @@ The page tells you when one is missing: "Logging needs the audit system" or "Pro
 
 ## Turn it on
 
+![The Anti-Intrusion page: master switch, requirements and the account table (NimVor panel, version 2.16.1)](/assets/docs/panel-intrusion.jpg)
+
 :::steps
 1. Open **Security → Anti-Intrusion**. The **Overview** tab lists the accounts, with columns Account, Total, Today, Refused, Protection, Log and Remark.
 2. Switch **Anti-intrusion master switch** on. With the switch off nothing is logged or blocked, and every change NimVor made is taken away again.

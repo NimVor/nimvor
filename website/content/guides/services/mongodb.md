@@ -30,6 +30,8 @@ When authentication is on, NimVor manages the server as its own administrator, `
 
 ## Install
 
+![The MongoDB page before installation: add the repository, then install the server (NimVor panel, version 2.16.1)](/assets/docs/panel-mongo.jpg)
+
 MongoDB is not in the base operating-system repositories, so installation is two steps on the **MongoDB** page:
 
 :::steps
