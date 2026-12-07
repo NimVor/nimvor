@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.17.2] — 2026-12-07
+
+### Added
+- **Website: every service, application and add-on has its own icon.** The lists, the guide headers and the related-guide cards no longer show one shared lightning bolt. There are 85 PNG tiles in `website/public/assets/img/{services,apps,addons}/`: the project's own mark where an open-licensed one exists (Simple Icons, CC0; devicon, MIT), otherwise a tile drawn for this site (a line icon for the add-ons and a few services, the initials for the other applications). Sources are in `website/public/assets/img/README.md` and on `/credits`; icons of the panel whose authors are not yet credited are not used. `CatalogIconsTest` fails when an entry has no icon.
+
+### Fixed
+- **Website: long paths and addresses in inline code no longer widen the page on a phone** (11 pages scrolled sideways).
+
 ## [2.17.1] — 2026-12-07
 
 ### Fixed

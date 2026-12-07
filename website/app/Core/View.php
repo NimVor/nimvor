@@ -95,6 +95,16 @@ final class View
         return '/assets/' . ltrim($path, '/') . '?v=' . $v;
     }
 
+    /** The own icon of an application, add-on or service (img/<kind>/<slug>.png), or null when there is none. */
+    public function catalogIcon(string $kind, string $slug): ?string
+    {
+        if (preg_match('/^[a-z0-9-]+$/', $slug) !== 1 || preg_match('/^[a-z]+$/', $kind) !== 1) {
+            return null;
+        }
+        $path = 'img/' . $kind . '/' . $slug . '.png';
+        return is_file($this->publicDir . '/assets/' . $path) ? $this->asset($path) : null;
+    }
+
     public function active(string $prefix): string
     {
         $p = (string) ($this->shared['path'] ?? '/');

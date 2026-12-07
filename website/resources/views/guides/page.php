@@ -29,6 +29,8 @@ $edit = 'https://github.com/NimVor/nimvor/edit/main/website/content/guides/' . $
     <article class="doc">
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="<?= e($prefix) ?>"><?= e($kindLabel) ?></a> / <?= e($name) ?></nav>
         <header class="guide-head">
+            <?php $icon = $v->catalogIcon($kind, $slug); ?>
+            <?php if ($icon !== null): ?><img class="svc-logo guide-logo" src="<?= e($icon) ?>" width="64" height="64" alt="" decoding="async"><?php endif; ?>
             <p class="eyebrow"><?= e($kindOne) ?><?= !empty($entry['group']) && $kind !== 'features' ? ' · ' . e((string) $entry['group']) : '' ?></p>
             <h1 class="doc-h1"><?= e($title) ?></h1>
             <?php if ($meta['summary'] !== ''): ?><p class="lead"><?= e((string) $meta['summary']) ?></p><?php endif; ?>

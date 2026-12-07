@@ -1062,3 +1062,13 @@ progress.meter, progress.meter::-webkit-progress-bar { background: rgba(255, 255
     .row-cell, .row-cell:first-child { border-top: 1px solid var(--glass-line); padding: 24px 22px 32px; }
     .list-row { padding: 20px 20px; }
 }
+
+/* long paths and URLs in inline code wrap instead of widening the page on phones */
+:not(pre) > code { overflow-wrap: anywhere; word-break: break-word; }
+.doc-main, .doc-wrap > *, .doc-wrap-2 > * { min-width: 0; }
+
+/* each application, add-on and service shows its own PNG tile */
+.svc-logo { display: block; flex: none; border-radius: 22%; object-fit: contain; box-shadow: 0 8px 22px rgba(2, 4, 20, .45); }
+.tile > .svc-logo { margin-bottom: 12px; }
+.pp-mark .svc-logo { width: 88px; height: 88px; max-height: none; }
+.guide-logo { margin-bottom: 18px; }

@@ -31,7 +31,7 @@ $code = static fn (string $t): string => preg_replace('/`([^`]+)`/', '<code>$1</
         </div>
         <div class="pp-hero-card">
             <div class="pp-mark">
-                <?php if (!empty($p['mark'])): ?><?= $v->partial('partials/service-mark', ['svc' => $p['mark'], 'size' => 72]) ?>
+                <?php if (!empty($p['mark'])): ?><?= $v->partial('partials/service-mark', ['svc' => $p['mark'], 'kind' => $p['mark_kind'] ?? 'services', 'size' => 72]) ?>
                 <?php else: ?><span class="svc-icon"><?= $v->icon((string) $p['icon'], 44) ?></span><?php endif; ?>
             </div>
             <p class="mb-0"><?= $code((string) $p['overview']) ?></p>
@@ -140,7 +140,7 @@ $code = static fn (string $t): string => preg_replace('/`([^`]+)`/', '<code>$1</
         <span class="eyebrow"><?= e($p['related_title']) ?></span>
         <div class="grid grid-3 mt-2">
             <?php foreach ($p['related'] as $r): ?>
-                <a class="card card-link" href="<?= e($r['href']) ?>"><div class="card-icon"><?= $v->icon($r['icon']) ?></div><h3><?= e($r['name']) ?></h3><p class="muted"><?= e($r['tagline']) ?></p></a>
+                <a class="card card-link" href="<?= e($r['href']) ?>"><?php if (!empty($r['slug']) && $v->catalogIcon((string) $r['kind'], (string) $r['slug']) !== null): ?><?= $v->partial('partials/service-mark', ['svc' => $r, 'kind' => $r['kind'], 'size' => 44]) ?><?php else: ?><div class="card-icon"><?= $v->icon($r['icon']) ?></div><?php endif; ?><h3><?= e($r['name']) ?></h3><p class="muted"><?= e($r['tagline']) ?></p></a>
             <?php endforeach; ?>
         </div>
         <?php if ($p['notes'] !== ''): ?><p class="muted mt-2 mb-0"><?= e($p['notes']) ?></p><?php endif; ?>
