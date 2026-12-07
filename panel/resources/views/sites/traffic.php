@@ -83,7 +83,7 @@ $tabs = ['limits' => 'Traffic limits'];
                     <?= $this->csrfField() ?>
                     <div class="mb-2">
                         <label class="form-label small" for="st-name">Rule name</label>
-                        <input class="form-control form-control-sm font-monospace" id="st-name" name="name" maxlength="40" required placeholder="login">
+                        <input class="form-control form-control-sm font-monospace" id="st-name" name="name" maxlength="40" required placeholder="whole-site">
                         <div class="form-text">A name that already exists is changed.</div>
                     </div>
                     <div class="row g-2 mb-2">
@@ -99,7 +99,7 @@ $tabs = ['limits' => 'Traffic limits'];
                     <div class="row g-2 mb-2">
                         <div class="col-6">
                             <label class="form-label small" for="st-rate">Allow</label>
-                            <input class="form-control form-control-sm" id="st-rate" name="rate" type="number" min="1" max="60000" value="10" required>
+                            <input class="form-control form-control-sm" id="st-rate" name="rate" type="number" min="1" max="60000" value="20" required>
                         </div>
                         <div class="col-6">
                             <label class="form-label small" for="st-unit">Requests per</label>
@@ -108,7 +108,7 @@ $tabs = ['limits' => 'Traffic limits'];
                     </div>
                     <div class="mb-2">
                         <label class="form-label small" for="st-burst">Burst</label><?= $this->hint('Extra requests allowed at once before the limit answers (a page and its files load together).', 'Burst') ?>
-                        <input class="form-control form-control-sm" id="st-burst" name="burst" type="number" min="0" max="1000" value="0">
+                        <input class="form-control form-control-sm" id="st-burst" name="burst" type="number" min="0" max="1000" value="40">
                     </div>
                     <div class="form-check mb-3">
                         <input class="form-check-input" type="checkbox" id="st-ua" name="per_ua" value="1">

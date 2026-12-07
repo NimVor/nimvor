@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **The traffic limit form starts with 20 requests per second and a burst of 40** (it was 10 and 0), and suggests the rule name `whole-site`: a page load is a burst, and a burst of 0 refused the second request that arrived at the same moment.
+
 ## [2.16.1] — 2026-12-07
 
 ### Added
