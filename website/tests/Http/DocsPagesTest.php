@@ -88,10 +88,11 @@ final class DocsPagesTest extends SiteTestCase
         $this->get('/docs');
         $res = $this->get('/docs/search?q=' . rawurlencode('Network ports'));
         self::assertSame(200, $res->status);
-        self::assertStringContainsString('1 page match', $res->body);
+        self::assertMatchesRegularExpression('/\d+ results? for/', $res->body);
+        self::assertStringContainsString('id="res-docs"', $res->body, 'documentation results are their own group');
         self::assertStringContainsString('href="/docs/installation"', $res->body);
         $none = $this->get('/docs/search?q=' . rawurlencode('<script>zzz'))->body;
-        self::assertStringContainsString('Nothing in the documentation matches', $none);
+        self::assertStringContainsString('Nothing matches', $none);
         self::assertStringNotContainsString('<script>zzz', $none);
         self::assertStringContainsString('Type at least two characters', $this->get('/docs/search?q=a')->body);
     }

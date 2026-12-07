@@ -67,6 +67,8 @@ final class App
     public readonly Installs $installs;
     public readonly GitHub $github;
     public readonly DocsService $docsService;
+    public readonly \NimVorSite\Services\Catalog $catalog;
+    public readonly \NimVorSite\Services\Guides $guides;
     public readonly ApiSpec $apiSpec;
     public readonly Problems $problems;
     public readonly Releases $releases;
@@ -107,6 +109,8 @@ final class App
         $gh = (array) ($config['github'] ?? []);
         $ghConfig = ['repo' => (string) ($gh['repo'] ?? 'NimVor/nimvor'), 'branch' => (string) ($gh['branch'] ?? 'main'), 'token' => (string) ($gh['token'] ?? '')];
         $this->github = new GitHub($http ?? new CurlHttp(), $ghConfig);
+        $this->catalog = new \NimVorSite\Services\Catalog($root . '');
+        $this->guides = new \NimVorSite\Services\Guides($this->catalog, $cache, $root . '/content/guides');
         $this->docsService = new DocsService($this->docs, $this->state, $this->github, $ghConfig['branch']);
         $this->apiSpec = new ApiSpec($this->state, $this->github);
         $this->problems = new Problems($this->github, $cache);

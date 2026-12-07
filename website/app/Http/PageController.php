@@ -102,17 +102,10 @@ final class PageController extends Controller
         return $ctx->render('pages/features', ['latest' => $latest, 'inline' => fn (string $md): string => $this->app->releases->inline($md)]);
     }
 
-    /** @return list<array<string, mixed>> the feature groups, each with its details */
+    /** @return array<string, array<string, mixed>> the feature groups, each with its details */
     private function featureCatalog(): array
     {
-        $root = dirname(__DIR__, 2);
-        $groups = require $root . '/content/features.php';
-        $details = require $root . '/content/feature-details.php';
-        $out = [];
-        foreach ($groups as [$slug, $icon, $title, $blurb, $items]) {
-            $out[$slug] = ['slug' => $slug, 'icon' => $icon, 'title' => $title, 'blurb' => $blurb, 'items' => $items] + ($details[$slug] ?? ['how' => [], 'benefits' => [], 'options' => [], 'related' => []]);
-        }
-        return $out;
+        return $this->app->catalog->all('features');
     }
 
     /** One feature group's own page. */
@@ -124,18 +117,16 @@ final class PageController extends Controller
             return $this->app->error($ctx, 404);
         }
         $x = $this->extras('feature-extras', $slug);
+        if ($this->app->guides->has('features', $slug)) {
+            return $this->guide($ctx, 'features', $slug);
+        }
         return $ctx->render('pages/feature', ['p' => ProductPage::feature($all[$slug], $all, $x), 'feature' => $all[$slug]]);
     }
 
     /** @return array<string, array<string, mixed>> the software NimVor works with, by slug */
     private function serviceCatalog(): array
     {
-        $root = dirname(__DIR__, 2);
-        $out = [];
-        foreach ((array) require $root . '/content/services.php' as $svc) {
-            $out[(string) $svc['slug']] = $svc;
-        }
-        return $out;
+        return $this->app->catalog->all('services');
     }
 
     public function services(Ctx $ctx): Response
@@ -151,7 +142,31 @@ final class PageController extends Controller
             return $this->app->error($ctx, 404);
         }
         $x = $this->extras('service-extras', $slug);
+        if ($this->app->guides->has('services', $slug)) {
+            return $this->guide($ctx, 'services', $slug);
+        }
         return $ctx->render('pages/service', ['p' => ProductPage::service($all[$slug], $all, $x), 'service' => $all[$slug]]);
+    }
+
+    /** A product's guide in the documentation layout: sidebar of its kind, the guide, the table of contents. */
+    private function guide(Ctx $ctx, string $kind, string $slug): Response
+    {
+        $g = $this->app->guides->load($kind, $slug);
+        $entry = $this->app->catalog->find($kind, $slug);
+        if ($g === null || $entry === null) {
+            return $this->app->error($ctx, 404);
+        }
+        [$prev, $next] = $this->app->guides->pager($kind, $slug);
+        $related = [];
+        foreach ((array) $g['meta']['related'] as $r) {
+            foreach (array_keys(\NimVorSite\Services\Catalog::KINDS) as $k) {
+                if (($e = $this->app->catalog->find($k, $r)) !== null && $this->app->guides->has($k, $r)) {
+                    $related[] = ['name' => (string) ($e['name'] ?? $e['title']), 'url' => \NimVorSite\Services\Catalog::KINDS[$k][2] . '/' . $r, 'tagline' => (string) ($e['tagline'] ?? ''), 'kind' => \NimVorSite\Services\Catalog::KINDS[$k][1]];
+                    break;
+                }
+            }
+        }
+        return $ctx->render('guides/page', ['kind' => $kind, 'slug' => $slug, 'entry' => $entry, 'guide' => $g, 'groups' => $this->app->guides->groups($kind), 'prev' => $prev, 'next' => $next, 'related' => $related]);
     }
 
     /** @return array<string, mixed> what a product page shows beyond its catalog entry (steps, audience, questions) */
@@ -164,21 +179,13 @@ final class PageController extends Controller
     /** @return array<string, array<string, mixed>> the applications the installer offers, by slug */
     private function appCatalog(): array
     {
-        $out = [];
-        foreach ((array) require dirname(__DIR__, 2) . '/content/apps.php' as $a) {
-            $out[(string) $a['slug']] = $a;
-        }
-        return $out;
+        return $this->app->catalog->all('apps');
     }
 
     /** @return array<string, array<string, mixed>> the add-ons, by slug */
     private function addonCatalog(): array
     {
-        $out = [];
-        foreach ((array) require dirname(__DIR__, 2) . '/content/addons.php' as $a) {
-            $out[(string) $a['slug']] = $a;
-        }
-        return $out;
+        return $this->app->catalog->all('addons');
     }
 
     public function apps(Ctx $ctx): Response
@@ -192,6 +199,9 @@ final class PageController extends Controller
         $slug = (string) ($params['slug'] ?? '');
         if (!isset($all[$slug])) {
             return $this->app->error($ctx, 404);
+        }
+        if ($this->app->guides->has('apps', $slug)) {
+            return $this->guide($ctx, 'apps', $slug);
         }
         $same = array_values(array_filter($all, static fn (array $o): bool => $o['category'] === $all[$slug]['category']));
         return $ctx->render('pages/app', ['p' => ProductPage::app($all[$slug], $same), 'app' => $all[$slug]]);
@@ -208,6 +218,9 @@ final class PageController extends Controller
         $slug = (string) ($params['slug'] ?? '');
         if (!isset($all[$slug])) {
             return $this->app->error($ctx, 404);
+        }
+        if ($this->app->guides->has('addons', $slug)) {
+            return $this->guide($ctx, 'addons', $slug);
         }
         return $ctx->render('pages/addon', ['p' => ProductPage::addon($all[$slug], $all), 'addon' => $all[$slug]]);
     }

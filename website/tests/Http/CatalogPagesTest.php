@@ -18,10 +18,12 @@ final class CatalogPagesTest extends SiteTestCase
             $res = $this->get('/features/' . $slug);
             self::assertSame(200, $res->status, $slug);
             self::assertStringContainsString($title, $res->body);
-            self::assertStringContainsString('<div class="crumbs">', $res->body, 'breadcrumbs');
-            self::assertStringContainsString('What you get', $res->body);
-            self::assertStringContainsString('How it works', $res->body);
-            self::assertStringContainsString('Related features', $res->body);
+            self::assertStringContainsString('class="crumbs"', $res->body, 'breadcrumbs');
+            self::assertStringContainsString('On this page', $res->body);
+            if (!is_file(dirname(__DIR__, 2) . '/content/guides/features/' . $slug . '.md')) {
+                self::assertStringContainsString('Capabilities', $res->body);
+            }
+            self::assertStringContainsString('Frequently asked questions', $res->body);
             self::assertMatchesRegularExpression('#<meta name="description" content="[^"]{20,}#', $res->body);
         }
     }
@@ -60,7 +62,11 @@ final class CatalogPagesTest extends SiteTestCase
             self::assertStringContainsString('href="/services/' . $s['slug'] . '"', $list->body, $s['slug']);
             $res = $this->get('/services/' . $s['slug']);
             self::assertSame(200, $res->status, $s['slug']);
-            foreach (['Everything you need to manage', 'How NimVor works with it', 'Versions', 'Advantages', 'Things to know', 'Frequently asked questions'] as $part) {
+            // A service with a guide shows the documentation layout; the others show the overview page.
+            $parts = is_file(dirname(__DIR__, 2) . '/content/guides/services/' . $s['slug'] . '.md')
+                ? ['On this page', 'Frequently asked questions']
+                : ['Everything you need to manage', 'How NimVor works with it', 'Versions', 'Advantages', 'Things to know', 'Frequently asked questions'];
+            foreach ($parts as $part) {
                 self::assertStringContainsString($part, $res->body, $s['slug'] . ' ' . $part);
             }
             foreach ($s['related'] as $rel) {
@@ -112,9 +118,17 @@ final class CatalogPagesTest extends SiteTestCase
         foreach ($shots as $shot) {
             self::assertFileExists(dirname(__DIR__, 2) . '/public/assets/img/screens/panel-' . $shot . '.jpg');
         }
-        $page = $this->get('/features/websites')->body;
-        self::assertStringContainsString('<figure class="shot">', $page);
-        self::assertStringContainsString('read-only demonstration server', $page);
-        self::assertStringContainsString('<figure class="shot">', $this->get('/services/nginx')->body);
+        // Guides show screenshots taken from a real NimVor install, captioned with the panel version.
+        foreach (['/features/websites', '/services/nginx', '/apps/joomla'] as $path) {
+            $page = $this->get($path)->body;
+            self::assertStringContainsString('<figure class="shot">', $page, $path);
+            self::assertStringContainsString('(NimVor panel', $page, $path . ' names the panel in the caption');
+        }
+        foreach (glob(dirname(__DIR__, 2) . '/content/guides/*/*.md') ?: [] as $f) {
+            preg_match_all('#\((/assets/(?:docs|img/screens)/[^)]+)\)#', (string) file_get_contents($f), $m);
+            foreach ($m[1] as $img) {
+                self::assertFileExists(dirname(__DIR__, 2) . '/public' . $img, basename($f));
+            }
+        }
     }
 }

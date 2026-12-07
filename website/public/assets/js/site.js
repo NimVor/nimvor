@@ -64,14 +64,11 @@
             if (navigator.clipboard && window.isSecureContext) {
                 navigator.clipboard.writeText(text).then(done, function () {});
             } else {
+                // Plain HTTP or an old browser: select the text in a temporary field and copy it.
                 var ta = document.createElement('textarea');
-                ta.value = text;
-                ta.setAttribute('readonly', '');
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.select();
-                try { document.execCommand('copy'); done(); } catch (err) { /* nothing to do */ }
+                ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                try { if (document.execCommand('copy')) { done(); } } catch (e) { /* the text stays selectable */ }
                 document.body.removeChild(ta);
             }
         });
@@ -105,7 +102,7 @@
         btn.className = 'copy-code';
         btn.textContent = 'Copy';
         btn.addEventListener('click', function () {
-            var text = pre.querySelector('code') ? pre.querySelector('code').textContent : pre.textContent;
+            var text = pre.hasAttribute('data-copy') ? pre.getAttribute('data-copy') : (pre.querySelector('code') ? pre.querySelector('code').textContent : pre.textContent);
             var done = function () {
                 btn.classList.add('done');
                 btn.textContent = 'Copied';
@@ -238,4 +235,35 @@
             });
         });
     });
+})();
+
+// Guide tabs (alternative configurations): arrows, Home and End move between tabs; the choice is remembered for the page.
+(function () {
+    'use strict';
+    document.querySelectorAll('[data-tabs]').forEach(function (box) {
+        var tabs = Array.prototype.slice.call(box.querySelectorAll('[role="tab"]'));
+        var panels = Array.prototype.slice.call(box.querySelectorAll('[role="tabpanel"]'));
+        function show(i, focus) {
+            tabs.forEach(function (t, k) { t.setAttribute('aria-selected', k === i ? 'true' : 'false'); t.tabIndex = k === i ? 0 : -1; });
+            panels.forEach(function (p, k) { p.hidden = k !== i; });
+            if (focus) { tabs[i].focus(); }
+        }
+        tabs.forEach(function (t, i) {
+            t.addEventListener('click', function () { show(i, false); });
+            t.addEventListener('keydown', function (ev) {
+                var n = tabs.length, at = i;
+                if (ev.key === 'ArrowRight') { at = (i + 1) % n; } else if (ev.key === 'ArrowLeft') { at = (i + n - 1) % n; } else if (ev.key === 'Home') { at = 0; } else if (ev.key === 'End') { at = n - 1; } else { return; }
+                ev.preventDefault(); show(at, true);
+            });
+        });
+        show(0, false);
+    });
+})();
+
+/* On a phone the guides menu starts closed, so the article is the first thing seen. */
+(function () {
+    'use strict';
+    if (window.matchMedia && window.matchMedia('(max-width: 800px)').matches) {
+        document.querySelectorAll('details.doc-menu').forEach(function (d) { d.removeAttribute('open'); });
+    }
 })();

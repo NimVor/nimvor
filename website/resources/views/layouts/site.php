@@ -14,9 +14,10 @@ $desc = $v->meta('description', 'NimVor is a free, open-source hosting control p
     <?php if ($v->meta('noindex', '') !== ''): ?><meta name="robots" content="noindex, nofollow"><?php else: ?><link rel="canonical" href="<?= e($siteUrl . $path) ?>"><?php endif; ?>
     <meta property="og:title" content="<?= e($full) ?>">
     <meta property="og:description" content="<?= e($desc) ?>">
-    <meta property="og:type" content="website">
+    <meta property="og:type" content="<?= e($v->meta('ogtype', 'website')) ?>">
+    <meta property="og:site_name" content="NimVor">
     <meta property="og:url" content="<?= e($siteUrl . $path) ?>">
-    <meta name="theme-color" content="#f5f8fe">
+    <meta name="theme-color" content="#060a1c">
     <link rel="icon" href="<?= e($v->asset('img/favicon.ico')) ?>" sizes="any">
     <link rel="icon" href="<?= e($v->asset('img/favicon-64.png')) ?>" type="image/png" sizes="64x64">
     <link rel="apple-touch-icon" href="<?= e($v->asset('img/apple-touch-icon.png')) ?>">

@@ -26,23 +26,30 @@ final class Markdown
     /** @var list<array{level: int, id: string, text: string}> */
     private array $toc = [];
     private string $title = '';
+    /** @var list<array{0: string, 1: string}> the questions and plain-text answers of :::faq blocks */
+    private array $faq = [];
     /** @var list<string> */
     private array $stash = [];
 
-    /** @param (\Closure(string): string)|null $resolve maps a link target to the one to use ('' drops the link) */
-    public function __construct(private readonly ?\Closure $resolve = null)
+    /**
+     * @param (\Closure(string): string)|null $resolve maps a link target to the one to use ('' drops the link)
+     * @param bool $rich the guides' extras: callouts (> [!NOTE]), :::tabs, :::steps, :::faq and :::box containers,
+     *                   highlighted code, terminal blocks with a copy button, and images from /assets/docs only
+     */
+    public function __construct(private readonly ?\Closure $resolve = null, private readonly bool $rich = false)
     {
     }
 
-    /** @return array{html: string, toc: list<array{level: int, id: string, text: string}>, title: string} */
+    /** @return array{html: string, toc: list<array{level: int, id: string, text: string}>, title: string, faq: list<array{0: string, 1: string}>} */
     public function render(string $markdown): array
     {
         $this->ids = [];
         $this->toc = [];
+        $this->faq = [];
         $this->title = '';
         $lines = explode("\n", str_replace(["\r\n", "\r", "\t"], ["\n", "\n", '    '], $markdown));
         $html = $this->blocks($lines);
-        return ['html' => $html, 'toc' => $this->toc, 'title' => $this->title];
+        return ['html' => $html, 'toc' => $this->toc, 'title' => $this->title, 'faq' => $this->faq];
     }
 
     public static function slugify(string $text): string
@@ -66,6 +73,11 @@ final class Markdown
                 $i++;
                 continue;
             }
+            if ($this->rich && preg_match('/^:::([a-z]+)(?:[ ]+(.*))?[ ]*$/', $line, $m) === 1) {
+                [$block, $i] = $this->container($lines, $i, $m[1], trim($m[2] ?? ''));
+                $out .= $block;
+                continue;
+            }
             if (preg_match('/^( {0,3})(`{3,}|~{3,})[ ]*([^`\s]*)[^`]*$/', $line, $m) === 1) {
                 [$block, $i] = $this->fenced($lines, $i, $m);
                 $out .= $block;
@@ -87,6 +99,14 @@ final class Markdown
                     $quote[] = $q[1];
                     $i++;
                 }
+                if ($this->rich && isset($quote[0]) && preg_match('/^\[!(NOTE|TIP|IMPORTANT|WARNING|DANGER|CAUTION)\][ ]*(.*)$/i', $quote[0], $c) === 1) {
+                    $type = strtolower($c[1]);
+                    $type = $type === 'caution' ? 'danger' : $type;
+                    $quote[0] = $c[2];
+                    $titles = ['note' => 'Note', 'tip' => 'Tip', 'important' => 'Important', 'warning' => 'Warning', 'danger' => 'Danger'];
+                    $out .= '<div class="callout callout-' . $type . '" role="note"><p class="callout-title">' . $titles[$type] . '</p>' . $this->blocks($quote) . "</div>\n";
+                    continue;
+                }
                 $out .= "<blockquote>\n" . $this->blocks($quote) . "</blockquote>\n";
                 continue;
             }
@@ -106,6 +126,11 @@ final class Markdown
                 $i++;
             }
             $text = $this->inline(implode("\n", $para));
+            if ($this->rich && str_starts_with($text, '<img ') && substr_count($text, '<img ') === 1 && str_ends_with($text, '>')) {
+                $alt = preg_match('/ alt="([^"]*)"/', $text, $am) === 1 ? $am[1] : '';
+                $out .= '<figure class="shot">' . $text . ($alt !== '' ? '<figcaption>' . $alt . '</figcaption>' : '') . "</figure>\n";
+                continue;
+            }
             $out .= $tight ? $text . "\n" : '<p>' . $text . "</p>\n";
         }
         return $out;
@@ -116,6 +141,7 @@ final class Markdown
     {
         $l = $lines[$i];
         return preg_match('/^ {0,3}(`{3,}|~{3,})/', $l) === 1
+            || ($this->rich && preg_match('/^:::[a-z]*/', $l) === 1)
             || preg_match('/^ {0,3}#{1,6}([ ]|$)/', $l) === 1
             || preg_match('/^ {0,3}([-*_])(?:[ ]*\1){2,}[ ]*$/', $l) === 1
             || preg_match('/^ {0,3}>/', $l) === 1
@@ -141,8 +167,119 @@ final class Markdown
             $code[] = $indent > 0 ? (preg_replace('/^ {0,' . $indent . '}/', '', $lines[$i]) ?? $lines[$i]) : $lines[$i];
             $i++;
         }
+        if ($this->rich) {
+            return [$this->richCode($code, $lang), $i + 1];
+        }
         $cls = $lang !== '' ? ' class="language-' . e($lang) . '"' : '';
         return ['<pre class="codeblock"><code' . $cls . '>' . e(implode("\n", $code)) . "</code></pre>\n", $i + 1];
+    }
+
+
+    /**
+     * A highlighted code block with its language label. Shell blocks show their "$ " prompts without
+     * making them part of the copied text: the copy button takes only the commands (data-copy).
+     *
+     * @param list<string> $code
+     */
+    private function richCode(array $code, string $lang): string
+    {
+        $text = implode("\n", $code);
+        $copy = $text;
+        $shell = in_array(strtolower($lang), ['bash', 'sh', 'shell', 'console', 'terminal', 'zsh'], true);
+        $cmds = [];
+        $title = '';
+        if ($code !== [] && preg_match('/^# file: (\S.*)$/', $code[0], $f) === 1) {
+            $title = $f[1];
+            $text = implode("\n", array_slice($code, 1));
+            $copy = $text;
+        }
+        if ($shell) {
+            $cmds = array_values(array_filter(array_map(static fn (string $l): ?string => preg_match('/^\s*\$ (.*)$/', $l, $m) === 1 ? $m[1] : null, explode("\n", $text)), static fn (?string $c): bool => $c !== null));
+            $copy = $cmds !== [] ? implode("\n", $cmds) : $text;
+        }
+        $inner = Highlight::html($text, $lang);
+        if ($shell && $cmds !== []) {
+            // A terminal session: the lines after a "$ " prompt are commands; the rest is output and stays plain.
+            $inner = implode("\n", array_map(static fn (string $l): string => preg_match('/^\s*\$ /', $l) === 1 ? Highlight::html($l, 'bash') : '<span class="tk-out">' . e($l) . '</span>', explode("\n", $text)));
+        }
+        $label = $title !== '' ? $title : ($shell ? 'Terminal' : ($lang !== '' ? $lang : ''));
+        return '<div class="codebox' . ($shell ? ' codebox-term' : '') . '">' . ($label !== '' ? '<div class="codebox-head"><span>' . e($label) . '</span></div>' : '')
+            . '<pre class="codeblock" data-copy="' . e($copy) . '"><code' . ($lang !== '' ? ' class="language-' . e($lang) . '"' : '') . '>' . $inner . "</code></pre></div>\n";
+    }
+
+    /**
+     * A ":::name" container up to its closing ":::": tabs (each "== Label" starts a tab), steps (a numbered
+     * list shown as steps), faq (each "### Question" is an expandable answer), or a plain box.
+     *
+     * @param list<string> $lines
+     * @return array{string, int}
+     */
+    private function container(array $lines, int $i, string $name, string $arg): array
+    {
+        $n = count($lines);
+        $body = [];
+        $i++;
+        $fence = null;
+        while ($i < $n) {
+            $l = $lines[$i];
+            if ($fence === null && preg_match('/^ {0,3}(`{3,}|~{3,})/', $l, $f) === 1) {
+                $fence = $f[1][0];
+            } elseif ($fence !== null && preg_match('/^ {0,3}' . preg_quote($fence, '/') . '{3,}[ ]*$/', $l) === 1) {
+                $fence = null;
+            } elseif ($fence === null && preg_match('/^:::[ ]*$/', $l) === 1) {
+                break;
+            }
+            $body[] = $l;
+            $i++;
+        }
+        $next = $i + 1;
+        if ($name === 'tabs') {
+            $tabs = [];
+            $cur = null;
+            foreach ($body as $l) {
+                if (preg_match('/^==[ ]+(.+?)[ ]*$/', $l, $t) === 1) {
+                    $cur = count($tabs);
+                    $tabs[] = ['label' => $t[1], 'lines' => []];
+                } elseif ($cur !== null) {
+                    $tabs[$cur]['lines'][] = $l;
+                }
+            }
+            if ($tabs === []) {
+                return [$this->blocks($body), $next];
+            }
+            $id = 'tabs-' . substr(md5(implode("\n", $body)), 0, 8);
+            $html = '<div class="dtabs" data-tabs><div class="dtab-list" role="tablist">';
+            foreach ($tabs as $k => $t) {
+                $html .= '<button type="button" role="tab" id="' . $id . '-t' . $k . '" aria-controls="' . $id . '-p' . $k . '" aria-selected="' . ($k === 0 ? 'true' : 'false') . '" data-tab="' . $k . '">' . e($t['label']) . '</button>';
+            }
+            $html .= '</div>';
+            foreach ($tabs as $k => $t) {
+                $html .= '<div class="dtab-panel" role="tabpanel" id="' . $id . '-p' . $k . '" aria-labelledby="' . $id . '-t' . $k . '"' . ($k === 0 ? '' : ' hidden') . '>' . $this->blocks($t['lines']) . '</div>';
+            }
+            return [$html . "</div>\n", $next];
+        }
+        if ($name === 'faq') {
+            $items = [];
+            $cur = null;
+            foreach ($body as $l) {
+                if (preg_match('/^###[ ]+(.+?)[ ]*$/', $l, $q) === 1) {
+                    $cur = count($items);
+                    $items[] = ['q' => $q[1], 'lines' => []];
+                } elseif ($cur !== null) {
+                    $items[$cur]['lines'][] = $l;
+                }
+            }
+            $html = '<div class="faq">';
+            foreach ($items as $it) {
+                $answer = $this->blocks($it['lines']);
+                $this->faq[] = [$this->plain($it['q']), trim(preg_replace('/\s+([.,;:!?])/', '$1', preg_replace('/\s+/', ' ', strip_tags(str_replace('>', '> ', $answer))) ?? '') ?? '')];
+                $html .= '<details><summary>' . $this->inline($it['q']) . '</summary>' . $answer . '</details>';
+            }
+            return [$html . "</div>\n", $next];
+        }
+        $class = ['steps' => 'doc-steps', 'compat' => 'doc-compat', 'box' => 'doc-box', 'review' => 'doc-review'][$name] ?? 'doc-box';
+        $title = $arg !== '' ? '<p class="doc-box-title">' . $this->inline($arg) . '</p>' : '';
+        return ['<div class="' . $class . '">' . $title . $this->blocks($body) . "</div>\n", $next];
     }
 
     private function heading(int $level, string $raw): string
@@ -364,6 +501,9 @@ final class Markdown
         $s = preg_replace_callback('/<((?:https?:\/\/|mailto:)[^\s<>]+)>/', fn (array $m): string => $this->link($m[1], e($m[1])), $s) ?? $s;
         $s = preg_replace_callback('/(!?)\[((?:[^\[\]]|\[[^\[\]]*\])*)\]\((<[^>]*>|(?:[^\s()]|\([^\s()]*\))*)(?:\s+"[^"]*")?\)/', function (array $m): string {
             $url = trim($m[3], '<>');
+            if ($m[1] === '!' && $this->rich && preg_match('#^/assets/(docs|img/screens)/[A-Za-z0-9._/-]+\.(png|jpe?g|webp|svg)$#', $url) === 1 && !str_contains($url, '..')) {
+                return $this->hold('<img src="' . e($url) . '" alt="' . e($m[2]) . '" loading="lazy" decoding="async">');
+            }
             $text = $m[2] === '' ? $url : $this->inlineNested($m[2]);
             return $this->link($url, $m[1] === '!' ? '[' . $text . ']' : $text);
         }, $s) ?? $s;

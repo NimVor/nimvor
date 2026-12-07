@@ -6,6 +6,21 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.17.0] — 2026-12-07
+
+### Added
+- **Website: a documentation platform.** One guide per service (20), feature group (17), application (53) and add-on (12), 102 in all, kept as Markdown in `website/content/guides/` and shown at `/services/<slug>`, `/features/<slug>`, `/apps/<slug>` and `/addons/<slug>`: left menu, on-page contents, breadcrumbs, previous and next, related guides, FAQ, version and system notes, steps, tabs, callouts, highlighted code with copy buttons, and real panel screenshots. Search (`/docs/search`) covers guides and the project documentation together, grouped by Services, Features, Apps, Add-ons and Documentation.
+- **Website: guides checked against the code.** The hand-written guides give the real files, commands, ports and panel menu labels; each carries a status (`verified`, or `partial` with a note saying what was not checked on a live server). Structured data (breadcrumbs, FAQ), unique titles and descriptions, canonical links and sitemap entries for every guide, with `GuideLinksTest` guarding links, metadata and sitemap coverage.
+- **Website: 19 more real screenshots of the panel** (Runtimes, Migrations, Roles, Hosting plans, Create account, Radio streaming, PostgreSQL, MongoDB, Memcached, Database tools, SSL/TLS services, Malware scan, Anti-Intrusion, Secure Kernel, Web terminal, WordPress, Backups remote storage, API tokens), captured from a test server and placed in the guides they illustrate.
+- Website README: how to write a guide.
+
+### Changed
+- **Website: the whole site is dark** (deep navy with violet accents and glass-style cards), including the home, features, install, support, Q&A, sign-in and account pages. The guides menu starts closed on phones so the article comes first.
+- **The traffic limit form starts with 20 requests per second and a burst of 40** (it was 10 and 0), and suggests the rule name `whole-site`: a page load is a burst, and a burst of 0 refused the second request that arrived at the same moment.
+
+### Fixed
+- **Website: `site.js` had a syntax error** (a duplicated `else` in the copy handler), so tabs, copy buttons and filters did not run. Search snippets no longer show escaped apostrophes.
+
 ## [2.16.1] — 2026-12-07
 
 ### Added

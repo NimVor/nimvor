@@ -50,8 +50,14 @@ final class DocsController extends Controller
                 $results[] = ['slug' => $row['slug'], 'label' => $row['label'], 'title' => $row['title'], 'group' => $row['grp'], 'snippet' => $this->snippet((string) $row['body'], $q)];
             }
         }
+        $guides = [];
+        if (mb_strlen($q) >= 2 && mb_strlen($q) <= 80) {
+            foreach ($this->app->guides->search($q) as $row) {
+                $guides[$row['kind']][] = $row;
+            }
+        }
         [$groups] = $this->menu();
-        return $ctx->render('docs/search', ['q' => $q, 'results' => $results, 'groups' => $groups, 'slug' => '']);
+        return $ctx->render('docs/search', ['q' => $q, 'results' => $results, 'guides' => $guides, 'groups' => $groups, 'slug' => '']);
     }
 
     /**
