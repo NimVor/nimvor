@@ -24,7 +24,7 @@ final class ProductPagesTest extends SiteTestCase
             $res = $this->get('/apps/' . $a['slug']);
             self::assertSame(200, $res->status, $a['slug']);
             self::assertStringContainsString(htmlspecialchars($a['name'], ENT_QUOTES), $res->body);
-            foreach (['What you get', 'How it works', 'Frequently asked questions', 'Install NimVor'] as $part) {
+            foreach (['Install with NimVor', 'Backup and restore', 'Frequently asked questions', 'On this page'] as $part) {
                 self::assertStringContainsString($part, $res->body, $a['slug'] . ' ' . $part);
             }
         }
@@ -69,9 +69,11 @@ final class ProductPagesTest extends SiteTestCase
         foreach ($groups as [$slug]) {
             self::assertNotEmpty($fx[$slug]['faq'] ?? [], $slug . ' has questions');
         }
-        $body = $this->get('/services/nginx')->body;
-        self::assertStringContainsString('"@type":"FAQPage"', $body, 'search engines read the questions');
-        self::assertStringContainsString('<details>', $body);
+        foreach (['/services/nginx', '/services/php'] as $path) {
+            $body = $this->get($path)->body;
+            self::assertStringContainsString('"@type":"FAQPage"', $body, $path . ': search engines read the questions');
+            self::assertStringContainsString('<details>', $body);
+        }
     }
 
     public function testNoProductPageUsesAnInlineScriptOrAClaimAboutOpenLiteSpeed(): void

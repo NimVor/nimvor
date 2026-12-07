@@ -60,7 +60,11 @@ final class CatalogPagesTest extends SiteTestCase
             self::assertStringContainsString('href="/services/' . $s['slug'] . '"', $list->body, $s['slug']);
             $res = $this->get('/services/' . $s['slug']);
             self::assertSame(200, $res->status, $s['slug']);
-            foreach (['Everything you need to manage', 'How NimVor works with it', 'Versions', 'Advantages', 'Things to know', 'Frequently asked questions'] as $part) {
+            // A service with a guide shows the documentation layout; the others show the overview page.
+            $parts = is_file(dirname(__DIR__, 2) . '/content/guides/services/' . $s['slug'] . '.md')
+                ? ['On this page', 'Troubleshooting', 'Frequently asked questions']
+                : ['Everything you need to manage', 'How NimVor works with it', 'Versions', 'Advantages', 'Things to know', 'Frequently asked questions'];
+            foreach ($parts as $part) {
                 self::assertStringContainsString($part, $res->body, $s['slug'] . ' ' . $part);
             }
             foreach ($s['related'] as $rel) {

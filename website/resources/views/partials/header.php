@@ -38,6 +38,7 @@
             <a href="/resources/about"<?= $v->active('/resources/about') ?>>About us</a>
         </nav>
         <div class="header-cta">
+            <a class="header-search" href="/docs/search" aria-label="Search guides and documentation" title="Search"><?= $v->icon('search', 20) ?></a>
             <?php if ($user !== null): ?>
                 <a class="link-plain" href="<?= ($user['role'] ?? '') === 'admin' ? '/admin' : '/account' ?>">Dashboard</a>
                 <form method="post" action="/logout" class="inline-form"><?= $v->csrf() ?><button class="btn btn-dark btn-sm" type="submit">Log out</button></form>
