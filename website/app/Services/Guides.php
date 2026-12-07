@@ -16,7 +16,7 @@ use NimVorSite\Support\Markdown;
 final class Guides
 {
     /** Bump when the rendered output changes, so cached guides are built again. */
-    private const RENDER = 3;
+    private const RENDER = 4;
 
     public function __construct(private readonly Catalog $catalog, private readonly Cache $cache, private readonly string $dir)
     {
@@ -48,7 +48,7 @@ final class Guides
         }
         [$meta, $body] = self::parse((string) file_get_contents($file));
         $r = (new Markdown(static fn (string $t): string => $t, true))->render($body);
-        $out = ['meta' => $meta, 'html' => $r['html'], 'toc' => $r['toc'], 'faq' => $r['faq'], 'text' => trim(preg_replace('/\s+/', ' ', strip_tags(str_replace('>', '> ', $r['html']))) ?? '')];
+        $out = ['meta' => $meta, 'html' => $r['html'], 'toc' => $r['toc'], 'faq' => $r['faq'], 'text' => trim(preg_replace('/\s+/', ' ', html_entity_decode(strip_tags(str_replace('>', '> ', $r['html'])), ENT_QUOTES | ENT_HTML5, 'UTF-8')) ?? '')];
         $this->cache->set($key, $out, 3600);
         return $out;
     }

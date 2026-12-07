@@ -70,16 +70,6 @@
                 document.body.appendChild(ta); ta.select();
                 try { if (document.execCommand('copy')) { done(); } } catch (e) { /* the text stays selectable */ }
                 document.body.removeChild(ta);
-            } else {
-                var ta = document.createElement('textarea');
-                ta.value = text;
-                ta.setAttribute('readonly', '');
-                ta.style.position = 'fixed';
-                ta.style.opacity = '0';
-                document.body.appendChild(ta);
-                ta.select();
-                try { document.execCommand('copy'); done(); } catch (err) { /* nothing to do */ }
-                document.body.removeChild(ta);
             }
         });
     });
@@ -268,4 +258,12 @@
         });
         show(0, false);
     });
+})();
+
+/* On a phone the guides menu starts closed, so the article is the first thing seen. */
+(function () {
+    'use strict';
+    if (window.matchMedia && window.matchMedia('(max-width: 800px)').matches) {
+        document.querySelectorAll('details.doc-menu').forEach(function (d) { d.removeAttribute('open'); });
+    }
 })();
