@@ -48,7 +48,8 @@ final class ProductPagesTest extends SiteTestCase
             }
             $res = $this->get('/addons/' . $a['slug']);
             self::assertSame(200, $res->status, $a['slug']);
-            foreach (['On this page', 'Who it is for', 'Frequently asked questions'] as $part) {
+            $hasGuide = is_file(dirname(__DIR__, 2) . '/content/guides/addons/' . $a['slug'] . '.md');
+            foreach ($hasGuide ? ['On this page', 'Frequently asked questions'] : ['On this page', 'Who it is for', 'Frequently asked questions'] as $part) {
                 self::assertStringContainsString($part, $res->body, $a['slug'] . ' ' . $part);
             }
         }

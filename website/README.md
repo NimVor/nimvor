@@ -25,7 +25,9 @@ The contact form, and **Account → Tickets**, open tickets. Each has a number (
 
 | Area | What it does |
 |------|--------------|
-| Public pages | Server-rendered, original editorial design (cream and sage paper, a deep-green section, one orange accent, oversized headlines, hairline rules), works on phones. Fonts (Inter, Inter Tight, IBM Plex Mono, SIL OFL) are served from `public/assets/fonts`, with their licences. Pages that do not depend on who you are are cacheable and set no cookie. |
+| Public pages | Server-rendered, original dark design (deep navy background, violet accent, glass-style cards, oversized headlines, hairline rules), works on phones. Fonts (Inter, Inter Tight, IBM Plex Mono, SIL OFL) are served from `public/assets/fonts`, with their licences. Pages that do not depend on who you are are cacheable and set no cookie. |
+| Guides | One Markdown file per service, feature, application and add-on in `content/guides/<kind>/<slug>.md` (102 files), shown at `/services/<slug>`, `/features/<slug>`, `/apps/<slug>` and `/addons/<slug>` with a left menu, an on-page table of contents, breadcrumbs, previous/next, related guides, FAQ and structured data. See *Writing a guide* below. |
+| Search | `/docs/search?q=` searches the guides and the synced project documentation together, results grouped by Services, Features, Apps, Add-ons and Documentation. |
 | Blog | Posts in the database, written under Admin, drafts, a small safe text format (headings, lists, bold, code, https links). |
 | Step-by-step guides | Blog posts with screenshots of the panel for each step (DNS, SSL, email, WordPress, backups, firewall, ModSecurity, runtimes, cron and workers, components, server management, migrations, accounts and websites). They ship with the site in `content/blog/` and load by themselves the first time the blog is opened after a deploy (new or changed guides only; posts written or edited under Admin are never replaced). `php bin/site blog:import` and **Admin → Blog → Load the guides** do the same on demand. |
 | Contact and build services | Forms stored in the database, with a hidden field for bots and a per-address limit. |
@@ -187,3 +189,23 @@ so when it skips).
   those whose licence allows it.
 - The Releases page shows one expandable row per version, with the changelog headings under the names readers look for (New features,
   Improvements, Bug fixes, Security updates, Performance improvements).
+
+## Writing a guide
+
+Create or edit `content/guides/<kind>/<slug>.md` (`kind` is `services`, `features`, `apps` or `addons`; the slug must exist in `content/*.php`). The file starts with a header:
+
+```
+---
+title: Nginx with NimVor
+summary: One or two sentences, used as the page description.
+updated: 2.16.1
+applies: Ubuntu 22.04 and 24.04 · AlmaLinux, Rocky Linux and RHEL 9
+status: verified        # or partial
+review: What is not yet verified; second note   # shown on partial guides
+related: apache, php
+---
+```
+
+Then Markdown. Besides the usual elements the renderer understands `:::steps`, `:::tabs` (sections start with `== Label`), `:::faq` (`### Question` then the answer; also emitted as FAQ structured data), callouts (`> [!NOTE]`, `TIP`, `WARNING`, `DANGER`), code fences highlighted for bash, nginx, apache, ini, php, json, yaml, sql and diff (a first line `# file: /path` labels the file; terminal lines start with `$ `), and screenshots (`![alt](/assets/docs/panel-x.jpg)`, only files under `/assets/docs/` or `/assets/img/screens/`).
+
+Rules for content: every path, command and menu label must come from the code, never from memory; mark anything unchecked as `status: partial` with a `review:` note; only real screenshots of the panel, never mock-ups. Run `vendor/bin/phpunit tests/Http/GuideLinksTest.php` (links resolve, unique titles and descriptions, one `h1`, breadcrumbs, alt text, sitemap coverage). Rendered guides are cached by file time, so a saved file shows at once.

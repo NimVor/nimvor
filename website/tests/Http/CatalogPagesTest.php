@@ -20,7 +20,9 @@ final class CatalogPagesTest extends SiteTestCase
             self::assertStringContainsString($title, $res->body);
             self::assertStringContainsString('class="crumbs"', $res->body, 'breadcrumbs');
             self::assertStringContainsString('On this page', $res->body);
-            self::assertStringContainsString('Capabilities', $res->body);
+            if (!is_file(dirname(__DIR__, 2) . '/content/guides/features/' . $slug . '.md')) {
+                self::assertStringContainsString('Capabilities', $res->body);
+            }
             self::assertStringContainsString('Frequently asked questions', $res->body);
             self::assertMatchesRegularExpression('#<meta name="description" content="[^"]{20,}#', $res->body);
         }
