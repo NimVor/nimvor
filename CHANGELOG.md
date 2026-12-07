@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Traffic limits no longer count images, style sheets, scripts and fonts.** A limit on `/` counted every file of a page, so a page with many images used up its own allowance and the rest answered 429. Static files are now skipped on Nginx and Apache unless the rule has *Also count images, style sheets, scripts and fonts* ticked (`count_static` in the API); a rule for exactly one file still applies to that file.
+
 ## [2.15.7] — 2026-12-07
 
 ### Added

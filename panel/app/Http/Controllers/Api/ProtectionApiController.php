@@ -54,7 +54,7 @@ final class ProtectionApiController
         return [
             'name' => (string) ($l['name'] ?? ''), 'match' => (string) ($l['match'] ?? 'prefix'), 'path' => (string) ($l['path'] ?? '/'),
             'rate' => (int) ($l['rate'] ?? 0), 'unit' => (string) ($l['unit'] ?? 's'), 'burst' => (int) ($l['burst'] ?? 0),
-            'per_ua' => !empty($l['per_ua']), 'enabled' => !array_key_exists('enabled', $l) || !empty($l['enabled']),
+            'per_ua' => !empty($l['per_ua']), 'count_static' => !empty($l['count_static']), 'enabled' => !array_key_exists('enabled', $l) || !empty($l['enabled']),
         ];
     }
 

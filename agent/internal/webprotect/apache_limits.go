@@ -98,6 +98,9 @@ func ApacheLimits(e *host.Env, domain string) (rules string, count int, findings
 		}
 		fmt.Fprintf(&b, "    # Traffic limit %q: %d request(s) per %s from one address, burst %d\n", l.Name, l.Rate, map[string]string{"s": "second", "m": "minute"}[l.Unit], l.Burst)
 		fmt.Fprintf(&b, "    SecRule REQUEST_FILENAME \"!@rx %s\" \"id:%d,phase:1,pass,nolog,skipAfter:%s\"\n", rx, id, end)
+		if l.skipsStatic() {
+			fmt.Fprintf(&b, "    SecRule REQUEST_FILENAME \"@rx (?i)\\.(%s)$\" \"id:%d,phase:1,pass,nolog,skipAfter:%s\"\n", staticExt, id+6, end)
+		}
 		// Certificates keep renewing whatever the limit.
 		fmt.Fprintf(&b, "    SecRule REQUEST_FILENAME \"@beginsWith /.well-known/acme-challenge/\" \"id:%d,phase:1,pass,nolog,skipAfter:%s\"\n", id+1, end)
 		next := id + 10

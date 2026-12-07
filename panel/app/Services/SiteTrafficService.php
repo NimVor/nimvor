@@ -149,7 +149,7 @@ final class SiteTrafficService
         if ($errors !== []) {
             throw new ValidationException($errors);
         }
-        return ['name' => $name, 'match' => $match, 'path' => $path, 'rate' => $rate, 'unit' => $unit, 'burst' => $burst, 'per_ua' => !empty($in['per_ua']), 'enabled' => true];
+        return ['name' => $name, 'match' => $match, 'path' => $path, 'rate' => $rate, 'unit' => $unit, 'burst' => $burst, 'per_ua' => !empty($in['per_ua']), 'count_static' => !empty($in['count_static']), 'enabled' => true];
     }
 
     /**
