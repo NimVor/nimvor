@@ -6,6 +6,19 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.16.1] — 2026-12-07
+
+### Added
+- **Website: a product page for everything NimVor works with.** Every service (20), feature group (17), application (53, generated from the installer's own catalog, `/apps`) and add-on (12: ModSecurity, ionCube, phpMyAdmin, Adminer, Roundcube, WordPress Toolkit, page cache, web terminal, code editor, Anti-Intrusion, malware scans, Secure Kernel; `/addons`) now has the same page: hero, facts, what you get, how it works, how NimVor stays safe, who it is for, advantages and things to know, questions (with FAQ markup for search engines) and related pages.
+- **Website: questions and answers at `/resources/community`.** A searchable page of 47 short answers by topic (getting started, desktops, web servers, websites and PHP, databases, email and DNS, security, backups, troubleshooting, community); the source, known problems and contributing links stay on it.
+- **Website: eight new articles** (installing on a desktop or laptop, traffic limits and static files, what happens to other websites when you switch to Apache, keeping database tools safe, updating from the command line, the application installer, Tomcat, what the server profiles set up), and the get-started, home and support pages now cover desktops, `sudo nimvor update` and `sudo nimvor url`.
+
+### Fixed
+- **The API description (`openapi.json`) is rebuilt** with the traffic limits' new `count_static` field; 2.16.0 shipped it stale, which its own test caught.
+
+### Changed
+- **Website: the services carousel is replaced** by a search box and category chips over equal tiles (no sideways scrolling); Services in the menu opens Supported services, Applications and Add-ons.
+
 ## [2.16.0] — 2026-12-07
 
 ### Added

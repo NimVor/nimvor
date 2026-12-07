@@ -202,3 +202,40 @@
         if (next) { next.addEventListener('click', function () { by(1); }); }
     });
 })();
+
+// Filterable tile lists: a search box and category chips narrow the tiles; groups with no match are hidden.
+(function () {
+    'use strict';
+    document.querySelectorAll('[data-filter]').forEach(function (bar) {
+        var input = bar.querySelector('[data-filter-input]');
+        var chips = bar.querySelectorAll('[data-filter-chip]');
+        var scope = bar.parentNode;
+        var groups = scope.querySelectorAll('[data-filter-group]');
+        var empty = scope.querySelector('[data-filter-empty]');
+        var active = '';
+        function apply() {
+            var q = (input.value || '').trim().toLowerCase();
+            var shown = 0;
+            groups.forEach(function (g) {
+                var inGroup = active === '' || g.getAttribute('data-filter-group') === active;
+                var n = 0;
+                g.querySelectorAll('[data-filter-item]').forEach(function (item) {
+                    var hit = inGroup && (q === '' || (item.getAttribute('data-name') || '').indexOf(q) !== -1);
+                    item.hidden = !hit;
+                    if (hit) { n++; }
+                });
+                g.hidden = n === 0;
+                shown += n;
+            });
+            if (empty) { empty.hidden = shown !== 0; }
+        }
+        input.addEventListener('input', apply);
+        chips.forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                active = chip.getAttribute('data-filter-chip') || '';
+                chips.forEach(function (c) { c.classList.toggle('is-on', c === chip); });
+                apply();
+            });
+        });
+    });
+})();

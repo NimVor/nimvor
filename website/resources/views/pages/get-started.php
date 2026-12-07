@@ -36,6 +36,10 @@ sudo nimvor help</code></pre>
                 <p class="muted"><code>update</code> brings the panel to the newest release (with its database migrations), <code>user:password</code> sets a new password for a user, <code>doctor</code> checks the installation. More in the <a href="/docs/installation">installation guide</a>.</p>
             </div>
         </div>
+        <div class="card prose-card mt-2" id="desktop">
+            <h3>On a desktop or laptop?</h3>
+            <p>NimVor also installs on Ubuntu Desktop and other computers somebody signs in to. The installer notices the graphical session and installs gently: <strong>no server profile</strong>, no change to the network, the firewall, the drivers or the desktop, and every package installation is simulated first and refused if it would remove or upgrade a package the session needs. The panel is served at the computer&rsquo;s own address, for example <code>https://192.168.1.100:8443/</code>; <code>sudo nimvor url</code> shows the current one after DHCP changes it. Add <code>--local-only</code> to keep it on this computer. <a href="/resources/blog/install-nimvor-on-a-desktop-or-laptop">Read the guide</a>.</p>
+        </div>
     </div>
 </section>
 
@@ -124,8 +128,9 @@ sudo nimvor help</code></pre>
             </div>
             <div class="card prose-card">
                 <h3>Update</h3>
-            <p>From the source checkout. It keeps your configuration, database, write mode and ports:</p>
-            <pre class="codeblock"><code>cd /usr/local/src/nimvor &amp;&amp; sudo ./installer/update.sh</code></pre>
+            <p>One command. It keeps your configuration, database, write mode and ports, and runs the database migrations:</p>
+            <pre class="codeblock"><code>sudo nimvor update</code></pre>
+            <p class="muted">If <code>sudo</code> says the command is not found (AlmaLinux), use <code>sudo /usr/local/bin/nimvor update</code>. <code>sudo nimvor url</code> prints the panel&rsquo;s current address.</p>
             <p>Running the one-line installer again does the same. If an installation was interrupted, run the same command again with <code>--resume</code>. The installer sends nothing; telemetry is optional and off unless you turn it on (see the <a href="/resources/stats">statistics</a> page for what it would contain).</p>
             </div>
         </div>

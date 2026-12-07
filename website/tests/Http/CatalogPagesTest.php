@@ -19,7 +19,7 @@ final class CatalogPagesTest extends SiteTestCase
             self::assertSame(200, $res->status, $slug);
             self::assertStringContainsString($title, $res->body);
             self::assertStringContainsString('<div class="crumbs">', $res->body, 'breadcrumbs');
-            self::assertStringContainsString('Key capabilities', $res->body);
+            self::assertStringContainsString('What you get', $res->body);
             self::assertStringContainsString('How it works', $res->body);
             self::assertStringContainsString('Related features', $res->body);
             self::assertMatchesRegularExpression('#<meta name="description" content="[^"]{20,}#', $res->body);
@@ -43,12 +43,13 @@ final class CatalogPagesTest extends SiteTestCase
         self::assertSame(404, $this->get('/features/nope')->status);
     }
 
-    public function testTheServicesPageHasACarouselAndEveryServiceHasAPage(): void
+    public function testTheServicesPageHasAFilterAndEveryServiceHasAPage(): void
     {
         $services = require dirname(__DIR__, 2) . '/content/services.php';
         $list = $this->get('/services');
         self::assertSame(200, $list->status);
-        self::assertStringContainsString('data-carousel', $list->body);
+        self::assertStringContainsString('data-filter', $list->body);
+        self::assertStringNotContainsString('data-carousel', $list->body, 'the scrolling row is gone');
         foreach (['Fully integrated', 'Optional integration', 'Host technology'] as $label) {
             self::assertStringContainsString($label, $list->body);
         }
@@ -59,7 +60,7 @@ final class CatalogPagesTest extends SiteTestCase
             self::assertStringContainsString('href="/services/' . $s['slug'] . '"', $list->body, $s['slug']);
             $res = $this->get('/services/' . $s['slug']);
             self::assertSame(200, $res->status, $s['slug']);
-            foreach (['Overview', 'Why it is used', 'How NimVor works with it', 'Supported versions', 'Advantages', 'Things to know'] as $part) {
+            foreach (['Everything you need to manage', 'How NimVor works with it', 'Versions', 'Advantages', 'Things to know', 'Frequently asked questions'] as $part) {
                 self::assertStringContainsString($part, $res->body, $s['slug'] . ' ' . $part);
             }
             foreach ($s['related'] as $rel) {

@@ -18,7 +18,7 @@ final class PagesTest extends SiteTestCase
             'documentation' => ['/resources/documentation', 'Administrator commands'],
             'install' => ['/get-started', 'Your command'],
             'blog' => ['/resources/blog', 'Blog'],
-            'community' => ['/resources/community', 'Report a problem'],
+            'community' => ['/resources/community', 'Questions and answers'],
             'build services' => ['/resources/build-services', 'Send request'],
             'sponsors' => ['/resources/sponsors', 'Become a sponsor'],
             'about' => ['/resources/about', 'The rules we follow'],
@@ -43,7 +43,7 @@ final class PagesTest extends SiteTestCase
     public function testTheNavigationHasEveryRequestedItem(): void
     {
         $html = $this->get('/')->body;
-        foreach (['Home', 'Features', 'Resources', 'Documentation', 'Blog', 'Community &amp; source', 'Build services', 'Sponsors', 'About us', 'Support', 'Contact us', 'Privacy policy', 'Log in'] as $label) {
+        foreach (['Home', 'Features', 'Services', 'Applications', 'Add-ons', 'Resources', 'Documentation', 'Blog', 'Questions &amp; answers', 'Build services', 'Sponsors', 'About us', 'Support', 'Contact us', 'Privacy policy', 'Log in'] as $label) {
             self::assertStringContainsString($label, $html, $label);
         }
     }
@@ -60,7 +60,9 @@ final class PagesTest extends SiteTestCase
         self::assertStringContainsString('Disallow: /admin', $this->get('/robots.txt')->body);
         $map = $this->get('/sitemap.xml')->body;
         self::assertStringContainsString('<loc>https://nimvor.test/features</loc>', $map);
-        self::assertStringNotContainsString('/admin', $map);
+        self::assertStringNotContainsString('<loc>https://nimvor.test/admin', $map);
+        self::assertStringContainsString('<loc>https://nimvor.test/apps/wordpress</loc>', $map);
+        self::assertStringContainsString('<loc>https://nimvor.test/addons/modsecurity</loc>', $map);
         $h = $this->get('/health');
         self::assertSame([200, "ok\n"], [$h->status, $h->body]);
         self::assertSame(301, $this->get('/sponsor')->status);

@@ -116,13 +116,20 @@ final class BlogGuidesTest extends SiteTestCase
             self::assertSame(basename($f, '.md'), $g['slug'], 'the file name is the slug');
             self::assertArrayNotHasKey($g['slug'], $slugs);
             $slugs[$g['slug']] = true;
-            self::assertMatchesRegularExpression('/\n## Step 1/', $g['body'], $g['slug']);
             preg_match_all('#!\[[^\]]+\]\((/assets/blog/[^)]+)\)#', $g['body'], $m);
-            self::assertNotSame([], $m[1], $g['slug'] . ' has no pictures');
+            if (preg_match('/\n## Step 1/', $g['body']) === 1) {
+                // A step-by-step guide shows the panel at each step.
+                self::assertNotSame([], $m[1], $g['slug'] . ' has no pictures');
+            } else {
+                // An article explains a change or a decision: headed sections, no screenshots required.
+                self::assertGreaterThanOrEqual(3, preg_match_all('/\n## /', $g['body']), $g['slug'] . ' has too few sections');
+            }
             foreach ($m[1] as $img) {
                 self::assertFileExists(dirname(__DIR__, 2) . '/public' . $img, $g['slug']);
             }
-            self::assertStringContainsString('<img', Text::html($g['body']));
+            if ($m[1] !== []) {
+                self::assertStringContainsString('<img', Text::html($g['body']));
+            }
         }
     }
 }

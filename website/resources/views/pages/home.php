@@ -98,6 +98,17 @@ $v->set('description', 'NimVor is a free, open-source hosting control panel for 
     </div>
 </section>
 
+<section class="section section-soft">
+    <div class="container">
+        <div class="section-head"><span class="eyebrow">Everything it works with</span><h2>Services, applications and add-ons.</h2><p>NimVor manages the software that hosting needs, installs more than fifty applications and adds protection and tools when you ask.</p></div>
+        <div class="grid grid-3">
+            <a class="card card-link" href="/services"><div class="card-icon"><?= $v->icon('server') ?></div><h3>Supported services</h3><p class="muted">Nginx or Apache, PHP, MariaDB, PostgreSQL, Redis, mail, DNS, streaming and more, and how far NimVor goes for each.</p></a>
+            <a class="card card-link" href="/apps"><div class="card-icon"><?= $v->icon('bolt') ?></div><h3>Applications</h3><p class="muted">WordPress, WooCommerce, Joomla, Nextcloud, Gitea, Laravel and dozens more, reviewed first and owned by the site&rsquo;s user.</p></a>
+            <a class="card card-link" href="/addons"><div class="card-icon"><?= $v->icon('tool') ?></div><h3>Add-ons</h3><p class="muted">ModSecurity, ionCube, phpMyAdmin, Adminer, Roundcube, WordPress Toolkit, page cache and more.</p></a>
+        </div>
+    </div>
+</section>
+
 <?php if ($posts !== []): ?>
 <section class="section">
     <div class="container">
@@ -120,6 +131,8 @@ $v->set('description', 'NimVor is a free, open-source hosting control panel for 
             <details><summary>Will it change my server the moment I install it?</summary><p>No. A new installation is read-only: NimVor inventories the server and changes nothing. You switch on write mode with <code>--enable-writes</code> when you are ready for it to manage websites, mail and DNS.</p></details>
             <details><summary>Can I use it next to another panel?</summary><p>Read-only mode is safe next to an existing panel, and NimVor can take over a website it discovers: the files are copied, Nginx switches in one validated reload, and the import can be undone.</p></details>
             <details><summary>What does it run on?</summary><p>Ubuntu 22.04 and 24.04, AlmaLinux 9, Rocky Linux 9 and RHEL 9 are supported. Ubuntu 26.04 and version 10 of the RHEL family are in preview.</p></details>
+            <details><summary>Can I install it on a laptop or desktop?</summary><p>Yes. The installer detects a desktop and installs gently: no server profile and no change to the graphical session. The panel is shown at the computer&rsquo;s local address. See <a href="/resources/blog/install-nimvor-on-a-desktop-or-laptop">the guide</a>.</p></details>
+            <details><summary>Does it use Nginx or Apache?</summary><p>Nginx by default. Apache is an optional alternative, switched to with checks before and after and an automatic return to Nginx if anything differs. Tomcat serves Java behind either.</p></details>
             <details><summary>Is it really free?</summary><p>Yes. NimVor is MIT licensed with no paywalled tier. If you want someone to do the work for you, see <a href="/resources/build-services">build services</a>.</p></details>
             <details><summary>How do I report a security problem?</summary><p>Please do not open a public issue. Use GitHub's private vulnerability reporting on the repository.</p></details>
         </div>

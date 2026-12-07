@@ -34,7 +34,7 @@ $v->set('description', 'NimVor is an independent, MIT-licensed hosting control p
                 <h3>Get involved</h3>
                 <p class="muted">Read the code, report a problem, sponsor the project or ask for help.</p>
                 <div class="cta-row flush">
-                    <a class="btn btn-outline btn-sm" href="/resources/community">Community &amp; source</a>
+                    <a class="btn btn-outline btn-sm" href="/resources/community">Questions &amp; answers</a>
                     <a class="btn btn-outline btn-sm" href="/support/contact">Contact us</a>
                 </div>
             </div>

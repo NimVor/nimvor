@@ -7,7 +7,7 @@ $items = [
     ['/resources/videos', 'play', 'Videos', 'Walkthroughs of the panel: install, websites, email, DNS, SSL, backups, security and migrations.'],
     ['/resources/releases', 'bolt', 'Releases', 'Every version of NimVor with what was added, changed and fixed, and its downloads.'],
     ['/resources/blog', 'pen', 'Blog', 'News and how-tos from the project.'],
-    ['/resources/community', 'git', 'Community & source', 'The code on GitHub, how to report a problem and how to contribute.'],
+    ['/resources/community', 'chat', 'Questions & answers', 'Short answers about installing and running NimVor, plus the source, known problems and how to contribute.'],
     ['/resources/build-services', 'tool', 'Build services', 'Paid help: migrations, installs, reviews and custom features.'],
     ['/resources/sponsors', 'heart', 'Sponsors', 'The people and companies that keep NimVor free.'],
     ['/resources/about', 'info', 'About us', 'What NimVor is, why it exists and the rules it follows.'],

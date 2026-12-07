@@ -6,6 +6,7 @@ $v->set('title', 'Support');
 <?= $v->partial('partials/page-head', ['title' => 'Support', 'intro' => 'Where to go depending on what you need.', 'crumbs' => [['Support', '']]]) ?>
 <section class="section">
     <div class="container grid grid-3">
+        <a class="card card-link" href="/resources/community"><div class="card-icon"><?= $v->icon('chat') ?></div><h3>Questions and answers</h3><p class="muted">Short answers about installing, web servers, security and troubleshooting. Try it before you write.</p></a>
         <a class="card card-link" href="/resources/documentation"><div class="card-icon"><?= $v->icon('book') ?></div><h3>Read the documentation</h3><p class="muted">Installation, administration and troubleshooting guides.</p></a>
         <a class="card card-link" href="https://github.com/NimVor/nimvor/issues" rel="noopener"><div class="card-icon"><?= $v->icon('git') ?></div><h3>Report a bug</h3><p class="muted">Open an issue on GitHub. This is the fastest way to get a fix.</p></a>
         <a class="card card-link" href="/support/contact"><div class="card-icon"><?= $v->icon('chat') ?></div><h3>Contact us</h3><p class="muted">For anything else: sponsorship, press, or a question that is not a bug.</p></a>

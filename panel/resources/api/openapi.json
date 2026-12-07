@@ -23255,6 +23255,11 @@
                         "default": false,
                         "description": "Count each browser (User-Agent) of an address separately."
                     },
+                    "count_static": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Also count images, style sheets, scripts and fonts (skipped by default)."
+                    },
                     "enabled": {
                         "type": "boolean",
                         "description": "False keeps the limit but does not apply it."

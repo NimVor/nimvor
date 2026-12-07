@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NimVorSite\Http;
 
 use NimVorSite\Core\Ctx;
+use NimVorSite\Support\ProductPage;
 use NimVorSite\Core\Response;
 use NimVorSite\Repositories\BuildRequests;
 use NimVorSite\Repositories\Posts;
@@ -122,7 +123,8 @@ final class PageController extends Controller
         if (!isset($all[$slug])) {
             return $this->app->error($ctx, 404);
         }
-        return $ctx->render('pages/feature', ['feature' => $all[$slug], 'all' => $all]);
+        $x = $this->extras('feature-extras', $slug);
+        return $ctx->render('pages/feature', ['p' => ProductPage::feature($all[$slug], $all, $x), 'feature' => $all[$slug]]);
     }
 
     /** @return array<string, array<string, mixed>> the software NimVor works with, by slug */
@@ -148,7 +150,66 @@ final class PageController extends Controller
         if (!isset($all[$slug])) {
             return $this->app->error($ctx, 404);
         }
-        return $ctx->render('pages/service', ['service' => $all[$slug], 'all' => $all]);
+        $x = $this->extras('service-extras', $slug);
+        return $ctx->render('pages/service', ['p' => ProductPage::service($all[$slug], $all, $x), 'service' => $all[$slug]]);
+    }
+
+    /** @return array<string, mixed> what a product page shows beyond its catalog entry (steps, audience, questions) */
+    private function extras(string $file, string $slug): array
+    {
+        $all = (array) require dirname(__DIR__, 2) . '/content/' . $file . '.php';
+        return (array) ($all[$slug] ?? []);
+    }
+
+    /** @return array<string, array<string, mixed>> the applications the installer offers, by slug */
+    private function appCatalog(): array
+    {
+        $out = [];
+        foreach ((array) require dirname(__DIR__, 2) . '/content/apps.php' as $a) {
+            $out[(string) $a['slug']] = $a;
+        }
+        return $out;
+    }
+
+    /** @return array<string, array<string, mixed>> the add-ons, by slug */
+    private function addonCatalog(): array
+    {
+        $out = [];
+        foreach ((array) require dirname(__DIR__, 2) . '/content/addons.php' as $a) {
+            $out[(string) $a['slug']] = $a;
+        }
+        return $out;
+    }
+
+    public function apps(Ctx $ctx): Response
+    {
+        return $ctx->render('pages/apps', ['apps' => $this->appCatalog()]);
+    }
+
+    public function app(Ctx $ctx, array $params): Response
+    {
+        $all = $this->appCatalog();
+        $slug = (string) ($params['slug'] ?? '');
+        if (!isset($all[$slug])) {
+            return $this->app->error($ctx, 404);
+        }
+        $same = array_values(array_filter($all, static fn (array $o): bool => $o['category'] === $all[$slug]['category']));
+        return $ctx->render('pages/app', ['p' => ProductPage::app($all[$slug], $same), 'app' => $all[$slug]]);
+    }
+
+    public function addons(Ctx $ctx): Response
+    {
+        return $ctx->render('pages/addons', ['addons' => $this->addonCatalog()]);
+    }
+
+    public function addon(Ctx $ctx, array $params): Response
+    {
+        $all = $this->addonCatalog();
+        $slug = (string) ($params['slug'] ?? '');
+        if (!isset($all[$slug])) {
+            return $this->app->error($ctx, 404);
+        }
+        return $ctx->render('pages/addon', ['p' => ProductPage::addon($all[$slug], $all), 'addon' => $all[$slug]]);
     }
 
     /** Where the icons and logos on the site come from. */
@@ -270,7 +331,7 @@ final class PageController extends Controller
 
     public function community(Ctx $ctx): Response
     {
-        return $ctx->render('pages/community');
+        return $ctx->render('pages/community', ['qa' => (array) require dirname(__DIR__, 2) . '/content/qa.php']);
     }
 
     public function buildServices(Ctx $ctx): Response
@@ -420,12 +481,18 @@ final class PageController extends Controller
     public function sitemap(Ctx $ctx): Response
     {
         $base = (string) $this->app->config['url'];
-        $paths = ['/', '/features', '/services', '/credits', '/get-started', '/resources', '/resources/documentation', '/resources/blog', '/resources/community', '/resources/build-services', '/resources/sponsors', '/resources/videos', '/resources/releases', '/resources/problems', '/resources/stats', '/docs', '/api-reference', '/resources/about', '/reviews', '/support', '/support/contact', '/support/privacy'];
+        $paths = ['/', '/features', '/services', '/apps', '/addons', '/credits', '/get-started', '/resources', '/resources/documentation', '/resources/blog', '/resources/community', '/resources/build-services', '/resources/sponsors', '/resources/videos', '/resources/releases', '/resources/problems', '/resources/stats', '/docs', '/api-reference', '/resources/about', '/reviews', '/support', '/support/contact', '/support/privacy'];
         foreach (array_keys($this->featureCatalog()) as $fs) {
             $paths[] = '/features/' . $fs;
         }
         foreach (array_keys($this->serviceCatalog()) as $ss) {
             $paths[] = '/services/' . $ss;
+        }
+        foreach (array_keys($this->appCatalog()) as $as) {
+            $paths[] = '/apps/' . $as;
+        }
+        foreach (array_keys($this->addonCatalog()) as $ao) {
+            $paths[] = '/addons/' . $ao;
         }
         foreach ($this->posts() as $p) {
             $paths[] = '/resources/blog/' . $p['slug'];
