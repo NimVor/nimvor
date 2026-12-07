@@ -7,7 +7,14 @@
         <nav class="nav" id="site-nav" aria-label="Main">
             <a href="/"<?= $path === '/' ? ' aria-current="page"' : '' ?>>Home</a>
             <a href="/features"<?= $v->active('/features') ?>>Features</a>
-            <a href="/services"<?= $v->active('/services') ?>>Services</a>
+            <div class="has-menu">
+                <button class="nav-link" type="button" aria-expanded="false" aria-haspopup="true">Services <?= $v->icon('arrow', 12) ?></button>
+                <div class="menu">
+                    <a href="/services"><span class="ico"><?= $v->icon('server', 20) ?></span><span>Supported services<small>Web, PHP, databases, mail, DNS</small></span></a>
+                    <a href="/apps"><span class="ico"><?= $v->icon('bolt', 20) ?></span><span>Applications<small>WordPress and 50 more, one click</small></span></a>
+                    <a href="/addons"><span class="ico"><?= $v->icon('tool', 20) ?></span><span>Add-ons<small>ModSecurity, ionCube, webmail</small></span></a>
+                </div>
+            </div>
             <div class="has-menu">
                 <button class="nav-link" type="button" aria-expanded="false" aria-haspopup="true">Resources <?= $v->icon('arrow', 12) ?></button>
                 <div class="menu">
@@ -24,7 +31,7 @@
                 <div class="menu">
                     <a href="/support/contact"><span class="ico"><?= $v->icon('chat', 20) ?></span><span>Contact us<small>Write to the project</small></span></a>
                     <a href="/support/privacy"><span class="ico"><?= $v->icon('lock', 20) ?></span><span>Privacy policy<small>What this site stores</small></span></a>
-                    <a href="/resources/community"><span class="ico"><?= $v->icon('git', 20) ?></span><span>Community &amp; source<small>GitHub, issues, contributing</small></span></a>
+                    <a href="/resources/community"><span class="ico"><?= $v->icon('git', 20) ?></span><span>Questions &amp; answers<small>Guides, help and the source</small></span></a>
                     <a href="/resources/sponsors"><span class="ico"><?= $v->icon('heart', 20) ?></span><span>Sponsors<small>Who keeps NimVor free</small></span></a>
                 </div>
             </div>

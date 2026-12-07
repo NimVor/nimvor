@@ -212,6 +212,10 @@ final class App
         $r->add('GET', '/credits', [$p, 'credits']);
         $r->add('GET', '/get-started', [$p, 'getStarted']);
         $r->add('GET', '/install', [$p, 'installScript']);
+        $r->add('GET', '/apps', [$p, 'apps']);
+        $r->add('GET', '/apps/{slug}', [$p, 'app']);
+        $r->add('GET', '/addons', [$p, 'addons']);
+        $r->add('GET', '/addons/{slug}', [$p, 'addon']);
         $r->add('GET', '/resources', [$p, 'resources']);
         $r->add('GET', '/resources/documentation', [$p, 'documentation']);
         $r->add('GET', '/resources/blog', [$p, 'blog']);

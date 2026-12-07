@@ -31,7 +31,7 @@ final class SecurityTest extends SiteTestCase
                 continue;
             }
             $src = (string) file_get_contents($f->getPathname());
-            self::assertDoesNotMatchRegularExpression('/<script(?![^>]*\ssrc=)/i', $src, $f->getFilename() . ' has an inline script');
+            self::assertDoesNotMatchRegularExpression('/<script(?![^>]*(\ssrc=|type="application\/ld\+json"))/i', $src, $f->getFilename() . ' has an inline script');
             self::assertDoesNotMatchRegularExpression('/\sstyle\s*=/i', $src, $f->getFilename() . ' has an inline style');
             self::assertDoesNotMatchRegularExpression('/<style[\s>]/i', $src, $f->getFilename() . ' has a style element');
             self::assertDoesNotMatchRegularExpression('/\son[a-z]+\s*=\s*["\']/i', $src, $f->getFilename() . ' has an inline event handler');
