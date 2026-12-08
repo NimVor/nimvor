@@ -381,6 +381,25 @@ process limits and security profile, and the website's own `php.ini` directives.
 **Settings** keeps domains, application type, the document root and request
 limits.
 
+**Sitemap** (website → *Sitemap*, from 2.20.0) writes the website's `sitemap.xml`.
+*Generate now* builds it at once; *Generate the sitemap automatically* repeats it
+every day or every week from the scheduler pass (`bin/nimvor schedule:run`). The
+agent builds it **from the website's files** (`files.sitemap`): no request reaches
+the web server, so traffic limits, country rules, the firewall and logins cannot
+block or slow it, and visitors pay nothing for it. `.html`, `.htm`, `.xhtml` and
+`.shtml` pages and folders with an index file are listed with their modified date;
+hidden and system folders (`wp-admin`, `wp-includes`, `wp-content`, `vendor`,
+`node_modules`, …), pages with `noindex`, addresses `robots.txt` disallows for all
+crawlers and the folders the customer lists are left out. Options: list PHP scripts
+as pages, add addresses that are not files (a shop or blog a script creates), and add
+a `Sitemap:` line to `robots.txt` (created when missing, nothing else changed).
+Above 50,000 addresses (or about 45 MB) it writes `sitemap-1.xml`, `sitemap-2.xml`…
+and a `sitemap.xml` index, and removes parts it wrote earlier that are no longer
+needed. A `sitemap.xml` NimVor did not write (a plugin's, or by hand) is never
+replaced unless the customer turns on *Replace a sitemap.xml that NimVor did not
+create*. Files are written atomically as the website's own user. Generation is
+audited (`sitemap.generate`, `sitemap.settings`).
+
 ### PHP configuration files (per website)
 
 Customers' `php.ini` and `.user.ini` are applied automatically; see [Per-website php.ini and .user.ini](php-config.md) for how they work, the precedence and the limits.

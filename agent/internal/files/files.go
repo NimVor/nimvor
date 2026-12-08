@@ -855,6 +855,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			return map[string]any{"copied": n}, err
 		})
 	}})
+	registerSitemap(r, with)
 	r.Register(actions.Action{Name: "files.delete", Mutating: true, Description: "Delete files or folders: moved to the website's trash (restorable), or removed for good with permanent.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domain    string   `json:"domain"`

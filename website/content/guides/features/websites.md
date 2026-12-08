@@ -80,6 +80,14 @@ Open **Redirects** and press **Add redirect**. Choose the **Type** (**Permanent 
 
 ![The Redirects page (NimVor panel)](/assets/docs/panel-redirects.jpg)
 
+## Sitemap
+
+Open **Sitemap** and press **Generate now** to write `sitemap.xml` in the website's document root, or turn on **Generate the sitemap automatically** and choose every day or every week. NimVor reads the website's files to build the list, so nothing visits your website: traffic limits, country restrictions and the firewall cannot block it, and your visitors are not slowed down.
+
+Pages with `noindex`, pages your `robots.txt` disallows, hidden and system folders (`wp-admin`, `wp-includes`, `vendor`, `node_modules` and similar) and the folders you list under **Leave out** are not listed. Turn on **List PHP scripts as pages** if your pages are separate `.php` files, and use **Add addresses that are not files** for pages a script creates, such as a shop. **Tell search engines where it is** adds a `Sitemap:` line to `robots.txt` and changes nothing else in it.
+
+A website with more than 50,000 pages gets an index (`sitemap.xml`) and numbered files (`sitemap-1.xml` and so on). A `sitemap.xml` made by a plugin or by hand is kept: generating reports it instead of replacing it, unless you turn on **Replace a sitemap.xml that NimVor did not create**.
+
 ## Advanced: disable, re-apply, delete
 
 The **Advanced** page shows the site's type, PHP settings, system user, site root, document root, disk usage and the last time the configuration was applied, plus the generated server configuration and recent tasks.

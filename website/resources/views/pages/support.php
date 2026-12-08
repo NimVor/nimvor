@@ -2,6 +2,7 @@
 /** @var \NimVorSite\Core\View $v */
 $v->layout('layouts/site');
 $v->set('title', 'Support');
+$v->set('description', 'Get help with NimVor: the documentation, the questions and answers, known problems, and how to contact the team or report a security issue.');
 ?>
 <?= $v->partial('partials/page-head', ['title' => 'Support', 'intro' => 'Where to go depending on what you need.', 'crumbs' => [['Support', '']]]) ?>
 <section class="section">

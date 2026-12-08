@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.20.0] — 2026-12-08
+
+### Added
+- **Sitemap for every website** (website → *Sitemap*): *Generate now*, or automatic generation every day or week from the scheduler pass. The agent action `files.sitemap` builds `sitemap.xml` from the website's own files, so no request reaches the web server and no traffic limit, country rule, firewall or login can block it. It lists pages with their modified date, leaves out hidden and system folders, `noindex` pages, addresses `robots.txt` disallows and the customer's own list, can list PHP scripts and extra addresses, adds a `Sitemap:` line to `robots.txt` without touching the rest, splits above 50,000 addresses into numbered files with an index, and never replaces a `sitemap.xml` NimVor did not write unless asked. Migration `0098_sitemaps`; audited as `sitemap.generate` and `sitemap.settings`. Needs agent 2.20.0.
+- **Website (docs platform P6):** every page in the sitemap is now tested for its own title and description, a canonical address, one main heading, described images and the page language; the support, contact and resources pages got their own descriptions.
+
 ## [2.19.2] — 2026-12-08
 
 ### Fixed

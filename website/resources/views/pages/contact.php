@@ -4,7 +4,7 @@
 /** @var array<string, mixed> $old */
 $v->layout('layouts/site');
 $v->set('title', 'Contact us');
-$v->set('description', 'Write to the NimVor project.');
+$v->set('description', 'Send a message to the NimVor team about a question, a problem or a partnership. You get a reference and a private link to follow the conversation.');
 ?>
 <?= $v->partial('partials/page-head', ['title' => 'Contact us', 'intro' => 'Questions, sponsorship, press. For a bug, a GitHub issue is faster.', 'crumbs' => [['Support', '/support'], ['Contact us', '']]]) ?>
 <section class="section">

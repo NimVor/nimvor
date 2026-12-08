@@ -2,6 +2,7 @@
 /** @var \NimVorSite\Core\View $v */
 $v->layout('layouts/site');
 $v->set('title', 'Resources');
+$v->set('description', 'Everything beyond the product pages: documentation, the blog, questions and answers, videos, releases, known problems and live usage statistics.');
 $items = [
     ['/resources/documentation', 'book', 'Documentation', 'Install, administer and extend NimVor, with the commands you will actually use.'],
     ['/resources/videos', 'play', 'Videos', 'Walkthroughs of the panel: install, websites, email, DNS, SSL, backups, security and migrations.'],
