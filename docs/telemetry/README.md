@@ -58,7 +58,7 @@ panel (reports are sent from the background scheduler) and gives up on a report 
 ## Retention
 
 Heartbeats 90 days, feature and health snapshots 180 days, the request log (endpoint, answer code, no address)
-30 days, an installation that has been silent for 400 days. `php bin/site telemetry:maintain` (daily from cron)
+30 days, a registration that never used its token (it is not an installation) 14 days, an installation that has been silent for 400 days. `php bin/site telemetry:maintain` (daily from cron)
 applies this.
 
 ## Developer dashboard

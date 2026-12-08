@@ -146,13 +146,15 @@ final class Telemetry
     // ------------------------------------------------------------------ retention
 
     /** @return array<string, int> rows removed per table */
-    public function purge(int $heartbeatDays = 90, int $snapshotDays = 180, int $apiDays = 30, int $inactiveDays = 400): array
+    public function purge(int $heartbeatDays = 90, int $snapshotDays = 180, int $apiDays = 30, int $inactiveDays = 400, int $unconfirmedDays = 14): array
     {
         $out = [];
         $out['heartbeats'] = $this->db->run('DELETE FROM telemetry_heartbeats WHERE received_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$heartbeatDays]);
         $out['features'] = $this->db->run('DELETE FROM telemetry_feature_snapshots WHERE captured_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$snapshotDays]);
         $out['health'] = $this->db->run('DELETE FROM telemetry_health_snapshots WHERE captured_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$snapshotDays]);
         $out['api_events'] = $this->db->run('DELETE FROM telemetry_api_events WHERE received_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$apiDays]);
+        // A real installation uses its token within a day. A registration that never did is not an installation.
+        $out['unconfirmed'] = $this->db->run('DELETE FROM telemetry_installations WHERE token_confirmed = 0 AND registered_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$unconfirmedDays]);
         $out['installations'] = $this->db->run('DELETE FROM telemetry_installations WHERE last_seen < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$inactiveDays]);
         return $out;
     }
@@ -167,7 +169,7 @@ final class Telemetry
      */
     private function scope(int $days, array $f): array
     {
-        $sql = "i.status = 'active' AND i.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)";
+        $sql = "i.status = 'active' AND i.token_confirmed = 1 AND i.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)";
         $p = [$days];
         if (($f['version'] ?? '') !== '') {
             $sql .= ' AND i.nimvor_version = ?';
@@ -180,16 +182,16 @@ final class Telemetry
         return [$sql, $p];
     }
 
-    /** @return array{registered: int, active: int, active_7: int, unregistered: int, new_period: int, reporting_inventory: int, reporting_health: int, first: ?string} */
+    /** @return array{registered: int, active: int, active_7: int, unregistered: int, unconfirmed: int, new_period: int, reporting_inventory: int, reporting_health: int, first: ?string} */
     public function totals(int $days, array $f = []): array
     {
         [$w, $p] = $this->scope($days, $f);
         $r = $this->db->one("SELECT COUNT(*) AS active, SUM(i.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) AS active7, SUM(i.registered_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)) AS fresh FROM telemetry_installations i WHERE {$w}", [$days, ...$p]) ?? [];
-        $all = $this->db->one("SELECT COUNT(*) AS n, SUM(status = 'unregistered') AS gone, MIN(registered_at) AS first FROM telemetry_installations") ?? [];
+        $all = $this->db->one("SELECT COUNT(*) AS n, SUM(status = 'unregistered') AS gone, SUM(status = 'active' AND token_confirmed = 0) AS unconfirmed, MIN(registered_at) AS first FROM telemetry_installations") ?? [];
         $inv = (int) $this->db->scalar("SELECT COUNT(*) FROM telemetry_installations i JOIN telemetry_os_inventory o ON o.installation_id = i.id WHERE {$w}", $p);
         $hl = (int) $this->db->scalar("SELECT COUNT(DISTINCT i.id) FROM telemetry_installations i JOIN telemetry_health_snapshots h ON h.installation_id = i.id WHERE {$w}", $p);
         return [
-            'registered' => (int) ($all['n'] ?? 0), 'active' => (int) ($r['active'] ?? 0), 'active_7' => (int) ($r['active7'] ?? 0), 'unregistered' => (int) ($all['gone'] ?? 0),
+            'registered' => (int) ($all['n'] ?? 0), 'active' => (int) ($r['active'] ?? 0), 'active_7' => (int) ($r['active7'] ?? 0), 'unregistered' => (int) ($all['gone'] ?? 0), 'unconfirmed' => (int) ($all['unconfirmed'] ?? 0),
             'new_period' => (int) ($r['fresh'] ?? 0), 'reporting_inventory' => $inv, 'reporting_health' => $hl, 'first' => isset($all['first']) ? (string) $all['first'] : null,
         ];
     }
@@ -323,14 +325,14 @@ final class Telemetry
      */
     public function publicTotals(): array
     {
-        $r = $this->db->one("SELECT COUNT(*) AS total, SUM(last_seen > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS active, SUM(registered_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS fresh, MAX(last_seen) AS latest FROM telemetry_installations WHERE status = 'active'") ?? [];
+        $r = $this->db->one("SELECT COUNT(*) AS total, SUM(last_seen > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS active, SUM(registered_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS fresh, MAX(last_seen) AS latest FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 1") ?? [];
         return ['total' => (int) ($r['total'] ?? 0), 'active_30' => (int) ($r['active'] ?? 0), 'new_30' => (int) ($r['fresh'] ?? 0), 'latest' => isset($r['latest']) ? (string) $r['latest'] : null];
     }
 
     /** @return array<string, int> Y-m => installations registered that month, the last $months months, oldest first, zeros included */
     public function registrationsPerMonth(int $months): array
     {
-        $rows = $this->db->all("SELECT DATE_FORMAT(registered_at, '%Y-%m') AS m, COUNT(*) AS n FROM telemetry_installations WHERE status = 'active' AND registered_at >= DATE_SUB(DATE_FORMAT(UTC_DATE(), '%Y-%m-01'), INTERVAL ? MONTH) GROUP BY m", [$months - 1]);
+        $rows = $this->db->all("SELECT DATE_FORMAT(registered_at, '%Y-%m') AS m, COUNT(*) AS n FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 1 AND registered_at >= DATE_SUB(DATE_FORMAT(UTC_DATE(), '%Y-%m-01'), INTERVAL ? MONTH) GROUP BY m", [$months - 1]);
         $by = array_column($rows, 'n', 'm');
         $out = [];
         for ($i = $months - 1; $i >= 0; $i--) {
@@ -343,7 +345,7 @@ final class Telemetry
     /** @return list<string> */
     public function versions(): array
     {
-        return array_map('strval', array_column($this->db->all("SELECT DISTINCT nimvor_version AS v FROM telemetry_installations WHERE status = 'active' ORDER BY v DESC LIMIT 50"), 'v'));
+        return array_map('strval', array_column($this->db->all("SELECT DISTINCT nimvor_version AS v FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 1 ORDER BY v DESC LIMIT 50"), 'v'));
     }
 
     /** @return list<string> */

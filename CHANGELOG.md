@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.18.1] — 2026-12-08
+
+### Fixed
+- **Website: the public installation count included registrations that never became installations.** The telemetry `register` call needs no proof that a real server is behind it, and the statistics counted every registration. On nimvor.com 829 of 862 "servers" were registrations that had never used their token and never sent a heartbeat (some claimed version 1.9.0, which has no telemetry client). The home page and `/resources/stats` now count an installation only after it has used its token once (its first heartbeat, within a day of opting in). **Admin → Telemetry** counts the same way and shows the unconfirmed registrations as their own figure. `php bin/site telemetry:maintain` deletes registrations that never confirmed after 14 days. The published number will drop to the real one.
+
 ## [2.18.0] — 2026-12-08
 
 ### Added

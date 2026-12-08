@@ -50,7 +50,9 @@ $hl = $health['reporting'];
     <div class="tile"><small>New in the period</small><strong><?= (int) $totals['new_period'] ?></strong></div>
     <div class="tile"><small>Registered, ever</small><strong><?= (int) $totals['registered'] ?></strong></div>
     <div class="tile"><small>Stopped reporting</small><strong><?= (int) $totals['unregistered'] ?></strong></div>
+    <div class="tile"><small>Registered, never confirmed</small><strong><?= (int) $totals['unconfirmed'] ?></strong></div>
 </div>
+<p class="muted">An installation counts only after it has used its token once (its first heartbeat, within a day). A registration that never did is not counted here or on the public statistics, and is deleted after 14 days by <code>php bin/site telemetry:maintain</code>.</p>
 <p class="muted">Only installations whose administrator opted in are counted, so these are lower bounds, not the number of NimVor servers. Percentages are of the installations that sent that kind of report (<?= (int) $totals['reporting_inventory'] ?> inventory, <?= $hl ?> health).</p>
 <div class="grid grid-2">
     <div class="panel"><h2>Installations reporting each day</h2><?php if (array_sum($activeSeries) === 0): ?><p class="muted mb-0">N/A: no heartbeat in the last <?= (int) $chartDays ?> days.</p><?php else: ?><?= $v->barChart($activeSeries, 'installations') ?><div class="bars-axis"><span><?= e(array_key_first($activeSeries)) ?></span><span><?= e(array_key_last($activeSeries)) ?></span></div><?php endif; ?></div>

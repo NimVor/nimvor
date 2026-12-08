@@ -43,6 +43,38 @@ final class PublicStatsTest extends SiteTestCase
         self::assertStringContainsString('2.15.4', $this->get('/resources/stats')->body);
     }
 
+    public function testARegistrationThatNeverUsedItsTokenIsNotAnInstallation(): void
+    {
+        // Registering needs no proof of a real server: only a registration that later used its token (its first heartbeat) counts.
+        $this->telemetryInstall('44444444-4444-4444-8444-444444444444', '2.15.4', 'ubuntu', '24.04', 'x86_64');
+        $this->app->db->run('UPDATE telemetry_installations SET token_confirmed = 0');
+        $this->app->cache->delete('stats:public');
+        $s = $this->app->stats->public();
+        self::assertSame(0, $s['totals']['total'], 'an unconfirmed registration is not counted');
+        self::assertSame([], $s['versions']);
+        self::assertSame(0, array_sum($s['months']));
+        $t = $this->app->telemetry->totals(30);
+        self::assertSame(1, $t['unconfirmed'], 'the administrator still sees how many there are');
+        self::assertSame(0, $t['active']);
+        // confirmed: counted
+        $this->app->db->run('UPDATE telemetry_installations SET token_confirmed = 1');
+        $this->app->cache->delete('stats:public');
+        self::assertSame(1, $this->app->stats->public()['totals']['total']);
+    }
+
+    public function testUnconfirmedRegistrationsAreDeletedAfterTwoWeeksButConfirmedOnesStay(): void
+    {
+        $this->telemetryInstall('55555555-5555-4555-8555-555555555555', '2.15.4', 'ubuntu', '24.04', 'x86_64');
+        $this->telemetryInstall('66666666-6666-4666-8666-666666666666', '2.15.4', 'ubuntu', '24.04', 'x86_64');
+        $this->telemetryInstall('77777777-7777-4777-8777-777777777777', '2.15.4', 'ubuntu', '24.04', 'x86_64');
+        $db = $this->app->db;
+        $db->run("UPDATE telemetry_installations SET token_confirmed = 0, registered_at = UTC_TIMESTAMP() - INTERVAL 20 DAY WHERE installation_uuid = '55555555-5555-4555-8555-555555555555'");
+        $db->run("UPDATE telemetry_installations SET token_confirmed = 0, registered_at = UTC_TIMESTAMP() - INTERVAL 2 DAY WHERE installation_uuid = '66666666-6666-4666-8666-666666666666'");
+        $out = $this->app->telemetry->purge();
+        self::assertSame(1, $out['unconfirmed'], 'only the old unconfirmed registration goes');
+        self::assertSame(2, (int) $db->scalar('SELECT COUNT(*) FROM telemetry_installations'), 'a recent one may still confirm, a confirmed one is kept');
+    }
+
     public function testOldReportsAndNewInstallationsAreAddedNotReplaced(): void
     {
         $this->oldReport('a1b2c3d4e5f60718293a4b5c6d7e8f90', '2.1.0');

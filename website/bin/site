@@ -151,7 +151,7 @@ switch ($cmd) {
         break;
 
     case 'telemetry:maintain':
-        // Retention: heartbeats 90 days, feature/health snapshots 180, the request log 30, installations silent for 400.
+        // Retention: heartbeats 90 days, feature/health snapshots 180, the request log 30, registrations that never confirmed 14, installations silent for 400.
         foreach ($app->telemetry->purge() as $what => $n) {
             out("telemetry {$what}: {$n} removed");
         }
