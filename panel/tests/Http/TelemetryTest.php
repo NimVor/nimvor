@@ -277,6 +277,23 @@ final class TelemetryTest extends HttpTestCase
         self::assertStringContainsString('os.version', $t->status()['last_error'], 'the field the service named is shown');
     }
 
+    public function testARefusedRegistrationWaitsAnHourInsteadOfTryingAtEveryPass(): void
+    {
+        $t = $this->svc();
+        $this->answers = [[422, '{"error":"invalid_report","field":"agent_version"}']];
+        $t->enable(1);
+        $t->run();
+        $first = count($this->sent);
+        self::assertSame(1, $first);
+        $t->run();
+        $t->run();
+        self::assertSame($first, count($this->sent), 'no new registration while it waits');
+        $this->db()->run("UPDATE telemetry_state SET value = ? WHERE key = 'register_after'", [(string) (time() - 1)]);
+        $this->accept();
+        $t->run();
+        self::assertGreaterThan($first, count($this->sent), 'after the wait it tries again');
+    }
+
     public function testAnAgentThatDoesNotAnswerIsLeftOutOfTheReportsNotSentAsEmpty(): void
     {
         $this->agent->fail('system.info', 503, 'agent_unavailable', 'The agent did not answer.');

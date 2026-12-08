@@ -8,7 +8,7 @@ declare(strict_types=1);
  *
  *   bin/site migrate                          Create or update the database tables
  *   bin/site docs:sync                        Fetch the documentation from GitHub
- *   bin/site telemetry:limits [--ip=ADDR] [--clear]   Show (and with --clear reset) the abuse-limit counters
+ *   bin/site telemetry:limits [--ip=ADDR] [--uuid=ID] [--clear]   Show (and with --clear reset) the abuse-limit counters
  *   bin/site telemetry:maintain               Apply the telemetry retention periods (run daily from cron)
  *   bin/site tickets:maintain [--purge-days=N] Close unanswered resolved tickets, optionally purge old closed ones
  *   bin/site sponsors:sync                    Copy the public GitHub sponsors (needs GITHUB_TOKEN)
@@ -155,6 +155,13 @@ switch ($cmd) {
         // What the abuse limits have counted, and (with --clear) a fresh start: the counters live in the cache only.
         $keys = ['tel:register:all' => 'new installations registered this hour (limit 300)'];
         foreach ($argv as $a) {
+            if (str_starts_with($a, '--uuid=') && preg_match('/^[0-9a-f-]{36}$/i', substr($a, 7)) === 1) {
+                $u = strtolower(substr($a, 7));
+                foreach (['register' => 5, 'heartbeat' => 12, 'inventory' => 6, 'features' => 6, 'health' => 12, 'unregister' => 5] as $ep => $limit) {
+                    $keys["tel:{$ep}:{$u}"] = "{$ep} reports from installation {$u} this hour (limit {$limit})";
+                }
+                $keys["tel:regretry:{$u}"] = "repeated registrations of installation {$u} today (limit 3)";
+            }
             if (str_starts_with($a, '--ip=')) {
                 $ip = substr($a, 5);
                 $keys['tel:register:ip:' . $ip] = "registrations from $ip today (limit 10)";

@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.29.3] — 2026-12-08
+
+### Fixed
+- **A refused registration is no longer repeated at every scheduler pass.** While the central service refused a registration (422), the panel registered again at every pass, and each try counted against the installation's limit of 5 per hour, so the installation ended up on "429: this installation sent too many reports within an hour" long after the cause was fixed. After a refusal the panel now waits an hour before registering again (turning telemetry off and on again clears the wait). On the website, `bin/site telemetry:limits --uuid=<installation id> [--clear]` shows and resets one installation's counters.
+
 ## [2.29.2] — 2026-12-08
 
 ### Added
