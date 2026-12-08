@@ -84,6 +84,20 @@ final class FilesTest extends HttpTestCase
         self::assertStringContainsString('rel="noopener noreferrer"', $html);
     }
 
+    public function testDeletingMoreThanTheAgentLimitIsDoneInBatches(): void
+    {
+        $paths = [];
+        for ($i = 0; $i < 984; $i++) {
+            $paths[] = 'public_html/templates_c/f' . $i . '.php';
+        }
+        $this->agent->succeed('files.delete', ['deleted' => 500, 'trashed' => true]);
+        $r = $this->post('/sites/' . $this->siteId . '/files/api', ['op' => 'delete', 'paths' => $paths]);
+        self::assertSame(200, $r->status());
+        self::assertSame(2, $this->calls('files.delete'), '984 paths are two agent calls of at most 500');
+        self::assertLessThanOrEqual(500, count($this->lastCall('files.delete')['paths']));
+        self::assertTrue(json_decode($r->body(), true)['success']);
+    }
+
     public function testTrashOperations(): void
     {
         $api = '/sites/' . $this->siteId . '/files/api';

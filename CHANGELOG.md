@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.19.2] — 2026-12-08
+
+### Fixed
+- **File manager: deleting more than 500 files failed with "paths: 1–500 entries".** The panel now sends large deletions to the agent in batches of 500 and adds up the result, so any selection can be deleted (to the trash or permanently). Compressing a selection (one archive, so it cannot be split) now accepts up to 5000 entries.
+
 ## [2.19.1] — 2026-12-08
 
 ### Fixed
