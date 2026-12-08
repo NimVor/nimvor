@@ -32,6 +32,15 @@ final class TelemetryService
     private const EVERY = ['heartbeat' => 86400, 'health' => 86400, 'inventory' => 7 * 86400, 'features' => 7 * 86400];
 
     /** @var Closure(string, string, array<string, string>, string): array{0: int, 1: ?string} */
+    /** What the central service's limits mean for the person reading the status page. */
+    private const LIMITS = [
+        'register_per_address' => 'this server\'s address has registered too often today',
+        'new_installations_per_hour' => 'many new installations are registering at the moment',
+        'requests_per_address' => 'too many requests came from this server\'s address, or from the network it is behind',
+        'reports_per_installation' => 'this installation sent too many reports within an hour',
+        'wrong_tokens_per_address' => 'too many wrong tokens came from this address',
+    ];
+
     private Closure $send;
 
     /**
@@ -401,11 +410,17 @@ final class TelemetryService
             // Unreachable, rate limited or a server error: retry later with back-off, and stop for this pass.
             $attempts = (int) $row['attempts'] + 1;
             $wait = min(21600, 60 * (2 ** min($attempts, 10))) + random_int(0, 30);
+            $why = '';
             if ($status === 429) {
-                $wait = max($wait, 3600);
+                // Asked to wait: for as long as the service says (between ten minutes and a day), and the reason is shown.
+                $told = (int) ($data['retry_after'] ?? 0);
+                $wait = $told > 0 ? max(600, min(86400, $told)) : max($wait, 3600);
+                $why = self::LIMITS[(string) ($data['limit'] ?? '')] ?? '';
             }
             $this->db->run('UPDATE telemetry_queue SET attempts = ?, next_attempt_at = ?, last_error = ? WHERE id = ?', [$attempts, gmdate('c', time() + $wait), $status === 0 ? 'unreachable' : (string) $status, $row['id']]);
-            $this->set('last_error', $status === 0 ? 'The central service could not be reached; it is tried again later.' : "The central service answered {$status}; it is tried again later.");
+            $this->set('last_error', $status === 0
+                ? 'The central service could not be reached; it is tried again later.'
+                : "The central service answered {$status}" . ($why !== '' ? " ({$why})" : '') . '; the next try is at ' . gmdate('H:i', time() + $wait) . ' UTC.');
             $log[] = "telemetry: {$endpoint} postponed ({$status})";
             return $log;
         }

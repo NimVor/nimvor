@@ -8,6 +8,7 @@ declare(strict_types=1);
  *
  *   bin/site migrate                          Create or update the database tables
  *   bin/site docs:sync                        Fetch the documentation from GitHub
+ *   bin/site telemetry:limits [--ip=ADDR] [--clear]   Show (and with --clear reset) the abuse-limit counters
  *   bin/site telemetry:maintain               Apply the telemetry retention periods (run daily from cron)
  *   bin/site tickets:maintain [--purge-days=N] Close unanswered resolved tickets, optionally purge old closed ones
  *   bin/site sponsors:sync                    Copy the public GitHub sponsors (needs GITHUB_TOKEN)
@@ -150,6 +151,27 @@ switch ($cmd) {
         }
         break;
 
+    case 'telemetry:limits':
+        // What the abuse limits have counted, and (with --clear) a fresh start: the counters live in the cache only.
+        $keys = ['tel:register:all' => 'new installations registered this hour (limit 300)'];
+        foreach ($argv as $a) {
+            if (str_starts_with($a, '--ip=')) {
+                $ip = substr($a, 5);
+                $keys['tel:register:ip:' . $ip] = "registrations from $ip today (limit 10)";
+                $keys['tel:ip:' . $ip] = "requests from $ip this hour (limit 600)";
+                $keys['tel:unauth:' . $ip] = "wrong tokens from $ip this hour (limit 30)";
+            }
+        }
+        foreach ($keys as $k => $label) {
+            out(sprintf('%-60s %d', $label, (int) ($app->cache->get('rl:' . $k) ?? 0)));
+            if (in_array('--clear', $argv, true)) {
+                $app->cache->delete('rl:' . $k);
+            }
+        }
+        if (in_array('--clear', $argv, true)) {
+            out('Cleared.');
+        }
+        break;
     case 'telemetry:maintain':
         // Retention: heartbeats 90 days, feature/health snapshots 180, the request log 30, the security log (addresses) 14, registrations that
         // never sent a first heartbeat 14, installations silent for 400. Safe to run again at any time; it prints and records a summary.

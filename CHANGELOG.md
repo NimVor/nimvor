@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.25.0] — 2026-12-08
+
+### Fixed
+- **Telemetry stuck on "Registered: not yet" with "answered 429".** The central service's limits were rejecting registrations without saying which one, and its hourly budget for new installations (300) was also used up by installations that were merely asking again (a lost answer, a retry loop), so one noisy sender could keep every real installation out for the hour. The budget now counts new installations only. The 429 answer names the limit that was hit (`limit`) and how long to wait (`retry_after`), and the panel shows the reason and the time of the next try ("answered 429 (many new installations are registering at the moment); the next try is at 18:20 UTC") and waits as long as the service says (10 minutes to a day). `bin/site telemetry:limits [--ip=ADDR] [--clear]` on the website shows what the limits have counted and can reset them.
+
 ## [2.24.0] — 2026-12-08
 
 ### Added

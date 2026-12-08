@@ -232,6 +232,26 @@ final class TelemetryTest extends HttpTestCase
         self::assertGreaterThanOrEqual(time() + 3500, strtotime((string) $this->db()->scalar('SELECT next_attempt_at FROM telemetry_queue')));
     }
 
+    public function testARateLimitIsExplainedAndTheServicesWaitIsHonoured(): void
+    {
+        $t = $this->svc();
+        $this->answers = [[429, '{"error":"rate_limited","limit":"new_installations_per_hour","retry_after":5400}']];
+        $t->enable(1);
+        $t->run();
+        $next = strtotime((string) $this->db()->scalar('SELECT next_attempt_at FROM telemetry_queue'));
+        self::assertEqualsWithDelta(time() + 5400, $next, 5, 'it waits as long as the service said');
+        $why = (string) $this->db()->scalar("SELECT value FROM telemetry_state WHERE key = 'last_error'");
+        self::assertStringContainsString('answered 429', $why);
+        self::assertStringContainsString('many new installations are registering', $why);
+        self::assertStringContainsString(gmdate('H:i', $next), $why, 'and says when the next try is');
+
+        // A silly Retry-After is bounded: at least ten minutes, at most a day.
+        $this->answers = [[429, '{"error":"rate_limited","limit":"register_per_address","retry_after":99999999}']];
+        $this->db()->run('UPDATE telemetry_queue SET next_attempt_at = ?', [gmdate('c', time() - 1)]);
+        $t->run();
+        self::assertEqualsWithDelta(time() + 86400, strtotime((string) $this->db()->scalar('SELECT next_attempt_at FROM telemetry_queue')), 5);
+    }
+
     public function testAReportOlderThanSevenDaysIsDropped(): void
     {
         $t = $this->svc();

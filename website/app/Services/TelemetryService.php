@@ -68,7 +68,7 @@ final class TelemetryService
         }
         if ($this->limiter->hit('tel:ip:' . $ip, self::REQUESTS_PER_IP_PER_HOUR, 3600)) {
             $this->suspicious('rate_limited_ip', $endpoint, $ip, null);
-            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
+            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600'], ['limit' => 'requests_per_address']);
         }
         if ($schema === null || !in_array($schema, self::SCHEMAS, true)) {
             $this->suspicious('malformed', $endpoint, $ip, null, 'schema');
@@ -81,7 +81,7 @@ final class TelemetryService
         }
         if ($this->limiter->hit("tel:{$endpoint}:{$uuid}", self::LIMITS[$endpoint], 3600)) {
             $this->suspicious('rate_limited_installation', $endpoint, $ip, $uuid);
-            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
+            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600'], ['limit' => 'reports_per_installation']);
         }
         if ($this->repo->wasDeleted($uuid)) {
             return $this->fail(410, 'deleted');
@@ -100,7 +100,7 @@ final class TelemetryService
             // A wrong token never confirms anything. The same answer for "unknown id" and "wrong token"; many in an hour is guessing.
             if ($this->limiter->hit('tel:unauth:' . $ip, self::UNAUTHORIZED_PER_IP_PER_HOUR, 3600)) {
                 $this->suspicious('token_guessing', $endpoint, $ip, $uuid);
-                return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
+                return $this->fail(429, 'rate_limited', ['Retry-After' => '3600'], ['limit' => 'wrong_tokens_per_address']);
             }
             $this->suspicious('unauthorized', $endpoint, $ip, $uuid);
             return $this->fail(401, 'unauthorized');
@@ -160,13 +160,15 @@ final class TelemetryService
         }
         if ($this->limiter->hit('tel:register:ip:' . $ip, self::REGISTER_PER_IP_PER_DAY, 86400)) {
             $this->suspicious('register_ip_limit', 'register', $ip, $uuid);
-            return $this->fail(429, 'rate_limited', ['Retry-After' => '86400']);
-        }
-        if ($this->limiter->hit('tel:register:all', self::REGISTER_ALL_PER_HOUR, 3600)) {
-            $this->suspicious('register_global_limit', 'register', $ip, $uuid);
-            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
+            return $this->fail(429, 'rate_limited', ['Retry-After' => '86400'], ['limit' => 'register_per_address']);
         }
         $existing = $this->repo->byUuid($uuid);
+        // The hourly budget is for new installations. A registration that is only repeated (a lost answer, a retry) creates nothing, so it
+        // must not use the budget up: otherwise one noisy sender could keep every real installation out for the whole hour.
+        if ($existing === null && $this->limiter->hit('tel:register:all', self::REGISTER_ALL_PER_HOUR, 3600)) {
+            $this->suspicious('register_global_limit', 'register', $ip, $uuid);
+            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600'], ['limit' => 'new_installations_per_hour']);
+        }
         if ($existing === null && $this->repo->pendingCount() >= self::PENDING_CAP) {
             $this->suspicious('register_pending_cap', 'register', $ip, $uuid);
             return $this->fail(503, 'busy', ['Retry-After' => '3600']);
@@ -390,6 +392,10 @@ final class TelemetryService
      */
     private function fail(int $status, string $code, array $headers = [], array $more = []): array
     {
+        // A client that is told to wait should be told for how long in the answer itself, not only in a header.
+        if ($status === 429 && isset($headers['Retry-After'])) {
+            $more += ['retry_after' => (int) $headers['Retry-After']];
+        }
         return [$status, ['error' => $code] + $more, $headers];
     }
 }
