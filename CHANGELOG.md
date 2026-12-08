@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.27.0] — 2026-12-08
+
+### Added
+- **Root file manager** (Server → *Root file manager*, administrators only): every website's folder under one root. The first part of a path is the website's domain; the root lists the websites as folders. Everything below a website is handled by that website's own file manager (the same agent actions), so its ownership rules, protected folders (`public_html`, `logs`, …), trash and audit entries apply unchanged, and nothing outside the websites folder can be reached. A website's own folder cannot be deleted, renamed or replaced from here (that is done as a website), and a file cannot be moved or copied from one website to another (download and upload, or use each website's manager). The trash, file history and search-and-replace stay in the website's own manager. The ordinary file manager is unchanged. Panel only; no migration; audited as `files.*` against the website.
+
 ## [2.26.0] — 2026-12-08
 
 ### Added

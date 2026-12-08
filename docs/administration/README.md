@@ -654,6 +654,14 @@ such as `…/databases#new-database`, and again after a validation error).
   from its Malware scan page.
 
 
+### Root file manager
+
+*Server → Root file manager* (administrators) opens one file manager over the websites folder: the root lists every website as a folder and a path
+starts with the website's domain (`shop.test/public_html/index.php`). Each operation is run by the same code as that website's own file manager,
+so file ownership, the protected top-level folders, the trash and the audit trail are the website's. A website's folder itself cannot be
+deleted or renamed here, and nothing can be moved or copied between websites. Customers and resellers do not see it; they use the file manager
+of their own websites.
+
 ### Java (Tomcat) websites
 
 *Add website → Java (Tomcat)* creates a website served by Apache Tomcat (install it first under *Server → Web server → Java*). The website is a
