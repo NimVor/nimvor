@@ -89,6 +89,7 @@ final class TelemetryService
     {
         $this->set('decided', '1');
         $this->set('enabled', '1');
+        $this->db->run("DELETE FROM telemetry_state WHERE key = 'register_after'");
         if ($this->get('uuid') === null) {
             $this->set('uuid', self::uuid());
         }
@@ -167,7 +168,9 @@ final class TelemetryService
             $this->set('uuid', self::uuid());
         }
         if ($this->get('registered') !== '1') {
-            if ($this->pending('register') === 0 && self::validVersion($this->version)) {
+            // A refused registration is not repeated at every pass: each try counts against the installation's hourly limit at the
+            // central service, so trying again at once only uses it up. It waits an hour after a refusal.
+            if ($this->pending('register') === 0 && self::validVersion($this->version) && (int) ($this->get('register_after') ?? 0) <= time()) {
                 $this->queue('register', $this->versions());
             }
             return; // nothing else is sent before the central service has answered the registration
@@ -405,6 +408,9 @@ final class TelemetryService
                 $this->db->run('DELETE FROM telemetry_queue WHERE id = ?', [$row['id']]);
                 $field = is_string($data['field'] ?? null) && preg_match('/^[a-z_.]{1,40}$/', $data['field']) === 1 ? ', ' . $data['field'] : '';
                 $this->set('last_error', "The central service refused a {$endpoint} report ({$status} {$code}{$field}); it was dropped.");
+                if ($endpoint === 'register') {
+                    $this->set('register_after', (string) (time() + 3600));
+                }
                 $log[] = "telemetry: {$endpoint} refused ({$status} {$code})";
                 continue;
             }
