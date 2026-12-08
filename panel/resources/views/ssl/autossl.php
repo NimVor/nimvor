@@ -39,10 +39,10 @@ $badge = ['issued' => 'is-ok', 'failed' => 'is-error', 'skipped' => 'is-warn', '
         </div>
         <?php if ($canManage): ?>
             <div class="d-flex flex-column gap-2">
-                <form method="post" action="<?= e($this->url('ssl.autossl.run')) ?>" data-nim-noajax data-nim-busy data-nim-confirm="Check every website now? Websites without HTTPS and those with an expired, expiring or invalid certificate get a Let's Encrypt certificate once their domain points to this server.">
-                    <?= $this->csrfField() ?><button class="btn btn-primary"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span><i class="bi bi-arrow-repeat me-1"></i>Run AutoSSL for all websites</button>
+                <form method="post" action="<?= e($this->url('ssl.autossl.run')) ?>" data-nim-noajax data-nim-busy data-nim-confirm="Check <?= $this->serverScope() ? 'every website' : 'your websites and your customers\' websites' ?> now? Websites without HTTPS and those with an expired, expiring or invalid certificate get a Let's Encrypt certificate once their domain points to this server.">
+                    <?= $this->csrfField() ?><button class="btn btn-primary"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span><i class="bi bi-arrow-repeat me-1"></i><?= $this->serverScope() ? 'Run AutoSSL for all websites' : 'Run AutoSSL for my websites' ?></button>
                 </form>
-                <?php if ($renewal !== null && empty($renewal['timer_active']) && !empty($renewal['can_enable'])): ?>
+                <?php if ($this->serverScope() && $renewal !== null && empty($renewal['timer_active']) && !empty($renewal['can_enable'])): ?>
                     <form method="post" action="<?= e($this->url('ssl.renewal.enable')) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-primary w-100">Turn on renewal</button></form>
                 <?php endif; ?>
             </div>
@@ -93,6 +93,7 @@ $badge = ['issued' => 'is-ok', 'failed' => 'is-error', 'skipped' => 'is-warn', '
     <div class="nim-pager" data-nim-dt-pager></div>
 </div>
 
+<?php if ($this->serverScope()): ?>
 <div class="card">
     <div class="card-header"><i class="bi bi-clock-history me-1"></i>Renewal log (certbot)</div>
     <div class="card-body">
@@ -100,3 +101,4 @@ $badge = ['issued' => 'is-ok', 'failed' => 'is-error', 'skipped' => 'is-warn', '
         <p class="small nim-muted mt-2 mb-0">certbot renews Let's Encrypt certificates 30 days before they expire, twice a day; each run's results are shown here (from /var/log/letsencrypt).</p>
     </div>
 </div>
+<?php endif; ?>

@@ -26,6 +26,10 @@ final class AuthService
     private const PENDING_TRIES = 5;
     private const IP_PENDING_KEY = '_auth_ip_pending';
     private const CONFIRMED_KEY = '_auth_confirmed_at';
+    /** Set while an administrator or reseller is signed in as one of their accounts: who they really are, to return to. */
+    private const IMPERSONATOR_KEY = '_auth_impersonator';
+    /** Seconds a "sign in as" session lasts before the person is back to their own account. */
+    public const IMPERSONATION_TTL = 3600;
 
     /** A real Argon2id hash of a random, discarded value (same cost as user hashes). */
     private const DUMMY_HASH = '$argon2id$v=19$m=65536,t=4,p=1$dVkvM1B6dzNvTFI1bW40Rg$4ObwPqsBPsJMDj4LO19/WrcHGZflXqksE8+8FUXeSAc';
@@ -222,6 +226,83 @@ final class AuthService
         $this->user = false;
 
         $this->audit->record('auth.login', 'user', (string) $id, AuditLogger::SUCCESS, $details, $id, (string) $row['username']);
+    }
+
+    /**
+     * Sign in as another account without its password: the real user's session state is kept in the session, so stopping brings them back
+     * to their own account. The caller has already decided that this is allowed (ImpersonationService). The target's own sign-in
+     * policies (password confirmation, two-factor setup) are not applied to the borrowed session.
+     *
+     * @param array<string, mixed> $target
+     */
+    public function impersonate(array $target): void
+    {
+        $actor = $this->user();
+        $hash = $this->users->passwordHash((int) $target['id']);
+        if ($actor === null || $hash === null || $this->session->get(self::IMPERSONATOR_KEY) !== null) {
+            throw new \RuntimeException('Cannot sign in as another account now.');
+        }
+        $saved = [
+            'id' => (int) $actor['id'],
+            'login_at' => (int) $this->session->get(self::LOGIN_AT_KEY, 0),
+            'confirmed_at' => (int) $this->session->get(self::CONFIRMED_KEY, 0),
+            'started_at' => ($this->clock)(),
+        ];
+        $this->session->regenerate();
+        $now = ($this->clock)();
+        $this->session->set(self::IMPERSONATOR_KEY, $saved);
+        $this->session->set(self::USER_KEY, (int) $target['id']);
+        $this->session->set(self::FINGERPRINT_KEY, $this->fingerprint($hash, (int) $target['id']));
+        $this->session->set(self::LOGIN_AT_KEY, $now);
+        $this->session->set(self::CONFIRMED_KEY, 0);
+        $this->session->set(self::ACTIVITY_KEY, $now);
+        $this->user = false;
+    }
+
+    /**
+     * The real user while signed in as someone else (null otherwise). A "sign in as" session that has run out is ended here, so the
+     * person is back to their own account on the next request.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function impersonator(): ?array
+    {
+        $saved = $this->session->get(self::IMPERSONATOR_KEY);
+        if (!is_array($saved)) {
+            return null;
+        }
+        if (($this->clock)() - (int) ($saved['started_at'] ?? 0) > self::IMPERSONATION_TTL) {
+            $this->stopImpersonating();
+            return null;
+        }
+        return $this->users->find((int) $saved['id']);
+    }
+
+    /** Back to the real account. Returns the account that had been borrowed, or null when none was. @return array<string, mixed>|null */
+    public function stopImpersonating(): ?array
+    {
+        $saved = $this->session->get(self::IMPERSONATOR_KEY);
+        if (!is_array($saved)) {
+            return null;
+        }
+        $borrowed = $this->user !== false ? $this->user : $this->users->find((int) $this->session->get(self::USER_KEY, 0));
+        $id = (int) $saved['id'];
+        $hash = $this->users->passwordHash($id);
+        $real = $this->users->find($id);
+        if ($hash === null || !UserRepository::canAct($real)) {
+            $this->session->invalidate();
+            $this->user = null;
+            return $borrowed;
+        }
+        $this->session->regenerate();
+        $this->session->remove(self::IMPERSONATOR_KEY);
+        $this->session->set(self::USER_KEY, $id);
+        $this->session->set(self::FINGERPRINT_KEY, $this->fingerprint($hash, $id));
+        $this->session->set(self::LOGIN_AT_KEY, (int) $saved['login_at']);
+        $this->session->set(self::CONFIRMED_KEY, (int) $saved['confirmed_at']);
+        $this->session->set(self::ACTIVITY_KEY, ($this->clock)());
+        $this->user = false;
+        return $borrowed;
     }
 
     /** Whether a sign-in is waiting for its second factor. */

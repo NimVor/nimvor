@@ -34,6 +34,12 @@
                     <td class="text-end text-nowrap">
                         <?php if ($this->can(\NimVor\Security\Permissions::USERS_MANAGE)): ?>
                             <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('users.edit', ['id' => (int) $u['id']])) ?>">Edit</a>
+                            <?php if ((int) $u['id'] !== $currentUserId && ($u['role_scope'] ?? 'all') === 'own' && (int) $u['is_active'] === 1 && empty($u['suspended'])): ?>
+                                <form method="post" action="<?= e($this->url('users.impersonate', ['id' => (int) $u['id']])) ?>" class="d-inline" data-nim-noajax>
+                                    <?= $this->csrfField() ?>
+                                    <button class="btn btn-sm btn-outline-primary" type="submit" title="Open the panel as <?= e($u['username']) ?>"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Sign in as</button>
+                                </form>
+                            <?php endif; ?>
                             <?php if ((int) $u['id'] !== $currentUserId): ?>
                                 <form method="post" action="<?= e($this->url('users.delete', ['id' => (int) $u['id']])) ?>" class="d-inline"
                                       data-nim-confirm="Delete the panel user &quot;<?= e($u['username']) ?>&quot;? They will no longer be able to sign in. This cannot be undone."

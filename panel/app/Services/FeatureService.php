@@ -219,8 +219,14 @@ final class FeatureService
         return $lists;
     }
 
+    /** The lists a reseller may put on their plans (marked by an administrator), plus those their plans already have. @param list<int> $current @return list<array<string, mixed>> */
+    public function listsForReseller(array $current = []): array
+    {
+        return array_values(array_filter($this->lists(), static fn (array $l): bool => !empty($l['reseller_usable']) || in_array((int) $l['id'], $current, true)));
+    }
+
     /**
-     * @param array<string, mixed> $input name, description, features[] (the enabled ones)
+     * @param array<string, mixed> $input name, description, features[] (the enabled ones), reseller_usable
      */
     public function save(?int $id, array $input, int $actorId): int
     {
@@ -245,14 +251,15 @@ final class FeatureService
         $disabled = array_values(array_diff($normalKeys, $enabled));
         $optIn = array_values(array_intersect($enabled, self::DEFAULT_OFF));
         $now = gmdate('c');
+        $usable = !empty($input['reseller_usable']) && $input['reseller_usable'] !== '0' ? 1 : 0;
         if ($id === null) {
-            $this->db->run('INSERT INTO feature_lists (name, description, created_at, updated_at) VALUES (?, ?, ?, ?)', [$name, $desc, $now, $now]);
+            $this->db->run('INSERT INTO feature_lists (name, description, reseller_usable, created_at, updated_at) VALUES (?, ?, ?, ?, ?)', [$name, $desc, $usable, $now, $now]);
             $id = $this->db->lastInsertId();
         } else {
             if ($this->db->scalar('SELECT id FROM feature_lists WHERE id = ?', [$id]) === null) {
                 throw new UserFacingException('The feature list no longer exists.');
             }
-            $this->db->run('UPDATE feature_lists SET name = ?, description = ?, updated_at = ? WHERE id = ?', [$name, $desc, $now, $id]);
+            $this->db->run('UPDATE feature_lists SET name = ?, description = ?, reseller_usable = ?, updated_at = ? WHERE id = ?', [$name, $desc, $usable, $now, $id]);
         }
         $this->db->run('DELETE FROM feature_list_disabled WHERE list_id = ?', [$id]);
         foreach ($disabled as $f) {

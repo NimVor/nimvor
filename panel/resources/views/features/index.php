@@ -17,6 +17,11 @@ $form = function (?array $l) use ($catalogue): string {
                         <div class="col-md-5"><label class="form-label" for="fl-name-<?= e($id) ?>">Name</label><input class="form-control" id="fl-name-<?= e($id) ?>" name="name" required maxlength="60" value="<?= e((string) ($l['name'] ?? '')) ?>"></div>
                         <div class="col-md-7"><label class="form-label" for="fl-desc-<?= e($id) ?>">Description</label><input class="form-control" id="fl-desc-<?= e($id) ?>" name="description" maxlength="300" value="<?= e((string) ($l['description'] ?? '')) ?>"></div>
                     </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" role="switch" name="reseller_usable" value="1" id="fl-res-<?= e($id) ?>"<?= !empty($l['reseller_usable']) ? ' checked' : '' ?>>
+                        <label class="form-check-label" for="fl-res-<?= e($id) ?>">Resellers may use this list on their own plans</label>
+                        <div class="form-text mt-0">Their customers then get what this list and the reseller's own plan both include.</div>
+                    </div>
                     <div class="fw-medium mb-2">Features included</div>
                     <?php
                     $defaultOff = \NimVor\Services\FeatureService::DEFAULT_OFF;

@@ -69,13 +69,13 @@ $planForm = function (array $form, int $pid, string $px, array $ferr) use ($admi
         <div class="form-text mt-0">0 = no limit. Applied with cgroups to all of an account's websites (PHP), cron jobs and workers together, and to its SSH/SFTP logins; changes apply at once.<?= $admin ? '' : ' Your own plan\'s limits cap these.' ?></div>
     </fieldset>
     <div class="form-check mb-3"><input type="hidden" name="ffmpeg" value="0"><input class="form-check-input" type="checkbox" id="<?= e($px) ?>ffmpeg" name="ffmpeg" value="1"<?= !empty($form['ffmpeg']) ? ' checked' : '' ?>><label class="form-check-label" for="<?= e($px) ?>ffmpeg">FFmpeg (audio and video processing)</label><div class="form-text mt-0">The plan's accounts may run the server's FFmpeg<?= $admin ? '' : ' (when your own plan includes it)' ?>.</div></div>
-    <?php if ($admin): $fl = (string) ($form['feature_list_id'] ?? ''); ?>
+    <?php if ($admin || ($featureLists ?? []) !== []): $fl = (string) ($form['feature_list_id'] ?? ''); ?>
         <label class="form-label" for="<?= e($px) ?>features">Feature list</label>
         <select class="form-select form-select-sm mb-1" id="<?= e($px) ?>features" name="feature_list_id">
             <option value="">All features</option>
             <?php foreach ($featureLists ?? [] as $l): ?><option value="<?= (int) $l['id'] ?>"<?= $fl === (string) $l['id'] ? ' selected' : '' ?>><?= e($l['name']) ?></option><?php endforeach; ?>
         </select>
-        <div class="form-text mt-0 mb-3">Which panel features the plan's accounts can use. <a href="<?= e($this->url('features')) ?>">Manage feature lists</a></div>
+        <div class="form-text mt-0 mb-3">Which panel features the plan's accounts can use<?= $admin ? '' : ', within what your own plan includes' ?>.<?php if ($admin): ?> <a href="<?= e($this->url('features')) ?>">Manage feature lists</a><?php endif; ?></div>
     <?php endif; ?>
     <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>

@@ -777,6 +777,9 @@ return static function (Router $r): void {
 
     // Administration
     $r->get('/users', [UsersController::class, 'index'], ['name' => 'users', 'permission' => P::USERS_VIEW]);
+    $r->post('/users/{id}/impersonate', [\NimVor\Http\Controllers\ImpersonationController::class, 'asUser'], ['name' => 'users.impersonate', 'permission' => P::USERS_MANAGE]);
+    $r->post('/sites/{id}/impersonate', [\NimVor\Http\Controllers\ImpersonationController::class, 'asSiteOwner'], ['name' => 'sites.impersonate', 'permission' => P::USERS_MANAGE]);
+    $r->post('/impersonate/stop', [\NimVor\Http\Controllers\ImpersonationController::class, 'stop'], ['name' => 'impersonate.stop']);
     $r->post('/users/{id}/two-factor/reset', [UsersController::class, 'resetTwoFactor'], ['name' => 'users.2fa.reset', 'permission' => P::USERS_MANAGE]);
     $r->get('/accounts/new', [AccountsController::class, 'create'], ['name' => 'accounts.create', 'permission' => P::USERS_MANAGE]);
     $r->post('/accounts', [AccountsController::class, 'store'], ['name' => 'accounts.store', 'permission' => P::USERS_MANAGE]);

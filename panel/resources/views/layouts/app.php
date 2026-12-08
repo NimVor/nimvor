@@ -126,6 +126,7 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
             <?php // The page's own buttons: top right of the page, not in the top bar. ?>
             <?php if (trim($this->section('actions')) !== ''): ?><div class="nim-page-actions"><?= $this->section('actions') ?></div><?php endif; ?>
             <?= $this->partial('partials/theme_preview_bar') ?>
+            <?= $this->partial('partials/impersonation_bar') ?>
             <?= $this->partial('partials/flash') ?>
             <?= $content ?>
         </main>

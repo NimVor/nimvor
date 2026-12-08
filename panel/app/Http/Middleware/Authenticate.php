@@ -45,12 +45,19 @@ final class Authenticate implements Middleware
         if ($current !== null && in_array($current->name, self::PASSIVE_ROUTES, true)) {
             $this->auth->passive();
         }
+        // Signed in as another account (support): the real person, shown in the banner and named in the audit trail. Asked first, because
+        // a "sign in as" session that has run out is ended here.
+        $real = $this->auth->impersonator();
         $user = $this->auth->user();
+        if ($user === null) {
+            $real = null;
+        }
         $this->view->share('user', $user);
+        $this->view->share('impersonator', $real);
         $this->view->setPermissionChecker(fn (string $p): bool => $this->authorizer->can($user, $p));
         $this->view->share('route_checker', fn (string $name): bool => $this->authorizer->routeAllowed($user, $name));
         if ($user !== null) {
-            $this->audit->setActor((int) $user['id'], (string) $user['username']);
+            $this->audit->setActor((int) ($real['id'] ?? $user['id']), (string) ($real['username'] ?? $user['username']));
             // Pages get the top bar's data; so does the host name's hover card, a fragment of the same chrome (its server
             // tools need the host name and whether an update exists).
             if (!$request->wantsJson() || ($current !== null && $current->name === 'dashboard.popover')) {
@@ -77,7 +84,16 @@ final class Authenticate implements Middleware
             }
             return Response::redirect('/login');
         }
-        if (!empty($user['role_requires_2fa']) && !self::setupAllowed((string) $route->name) && !$this->twoFactor->enabled((int) $user['id']) && !$this->webAuthn->has((int) $user['id'])) {
+        // While signed in as another account, what could lock that person out or hand over the account is refused.
+        if ($real !== null && self::forbiddenWhileImpersonating((string) $route->name)) {
+            $message = 'This cannot be done while you are signed in as another account. Return to your own account first.';
+            if ($request->wantsJson()) {
+                return Response::json(['success' => false, 'error' => ['message' => $message]], 403);
+            }
+            $this->audit->record('security.access_denied', 'route', $request->path(), AuditLogger::DENIED, ['reason' => 'impersonating', 'route' => $route->name]);
+            return Response::html($this->view->render('errors/error', ['title' => 'Not while signed in as another account', 'message' => $message, 'status' => 403]), 403);
+        }
+        if ($real === null && !empty($user['role_requires_2fa']) && !self::setupAllowed((string) $route->name) && !$this->twoFactor->enabled((int) $user['id']) && !$this->webAuthn->has((int) $user['id'])) {
             $message = 'Your role requires two-factor sign-in. Set it up to continue.';
             if ($request->wantsJson()) {
                 return Response::json(['success' => false, 'error' => ['message' => $message]], 403);
@@ -88,7 +104,7 @@ final class Authenticate implements Middleware
         // Security policy: Password Age.
         $maxAge = $this->settings->int('policy_password_age_days');
         $changed = strtotime((string) ($user['password_changed_at'] ?? '')) ?: 0;
-        if ($maxAge > 0 && !self::setupAllowed((string) $route->name) && time() - $changed > $maxAge * 86400) {
+        if ($real === null && $maxAge > 0 && !self::setupAllowed((string) $route->name) && time() - $changed > $maxAge * 86400) {
             $message = sprintf('Your password is older than %d days. Choose a new password to continue.', $maxAge);
             if ($request->wantsJson()) {
                 return Response::json(['success' => false, 'error' => ['message' => $message]], 403);
@@ -127,9 +143,16 @@ final class Authenticate implements Middleware
         return $next($request->withAttribute('user', $user));
     }
 
+    /** Routes refused while signed in as another account: its sign-in secrets and keys, and signing in as a third account. */
+    private static function forbiddenWhileImpersonating(string $route): bool
+    {
+        return str_starts_with($route, 'profile.') || str_starts_with($route, 'tokens.')
+            || in_array($route, ['users.impersonate', 'sites.impersonate', 'auth.confirm.submit', 'users.2fa.reset', 'accounts.terminate', 'accounts.terminate.confirm', 'users.delete', 'roles.store', 'roles.update', 'roles.delete', 'roles.2fa'], true);
+    }
+
     /** Routes that need a recent password confirmation. */
     public const STEP_UP = [
-        'users.store', 'users.update', 'users.delete', 'users.2fa.reset', 'accounts.store',
+        'users.store', 'users.update', 'users.delete', 'users.2fa.reset', 'accounts.store', 'users.impersonate', 'sites.impersonate',
         'roles.store', 'roles.update', 'roles.2fa', 'roles.delete',
         'tokens.store', 'security.policies.save',
         // SSH keys of administrators grant a root-capable login.

@@ -87,7 +87,7 @@ final class SitesController extends Controller
             'defaultPhp' => $this->service->defaultPhpVersion($php),
             'hardenDefault' => $this->service->hardenNewSites(),
             'profileDefault' => $this->service->defaultPhpProfile(),
-            'owners' => \NimVor\Hosting\Scope::isAll($user) ? $this->users->all() : [],
+            'owners' => \NimVor\Hosting\Scope::isAll($user) ? $this->users->all() : array_values(array_filter($this->users->manageableBy($user), static fn (array $u): bool => ($u['role_scope'] ?? '') === 'own' && ($u['role_name'] ?? '') !== 'reseller')),
             'allowedTypes' => $allowedTypes,
             'runtimes' => $this->runtimes->selectable(),
         ];

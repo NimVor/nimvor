@@ -69,10 +69,16 @@ final class AutoSslService
         $this->db->run('DELETE FROM autossl_log WHERE server_id = ? AND id <= (SELECT id FROM autossl_log WHERE server_id = ? ORDER BY id DESC LIMIT 1 OFFSET 2000)', [$this->server->id(), $this->server->id()]);
     }
 
-    /** @return list<array<string, mixed>> the newest log lines */
-    public function recentLog(int $limit = 200): array
+    /** An "AND column IN (…)" for a list of website ids (integers only), or nothing when the list is null (every website). @param list<int>|null $only */
+    private static function in(string $column, ?array $only): string
     {
-        return $this->db->fetchAll('SELECT * FROM autossl_log WHERE server_id = ? ORDER BY id DESC LIMIT ' . max(1, min(1000, $limit)), [$this->server->id()]);
+        return $only === null ? '' : ' AND ' . $column . ' IN (' . ($only === [] ? 'NULL' : implode(',', array_map('intval', $only))) . ')';
+    }
+
+    /** @param list<int>|null $only only these websites @return list<array<string, mixed>> the newest log lines */
+    public function recentLog(int $limit = 200, ?array $only = null): array
+    {
+        return $this->db->fetchAll('SELECT * FROM autossl_log WHERE server_id = ?' . self::in('website_id', $only) . ' ORDER BY id DESC LIMIT ' . max(1, min(1000, $limit)), [$this->server->id()]);
     }
 
     /**
@@ -100,7 +106,7 @@ final class AutoSslService
      * Queue websites for a certificate: those without HTTPS ($all) and those
      * whose certificate should be replaced. Returns how many were queued.
      */
-    public function queue(bool $all): int
+    public function queue(bool $all, ?array $only = null): int
     {
         $store = (array) $this->agent->call('ssl.store', [], 60);
         $hosts = [];
@@ -108,7 +114,7 @@ final class AutoSslService
             $hosts[strtolower((string) $h['name'])] = $h;
         }
         $n = 0;
-        foreach ($this->db->fetchAll('SELECT id FROM websites WHERE server_id = ? ORDER BY id', [$this->server->id()]) as $row) {
+        foreach ($this->db->fetchAll('SELECT id FROM websites WHERE server_id = ?' . self::in('id', $only) . ' ORDER BY id', [$this->server->id()]) as $row) {
             $site = $this->sites->find($this->server->id(), (int) $row['id'], null);
             if ($site === null || !$site['enabled'] || in_array($site['auto_ssl'], ['pending', 'renew'], true)) {
                 continue;
@@ -133,9 +139,9 @@ final class AutoSslService
     }
 
     /** @return list<array<string, mixed>> websites waiting for AutoSSL */
-    public function queued(): array
+    public function queued(?array $only = null): array
     {
-        return $this->db->fetchAll("SELECT id, domain, auto_ssl, auto_ssl_tries, auto_ssl_next, auto_ssl_note FROM websites WHERE server_id = ? AND auto_ssl IN ('pending', 'renew') ORDER BY auto_ssl_next", [$this->server->id()]);
+        return $this->db->fetchAll("SELECT id, domain, auto_ssl, auto_ssl_tries, auto_ssl_next, auto_ssl_note FROM websites WHERE server_id = ? AND auto_ssl IN ('pending', 'renew')" . self::in('id', $only) . ' ORDER BY auto_ssl_next', [$this->server->id()]);
     }
 
     /** When the scheduler last ran (for "next check"), or null. */
@@ -168,11 +174,11 @@ final class AutoSslService
     }
 
     /** @return list<string> */
-    public function process(int $limit = self::PER_PASS): array
+    public function process(int $limit = self::PER_PASS, ?array $only = null): array
     {
         $now = gmdate('c');
         $due = $this->db->fetchAll(
-            "SELECT id, auto_ssl FROM websites WHERE server_id = ? AND auto_ssl IN ('pending', 'renew') AND (auto_ssl_next IS NULL OR auto_ssl_next <= ?) ORDER BY auto_ssl_next LIMIT " . max(1, $limit),
+            "SELECT id, auto_ssl FROM websites WHERE server_id = ? AND auto_ssl IN ('pending', 'renew') AND (auto_ssl_next IS NULL OR auto_ssl_next <= ?)" . self::in('id', $only) . " ORDER BY auto_ssl_next LIMIT " . max(1, $limit),
             [$this->server->id(), $now]
         );
         $out = [];

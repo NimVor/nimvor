@@ -6,6 +6,15 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.28.0] — 2026-12-08
+
+### Added
+- **Sign in as another account.** An administrator can open the panel as any other account, and a reseller as one of their own customers: *Sign in as* in the user list, and *Sign in as owner* on a website's page (it opens that website). No password is needed. A bar at the top says whom you are and has *Return to my account*; the session also ends by itself after an hour. It is audited at both ends (`account.impersonate`, `account.impersonate_end`) and every action in between is recorded under the real person. While it lasts, the borrowed account's password, two-factor sign-in, security keys, API tokens and sessions cannot be changed, nobody can be terminated or have roles edited, and a second sign-in as a third account is refused. A suspended or turned-off account cannot be entered.
+- **Resellers add websites for their customers.** The *Add website* form offers the reseller's own customers as the owner. The website is created as that customer: the customer's plan, site types, limits and system account apply and it appears in their account.
+- **Resellers suspend and resume their own customers**, and can resume only a suspension they made themselves (an administrator's stays with administrators; migration 0102 records who suspended).
+- **Feature lists for resellers' plans.** An administrator marks a feature list *Resellers may use this list on their own plans* (migration 0103); a reseller then picks it on a plan. Their customers get what the list and the reseller's own plan both include, so a reseller can never give more than they have.
+- **SSL/TLS for resellers.** SSL hosts, AutoSSL, Certificates and Keys and CSRs are open to resellers, limited to their own and their customers' websites: certificates and keys are listed, downloaded and deleted only when their names are those websites', *Run AutoSSL* runs only for them, a CSR is made only for their websites' names. The TLS configuration and the services' certificates stay with administrators.
+
 ## [2.27.0] — 2026-12-08
 
 ### Added

@@ -63,8 +63,8 @@ final class Navigation
                     ['AutoSSL', 'ssl.autossl', P::SSL_VIEW],
                     ['Certificates', 'ssl.certificates', P::SSL_VIEW],
                     ['Keys and CSRs', 'ssl.keys', P::SSL_VIEW],
-                    ['TLS configuration', 'ssl.tls', P::SSL_VIEW],
-                    ['Services SSL', 'ssl.services', P::SSL_VIEW],
+                    ['TLS configuration', 'ssl.tls', P::SERVER_VIEW],
+                    ['Services SSL', 'ssl.services', P::SERVER_VIEW],
                 ]],
             ],
             'Operations' => [

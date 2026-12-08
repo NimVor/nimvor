@@ -29,6 +29,7 @@ $pageTitle = $this->section('title') !== '' ? trim(strip_tags($this->section('ti
     </div>
 </header>
 <main class="nim-tool-main">
+    <?= $this->partial('partials/impersonation_bar') ?>
     <?= $this->partial('partials/flash') ?>
     <?= $content ?>
 </main>

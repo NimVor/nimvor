@@ -654,6 +654,20 @@ such as `…/databases#new-database`, and again after a validation error).
   from its Malware scan page.
 
 
+### Resellers
+
+A reseller manages their own customers and those customers' websites, within their plan. They can add a website **for** a customer (the owner list in *Add website*), suspend and resume
+their own customers (not a suspension an administrator made), attach the feature lists an administrator allowed (*Features → Resellers may use this list on their own plans*) to their
+own plans, and use SSL hosts, AutoSSL, certificates and keys for their own and their customers' websites. The TLS configuration and the services' certificates stay with administrators.
+Everything a customer can do is bounded by the customer's plan and by the reseller's own plan together.
+
+### Signing in as another account
+
+Administrators can *Sign in as* any other account (user list), and resellers as their own customers; on a website's page *Sign in as owner* opens the website as its owner. No password
+is used. A bar shows the real person and *Return to my account*; the session ends after an hour at the latest. The start and end are audited (`account.impersonate`,
+`account.impersonate_end`) and every action in between is recorded under the real person. Passwords, two-factor settings, security keys, API tokens and sessions of the borrowed account
+cannot be changed, accounts cannot be terminated and roles cannot be edited meanwhile, and a suspended or turned-off account cannot be entered.
+
 ### Root file manager
 
 *Server → Root file manager* (administrators) opens one file manager over the websites folder: the root lists every website as a folder and a path
