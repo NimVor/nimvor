@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.22.0] — 2026-12-08
+
+### Added
+- **Sitemap discovery** (website → *Sitemap* → *How the list is built* → *By visiting its pages*), for websites whose pages a script makes (WordPress, frameworks with a front controller): they have no file per page, so the file-based sitemap listed only the home page. The agent (`files.sitemap` with `mode: discover`, a job with a progress log) opens the website's own pages from the server itself (this machine's address with the website's name, so nothing leaves the server and a certificate that is expired or self-signed does not matter), follows their links, and lists what it finds. It goes one page at a time with a pause, waits out a traffic limit's answer (429 or 503, honouring `Retry-After`) and asks again instead of failing, and stays on the website: other sites, query strings, files that are not pages, `rel="nofollow"` links, redirects to another host, `noindex` pages, addresses `robots.txt` disallows and a page whose canonical address is another page are left out. It also reads the website's own sitemap, when it has one, for addresses no link leads to. Limits: *Most pages to visit* (100 to 50,000, default 5,000) and a time limit (10 minutes), and it says when it stopped early. The panel starts it as a tracked job, shows the progress link, and reads the result when the job has finished (also on every scheduler pass, so a scheduled discovery is never lost). Migration `0100_sitemap_discovery`.
+
+### Fixed
+- **A generated `sitemap.xml` no longer hides a sitemap the website's application serves.** A file in the document root is answered before the application, so writing one over a WordPress or framework sitemap replaced the real list with a short one (it happened on nimvor.com: 1 page). Before writing, the agent now asks the website for `/sitemap.xml`; if the application answers with a sitemap of its own it refuses, unless *Replace a sitemap.xml that NimVor did not create* is on. This applies to both modes.
+
 ## [2.21.0] — 2026-12-08
 
 ### Added

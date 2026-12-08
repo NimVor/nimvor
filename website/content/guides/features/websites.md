@@ -86,6 +86,10 @@ Open **Sitemap** and press **Generate now** to write `sitemap.xml` in the websit
 
 Pages with `noindex`, pages your `robots.txt` disallows, hidden and system folders (`wp-admin`, `wp-includes`, `vendor`, `node_modules` and similar) and the folders you list under **Leave out** are not listed. Turn on **List PHP scripts as pages** if your pages are separate `.php` files, and use **Add addresses that are not files** for pages a script creates, such as a shop. **Tell search engines where it is** adds a `Sitemap:` line to `robots.txt` and changes nothing else in it.
 
+**By visiting its pages.** WordPress and most frameworks make their pages with a script, so there is no file per page and the file-based list holds only the home page. Choose **By visiting its pages** under **How the list is built**: NimVor opens your website's pages from the server itself, follows their links and lists what it finds. It goes one page at a time, waits when a traffic limit answers "too many requests" instead of failing, and stays on your website. Pages with `noindex`, pages your `robots.txt` disallows and links with `rel="nofollow"` are left out. Set **Most pages to visit** for a large website; it says when it stopped at the limit. It runs as a task you can follow, and the result appears on the Sitemap page when it has finished.
+
+If your website already serves its own sitemap (a WordPress sitemap plugin, a framework route), NimVor will not write a file over it: the file would hide the real one. Turn on **Replace a sitemap.xml that NimVor did not create** only if you want NimVor's list instead.
+
 A website with more than 50,000 pages gets an index (`sitemap.xml`) and numbered files (`sitemap-1.xml` and so on). A `sitemap.xml` made by a plugin or by hand is kept: generating reports it instead of replacing it, unless you turn on **Replace a sitemap.xml that NimVor did not create**.
 
 ## Advanced: disable, re-apply, delete

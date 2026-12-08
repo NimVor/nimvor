@@ -844,7 +844,7 @@ x-nimvor-actions:
   files.rename: { mutating: true, description: "Rename or move a file or folder. With overwrite, an existing destination is replaced (the old one goes to the website's trash)." }
   files.replace: { mutating: true, description: "Replace text in the files of a website: a preview (apply false) lists the files and lines, apply writes them atomically after keeping each file's previous version." }
   files.search: { mutating: false, description: "Find files by name in a website." }
-  files.sitemap: { mutating: true, description: "Generate sitemap.xml for a website from its files (no web requests, so no limit can block it)." }
+  files.sitemap: { mutating: true, description: "Generate sitemap.xml for a website: from its files (no web request, so no limit can block it), or with mode discover by visiting its pages from the server itself (a job). Respects robots.txt and noindex; never replaces a sitemap.xml NimVor did not write, nor hides one the website's application serves, unless asked." }
   files.trash_delete: { mutating: true, description: "Delete trash items permanently." }
   files.trash_empty: { mutating: true, description: "Empty a website's trash, or only what was deleted more than older_than_days days ago." }
   files.trash_list: { mutating: false, description: "List a website's trash: deleted files and folders, where they were and when." }

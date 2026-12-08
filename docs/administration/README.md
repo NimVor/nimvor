@@ -409,6 +409,23 @@ as server-level `SSLProtocol`, `SSLCipherSuite`, `SSLHonorCipherOrder` and
 the profile re-renders the live instance and restores the previous state if Apache
 refuses the new one.
 
+**Sitemap discovery** (from 2.22.0): *By visiting its pages* builds the list by
+opening the website's pages from the server itself and following their links, for
+websites whose pages a script makes. The agent connects to this machine's own
+address (`127.0.0.1:80/443`, or the website's own address when it listens on one)
+using the website's name; certificate checks are off because the connection never
+leaves the machine. One page at a time with a 100 ms pause; a 429 or 503 is waited
+out (`Retry-After`, at most 30 s) and retried up to five times, so a traffic limit
+slows it down but cannot stop it. It follows only same-host links without a query
+string, skips asset files and `rel="nofollow"` links, honours `robots.txt`,
+`noindex` (meta and `X-Robots-Tag`) and canonical addresses, and also reads the
+website's own sitemap for addresses no link leads to. It is an agent job (`jobs.get`
+holds the result: pages listed, visited, unreadable, and whether it stopped at the
+page or time limit); the panel tracks it, links its log, and reads the result on the
+next page view or scheduler pass. Before writing any `sitemap.xml` the agent asks
+the website for `/sitemap.xml`: a sitemap served by the application is never hidden
+by a file unless the customer chose to replace it.
+
 **Sitemap** (website → *Sitemap*, from 2.20.0) writes the website's `sitemap.xml`.
 *Generate now* builds it at once; *Generate the sitemap automatically* repeats it
 every day or every week from the scheduler pass (`bin/nimvor schedule:run`). The

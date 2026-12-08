@@ -18,14 +18,17 @@ $url = $scheme . $site['domain'] . '/sitemap.xml';
 ?>
 <?= $this->partial('sites/header', ['site' => $site, 'tab' => 'sitemap']) ?>
 
-<p class="small text-body-secondary">A sitemap lists the pages of <strong><?= e($site['domain']) ?></strong> so search engines find them. NimVor builds it from the website's files, so nothing visits your website to do it: traffic limits, country rules and the firewall cannot block it, and it never slows your visitors down.</p>
+<p class="small text-body-secondary">A sitemap lists the pages of <strong><?= e($site['domain']) ?></strong> so search engines find them. NimVor builds it <strong>from the website's files</strong> (instant, nothing visits the website: traffic limits, country rules and the firewall cannot block it), or <strong>by visiting its pages</strong> from this server for websites whose pages a script makes (WordPress and most frameworks have no file per page). A discovery stays on this machine, goes one page at a time with a pause, and waits out a traffic limit instead of failing.</p>
 
 <div class="row g-3">
     <div class="col-lg-5">
         <div class="card h-100">
             <div class="card-header"><h2 class="h6 m-0"><i class="bi bi-diagram-2 me-1"></i>Generate</h2></div>
             <div class="card-body">
-                <?php if ($s['last_run_at'] !== null): ?>
+                <?php if ($s['last_status'] === 'running'): ?>
+                    <p class="mb-2"><span class="nim-state is-warn">Visiting the pages…</span> <span class="small text-body-secondary ms-1">started <?= e(str_replace('T', ' ', substr((string) $s['last_run_at'], 0, 16))) ?> UTC</span></p>
+                    <p class="small mb-3">The server is opening the website's pages one by one. <a href="<?= e($this->url('jobs.show', ['id' => $s['last_job']])) ?>">Follow the progress</a>, then <a href="<?= e($this->url('sites.sitemap', ['id' => $id])) ?>">reload this page</a> for the result.</p>
+                <?php elseif ($s['last_run_at'] !== null): ?>
                     <p class="mb-2">
                         <span class="nim-state <?= $s['last_status'] === 'ok' ? 'is-ok' : 'is-error' ?>"><?= $s['last_status'] === 'ok' ? 'Up to date' : 'Last run failed' ?></span>
                         <span class="small text-body-secondary ms-1"><?= e(str_replace('T', ' ', substr((string) $s['last_run_at'], 0, 16))) ?> UTC</span>
@@ -39,7 +42,7 @@ $url = $scheme . $site['domain'] . '/sitemap.xml';
                 <?php endif; ?>
                 <form method="post" action="<?= e($this->url('sites.sitemap.generate', ['id' => $id])) ?>" data-nim-busy>
                     <?= $this->csrfField() ?>
-                    <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat me-1"></i>Generate now</button>
+                    <button class="btn btn-primary" type="submit"<?= $s['last_status'] === 'running' ? ' disabled' : '' ?>><i class="bi bi-arrow-repeat me-1"></i><?= $s['mode'] === 'discover' ? 'Discover and generate now' : 'Generate now' ?></button>
                 </form>
                 <p class="small text-body-secondary mt-3 mb-0">Pages left out: those with <code>noindex</code>, those <code>robots.txt</code> disallows, hidden folders and system folders (<code>wp-admin</code>, <code>wp-includes</code>, <code>vendor</code>, <code>node_modules</code> and similar), and the folders you list.</p>
             </div>
@@ -51,6 +54,21 @@ $url = $scheme . $site['domain'] . '/sitemap.xml';
             <div class="card-body">
                 <form method="post" action="<?= e($this->url('sites.sitemap.save', ['id' => $id])) ?>" data-nim-busy novalidate>
                     <?= $this->csrfField() ?>
+                    <fieldset class="mb-3">
+                        <legend class="form-label fs-6">How the list is built</legend>
+                        <?php foreach (S::MODES as $k => [$label, $help]): ?>
+                            <div class="form-check mb-1">
+                                <input class="form-check-input" type="radio" name="mode" id="sm-mode-<?= e($k) ?>" value="<?= e($k) ?>"<?= (string) $val('mode', $s['mode']) === $k ? ' checked' : '' ?>>
+                                <label class="form-check-label" for="sm-mode-<?= e($k) ?>"><strong><?= e($label) ?></strong><span class="d-block small text-body-secondary"><?= e($help) ?></span></label>
+                            </div>
+                        <?php endforeach; ?>
+                        <?= $err('mode') ?>
+                    </fieldset>
+                    <div class="mb-3">
+                        <label class="form-label" for="sm-max">Most pages to visit (discovery)</label>
+                        <input class="form-control w-auto<?= isset($errors['max_pages']) ? ' is-invalid' : '' ?>" type="number" id="sm-max" name="max_pages" min="100" max="<?= S::MAX_PAGES ?>" value="<?= (int) $val('max_pages', $s['max_pages']) ?>">
+                        <?= $err('max_pages') ?>
+                    </div>
                     <div class="form-check form-switch mb-2">
                         <input class="form-check-input" type="checkbox" role="switch" id="sm-auto" name="auto" value="1"<?= $on('auto') ? ' checked' : '' ?>>
                         <label class="form-check-label" for="sm-auto">Generate the sitemap automatically</label>

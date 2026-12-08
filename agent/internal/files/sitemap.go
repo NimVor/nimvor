@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"path"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/host"
 )
 
 // The sitemap is built from the website's own files, never by fetching its pages: no request reaches the web server, so a traffic
@@ -49,6 +51,14 @@ type SitemapOptions struct {
 	UpdateRobots  bool     `json:"update_robots"` // add a Sitemap line to robots.txt when it has none
 	ExtraAddress  []string `json:"extra"`         // addresses to add that are not files (dynamic pages)
 	IgnoreRobotsx bool     `json:"ignore_robots"` // list addresses robots.txt disallows too
+	// Mode is "files" (the default: list the website's files) or "discover" (visit the website's own pages from the server itself
+	// and follow their links, for websites whose pages are made by a script and have no file). MaxPages and MaxMinutes bound a
+	// discovery.
+	Mode string `json:"mode"`
+	// ConnectIP is the address of a website that listens on one address of its own ("" = this server's loopback address).
+	ConnectIP  string `json:"connect_ip"`
+	MaxPages   int    `json:"max_pages"`
+	MaxMinutes int    `json:"max_minutes"`
 }
 
 // SitemapResult reports what was written.
@@ -57,6 +67,12 @@ type SitemapResult struct {
 	Files   []string `json:"files"`   // the sitemap files written, relative to the document root
 	Skipped int      `json:"skipped"` // pages left out (noindex, disallowed, excluded)
 	Robots  string   `json:"robots"`  // "added", "created" or ""
+	// Discovery only: the pages visited, whether it stopped early ("pages" or "time"), the pages that could not be read, and
+	// how many addresses came from the website's own sitemap.
+	Visited int    `json:"visited,omitempty"`
+	Stopped string `json:"stopped,omitempty"`
+	Failed  int    `json:"failed,omitempty"`
+	FromApp int    `json:"from_app_sitemap,omitempty"`
 }
 
 type sitemapURL struct {
@@ -64,8 +80,15 @@ type sitemapURL struct {
 	mod time.Time
 }
 
-// GenerateSitemap lists the website's pages and writes sitemap.xml (and sitemap-N.xml with an index when there are more than 50000).
+// GenerateSitemap lists the website's files and writes sitemap.xml (see GenerateSitemapCtx).
 func (s *Site) GenerateSitemap(o SitemapOptions) (*SitemapResult, error) {
+	o.Mode = "files"
+	return s.GenerateSitemapCtx(context.Background(), o, io.Discard)
+}
+
+// GenerateSitemapCtx lists the website's pages, from its files or by discovery, and writes sitemap.xml (and sitemap-N.xml with an
+// index when there are more than 50000). Progress goes to log.
+func (s *Site) GenerateSitemapCtx(ctx context.Context, o SitemapOptions, log io.Writer) (*SitemapResult, error) {
 	base := strings.TrimRight(o.BaseURL, "/")
 	u, err := url.Parse(base)
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" {
@@ -87,6 +110,14 @@ func (s *Site) GenerateSitemap(o SitemapOptions) (*SitemapResult, error) {
 		return nil, actions.Conflict("A sitemap.xml that NimVor did not create is already in this website. Choose to replace it, or keep yours.")
 	}
 
+	// A website that serves its own sitemap (a plugin, a framework route) would have it hidden by the file written here: a file in
+	// the document root is answered before the application. Say so instead, unless the customer chose to replace it.
+	var appLocs []string
+	if app, locs := probeAppSitemap(ctx, base, o.ConnectIP); app && !o.Overwrite {
+		return nil, actions.Conflict("This website already serves its own sitemap at /sitemap.xml (its application makes it). A file written here would hide it. Turn on \"Replace a sitemap.xml that NimVor did not create\" if you want NimVor's list instead.")
+	} else if app {
+		appLocs = locs
+	}
 	rules := s.robotsRules(root)
 	var list []sitemapURL
 	res := &SitemapResult{}
@@ -162,7 +193,16 @@ func (s *Site) GenerateSitemap(o SitemapOptions) (*SitemapResult, error) {
 			}
 		}
 	}
-	walk(root, "/", 0)
+	if o.Mode == "discover" {
+		d := &discovery{ctx: ctx, base: base, log: log, o: o, allowed: allowed, seeds: appLocs, res: res}
+		got, err := d.run()
+		if err != nil {
+			return nil, err
+		}
+		list = append(list, got...)
+	} else {
+		walk(root, "/", 0)
+	}
 	for _, x := range o.ExtraAddress {
 		x = strings.TrimSpace(x)
 		if strings.HasPrefix(x, "/") && !strings.ContainsAny(x, " <>\"'\\\x00") && !strings.Contains(x, "..") {
@@ -399,12 +439,31 @@ func (s *Site) robotsSitemapLine(root, sitemapURL string) string {
 	return ""
 }
 
-func registerSitemap(r *actions.Registry, with func(json.RawMessage, any, func(*Site) (any, error)) (any, error)) {
-	r.Register(actions.Action{Name: "files.sitemap", Mutating: true, Description: "Generate sitemap.xml for a website from its files (no web requests, so no limit can block it).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+func registerSitemap(r *actions.Registry, env *host.Env, with func(json.RawMessage, any, func(*Site) (any, error)) (any, error)) {
+	r.Register(actions.Action{Name: "files.sitemap", Mutating: true, Description: "Generate sitemap.xml for a website: from its files (no web request, so no limit can block it), or with mode discover by visiting its pages from the server itself (a job). Respects robots.txt and noindex; never replaces a sitemap.xml NimVor did not write, nor hides one the website's application serves, unless asked.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domain string `json:"domain"`
 			SitemapOptions
 		}
-		return with(p, &in, func(s *Site) (any, error) { return s.GenerateSitemap(in.SitemapOptions) })
+		if err := host.Decode(p, &in); err != nil {
+			return nil, err
+		}
+		if in.Mode != "discover" {
+			return with(p, &in, func(s *Site) (any, error) { return s.GenerateSitemap(in.SitemapOptions) })
+		}
+		// Discovery can take minutes: a job, with the progress in its log. The site is opened inside the job.
+		if _, err := Open(env, in.Domain); err != nil {
+			return nil, err
+		}
+		opts := in.SitemapOptions
+		j := env.Jobs.Start("files.sitemap", "sitemap:"+in.Domain, func(ctx context.Context, log io.Writer) (any, error) {
+			s, err := Open(env, in.Domain)
+			if err != nil {
+				return nil, err
+			}
+			defer s.Close()
+			return s.GenerateSitemapCtx(ctx, opts, log)
+		})
+		return map[string]any{"job_id": j.ID, "domain": in.Domain}, nil
 	}})
 }
