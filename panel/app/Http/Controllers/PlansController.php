@@ -30,10 +30,11 @@ final class PlansController extends Controller
     public function index(Request $request): Response
     {
         $edit = (int) $request->query('edit', 0);
+        $plans = $this->plans->visible($this->user($request));
         return $this->render('plans/index', [
-            'plans' => $this->plans->visible($this->user($request)),
+            'plans' => $plans,
             'edit' => $edit > 0 ? $this->plans->find($this->user($request), $edit) : null,
-            'featureLists' => \NimVor\Hosting\Scope::isAll($this->user($request)) ? $this->features->lists() : [],
+            'featureLists' => \NimVor\Hosting\Scope::isAll($this->user($request)) ? $this->features->lists() : $this->features->listsForReseller(array_map('intval', array_filter(array_column($plans, 'feature_list_id')))),
         ]);
     }
 

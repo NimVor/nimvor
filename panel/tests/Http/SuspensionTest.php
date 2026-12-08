@@ -121,14 +121,43 @@ final class SuspensionTest extends HttpTestCase
         self::assertFalse($this->lastCall('sites.apply')['enabled']);
     }
 
-    public function testOnlyAdministratorsSuspendAndOnlyHostingAccounts(): void
+    public function testAResellerSuspendsOnlyTheirOwnCustomersAndOnlyAdministratorsLiftAnAdminsSuspension(): void
     {
         $this->site($this->sub, 'sub.test');
         $this->login('resell');
-        $this->post('/users/' . $this->sub . '/suspend', ['reason' => 'x']);
+        // Their own customer: allowed, and the reseller can resume it.
+        $this->post('/users/' . $this->sub . '/suspend', ['reason' => 'unpaid']);
+        self::assertNotNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->sub]));
+        self::assertSame($this->reseller, (int) $this->db->scalar('SELECT suspended_by FROM users WHERE id = ?', [$this->sub]));
+        self::assertStringContainsString('Unsuspend', $this->request('GET', '/users/' . $this->sub . '/edit')->body());
+        $this->post('/users/' . $this->sub . '/unsuspend');
         self::assertNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->sub]));
-        self::assertSame(0, $this->calls('account.suspend'));
 
+        // Somebody else's customer, and themselves: refused.
+        $calls = $this->calls('account.suspend');
+        $this->post('/users/' . $this->cust . '/suspend', ['reason' => 'x']);
+        self::assertNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->cust]));
+        $this->post('/users/' . $this->reseller . '/suspend', ['reason' => 'x']);
+        self::assertNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->reseller]));
+        self::assertSame($calls, $this->calls('account.suspend'));
+
+        // A suspension by an administrator stays with administrators.
+        $this->signIn('admin');
+        $this->post('/users/' . $this->sub . '/suspend', ['reason' => 'abuse']);
+        $this->signIn('resell');
+        $this->post('/users/' . $this->sub . '/unsuspend');
+        self::assertStringContainsString('only an administrator can resume', (string) $this->flash('error'));
+        self::assertNotNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->sub]));
+        self::assertStringNotContainsString('id="suspend-modal"', $this->request('GET', '/users/' . $this->sub . '/edit')->body());
+
+        // A customer never suspends anybody.
+        $this->signIn('cust');
+        $this->post('/users/' . $this->cust . '/suspend', ['reason' => 'x']);
+        self::assertNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->cust]));
+    }
+
+    public function testOnlyHostingAccountsCanBeSuspended(): void
+    {
         $this->signIn('admin');
         $admin = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'admin'");
         $this->post('/users/' . $admin . '/suspend', ['reason' => 'x']);

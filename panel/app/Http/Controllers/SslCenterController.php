@@ -40,9 +40,94 @@ final class SslCenterController extends Controller
         parent::__construct($view, $session);
     }
 
-    private function denied(Request $request): ?Response
+    /**
+     * Administrators use all of it. A reseller uses the parts that concern websites (hosts, AutoSSL, certificates, keys and CSRs), shown
+     * and changed only for their own websites and their customers'; the server-wide TLS settings and the services' certificates stay with
+     * administrators.
+     */
+    private function denied(Request $request, bool $adminOnly = false): ?Response
     {
-        return Scope::isAll($this->user($request)) ? null : $this->render('errors/error', ['title' => 'Access denied', 'message' => 'The SSL/TLS section is for server administrators. Each website has its own SSL page.', 'status' => 403], 403);
+        $user = $this->user($request);
+        if (Scope::isAll($user) || (!$adminOnly && ($user['role_name'] ?? '') === 'reseller')) {
+            return null;
+        }
+        return $this->render('errors/error', ['title' => 'Access denied', 'message' => $adminOnly ? 'This part of SSL/TLS is for server administrators.' : 'The SSL/TLS section is for server administrators and resellers. Each website has its own SSL page.', 'status' => 403], 403);
+    }
+
+    private function admin(Request $request): bool
+    {
+        return Scope::isAll($this->user($request));
+    }
+
+    /**
+     * Whether every name is one of the websites the user may see (a wildcard name counts when its domain, or a website below it, is).
+     *
+     * @param list<string> $names
+     * @param array<string, mixed> $sites websites by host name (sitesByName)
+     */
+    private static function covered(array $names, array $sites): bool
+    {
+        $names = array_values(array_filter(array_map(static fn ($n): string => strtolower(trim((string) $n)), $names)));
+        if ($names === []) {
+            return false;
+        }
+        foreach ($names as $n) {
+            if (isset($sites[$n])) {
+                continue;
+            }
+            if (str_starts_with($n, '*.')) {
+                $base = substr($n, 2);
+                $hit = isset($sites[$base]);
+                foreach ($sites as $site => $_) {
+                    $hit = $hit || str_ends_with((string) $site, '.' . $base);
+                }
+                if ($hit) {
+                    continue;
+                }
+            }
+            return false;
+        }
+        return true;
+    }
+
+    /**
+     * Whether a certificate or key belongs to the user's websites: one of its names is theirs and none is another website's on this
+     * server (a name nobody here owns, such as a www alias the website never had, does not count against it).
+     *
+     * @param list<string> $names
+     * @param array<string, mixed> $own websites by host name (sitesByName)
+     */
+    private function owned(Request $request, array $names, array $own): bool
+    {
+        $mine = false;
+        $all = array_flip(array_map('strtolower', $this->websites->domainsOnServer($this->server->id())));
+        foreach ($names as $n) {
+            $n = strtolower(trim((string) $n));
+            if ($n === '') {
+                continue;
+            }
+            if (self::covered([$n], $own)) {
+                $mine = true;
+            } elseif (isset($all[$n])) {
+                return false;
+            }
+        }
+        return $mine;
+    }
+
+    /** @return list<int>|null the ids of the websites the user may see; null for an administrator (all) */
+    private function siteIds(Request $request): ?array
+    {
+        if ($this->admin($request)) {
+            return null;
+        }
+        return array_map(static fn (array $w): int => (int) $w['id'], $this->websites->all($this->server->id(), $this->user($request)));
+    }
+
+    /** A private key the user may use (a reseller: one whose names are all their websites'). @param array<string, mixed>|null $key */
+    private function keyAllowed(Request $request, ?array $key): bool
+    {
+        return $key !== null && ($this->admin($request) || $this->owned($request, (array) ($key['names'] ?? []), $this->sitesByName($request)));
     }
 
     /** @param array<string, mixed> $data */
@@ -82,13 +167,18 @@ final class SslCenterController extends Controller
         $error = null;
         $store = $this->call('ssl.store', [], $error);
         $renewal = $error === null ? $this->call('ssl.renewal_status', [], $error) : null;
-        return $this->page('hosts', ['hosts' => (array) ($store['hosts'] ?? []), 'sites' => $this->sitesByName($request), 'renewal' => $renewal, 'autoSsl' => $this->settings->bool('auto_ssl')], $error);
+        $sites = $this->sitesByName($request);
+        $hosts = (array) ($store['hosts'] ?? []);
+        if (!$this->admin($request)) {
+            $hosts = array_values(array_filter($hosts, static fn ($h): bool => isset($sites[strtolower((string) ($h['name'] ?? ''))])));
+        }
+        return $this->page('hosts', ['hosts' => $hosts, 'sites' => $sites, 'renewal' => $renewal, 'autoSsl' => $this->settings->bool('auto_ssl')], $error);
     }
 
     /** Turns on certbot's renewal timer (EPEL's package leaves it off). */
     public function enableRenewal(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         try {
@@ -108,7 +198,21 @@ final class SslCenterController extends Controller
         }
         $error = null;
         $store = $this->call('ssl.store', [], $error);
-        return $this->page('certificates', ['certificates' => (array) ($store['certificates'] ?? [])], $error);
+        return $this->page('certificates', ['certificates' => $this->visibleCertificates($request, (array) ($store['certificates'] ?? []))], $error);
+    }
+
+    /** @param list<array<string, mixed>> $all @return list<array<string, mixed>> */
+    private function visibleCertificates(Request $request, array $all): array
+    {
+        if ($this->admin($request)) {
+            return $all;
+        }
+        $sites = $this->sitesByName($request);
+        return array_values(array_filter($all, function ($c) use ($request, $sites): bool {
+            $cert = (array) ($c['certificate'] ?? []);
+            $names = (array) ($cert['dns_names'] ?? []);
+            return $this->owned($request, $names !== [] ? $names : [(string) ($cert['common_name'] ?? '')], $sites);
+        }));
     }
 
     public function deleteCertificate(Request $request): Response
@@ -118,6 +222,14 @@ final class SslCenterController extends Controller
         }
         $source = $request->string('source');
         $name = $request->string('name');
+        if (!$this->admin($request)) {
+            $error = null;
+            $store = $this->call('ssl.store', [], $error);
+            $mine = array_filter($this->visibleCertificates($request, (array) ($store['certificates'] ?? [])), static fn ($c): bool => ($c['source'] ?? '') === $source && ($c['name'] ?? '') === $name);
+            if ($error !== null || $mine === []) {
+                return $this->redirectWithError('/ssl/certificates', 'That certificate is not one of your websites\'.');
+            }
+        }
         try {
             match ($source) {
                 'letsencrypt' => $this->agent->call('ssl.delete', ['cert_name' => $name], 60),
@@ -140,8 +252,16 @@ final class SslCenterController extends Controller
         $list = $this->call('ssl.keys', [], $error);
         $id = (string) $request->query('id', '');
         $key = $id !== '' && $error === null ? $this->call('ssl.key', ['id' => $id], $error) : null;
+        if (!$this->keyAllowed($request, $key)) {
+            $key = null;
+        }
+        $keys = (array) ($list['keys'] ?? []);
+        if (!$this->admin($request)) {
+            $byName = $this->sitesByName($request);
+            $keys = array_values(array_filter($keys, fn ($k): bool => $this->owned($request, (array) ($k['names'] ?? []), $byName)));
+        }
         $sites = $this->websites->all($this->server->id(), $this->user($request));
-        return $this->page('keys', ['keys' => (array) ($list['keys'] ?? []), 'keyTypes' => (array) ($list['key_types'] ?? []), 'key' => $key, 'websites' => $sites], $error);
+        return $this->page('keys', ['keys' => $keys, 'keyTypes' => (array) ($list['key_types'] ?? []), 'key' => $key, 'websites' => $sites], $error);
     }
 
     public function createCsr(Request $request): Response
@@ -150,6 +270,9 @@ final class SslCenterController extends Controller
             return $r;
         }
         $names = array_values(array_filter(array_map(static fn (string $n): string => strtolower(trim($n)), preg_split('/[\s,]+/', $request->string('names')) ?: [])));
+        if (!$this->admin($request) && !$this->owned($request, $names, $this->sitesByName($request))) {
+            return $this->redirectWithError('/ssl/keys', 'A key and CSR can be made only for host names of your own websites.');
+        }
         $params = [
             'names' => $names, 'organization' => $request->string('organization'), 'organizational_unit' => $request->string('organizational_unit'),
             'locality' => $request->string('locality'), 'province' => $request->string('province'), 'country' => strtoupper($request->string('country')),
@@ -176,6 +299,12 @@ final class SslCenterController extends Controller
         if ($site === null) {
             return $this->redirectWithError($back, 'Choose a website.');
         }
+        if (!$this->admin($request)) {
+            $error = null;
+            if (!$this->keyAllowed($request, $this->call('ssl.key', ['id' => $id], $error)) || $error !== null) {
+                return $this->redirectWithError($back, 'That key is not one of your websites\'.');
+            }
+        }
         try {
             $this->ssl->installFromKey($site, $id, (string) $request->input('certificate', ''), (string) $request->input('chain', ''), $request->input('self_signed') === '1');
         } catch (UserFacingException $e) {
@@ -190,6 +319,12 @@ final class SslCenterController extends Controller
             return $r;
         }
         $id = $request->string('id');
+        if (!$this->admin($request)) {
+            $error = null;
+            if (!$this->keyAllowed($request, $this->call('ssl.key', ['id' => $id], $error)) || $error !== null) {
+                return $this->redirectWithError('/ssl/keys', 'That key is not one of your websites\'.');
+            }
+        }
         try {
             $this->agent->call('ssl.key_delete', ['id' => $id], 60);
         } catch (UserFacingException $e) {
@@ -206,7 +341,7 @@ final class SslCenterController extends Controller
         }
         $error = null;
         $key = $this->call('ssl.key', ['id' => (string) $request->query('id', '')], $error);
-        if ($key === null || empty($key['csr'])) {
+        if ($key === null || empty($key['csr']) || !$this->keyAllowed($request, $key)) {
             return $this->redirectWithError('/ssl/keys', 'That CSR does not exist.');
         }
         $file = preg_replace('/[^a-z0-9.-]/', '_', (string) $key['id']) . '.csr';
@@ -215,7 +350,7 @@ final class SslCenterController extends Controller
 
     public function tls(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         $error = null;
@@ -225,7 +360,7 @@ final class SslCenterController extends Controller
 
     public function saveTls(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         $profile = ['protocols' => $request->string('protocols'), 'ciphers' => $request->string('ciphers'), 'session_tickets' => $request->input('session_tickets') === '1'];
@@ -243,7 +378,7 @@ final class SslCenterController extends Controller
     /** Certificates and TLS of the panel, the mail server and the host name. */
     public function services(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         $error = null;
@@ -273,7 +408,7 @@ final class SslCenterController extends Controller
      */
     public function accountRegister(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         $provider = (string) $request->input('provider', 'letsencrypt');
@@ -303,7 +438,7 @@ final class SslCenterController extends Controller
 
     public function serviceCert(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         $service = $request->string('service');
@@ -321,7 +456,7 @@ final class SslCenterController extends Controller
 
     public function mailTls(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         $profile = ['protocols' => $request->string('protocols'), 'ciphers' => $request->string('ciphers')];
@@ -337,7 +472,7 @@ final class SslCenterController extends Controller
 
     public function hostnameIssue(Request $request): Response
     {
-        if ($r = $this->denied($request)) {
+        if ($r = $this->denied($request, true)) {
             return $r;
         }
         // Expiry notices go to the administrator who asked.
@@ -366,11 +501,13 @@ final class SslCenterController extends Controller
         $renewal = $this->call('ssl.renewal_status', [], $error);
         $renewLog = $error === null ? $this->call('ssl.renewal_log', [], $error) : null;
         $last = $this->autoSsl->lastSchedulerRun();
-        $queued = $this->autoSsl->queued();
+        $only = $this->siteIds($request);
+        $queued = $this->autoSsl->queued($only);
         return $this->page('autossl', [
-            'renewal' => $renewal,
-            'renewLog' => (array) ($renewLog['lines'] ?? []),
-            'log' => $this->autoSsl->recentLog(300),
+            'renewal' => $this->admin($request) ? $renewal : null,
+            'renewLog' => $this->admin($request) ? (array) ($renewLog['lines'] ?? []) : [],
+            'admin' => $this->admin($request),
+            'log' => $this->autoSsl->recentLog(300, $only),
             'queued' => $queued,
             'nextCheck' => $last !== null ? $last + 300 : null,
             'autoNew' => $this->settings->bool('auto_ssl'),
@@ -385,7 +522,7 @@ final class SslCenterController extends Controller
             return $r;
         }
         try {
-            $n = $this->autoSsl->queue(true);
+            $n = $this->autoSsl->queue(true, $this->siteIds($request));
         } catch (AgentException $e) {
             return $this->redirectWithFailure('/ssl/autossl', $e);
         }
@@ -400,7 +537,7 @@ final class SslCenterController extends Controller
         if (PHP_SAPI !== 'cli') {
             @set_time_limit(300);
         }
-        $done = $this->autoSsl->process(3);
+        $done = $this->autoSsl->process(3, $this->siteIds($request));
         return $this->redirectWithSuccess('/ssl/autossl', $n . ' website(s) queued; ' . count($done) . ' handled now, the rest within the next scheduler runs (every 5 minutes). See the log below.');
     }
 }

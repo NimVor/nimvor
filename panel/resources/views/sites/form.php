@@ -134,6 +134,13 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
                         </div>
                         <div class="small text-body-secondary mt-1">A customer account is created with the website, on the default plan. Its password is generated and shown once afterwards.</div>
                     </div>
+                <?php elseif (!empty($owners)): $me = (array) ($this->shared('user') ?? []); ?>
+                    <label class="form-label" for="f-owner-r">Website owner<?= $this->hint('Yourself, or one of your customers. A website made for a customer is created as that customer: their plan, site types and limits apply and it appears in their account.', 'Website owner') ?></label>
+                    <select class="form-select<?= $cls('owner_id') ?>" id="f-owner-r" name="owner_id">
+                        <option value="">Me (<?= e((string) ($me['username'] ?? 'you')) ?>)</option>
+                        <?php foreach ($owners as $o): ?><option value="<?= (int) $o['id'] ?>"<?= (string) ($old['owner_id'] ?? '') === (string) $o['id'] ? ' selected' : '' ?>><?= e($o['username']) ?><?= ($o['email'] ?? '') !== '' ? ' (' . e($o['email']) . ')' : '' ?></option><?php endforeach; ?>
+                    </select>
+                    <?= $err('owner_id') ?>
                 <?php else: $me = (array) ($this->shared('user') ?? []); ?>
                     <span class="form-label d-block">Website owner</span>
                     <div class="small"><i class="bi bi-person-check me-1" aria-hidden="true"></i><strong><?= e((string) (($me['display_name'] ?? '') !== '' ? $me['display_name'] : ($me['username'] ?? 'You'))) ?></strong> <span class="text-body-secondary">(you): your websites belong to your account.</span></div>
@@ -270,7 +277,7 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
                     <dl class="row mb-0 small nim-review" data-nim-review>
                         <dt class="col-sm-4">Domain</dt><dd class="col-sm-8" data-nim-review-field="domain"></dd>
                         <dt class="col-sm-4">Type</dt><dd class="col-sm-8" data-nim-review-field="kind"></dd>
-                        <dt class="col-sm-4">Owner</dt><?php if ($serverPhp): ?><dd class="col-sm-8" data-nim-review-field="owner"></dd><?php else: $meR = (array) ($this->shared('user') ?? []); ?><dd class="col-sm-8"><?= e((string) (($meR['display_name'] ?? '') !== '' ? $meR['display_name'] : ($meR['username'] ?? 'You'))) ?> (you)</dd><?php endif; ?>
+                        <dt class="col-sm-4">Owner</dt><?php if ($serverPhp): ?><dd class="col-sm-8" data-nim-review-field="owner"></dd><?php elseif (!empty($owners)): ?><dd class="col-sm-8" data-nim-review-field="owner_id"></dd><?php else: $meR = (array) ($this->shared('user') ?? []); ?><dd class="col-sm-8"><?= e((string) (($meR['display_name'] ?? '') !== '' ? $meR['display_name'] : ($meR['username'] ?? 'You'))) ?> (you)</dd><?php endif; ?>
                         <dt class="col-sm-4" data-nim-kind="php">PHP version</dt><dd class="col-sm-8" data-nim-kind="php" data-nim-review-field="php_version"></dd>
                         <dt class="col-sm-4" data-nim-kind="nodejs python">Runtime and port</dt><dd class="col-sm-8" data-nim-kind="nodejs python" data-nim-review-field="app_runtime"></dd>
                         <dt class="col-sm-4" data-nim-kind="proxy">Upstream</dt><dd class="col-sm-8" data-nim-kind="proxy" data-nim-review-field="proxy_pass"></dd>

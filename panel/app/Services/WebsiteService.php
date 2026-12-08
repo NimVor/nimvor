@@ -55,6 +55,7 @@ final class WebsiteService
         private readonly ?SettingsService $settings = null,
         private readonly ?FeatureService $features = null,
         private readonly ?\NimVor\Repositories\SiteEnvRepository $env = null,
+        private readonly ?\NimVor\Repositories\UserRepository $accounts = null,
     ) {
     }
 
@@ -121,6 +122,26 @@ final class WebsiteService
         }
         $this->sites->update((int) $site['id'], ['app_runtime' => $runtime]);
         $this->audit->record('website.runtime', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['runtime' => $runtime]);
+    }
+
+    /**
+     * The account a new website is created as: the actor, or, when a reseller names one of their own customers, that customer.
+     *
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $actor
+     * @return array<string, mixed>
+     */
+    private function ownerActor(array $input, array $actor): array
+    {
+        $want = filter_var($input['owner_id'] ?? null, FILTER_VALIDATE_INT);
+        if (Scope::isAll($actor) || $want === false || $want <= 0 || $want === (int) $actor['id']) {
+            return $actor;
+        }
+        $customer = $this->accounts?->find($want);
+        if ($customer === null || (int) ($customer['parent_id'] ?? 0) !== (int) $actor['id'] || ($customer['role_scope'] ?? '') !== 'own' || ($customer['role_name'] ?? '') === 'reseller') {
+            throw new ValidationException(['owner_id' => 'Choose one of your own customers.']);
+        }
+        return $customer;
     }
 
     /** Tomcat's local HTTP connector ("http://127.0.0.1:8080"), or null when Tomcat is not installed and running. */
@@ -243,6 +264,11 @@ final class WebsiteService
         // A top-level site's type must be one the account's plan includes
         // (children inherit their parent's kind). Check the requested type
         // before it is mapped (nodejs/python map to the proxy agent kind).
+        // A reseller adds a website for one of their own customers: it is created as that customer, so the customer's plan,
+        // site types, limits and system account apply, exactly as if the customer had made it.
+        if ($parent === null) {
+            $actor = $this->ownerActor($input, $actor);
+        }
         $rawKind = (string) ($input['kind'] ?? 'php');
         if ($parent === null && !$this->kindAllowed($actor, $rawKind)) {
             $label = self::APP_KINDS[$rawKind] ?? self::KINDS[$rawKind] ?? ($rawKind === 'java' ? 'Java (Tomcat)' : $rawKind);

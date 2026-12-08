@@ -6,7 +6,7 @@ $tabs = [['hosts', 'SSL hosts', 'ssl.hosts'], ['autossl', 'AutoSSL', 'ssl.autoss
 <?php $this->start(); ?>SSL/TLS<?php $this->end('title'); ?>
 <?php $this->start(); ?>Hosts, certificates, keys and TLS settings of this server<?php $this->end('subtitle'); ?>
 <nav class="nim-pagetabs" aria-label="SSL/TLS">
-    <?php foreach ($tabs as [$key, $label, $route]): ?>
+    <?php foreach ($tabs as [$key, $label, $route]): if (in_array($key, ['tls', 'services'], true) && !$this->serverScope()) { continue; } ?>
         <a class="<?= $tab === $key ? 'active' : '' ?>" href="<?= e($this->url($route)) ?>"<?= $tab === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
     <?php endforeach; ?>
 </nav>

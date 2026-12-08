@@ -76,18 +76,20 @@ $active = $isNew ? ($old['is_active'] ?? '1') === '1' : (isset($old['is_active']
                 </div>
             </div>
     <?php endif; ?>
-    <?php if (!$isNew && ($editUser['role_scope'] ?? 'all') === 'own' && $this->serverScope() && $this->can(\NimVor\Security\Permissions::USERS_MANAGE)): $own = $editUser['suspended_at'] !== null; ?>
+    <?php if (!$isNew && ($editUser['role_scope'] ?? 'all') === 'own' && $this->can(\NimVor\Security\Permissions::USERS_MANAGE) && ($this->serverScope() || (int) ($editUser['parent_id'] ?? 0) === (int) (($this->shared('user') ?? [])['id'] ?? -1))): $own = $editUser['suspended_at'] !== null; $mayResume = $this->serverScope() || (int) ($editUser['suspended_by'] ?? 0) === (int) (($this->shared('user') ?? [])['id'] ?? -1); ?>
             <div class="card mb-3<?= !empty($editUser['suspended']) ? ' border-danger' : '' ?>" id="account-suspension">
                 <div class="card-header"><i class="bi bi-pause-circle me-1"></i>Account status</div>
                 <div class="card-body small">
                     <?php if ($own): ?>
                         <p class="mb-2"><span class="nim-state is-error">Suspended</span> since <?= e(str_replace('T', ' ', substr((string) $editUser['suspended_at'], 0, 16))) ?> UTC<?= $editUser['suspend_reason'] !== '' ? ' — ' . e($editUser['suspend_reason']) : '' ?></p>
+                        <?php if (!$mayResume): ?><p class="mb-0">An administrator suspended this account; only an administrator can resume it.</p><?php else: ?>
                         <form method="post" action="<?= e($this->url('users.unsuspend', ['id' => (int) $editUser['id']])) ?>" data-nim-busy data-nim-confirm="Resume <?= e($editUser['username']) ?>? Its websites, email, databases, FTP/SFTP, cron jobs and workers are turned back on<?= $editUser['role_name'] === 'reseller' ? ', for its customers too (except customers suspended on their own)' : '' ?>.">
                             <?= $this->csrfField() ?><button class="btn btn-sm btn-success"><i class="bi bi-play-circle me-1"></i>Unsuspend</button>
                         </form>
                         <form class="mt-2" method="post" action="<?= e($this->url('users.suspend', ['id' => (int) $editUser['id']])) ?>" data-nim-busy>
                             <?= $this->csrfField() ?><input type="hidden" name="reason" value="<?= e($editUser['suspend_reason']) ?>"><button class="btn btn-sm btn-link p-0">Apply the suspension again (retry services that failed)</button>
                         </form>
+                        <?php endif; ?>
                     <?php elseif (!empty($editUser['suspended'])): ?>
                         <p class="mb-0"><span class="nim-state is-error">Suspended</span> through its reseller.</p>
                     <?php else: ?>

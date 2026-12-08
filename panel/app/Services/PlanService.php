@@ -125,10 +125,14 @@ final class PlanService
         // Feature lists are chosen by administrators; resellers' plans are
         // bounded by the reseller's own plan instead.
         $featureList = null;
-        if (Scope::isAll($actor) && ($input['feature_list_id'] ?? '') !== '') {
+        // A reseller chooses only among the lists an administrator allowed them; their customers then get what the list AND the
+        // reseller's own plan both include (the feature service intersects the two).
+        $setList = Scope::isAll($actor) || array_key_exists('feature_list_id', $input);
+        if ($setList && ($input['feature_list_id'] ?? '') !== '') {
             $featureList = (int) $input['feature_list_id'];
-            if ($this->db->scalar('SELECT id FROM feature_lists WHERE id = ?', [$featureList]) === null) {
-                $errors['feature_list_id'] = 'Choose an existing feature list.';
+            $usable = Scope::isAll($actor) ? '' : ' AND (reseller_usable = 1 OR id = ' . (int) ($id !== null ? $this->db->scalar('SELECT COALESCE(feature_list_id, 0) FROM plans WHERE id = ?', [$id]) : 0) . ')';
+            if ($this->db->scalar('SELECT id FROM feature_lists WHERE id = ?' . $usable, [$featureList]) === null) {
+                $errors['feature_list_id'] = 'Choose one of the feature lists offered.';
             }
         }
         $dup = $this->db->scalar('SELECT id FROM plans WHERE COALESCE(owner_id, 0) = ? AND name = ? AND id != ?', [$ownerId ?? 0, $name, $id ?? 0]);
@@ -155,7 +159,7 @@ final class PlanService
                 array_merge([$name, $desc], array_map(static fn (string $c): int => $vals[$c], $cols), [$now, $id])
             );
         }
-        if (Scope::isAll($actor)) {
+        if ($setList) {
             $this->db->run('UPDATE plans SET feature_list_id = ? WHERE id = ?', [$featureList, $id]);
         }
         // FFmpeg: a reseller's plan grants it only while the reseller's own plan does too.

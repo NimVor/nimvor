@@ -30,6 +30,12 @@ foreach ($items as $i) {
 <?php if (!$this->simpleLayout()): ?>
 <button class="btn btn-sm btn-outline-secondary d-lg-none" type="button" data-nim-toggle="sidebar" aria-controls="nim-sidebar" data-nim-site-menu-button><i class="bi bi-list-nested"></i> Website menu</button>
 <?php endif; ?>
+<?php if ($site['owner_id'] !== null && (int) $site['owner_id'] !== (int) (($this->shared('user') ?? [])['id'] ?? 0) && empty($site['account_suspended']) && $this->can(\NimVor\Security\Permissions::USERS_MANAGE) && $this->hasRoute('sites.impersonate') && ($this->shared('impersonator') ?? null) === null): ?>
+    <form method="post" action="<?= e($this->url('sites.impersonate', ['id' => (int) $site['id']])) ?>" class="d-inline" data-nim-noajax>
+        <?= $this->csrfField() ?>
+        <button class="btn btn-sm btn-outline-secondary" type="submit" title="Open the panel as this website's owner"><i class="bi bi-box-arrow-in-right"></i><span class="d-none d-sm-inline"> Sign in as owner</span></button>
+    </form>
+<?php endif; ?>
 <?php if ($site['enabled']): ?>
     <a class="btn btn-sm btn-outline-primary" href="<?= e($scheme . $site['domain']) ?>/" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right"></i><span class="d-none d-sm-inline"> Visit site</span></a>
 <?php endif; ?>

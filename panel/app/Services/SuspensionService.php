@@ -19,7 +19,8 @@ use NimVor\Support\UserFacingException;
  * workers are stopped, mailbox logins are refused (mail is still
  * delivered), database users are locked, and the website accounts expire,
  * which refuses SSH/SFTP and locks their FTP accounts. Nothing is deleted;
- * resuming turns everything back on. Only administrators suspend.
+ * resuming turns everything back on. Administrators suspend any hosting account; a reseller suspends
+ * and resumes their own customers (never a suspension an administrator made).
  */
 final class SuspensionService
 {
@@ -40,14 +41,19 @@ final class SuspensionService
      * @param array<string, mixed> $actor
      * @return array<string, mixed> the account
      */
-    private function target(int $id, array $actor): array
+    private function target(int $id, array $actor, bool $resume = false): array
     {
-        if (!Scope::isAll($actor)) {
-            throw new UserFacingException('Only administrators can suspend accounts.');
-        }
         $target = $this->users->find($id);
-        if ($target === null) {
+        if ($target === null || (!Scope::isAll($actor) && !UserService::canManage($actor, $target))) {
             throw new UserFacingException('The account no longer exists.');
+        }
+        if (!Scope::isAll($actor)) {
+            if (($actor['role_name'] ?? '') !== 'reseller') {
+                throw new UserFacingException('Only administrators and resellers can suspend accounts.');
+            }
+            if ($resume && $target['suspended_at'] !== null && (int) ($target['suspended_by'] ?? 0) !== (int) $actor['id']) {
+                throw new UserFacingException('An administrator suspended this account; only an administrator can resume it.');
+            }
         }
         if (($target['role_scope'] ?? 'all') !== 'own') {
             throw new UserFacingException('Only hosting accounts (customers and resellers) can be suspended. Turn off staff accounts with "Active" instead.');
@@ -63,7 +69,7 @@ final class SuspensionService
     {
         $target = $this->target($id, $actor);
         $reason = mb_substr(trim(preg_replace('/\s+/', ' ', $reason) ?? ''), 0, 250);
-        $this->db->run('UPDATE users SET suspended_at = COALESCE(suspended_at, ?), suspend_reason = ? WHERE id = ?', [gmdate('c'), $reason, $id]);
+        $this->db->run('UPDATE users SET suspended_at = COALESCE(suspended_at, ?), suspend_reason = ?, suspended_by = COALESCE(suspended_by, ?) WHERE id = ?', [gmdate('c'), $reason, (int) $actor['id'], $id]);
         $warnings = $this->enforce($this->affected($id));
         $this->audit->record('account.suspend', 'user', (string) $id, $warnings === [] ? AuditLogger::SUCCESS : AuditLogger::FAILURE, ['username' => $target['username'], 'reason' => $reason, 'warnings' => $warnings]);
         return $warnings;
@@ -75,8 +81,8 @@ final class SuspensionService
      */
     public function unsuspend(int $id, array $actor): array
     {
-        $target = $this->target($id, $actor);
-        $this->db->run("UPDATE users SET suspended_at = NULL, suspend_reason = '' WHERE id = ?", [$id]);
+        $target = $this->target($id, $actor, true);
+        $this->db->run("UPDATE users SET suspended_at = NULL, suspend_reason = '', suspended_by = NULL WHERE id = ?", [$id]);
         $warnings = $this->enforce($this->affected($id));
         $this->audit->record('account.unsuspend', 'user', (string) $id, $warnings === [] ? AuditLogger::SUCCESS : AuditLogger::FAILURE, ['username' => $target['username'], 'warnings' => $warnings]);
         return $warnings;
