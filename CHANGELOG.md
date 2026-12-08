@@ -11,6 +11,9 @@ All notable changes to NimVor are documented here. The format follows
 ### Added
 - **Fleet overview** (Server → *Fleet overview*, administrators who manage servers): every server NimVor manages on one page. Totals (servers online, websites, open alerts, average CPU and memory), then one row per server with its status and agent version, CPU with a 24-hour history line, memory, disk, load, services up, websites, open alerts, and *Open* to work on that server. Servers that need attention are marked and say why (agent not answering, version mismatch, no metrics for several minutes, critical alerts); open alerts of all servers are listed below. The figures are what the scheduler already records for each server (status check, metrics sample, alerts), so the page asks no server anything and stays fast when one is down; *Check all now* asks every remote server for its health and updates the status. Panel only; no migration; audited as `server.check_all`.
 
+### Fixed
+- A hosting customer's own *Add website* request that carried an `owner_id` (the owner list is for resellers) was refused since 2.28.0 with "Choose one of your own customers"; it is ignored again, a customer owns what they create. The API test for suspending was updated to the rule from 2.28.0: a reseller may suspend and resume their own customers.
+
 ## [2.28.0] — 2026-12-08
 
 ### Added

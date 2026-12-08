@@ -125,7 +125,8 @@ final class WebsiteService
     }
 
     /**
-     * The account a new website is created as: the actor, or, when a reseller names one of their own customers, that customer.
+     * The account a new website is created as: the actor, or, when a reseller names one of their own customers, that customer (anyone
+     * else's owner field is ignored: a customer owns what they create).
      *
      * @param array<string, mixed> $input
      * @param array<string, mixed> $actor
@@ -134,7 +135,7 @@ final class WebsiteService
     private function ownerActor(array $input, array $actor): array
     {
         $want = filter_var($input['owner_id'] ?? null, FILTER_VALIDATE_INT);
-        if (Scope::isAll($actor) || $want === false || $want <= 0 || $want === (int) $actor['id']) {
+        if (($actor['role_name'] ?? '') !== 'reseller' || Scope::isAll($actor) || $want === false || $want <= 0 || $want === (int) $actor['id']) {
             return $actor;
         }
         $customer = $this->accounts?->find($want);
