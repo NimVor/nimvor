@@ -210,6 +210,7 @@ func body(b *strings.Builder, s Spec, l Layout) {
 	case "proxy":
 		fmt.Fprintf(b, "    location / {\n        proxy_pass %s;\n", nginxProxyTarget(s))
 		b.WriteString(nginxProxyRetry(s))
+		b.WriteString(nginxProxyCookiePath(s))
 		b.WriteString("        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n")
 		b.WriteString("        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n")
 		b.WriteString("        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection $connection_upgrade_nimvor;\n")

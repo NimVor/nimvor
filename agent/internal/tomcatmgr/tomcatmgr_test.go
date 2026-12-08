@@ -197,3 +197,76 @@ func TestConnectorsComeFromServerXMLWhenTheProcessCannotBeRead(t *testing.T) {
 		t.Errorf("the AJP connector (8009) is never a proxy target, and 3306 is not Tomcat's: %v", st["proxy_target"])
 	}
 }
+
+func TestDeployCopiesAnArchiveFromTheWebsitesFolderOnly(t *testing.T) {
+	h := testhost.New(t)
+	sites := h.Env.Cfg.SitesRoot
+	webapps, _ := h.Env.Root.Path("/var/lib/tomcat10/webapps")
+	os.MkdirAll(webapps, 0o755)
+	siteRoot := filepath.Join(sites, "shop.test")
+	hostWar := filepath.Join(siteRoot, "app.war")
+	realWar, _ := h.Env.Root.Path(hostWar)
+	os.MkdirAll(filepath.Dir(realWar), 0o755)
+	os.WriteFile(realWar, []byte("PK-archive"), 0o644)
+
+	r, err := Deploy(h.Env, siteRoot, hostWar, "shop")
+	if err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(webapps, "shop.war")); string(b) != "PK-archive" || r["context"] != "shop" {
+		t.Errorf("archive not in place: %v", r)
+	}
+	// Replaced, not duplicated.
+	os.WriteFile(realWar, []byte("PK-new"), 0o644)
+	if _, err := Deploy(h.Env, siteRoot, hostWar, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(webapps, "shop.war")); string(b) != "PK-new" {
+		t.Error("an application deployed under the same name must be replaced")
+	}
+	if left, _ := filepath.Glob(filepath.Join(webapps, ".nimvor-deploy-*")); len(left) != 0 {
+		t.Errorf("temporary files left: %v", left)
+	}
+
+	// What must be refused.
+	otherWar, _ := h.Env.Root.Path(filepath.Join(sites, "other.test", "b.war"))
+	os.MkdirAll(filepath.Dir(otherWar), 0o755)
+	os.WriteFile(otherWar, []byte("x"), 0o644)
+	outside, _ := h.Env.Root.Path("/etc/evil.war")
+	os.MkdirAll(filepath.Dir(outside), 0o755)
+	os.WriteFile(outside, []byte("x"), 0o644)
+	link := filepath.Join(filepath.Dir(realWar), "link.war")
+	os.Symlink(outside, link)
+	for name, c := range map[string][2]string{
+		"outside the website's folder": {"/etc/evil.war", "x"},
+		"a link out of it":             {filepath.Join(sites, "shop.test", "link.war"), "x"},
+		"not a war":                    {filepath.Join(sites, "shop.test", "a.txt"), "x"},
+		"a traversing path":            {sites + "/../etc/evil.war", "x"},
+		"another website's archive":    {filepath.Join(sites, "other.test", "b.war"), "x"},
+		"Tomcat's manager":             {hostWar, "manager"},
+		"a path as the name":           {hostWar, "../x"},
+		"an empty name":                {hostWar, ""},
+	} {
+		if _, err := Deploy(h.Env, siteRoot, c[0], func() string {
+			if c[1] == "x" {
+				return "ok"
+			}
+			return c[1]
+		}()); err == nil {
+			t.Errorf("accepted %s", name)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(webapps, "ok.war")); err == nil {
+		t.Error("a refused archive was copied")
+	}
+
+	if _, err := Undeploy(h.Env, "shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(webapps, "shop.war")); err == nil {
+		t.Error("undeploy left the archive")
+	}
+	if _, err := Undeploy(h.Env, "manager"); err == nil {
+		t.Error("undeploy must only remove applications deployed from an archive")
+	}
+}

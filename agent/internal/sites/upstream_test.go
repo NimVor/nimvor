@@ -64,13 +64,37 @@ func TestAPoolIsCheckedAndDefaulted(t *testing.T) {
 	}
 }
 
+// A website served from "/" whose application lives under a path (a Tomcat context) must keep its paths and its session cookie.
+func TestAPathTargetKeepsPathsAndCookies(t *testing.T) {
+	s := poolSpec()
+	s.Upstream = nil
+	s.ProxyPass = "http://127.0.0.1:8080/shop"
+	s.Normalize("/home/nimvor", t.TempDir())
+	conf := RenderNginx(s, Layout{})
+	for _, want := range []string{"proxy_pass http://127.0.0.1:8080/shop/;", "proxy_cookie_path /shop/ /;", "proxy_cookie_path /shop /;"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("lacks %q:\n%s", want, conf)
+		}
+	}
+	root := poolSpec()
+	root.Upstream = nil
+	root.ProxyPass = "http://127.0.0.1:8080"
+	if c := RenderNginx(root, Layout{}); strings.Contains(c, "proxy_cookie_path") {
+		t.Errorf("a target without a path needs no cookie rewrite:\n%s", c)
+	}
+	p := preview(t, testhost.New(t), s)
+	if !strings.Contains(p.Conf, "ProxyPassReverseCookiePath /shop /") {
+		t.Errorf("Apache lacks the cookie rewrite:\n%s", p.Conf)
+	}
+}
+
 func TestNginxBalancesOverThePoolAndRetriesOnTheNextBackend(t *testing.T) {
 	s := poolSpec()
 	s.Normalize("/home/nimvor", t.TempDir())
 	conf := RenderNginx(s, Layout{})
 	for _, want := range []string{
 		"upstream " + upstreamName("app.test") + " {", "    least_conn;", "server 127.0.0.1:3001 weight=2 max_fails=2 fail_timeout=20s;", "server 127.0.0.1:3003 weight=1 max_fails=2 fail_timeout=20s backup;", "keepalive 8;",
-		"proxy_pass http://" + upstreamName("app.test") + "/api;", "proxy_next_upstream error timeout http_502 http_503 http_504;", "proxy_next_upstream_tries 3;",
+		"proxy_pass http://" + upstreamName("app.test") + "/api/;", "proxy_next_upstream error timeout http_502 http_503 http_504;", "proxy_next_upstream_tries 3;",
 	} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("lacks %q:\n%s", want, conf)
@@ -78,7 +102,7 @@ func TestNginxBalancesOverThePoolAndRetriesOnTheNextBackend(t *testing.T) {
 	}
 	one := poolSpec()
 	one.Upstream = nil
-	if c := RenderNginx(one, Layout{}); strings.Contains(c, "upstream ") || !strings.Contains(c, "proxy_pass http://127.0.0.1:3001/api;") {
+	if c := RenderNginx(one, Layout{}); strings.Contains(c, "upstream ") || !strings.Contains(c, "proxy_pass http://127.0.0.1:3001/api/;") {
 		t.Errorf("a website without a pool must be rendered as before:\n%s", c)
 	}
 	single := poolSpec()

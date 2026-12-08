@@ -141,6 +141,9 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/redirects/delete', [\NimVor\Http\Controllers\RedirectsController::class, 'remove'], ['name' => 'sites.redirects.remove', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/sitemap', [\NimVor\Http\Controllers\SitemapController::class, 'show'], ['name' => 'sites.sitemap', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/sitemap', [\NimVor\Http\Controllers\SitemapController::class, 'save'], ['name' => 'sites.sitemap.save', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/java', [\NimVor\Http\Controllers\JavaSiteController::class, 'show'], ['name' => 'sites.java', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/java/deploy', [\NimVor\Http\Controllers\JavaSiteController::class, 'deploy'], ['name' => 'sites.java.deploy', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/java/undeploy', [\NimVor\Http\Controllers\JavaSiteController::class, 'undeploy'], ['name' => 'sites.java.undeploy', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/upstream', [\NimVor\Http\Controllers\UpstreamController::class, 'show'], ['name' => 'sites.upstream', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/upstream', [\NimVor\Http\Controllers\UpstreamController::class, 'save'], ['name' => 'sites.upstream.save', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/upstream/check', [\NimVor\Http\Controllers\UpstreamController::class, 'check'], ['name' => 'sites.upstream.check', 'permission' => P::WEBSITES_MANAGE]);

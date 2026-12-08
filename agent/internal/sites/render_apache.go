@@ -211,6 +211,9 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		} else {
 			fmt.Fprintf(b, "    ProxyPass / %s/\n    ProxyPassReverse / %s/\n", target, target)
 		}
+		if p := strings.TrimRight(proxyPathOf(s.ProxyPass), "/"); p != "" {
+			fmt.Fprintf(b, "    ProxyPassReverseCookiePath %s /\n", p)
+		}
 		proxyRead := 300
 		if s.Nginx != nil && s.Nginx.ReadTimeoutSeconds > 0 {
 			proxyRead = s.Nginx.ReadTimeoutSeconds

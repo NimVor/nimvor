@@ -59,7 +59,26 @@ final class WebsiteService
     }
 
     /** Which feature a site kind needs; null when the kind needs none. */
-    private const KIND_FEATURE = ['php' => 'type_php', 'static' => 'type_static', 'proxy' => 'type_proxy'];
+    private const KIND_FEATURE = ['php' => 'type_php', 'static' => 'type_static', 'proxy' => 'type_proxy', 'java' => 'type_java'];
+
+    /**
+     * A Java website is a reverse-proxy website to Apache Tomcat's local connector: the agent kind stays "proxy", app_runtime marks it
+     * and the context (the application's name in Tomcat, ROOT for the website's root) is the path of the target.
+     */
+    public const JAVA_RUNTIME = 'java:tomcat';
+
+    /** @param array<string, mixed> $site */
+    public static function isJava(array $site): bool
+    {
+        return (string) ($site['app_runtime'] ?? '') === self::JAVA_RUNTIME;
+    }
+
+    /** The Tomcat context a Java website serves: "ROOT" for the website's root. @param array<string, mixed> $site */
+    public static function javaContext(array $site): string
+    {
+        $path = trim((string) preg_replace('#^http://[^/]+#', '', (string) ($site['proxy_pass'] ?? '')), '/');
+        return $path === '' ? 'ROOT' : $path;
+    }
 
     /**
      * Whether this actor's plan allows creating a site of this kind. A
@@ -102,6 +121,28 @@ final class WebsiteService
         }
         $this->sites->update((int) $site['id'], ['app_runtime' => $runtime]);
         $this->audit->record('website.runtime', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['runtime' => $runtime]);
+    }
+
+    /** Tomcat's local HTTP connector ("http://127.0.0.1:8080"), or null when Tomcat is not installed and running. */
+    private function tomcatTarget(): ?string
+    {
+        try {
+            $st = (array) $this->agent->call('tomcat.status');
+        } catch (AgentException) {
+            return null;
+        }
+        return !empty($st['installed']) && !empty($st['running']) && is_string($st['proxy_target'] ?? null) ? $st['proxy_target'] : null;
+    }
+
+    /** Whether another website on this server serves the Tomcat application (applications share one Tomcat, so a name is one website's). */
+    private function javaContextTaken(string $context, int $exceptId): bool
+    {
+        foreach ($this->sites->javaSites($this->server->id()) as $other) {
+            if ((int) $other['id'] !== $exceptId && self::javaContext($other) === $context) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return list<string> installed PHP versions with FPM */
@@ -204,7 +245,7 @@ final class WebsiteService
         // before it is mapped (nodejs/python map to the proxy agent kind).
         $rawKind = (string) ($input['kind'] ?? 'php');
         if ($parent === null && !$this->kindAllowed($actor, $rawKind)) {
-            $label = self::APP_KINDS[$rawKind] ?? self::KINDS[$rawKind] ?? $rawKind;
+            $label = self::APP_KINDS[$rawKind] ?? self::KINDS[$rawKind] ?? ($rawKind === 'java' ? 'Java (Tomcat)' : $rawKind);
             throw new ValidationException(['kind' => 'Creating ' . $label . ' websites is not included in your hosting plan.']);
         }
         $data = $this->validate($input, null, Scope::isAll($actor));
@@ -915,7 +956,24 @@ final class WebsiteService
         }
         $appRuntime = (string) ($existing['app_runtime'] ?? '');
         $proxy = (string) ($existing['proxy_pass'] ?? '');
-        if (isset(self::APP_KINDS[$kind])) {
+        $isJava = ($existing !== null && self::isJava($existing)) || ($existing === null && (string) ($input['kind'] ?? '') === 'java');
+        if ($isJava) {
+            $kind = 'proxy'; // the agent renders it as a reverse proxy to Tomcat
+            $appRuntime = self::JAVA_RUNTIME;
+            $context = trim((string) ($input['java_context'] ?? ($existing !== null ? self::javaContext($existing) : 'ROOT')));
+            if (preg_match('/^(ROOT|[A-Za-z0-9][A-Za-z0-9._-]{0,62})$/', $context) !== 1 || in_array(strtolower($context), ['manager', 'host-manager', 'docs', 'examples'], true)) {
+                $errors['java_context'] = 'Use the application\'s name (letters, digits, dot, dash, underscore), or ROOT to serve it at the website\'s root.';
+            } elseif ($this->javaContextTaken($context, (int) ($existing['id'] ?? 0))) {
+                $errors['java_context'] = 'Another website already serves the Tomcat application “' . $context . '”. Choose another name.';
+            } else {
+                $base = $this->tomcatTarget() ?? ($existing !== null ? (string) preg_replace('#^(http://[^/]+).*$#', '$1', $proxy) : '');
+                if ($base === '') {
+                    $errors['kind'] = 'Tomcat is not installed or not running on this server. An administrator can install it under Server → Web server → Java (Tomcat).';
+                } else {
+                    $proxy = $base . ($context === 'ROOT' ? '' : '/' . $context . '/');
+                }
+            }
+        } elseif (isset(self::APP_KINDS[$kind])) {
             $prefix = self::APP_RUNTIME_PREFIX[$kind];
             $appRuntime = trim((string) ($input['app_runtime'] ?? $appRuntime));
             if (preg_match('/^' . $prefix . ':[0-9][0-9A-Za-z.]{0,31}$/', $appRuntime) !== 1) {

@@ -155,10 +155,26 @@ func renderUpstreamNginx(s Spec) string {
 
 // nginxProxyTarget is what proxy_pass names: the website's single target, or its pool.
 func nginxProxyTarget(s Spec) string {
+	target := s.ProxyPass
 	if upstreamOn(s) {
-		return "http://" + upstreamName(s.Domain) + proxyPathOf(s.ProxyPass)
+		target = "http://" + upstreamName(s.Domain) + proxyPathOf(s.ProxyPass)
 	}
-	return s.ProxyPass
+	// A target with a path ("/shop") must end in a slash: with "location /" Nginx replaces the matched "/" by the target's path, so
+	// "/shop" would turn "/a" into "/shopa".
+	if p := proxyPathOf(target); p != "" && !strings.HasSuffix(p, "/") {
+		target += "/"
+	}
+	return target
+}
+
+// nginxProxyCookiePath maps a cookie the application scopes to its own path ("/shop", a Tomcat context) back to the website's root, so a
+// website served from "/" keeps its session cookie.
+func nginxProxyCookiePath(s Spec) string {
+	p := strings.TrimRight(proxyPathOf(s.ProxyPass), "/")
+	if p == "" {
+		return ""
+	}
+	return fmt.Sprintf("        proxy_cookie_path %s/ /;\n        proxy_cookie_path %s /;\n", p, p)
 }
 
 // nginxProxyRetry makes a request that failed on one backend go to the next, for the errors a dead or overloaded process gives.

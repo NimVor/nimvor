@@ -79,7 +79,7 @@ final class SitesController extends Controller
         $user = $this->user($request);
         // Which site-creation types this account's plan includes (staff: all).
         $allowedTypes = [];
-        foreach (['type_php', 'type_static', 'type_nodejs', 'type_python', 'type_proxy'] as $t) {
+        foreach (['type_php', 'type_static', 'type_nodejs', 'type_python', 'type_proxy', 'type_java'] as $t) {
             $allowedTypes[$t] = $this->features->enabledFor($user, $t);
         }
         return [
@@ -142,6 +142,9 @@ final class SitesController extends Controller
         if ($appKind) {
             $this->provisionApp($request, $id, $input);
             return $this->createdAt($json, '/sites/' . $id . '/' . ($input['kind'] === 'python' ? 'python' : 'nodejs'), 'Website created. Set up your app below.');
+        }
+        if ((string) ($input['kind'] ?? '') === 'java') {
+            return $this->createdAt($json, '/sites/' . $id . '/java', 'Website created. Deploy your web archive below.');
         }
         if (!empty($input['after_apps']) && in_array((string) ($input['kind'] ?? ''), ['php', 'static'], true)) {
             return $this->createdAt($json, '/sites/' . $id . '/apps', 'Website created. Choose an application to install.');

@@ -654,6 +654,17 @@ such as `…/databases#new-database`, and again after a validation error).
   from its Malware scan page.
 
 
+### Java (Tomcat) websites
+
+*Add website → Java (Tomcat)* creates a website served by Apache Tomcat (install it first under *Server → Web server → Java*). The website is a
+reverse proxy to Tomcat's loopback connector; the *Application name in Tomcat* is the Tomcat context (the `.war` file's name without
+`.war`), and `ROOT` serves the application at the website's root. The name is not part of the address: visitors see `example.com/`, and the
+application's session cookies are mapped to `/`. Each name belongs to one website. On the website's **Java (Tomcat)** page put the `.war`
+in the website's folder (File manager or SFTP), enter its path and press *Deploy*: the agent copies it into Tomcat's applications folder
+(only from that website's own folder, symlinks resolved first) and Tomcat unpacks and starts it; deploying again replaces it. *Remove the
+application* deletes the archive and the folder Tomcat unpacked from it, never your own file. Customers need the feature *Create Java
+(Tomcat) sites*. Actions `tomcat.deploy`, `tomcat.undeploy`; audited as `java.deploy` and `java.undeploy`.
+
 ### Backend pool for a reverse-proxy website
 
 A reverse-proxy website normally passes visitors to one local application. Under **Backend pool** (menu of a proxy website only) you can list
