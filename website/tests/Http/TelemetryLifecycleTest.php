@@ -192,6 +192,28 @@ final class TelemetryLifecycleTest extends SiteTestCase
         self::assertSame(1, (int) $this->app->db->scalar("SELECT COUNT(*) FROM telemetry_security_log WHERE kind = 'register_global_limit'"));
     }
 
+    public function testTheAnswerSaysWhichLimitWasHitAndForHowLong(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->register(self::id(), '203.0.113.9');
+        }
+        $r = $this->register(self::id(), '203.0.113.9');
+        self::assertSame(429, $r->status);
+        $body = json_decode($r->body, true);
+        self::assertSame('register_per_address', $body['limit']);
+        self::assertSame(86400, $body['retry_after']);
+    }
+
+    public function testRepeatedRegistrationsOfOneInstallationDoNotUseUpTheBudgetForNewOnes(): void
+    {
+        $same = self::id();
+        for ($i = 0; $i < 5; $i++) {
+            // The same installation asking again and again (a lost answer, a retry loop) from different networks.
+            $this->register($same, '198.51.100.' . (1 + $i));
+        }
+        self::assertSame(1, (int) $this->app->cache->get('rl:tel:register:all'), 'only the first one was a new installation');
+    }
+
     public function testTooManyPendingRegistrationsStopNewOnes(): void
     {
         $db = $this->app->db;

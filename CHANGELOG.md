@@ -6,6 +6,25 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.27.0] — 2026-12-08
+
+### Added
+- **Root file manager** (Server → *Root file manager*, administrators only): every website's folder under one root. The first part of a path is the website's domain; the root lists the websites as folders. Everything below a website is handled by that website's own file manager (the same agent actions), so its ownership rules, protected folders (`public_html`, `logs`, …), trash and audit entries apply unchanged, and nothing outside the websites folder can be reached. A website's own folder cannot be deleted, renamed or replaced from here (that is done as a website), and a file cannot be moved or copied from one website to another (download and upload, or use each website's manager). The trash, file history and search-and-replace stay in the website's own manager. The ordinary file manager is unchanged. Panel only; no migration; audited as `files.*` against the website.
+
+## [2.26.0] — 2026-12-08
+
+### Added
+- **Backend pool for reverse-proxy websites** (website → *Backend pool*): list several local copies of the application and NimVor spreads the requests over them (round robin, least connections, or on Nginx by visitor), skips a copy that fails for a while and tries the next, and uses `backup` copies only when the others are down. Weights, failure count, skip time, kept-open connections and an optional health page are settable; *Check now* connects to each backend and shows which answer and how fast. Written as an Nginx `upstream` block or an Apache `mod_proxy_balancer` set, checked with `nginx -t` / `apache2 -t`, previous file kept on failure. Local addresses only. Apache has no 5xx failover and no visitor-sticky mode (the capability table says so). New agent action `sites.upstream_health`; migration 0101; audited as `website.upstream`. Needs agent 2.26.0.
+- **Java (Tomcat) websites** (*Add website* → *Java (Tomcat)*): a website whose application runs in Apache Tomcat. It is a reverse proxy to Tomcat's loopback connector; the *Application name in Tomcat* (the context; `ROOT` serves it at the website's root) is the path of the target, and NimVor rewrites the application's cookies so a session works at the website's root. Each name belongs to one website (applications share one Tomcat). The website's *Java (Tomcat)* page shows Tomcat's state and deploys a `.war` from the website's own folder: the agent action `tomcat.deploy` resolves the path (symlinks followed first), refuses anything outside that website's folder, copies the archive beside Tomcat's applications and renames it into place (replacing the running version); `tomcat.undeploy` removes only archives deployed this way. Tomcat's own pages (`manager`, `host-manager`, `docs`, `examples`) cannot be used as names. Off by default for customers (feature *Create Java (Tomcat) sites*); needs Tomcat installed and running. Audited as `java.deploy`, `java.undeploy`.
+
+### Fixed
+- A reverse-proxy target with a path (`http://127.0.0.1:8080/app`) now always gets the trailing slash Nginx needs (`/app` would have turned `/a` into `/appa`), and the application's path-scoped cookies are mapped to `/` on Nginx and Apache.
+
+## [2.25.0] — 2026-12-08
+
+### Fixed
+- **Telemetry stuck on "Registered: not yet" with "answered 429".** The central service's limits were rejecting registrations without saying which one, and its hourly budget for new installations (300) was also used up by installations that were merely asking again (a lost answer, a retry loop), so one noisy sender could keep every real installation out for the hour. The budget now counts new installations only. The 429 answer names the limit that was hit (`limit`) and how long to wait (`retry_after`), and the panel shows the reason and the time of the next try ("answered 429 (many new installations are registering at the moment); the next try is at 18:20 UTC") and waits as long as the service says (10 minutes to a day). `bin/site telemetry:limits [--ip=ADDR] [--clear]` on the website shows what the limits have counted and can reset them.
+
 ## [2.24.0] — 2026-12-08
 
 ### Added

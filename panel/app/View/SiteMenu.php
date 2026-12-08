@@ -53,6 +53,8 @@ final class SiteMenu
         ['python', 'Runtime', 'filetype-py', 'sites.python', P::WEBSITES_MANAGE],
         ['php', 'PHP settings', 'filetype-php', 'sites.php', P::WEBSITES_MANAGE],
         ['redirects', 'Redirects', 'signpost-split', 'sites.redirects', P::WEBSITES_MANAGE],
+        ['java', 'Java (Tomcat)', 'cup-hot', 'sites.java', P::WEBSITES_MANAGE],
+        ['upstream', 'Backend pool', 'diagram-3-fill', 'sites.upstream', P::WEBSITES_MANAGE],
         ['sitemap', 'Sitemap', 'diagram-2', 'sites.sitemap', P::WEBSITES_MANAGE],
         ['settings', 'Settings', 'sliders', 'sites.edit', P::WEBSITES_MANAGE],
         ['advanced', 'Advanced', 'tools', 'sites.advanced', P::WEBSITES_MANAGE],
@@ -71,6 +73,12 @@ final class SiteMenu
         $out = [];
         foreach (self::ITEMS as [$key, $label, $icon, $route, $perm]) {
             if (($key === 'nodejs' || $key === 'python') && $key !== $appType) {
+                continue;
+            }
+            if ($key === 'java' && !\NimVor\Services\WebsiteService::isJava($site)) {
+                continue;
+            }
+            if ($key === 'upstream' && (($site['kind'] ?? '') !== 'proxy' || \NimVor\Services\WebsiteService::isJava($site))) {
                 continue;
             }
             if ($key === 'php' && ($site['kind'] ?? '') !== 'php') {

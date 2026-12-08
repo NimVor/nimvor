@@ -114,6 +114,7 @@ final class Navigation
                 ['All servers', 'diagram-3', 'servers', P::SERVERS_MANAGE, '/servers', 'Other servers managed from here'],
                 ['Services', 'cpu', 'services', P::SERVICES_VIEW, '/services', 'Start, stop and restart services'],
                 ['IP addresses', 'ethernet', 'ips', P::SERVER_VIEW, '/ips', 'Addresses and their websites'],
+                ['Root file manager', 'folder2-open', 'admin.files', P::SERVER_MANAGE, '/admin/files', 'Every website\'s folder in one place, for administrators'],
                 ['Web terminal', 'terminal', 'terminal', P::SECURITY_MANAGE, '/terminal', 'A shell in the browser'],
                 ['Packages', 'box-seam', 'packages', P::PACKAGES_MANAGE, '/packages', 'Install and update server software'],
                 ['FFmpeg', 'film', 'ffmpeg', P::SERVER_VIEW, '/ffmpeg', 'Media conversion for websites'],

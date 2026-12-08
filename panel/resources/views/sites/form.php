@@ -30,12 +30,13 @@ $st = static fn (int $n): string => $site === null ? ' data-nim-step="' . $n . '
 $steps = [1 => 'Type', 2 => 'Domain', 3 => 'Settings', 4 => 'Review'];
 // The website types, with what each needs (cards whose feature is off for this account are not shown). Node.js and Python are hosted as a
 // reverse proxy to the app's local port.
-$allowedTypes ??= ['type_php' => true, 'type_static' => true, 'type_nodejs' => true, 'type_python' => true, 'type_proxy' => true];
+$allowedTypes ??= ['type_php' => true, 'type_static' => true, 'type_nodejs' => true, 'type_python' => true, 'type_proxy' => true, 'type_java' => true];
 $kindCards = array_values(array_filter([
     ['php', 'PHP application', 'filetype-php', 'type_php', 'WordPress, Laravel and other PHP apps, with PHP-FPM and a database.'],
     ['static', 'Static site', 'file-earmark-code', 'type_static', 'HTML, CSS and JavaScript files, served directly by Nginx.'],
     ['nodejs', 'Node.js', 'hexagon', 'type_nodejs', 'A Node.js app kept running as a service behind Nginx.'],
     ['python', 'Python', 'filetype-py', 'type_python', 'A Python app (Django, Flask, FastAPI) kept running as a service.'],
+    ['java', 'Java (Tomcat)', 'cup-hot', 'type_java', 'A Java web application (.war) run by Apache Tomcat behind the web server.'],
     ['proxy', 'Reverse proxy', 'hdd-network', 'type_proxy', 'Send a domain to an app already running on a local port or another server.'],
 ], static fn (array $c): bool => !empty($allowedTypes[$c[3]])));
 ?>
@@ -195,6 +196,11 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
                         <label class="form-label" for="f-proxy">Upstream address</label><?= $this->hint('Your app must listen on this local port (run it as a Worker).', 'Upstream address') ?>
                         <input class="form-control<?= $cls('proxy_pass') ?>" id="f-proxy" name="proxy_pass" value="<?= e($v('proxy_pass')) ?>" placeholder="http://127.0.0.1:3000">
                         <?= $err('proxy_pass') ?>
+                    </div>
+                    <div class="mb-3" data-nim-kind="java">
+                        <label class="form-label" for="f-jctx">Application name in Tomcat</label><?= $this->hint('The name of your web archive without .war (shop for shop.war). ROOT serves the application at the website\'s root. The name is not part of the website\'s address.', 'Application name') ?>
+                        <input class="form-control font-monospace<?= $cls('java_context') ?>" id="f-jctx" name="java_context" maxlength="63" value="<?= e($v('java_context', $site !== null ? \NimVor\Services\WebsiteService::javaContext($site) : 'ROOT')) ?>" placeholder="ROOT">
+                        <?= $err('java_context') ?>
                     </div>
                     <?php
                     $runtimes ??= [];

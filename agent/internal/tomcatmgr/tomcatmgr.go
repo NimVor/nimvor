@@ -251,6 +251,7 @@ func Register(r *actions.Registry, env *host.Env) {
 	for _, u := range configDirs {
 		env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, filepath.Join(u, "server.xml"))
 	}
+	registerDeploy(r, env)
 	r.Register(actions.Action{Name: "tomcat.status", Description: "Apache Tomcat (the Java runtime behind a reverse proxy): installed, running, its connector ports and whether any is reachable from outside the host.", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {
 		return Status(ctx, env), nil
 	}})

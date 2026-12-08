@@ -76,13 +76,14 @@ final class FeatureService
         'type_nodejs' => ['Create Node.js sites', [], [], 'Site types'],
         'type_python' => ['Create Python sites', [], [], 'Site types'],
         'type_proxy' => ['Create reverse-proxy sites', [], [], 'Site types'],
+        'type_java' => ['Create Java (Tomcat) sites', [], [], 'Site types'],
     ];
 
     /**
      * Features that are OFF unless a list opts in (the reverse of the default).
      * They stay off for existing lists and for plans with no feature list.
      */
-    public const DEFAULT_OFF = ['radio_create', 'auto_backups', 'type_nodejs', 'type_python', 'type_proxy'];
+    public const DEFAULT_OFF = ['radio_create', 'auto_backups', 'type_nodejs', 'type_python', 'type_proxy', 'type_java'];
 
     /** @var array<int, list<string>> disabled features per user (request cache) */
     private array $cache = [];

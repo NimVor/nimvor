@@ -131,6 +131,12 @@ final class WebsiteRepository
     }
 
     /** @param array<string, mixed> $data */
+    /** Websites that serve a Tomcat application: id and proxy_pass. @return list<array<string, mixed>> */
+    public function javaSites(int $serverId): array
+    {
+        return $this->db->fetchAll('SELECT id, proxy_pass, app_runtime FROM websites WHERE server_id = ? AND app_runtime = ?', [$serverId, \NimVor\Services\WebsiteService::JAVA_RUNTIME]);
+    }
+
     public function update(int $id, array $data): void
     {
         $data['updated_at'] = gmdate('c');
@@ -186,7 +192,7 @@ final class WebsiteRepository
      */
     private function hydrate(array $row): array
     {
-        foreach (['php_settings' => [], 'redirects' => [], 'web_policy' => [], 'nginx_settings' => []] as $k => $default) {
+        foreach (['php_settings' => [], 'redirects' => [], 'web_policy' => [], 'nginx_settings' => [], 'upstream' => []] as $k => $default) {
             $v = json_decode((string) ($row[$k] ?? ''), true);
             $row[$k] = is_array($v) ? $v : $default;
         }

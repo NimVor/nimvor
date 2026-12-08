@@ -653,6 +653,37 @@ such as `…/databases#new-database`, and again after a validation error).
   delete them in the File manager. Owners can also scan their website
   from its Malware scan page.
 
+
+### Root file manager
+
+*Server → Root file manager* (administrators) opens one file manager over the websites folder: the root lists every website as a folder and a path
+starts with the website's domain (`shop.test/public_html/index.php`). Each operation is run by the same code as that website's own file manager,
+so file ownership, the protected top-level folders, the trash and the audit trail are the website's. A website's folder itself cannot be
+deleted or renamed here, and nothing can be moved or copied between websites. Customers and resellers do not see it; they use the file manager
+of their own websites.
+
+### Java (Tomcat) websites
+
+*Add website → Java (Tomcat)* creates a website served by Apache Tomcat (install it first under *Server → Web server → Java*). The website is a
+reverse proxy to Tomcat's loopback connector; the *Application name in Tomcat* is the Tomcat context (the `.war` file's name without
+`.war`), and `ROOT` serves the application at the website's root. The name is not part of the address: visitors see `example.com/`, and the
+application's session cookies are mapped to `/`. Each name belongs to one website. On the website's **Java (Tomcat)** page put the `.war`
+in the website's folder (File manager or SFTP), enter its path and press *Deploy*: the agent copies it into Tomcat's applications folder
+(only from that website's own folder, symlinks resolved first) and Tomcat unpacks and starts it; deploying again replaces it. *Remove the
+application* deletes the archive and the folder Tomcat unpacked from it, never your own file. Customers need the feature *Create Java
+(Tomcat) sites*. Actions `tomcat.deploy`, `tomcat.undeploy`; audited as `java.deploy` and `java.undeploy`.
+
+### Backend pool for a reverse-proxy website
+
+A reverse-proxy website normally passes visitors to one local application. Under **Backend pool** (menu of a proxy website only) you can list
+several copies of it, one `127.0.0.1:PORT` per line (optional `weight=N` and `backup`). NimVor writes an Nginx `upstream` block (or an Apache
+`mod_proxy_balancer` set) and spreads requests by round robin, least connections or, on Nginx, by visitor address. A copy that fails the set
+number of times is skipped for the set time and a failed or timed-out request is retried on the next copy; a `backup` copy is used only when
+all others are down. **Check now** asks the server to connect to each port (and to request the optional health page) and shows which answer.
+Only local addresses are accepted. The config is tested (`nginx -t` / `apache2 -t`) before it is loaded and the previous file is kept on
+failure. Apache has no 5xx failover and no visitor-sticky mode; the capability table says so. A single backend is the website's ordinary
+target and needs no pool. Action `sites.upstream_health` (read-only); audited as `website.upstream`.
+
 ## Traffic protection (websites)
 
 A website's **Traffic protection** page limits how much one visitor can ask

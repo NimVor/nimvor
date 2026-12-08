@@ -2,11 +2,17 @@
 /** @var \NimVor\View\View $this */
 /** @var array<string, mixed> $site */
 /** @var int $retention days deleted files stay in the trash (0 = until emptied) */
-$id = (int) $site['id'];
+$id = (int) ($site['id'] ?? 0);
+// The administrator's root file manager shows every website's folder under one root (no single website; paths start with the domain).
+$rootMode = !empty($rootMode);
+$urls = $rootMode
+    ? ['api' => $this->url('admin.files.api'), 'upload' => $this->url('admin.files.upload'), 'download' => $this->url('admin.files.download'), 'edit' => $this->url('admin.files.edit')]
+    : ['api' => $this->url('sites.files.api', ['id' => $id]), 'upload' => $this->url('sites.files.upload', ['id' => $id]), 'download' => $this->url('sites.files.download', ['id' => $id]), 'edit' => $this->url('sites.files.edit', ['id' => $id])];
+$label = $rootMode ? 'All websites' : (string) $site['domain'];
 $btn = static fn (string $cmd, string $icon, string $label, string $extra = ''): string =>
     '<button type="button" class="btn btn-sm btn-light nim-fm-tool" data-fm-cmd="' . $cmd . '"' . $extra . '><i class="bi ' . $icon . '"></i><span>' . $label . '</span></button>';
 ?>
-<?php $this->start(); ?><a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('sites.show', ['id' => $id])) ?>"><i class="bi bi-arrow-left"></i> <?= e($site['domain']) ?></a><?php $this->end('back'); ?>
+<?php $this->start(); ?><a class="btn btn-sm btn-outline-secondary" href="<?= e($rootMode ? $this->url('dashboard') : $this->url('sites.show', ['id' => $id])) ?>"><i class="bi bi-arrow-left"></i> <?= e($label) ?></a><?php $this->end('back'); ?>
 <?php $this->start(); ?><i class="bi bi-folder2-open me-1"></i>File manager<?php $this->end('title'); ?>
 <?php $this->start(); ?>
 <div class="form-check form-switch mb-0 small">
@@ -16,11 +22,11 @@ $btn = static fn (string $cmd, string $icon, string $label, string $extra = ''):
 <?php $this->end('actions'); ?>
 
 <div class="nim-fm" id="nim-fm"
-     data-api="<?= e($this->url('sites.files.api', ['id' => $id])) ?>"
-     data-upload="<?= e($this->url('sites.files.upload', ['id' => $id])) ?>"
-     data-download="<?= e($this->url('sites.files.download', ['id' => $id])) ?>"
-     data-edit="<?= e($this->url('sites.files.edit', ['id' => $id])) ?>"
-     data-start="<?= e($start) ?>" data-site="<?= e($site['domain']) ?>">
+     data-api="<?= e($urls['api']) ?>"
+     data-upload="<?= e($urls['upload']) ?>"
+     data-download="<?= e($urls['download']) ?>"
+     data-edit="<?= e($urls['edit']) ?>"
+     data-start="<?= e($start) ?>" data-site="<?= e($label) ?>">
 
     <div class="nim-fm-toolbar" role="toolbar" aria-label="File actions">
         <?= $btn('newfile', 'bi-file-earmark-plus', 'File') ?>
@@ -48,7 +54,7 @@ $btn = static fn (string $cmd, string $icon, string $label, string $extra = ''):
     <div class="nim-fm-body">
         <aside class="nim-fm-tree" aria-label="Folders">
             <div class="nim-fm-tree-head">
-                <button type="button" class="btn btn-sm btn-link p-0" data-fm-cmd="home"><i class="bi bi-house"></i> <?= e($site['domain']) ?></button>
+                <button type="button" class="btn btn-sm btn-link p-0" data-fm-cmd="home"><i class="bi bi-house"></i> <?= e($label) ?></button>
                 <button type="button" class="btn btn-sm btn-link p-0 ms-auto" data-fm-cmd="collapse" title="Collapse all" aria-label="Collapse all"><i class="bi bi-arrows-collapse"></i></button>
             </div>
             <ul class="nim-fm-tree-list" role="tree" data-fm-tree></ul>

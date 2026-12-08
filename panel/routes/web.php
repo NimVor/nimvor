@@ -141,6 +141,12 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/redirects/delete', [\NimVor\Http\Controllers\RedirectsController::class, 'remove'], ['name' => 'sites.redirects.remove', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/sitemap', [\NimVor\Http\Controllers\SitemapController::class, 'show'], ['name' => 'sites.sitemap', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/sitemap', [\NimVor\Http\Controllers\SitemapController::class, 'save'], ['name' => 'sites.sitemap.save', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/java', [\NimVor\Http\Controllers\JavaSiteController::class, 'show'], ['name' => 'sites.java', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/java/deploy', [\NimVor\Http\Controllers\JavaSiteController::class, 'deploy'], ['name' => 'sites.java.deploy', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/java/undeploy', [\NimVor\Http\Controllers\JavaSiteController::class, 'undeploy'], ['name' => 'sites.java.undeploy', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/upstream', [\NimVor\Http\Controllers\UpstreamController::class, 'show'], ['name' => 'sites.upstream', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/upstream', [\NimVor\Http\Controllers\UpstreamController::class, 'save'], ['name' => 'sites.upstream.save', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/upstream/check', [\NimVor\Http\Controllers\UpstreamController::class, 'check'], ['name' => 'sites.upstream.check', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/sitemap/generate', [\NimVor\Http\Controllers\SitemapController::class, 'generate'], ['name' => 'sites.sitemap.generate', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/toggle', [SitesController::class, 'toggle'], ['name' => 'sites.toggle', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/restart-php', [SitesController::class, 'restartPhp'], ['name' => 'sites.restart_php', 'permission' => P::WEBSITES_MANAGE]);
@@ -159,6 +165,11 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/ssl/disable', [SslController::class, 'disable'], ['name' => 'sites.ssl.disable', 'permission' => P::SSL_MANAGE]);
     $r->post('/sites/{id}/ssl/options', [SslController::class, 'options'], ['name' => 'sites.ssl.options', 'permission' => P::SSL_MANAGE]);
     $r->post('/sites/{id}/security-headers', [SslController::class, 'securityHeaders'], ['name' => 'sites.security_headers', 'permission' => P::SSL_MANAGE]);
+    $r->get('/admin/files', [\NimVor\Http\Controllers\RootFilesController::class, 'show'], ['name' => 'admin.files', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/admin/files/api', [\NimVor\Http\Controllers\RootFilesController::class, 'api'], ['name' => 'admin.files.api', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/admin/files/upload', [\NimVor\Http\Controllers\RootFilesController::class, 'upload'], ['name' => 'admin.files.upload', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/admin/files/download', [\NimVor\Http\Controllers\RootFilesController::class, 'download'], ['name' => 'admin.files.download', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/admin/files/edit', [\NimVor\Http\Controllers\RootFilesController::class, 'edit'], ['name' => 'admin.files.edit', 'permission' => P::SERVER_MANAGE]);
     $r->get('/sites/{id}/files', [FilesController::class, 'show'], ['name' => 'sites.files', 'permission' => P::FILES_MANAGE]);
     $r->get('/sites/{id}/files/edit', [FilesController::class, 'edit'], ['name' => 'sites.files.edit', 'permission' => P::FILES_MANAGE]);
     $r->get('/sites/{id}/files/php-info', [FilesController::class, 'phpInfo'], ['name' => 'sites.files.phpinfo', 'permission' => P::FILES_MANAGE]);

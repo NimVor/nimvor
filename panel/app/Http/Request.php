@@ -197,6 +197,14 @@ final class Request
         return in_array($this->method, ['GET', 'HEAD', 'OPTIONS'], true);
     }
 
+    /** The same request with another query string and body (the attributes set by middleware are kept). @param array<string, mixed> $query @param array<string, mixed> $body */
+    public function with(array $query, array $body): self
+    {
+        $clone = new self($this->method, $this->path, $query, $body, $this->server, $this->headers, $this->rawBody);
+        $clone->attributes = $this->attributes;
+        return $clone;
+    }
+
     public function withAttribute(string $key, mixed $value): self
     {
         $clone = clone $this;

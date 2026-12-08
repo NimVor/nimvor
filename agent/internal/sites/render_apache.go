@@ -42,6 +42,7 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n# Website: %s (translated from its Nginx configuration)\n\n", header, s.Domain)
 
+	apacheUpstream(&b, s, mods, find)
 	httpPort, httpsPort := orDefault(l.ApacheHTTPPort, "80"), orDefault(l.ApacheHTTPSPort, "443")
 	listen := func(port string) string {
 		addr := "*"
@@ -203,7 +204,16 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		// by Apache's proxy, appended to whatever the visitor sent, as on Nginx).
 		fmt.Fprintf(b, "    ProxyPreserveHost On\n    RequestHeader set X-Forwarded-Proto \"expr=%%{REQUEST_SCHEME}\"\n    RequestHeader set X-Real-IP \"expr=%%{REMOTE_ADDR}\"\n")
 		fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond %%{HTTP:Upgrade} =websocket [NC]\n    RewriteRule ^/?(.*) %s/$1 [P,L]\n", strings.Replace(target, "http://", "ws://", 1))
-		fmt.Fprintf(b, "    ProxyPass / %s/\n    ProxyPassReverse / %s/\n", target, target)
+		if upstreamOn(s) {
+			pool := upstreamName(s.Domain)
+			// The balancer's members are the pool; replies are rewritten as for the first one.
+			fmt.Fprintf(b, "    ProxyPass / balancer://%s%s/\n    ProxyPassReverse / %s/\n", pool, strings.TrimRight(proxyPathOf(s.ProxyPass), "/"), target)
+		} else {
+			fmt.Fprintf(b, "    ProxyPass / %s/\n    ProxyPassReverse / %s/\n", target, target)
+		}
+		if p := strings.TrimRight(proxyPathOf(s.ProxyPass), "/"); p != "" {
+			fmt.Fprintf(b, "    ProxyPassReverseCookiePath %s /\n", p)
+		}
 		proxyRead := 300
 		if s.Nginx != nil && s.Nginx.ReadTimeoutSeconds > 0 {
 			proxyRead = s.Nginx.ReadTimeoutSeconds
