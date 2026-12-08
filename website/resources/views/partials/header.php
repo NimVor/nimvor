@@ -1,5 +1,17 @@
 <?php /** @var \NimVorSite\Core\View $v */ ?>
-<div class="announce" role="region" aria-label="About NimVor"><span class="tag">FREE</span>NimVor is free and open source under the MIT licence.<a href="https://github.com/NimVor/nimvor" rel="noopener">Read the code &rarr;</a></div>
+<div class="announce" role="region" aria-label="News and links">
+    <div class="container announce-bar">
+        <div class="announce-news">
+            <?php if (!empty($news)): ?><span class="tag">NEWS</span><a href="/resources/blog/<?= e(rawurlencode($news['slug'])) ?>"><?= e($news['title']) ?></a><time class="announce-date" datetime="<?= e($news['date']) ?>"><?= e($news['date']) ?></time>
+            <?php else: ?><span class="tag">FREE</span>NimVor is free and open source under the MIT licence.<a href="https://github.com/NimVor/nimvor" rel="noopener">Read the code &rarr;</a><?php endif; ?>
+        </div>
+        <div class="announce-links">
+            <a href="https://github.com/NimVor/nimvor" rel="noopener"><?= $v->icon('git', 15) ?><span>GitHub</span></a>
+            <span class="announce-family">A <strong>WhaSys</strong> family project</span>
+            <a class="announce-sponsor" href="/resources/sponsors"><?= $v->icon('heart', 15) ?><span>Sponsor</span></a>
+        </div>
+    </div>
+</div>
 <header class="site-header">
     <div class="container bar">
         <a class="brand" href="/" aria-label="NimVor home"><img src="<?= e($v->asset('img/logo-light.png')) ?>" width="44" height="44" alt="">NimVor</a>

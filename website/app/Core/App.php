@@ -335,6 +335,27 @@ final class App
         $r->add('POST', '/admin/sponsors/{id}/delete', [$m, 'sponsorDelete'], 'admin');
     }
 
+    /**
+     * The newest published blog post, for the news bar at the top of every page (kept for five minutes; never breaks a page).
+     *
+     * @return array{title: string, slug: string, date: string}|null
+     */
+    private function latestNews(): ?array
+    {
+        try {
+            $hit = $this->cache->get('site:latest-news');
+            if (is_array($hit)) {
+                return $hit['none'] ?? false ? null : $hit;
+            }
+            $rows = $this->posts->published(1);
+            $news = $rows === [] ? null : ['title' => (string) $rows[0]['title'], 'slug' => (string) $rows[0]['slug'], 'date' => substr((string) $rows[0]['published_at'], 0, 10)];
+            $this->cache->set('site:latest-news', $news ?? ['none' => true], 300);
+            return $news;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
     public function handle(Request $req): Response
     {
         $session = new Session($this->cache, (int) $this->config['session_ttl']);
@@ -346,6 +367,7 @@ final class App
         $ctx = new Ctx($this, $req, $session, $auth, $view);
         $view->share('v', $view);
         $view->share('captcha', $this->captcha);
+        $view->share('news', $this->latestNews());
 
         $route = null;
         try {
