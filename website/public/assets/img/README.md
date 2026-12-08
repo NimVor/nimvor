@@ -16,3 +16,7 @@ here until their authors' credits are recorded.
 
 To add or change one: render a 192 × 192 PNG named after the entry's slug and put it in the matching folder. A missing file falls back
 to the site's generic icon, so nothing breaks while it is being made. `tests/Http/CatalogIconsTest.php` lists the entries that have none.
+
+The own-glyph and own-initials tiles of services that have no project mark (the mail and DNS programs, the certificate authorities, the security
+features and others) are drawn by `scripts/make-catalog-icons.php` from the repository root; it draws only the tiles that do not exist yet
+(`--force` draws all of them again). The ModSecurity, Anti-intrusion and Roundcube service tiles are copies of the add-ons' tiles.
