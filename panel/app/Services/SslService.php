@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NimVor\Services;
 
 use NimVor\Agent\AgentClient;
+use NimVor\Repositories\WebsiteRepository;
 use NimVor\Agent\AgentException;
 use NimVor\Support\UserFacingException;
 
@@ -17,12 +18,89 @@ use NimVor\Support\UserFacingException;
  */
 final class SslService
 {
+    /** The DNS a wildcard certificate can be proved with: label, and what it needs. */
+    public const WILDCARD_DNS = [
+        'local' => ['This server\'s DNS', 'The domain\'s zone is served by NimVor\'s DNS server here and its name servers point to this server.'],
+        'cloudflare' => ['Cloudflare', 'The domain is in the Cloudflare account whose API token is connected on the Cloudflare page.'],
+    ];
+
     public function __construct(
         private readonly AgentClient $agent,
         private readonly WebsiteService $sites,
         private readonly AuditLogger $audit,
         private readonly SettingsService $settings,
+        private readonly WebsiteRepository $repo,
+        private readonly CloudflareService $cloudflare,
+        private readonly CloudflareSiteService $siteCloudflare,
+        private readonly DnsService $dns,
     ) {
+    }
+
+    /**
+     * What a wildcard certificate can use for this website, and whether it has one.
+     *
+     * @param array<string, mixed> $site
+     * @return array{local: bool, cloudflare: bool, active: bool}
+     */
+    public function wildcardOptions(array $site, ?array $cert): array
+    {
+        $names = array_map('strtolower', (array) ($cert['dns_names'] ?? []));
+        return [
+            'local' => $this->dns->zoneForName((string) $site['domain']) !== null,
+            // The website's own Cloudflare token, or the server's (an administrator's).
+            'cloudflare' => $this->siteCloudflare->connection($site) !== null || $this->cloudflare->connected(),
+            'active' => in_array('*.' . strtolower((string) $site['domain']), $names, true),
+        ];
+    }
+
+    /**
+     * Issues example.com and *.example.com with a DNS challenge, replaces the website's certificate with it, and lets the website's
+     * subdomains use it too. certbot renews it with the same DNS, with nobody present.
+     *
+     * @param array<string, mixed> $site
+     * @return int the number of subdomain websites switched to the wildcard certificate
+     */
+    public function issueWildcard(array $site, string $dns, string $email, bool $staging): int
+    {
+        if (!isset(self::WILDCARD_DNS[$dns])) {
+            throw new UserFacingException('Choose where the domain\'s DNS is.');
+        }
+        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            throw new UserFacingException('Enter a valid email address for expiry notices, or leave it empty.');
+        }
+        $domain = (string) $site['domain'];
+        try {
+            if ($dns === 'cloudflare') {
+                // The website's own token first (a customer's), else the server's.
+                $token = $this->siteCloudflare->connection($site) !== null ? $this->siteCloudflare->credential($site) : ($this->cloudflare->connected() ? $this->cloudflare->credential() : '');
+                if ($token === '') {
+                    throw new UserFacingException('Cloudflare is not connected.', 'Add an API token on the website\'s Cloudflare page first (it needs permission to edit DNS for this domain).');
+                }
+                // The token is stored on the server (readable by root only), so renewals do not need the panel.
+                $this->agent->call('ssl.dns_credentials', ['provider' => 'cloudflare', 'token' => $token, 'domain' => $domain]);
+            }
+            $res = (array) $this->agent->call('ssl.wildcard_issue', ['cert_name' => $domain, 'dns' => $dns, 'email' => $email, 'staging' => $staging, 'provider' => $this->provider()], 520);
+        } catch (AgentException $e) {
+            $this->audit->record('ssl.wildcard', 'website', (string) $site['id'], AuditLogger::FAILURE, ['domain' => $domain, 'dns' => $dns, 'error' => $e->getMessage()]);
+            throw $e;
+        }
+        $cert = ['https' => true, 'force_https' => true, 'ssl_mode' => 'letsencrypt', 'cert_file' => (string) $res['cert_file'], 'key_file' => (string) $res['key_file']];
+        $this->sites->patch($site, $cert, 'ssl.enable');
+        // Subdomain websites use the wildcard certificate too, unless they carry an uploaded one of their own.
+        $switched = 0;
+        foreach ($this->repo->children((int) $site['server_id'], (int) $site['id']) as $child) {
+            if (!str_ends_with((string) $child['domain'], '.' . $domain) || $child['ssl_mode'] === 'custom') {
+                continue;
+            }
+            try {
+                $this->sites->patch($child, $cert, 'ssl.enable');
+                $switched++;
+            } catch (\Throwable) {
+                // One subdomain that cannot be switched does not undo the certificate; it keeps what it had.
+            }
+        }
+        $this->audit->record('ssl.wildcard', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['domain' => $domain, 'dns' => $dns, 'staging' => $staging, 'subdomains' => $switched]);
+        return $switched;
     }
 
     /** The configured ACME certificate authority (letsencrypt by default). */
@@ -39,6 +117,9 @@ final class SslService
         }
         if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new UserFacingException('Enter a valid email address for expiry notices, or leave it empty.');
+        }
+        if ($this->wildcardOptions($site, $this->certificate($site))['active']) {
+            throw new UserFacingException('This website has a wildcard certificate.', 'Issuing a normal certificate would drop the wildcard names. Use Renew now, or issue the wildcard certificate again.');
         }
         $names = array_merge([$site['domain']], $includeAliases ? $site['aliases'] : []);
         try {

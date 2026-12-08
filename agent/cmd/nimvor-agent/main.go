@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/NimVor/nimvor/agent/internal/acmedns"
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/config"
@@ -51,7 +52,7 @@ import (
 const shutdownGrace = 5 * time.Minute
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "2.22.0"
+var version = "2.23.0"
 
 func main() {
 	// Commands run as a website account see this binary as their sendmail
@@ -66,6 +67,9 @@ func main() {
 	}
 	// Outgoing mail limit policy service: its own systemd unit
 	// (DynamicUser, no capabilities); it never reads the agent's config.
+	if len(os.Args) > 1 && os.Args[1] == "acme-dns-hook" {
+		os.Exit(acmedns.HookMain(os.Args[2:]))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "mailrate-policy" {
 		os.Exit(mailrate.Main(os.Args[2:]))
 	}

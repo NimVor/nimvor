@@ -80,6 +80,15 @@ final class CloudflareService
         return $row === null ? '' : $this->crypto->decrypt((string) $row['token_enc']);
     }
 
+    /**
+     * The stored API token, for handing to this server's agent so that DNS certificate challenges (wildcard certificates) can renew
+     * without the panel. It is never shown or returned to a browser.
+     */
+    public function credential(): string
+    {
+        return $this->token();
+    }
+
     /** @return array<string, mixed>|null the stored account (without the token) */
     public function account(): ?array
     {

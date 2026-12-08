@@ -46,6 +46,7 @@ final class SslController extends Controller
             'renewal' => $this->ssl->renewalStatus(),
             'warnDays' => $this->settings->int('ssl_warning_days'),
             'defaultEmail' => (string) ($this->user($request)['email'] ?? ''),
+            'wildcard' => $this->ssl->wildcardOptions($site, $this->ssl->certificate($site)),
         ]);
     }
 
@@ -72,6 +73,15 @@ final class SslController extends Controller
             $email = (string) ($this->user($request)['email'] ?? '');
             $this->ssl->issue($site, filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : '', $request->input('include_aliases', '1') === '1', $request->input('staging') === '1');
             return 'Certificate issued. The website now uses HTTPS and HTTP requests are redirected.';
+        });
+    }
+
+    public function wildcard(Request $request, string $id): Response
+    {
+        return $this->act($request, $id, function (array $site) use ($request): string {
+            $email = (string) ($this->user($request)['email'] ?? '');
+            $n = $this->ssl->issueWildcard($site, (string) $request->input('dns', ''), filter_var($email, FILTER_VALIDATE_EMAIL) !== false ? $email : '', $request->input('staging') === '1');
+            return 'Wildcard certificate issued for ' . $site['domain'] . ' and *.' . $site['domain'] . '.' . ($n > 0 ? ' ' . $n . ' subdomain website(s) now use it.' : '') . ' It renews on its own.';
         });
     }
 

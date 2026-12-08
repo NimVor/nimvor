@@ -181,63 +181,14 @@ func Register(r *actions.Registry, env *host.Env) {
 		if !configured(env, p) {
 			return nil, actions.Conflict("Set up the DNS server first (Server → DNS).")
 		}
-		file := p.zoneFile(z.Name)
 		var old uint32
-		if b, err := env.Root.ReadFile(file); err == nil {
+		if b, err := env.Root.ReadFile(p.zoneFile(z.Name)); err == nil {
 			old = FileSerial(string(b))
 		}
 		serial := NextSerial(old, env.Now())
 		content := z.Render(serial)
 		content = strings.Replace(content, "\n$ORIGIN", "\n; secondaries "+strings.Join(z.Secondaries, ",")+"\n$ORIGIN", 1)
-		zones := listZones(env, p)
-		found := false
-		for i := range zones {
-			if zones[i].Name == z.Name {
-				zones[i].Secondaries = z.Secondaries
-				found = true
-			}
-		}
-		if !found {
-			zones = append(zones, zoneInfo{Name: z.Name, Secondaries: z.Secondaries})
-			sort.Slice(zones, func(i, j int) bool { return zones[i].Name < zones[j].Name })
-		}
-		signed := signedZones(env, p)
-		oldList, _ := env.Root.ReadFile(p.list)
-		newList := d.renderList(env, p, zones, signed)
-		listChanged := string(oldList) != newList
-		owner := zoneOwner(env, d)
-		set := env.Changes("dns-zone")
-		set.Write(file, []byte(content), 0o640, owner)
-		set.Write(p.list, []byte(newList), 0o640, owner)
-		applied, err := set.Commit(func() error {
-			if err := d.checkZone(ctx, env, p, z.Name, file); err != nil {
-				return err
-			}
-			return d.checkConf(ctx, env, p)
-		})
-		if err != nil {
-			return nil, host.FailWithValidation("The zone was not saved", err)
-		}
-		if !d.running(ctx, env) {
-			return map[string]any{"zone": z.Name, "serial": serial, "loaded": false, "warning": d.label() + " is not running; the zone is loaded when it starts."}, nil
-		}
-		undo := func() {
-			applied.Rollback()
-			d.activate(ctx, env, z.Name, found, true)
-		}
-		if err := d.activate(ctx, env, z.Name, found, listChanged); err != nil {
-			undo()
-			return nil, actions.Failed(d.label()+" did not load the zone; the previous version was restored.", err.Error())
-		}
-		if err := d.afterApply(ctx, env, p, z.Name, z.Secondaries); err != nil {
-			undo()
-			return nil, actions.Failed(d.label()+" did not accept the zone's secondaries; the previous version was restored.", err.Error())
-		}
-		if err := verify(ctx, env, d.label(), z.Name, serial, signed[z.Name]); err != nil {
-			undo()
-			return nil, actions.Failed(d.label()+" did not serve the new zone; the previous version was restored.", err.Error())
-		}
-		return map[string]any{"zone": z.Name, "serial": serial, "loaded": true}, nil
+		return applyContent(ctx, env, z.Name, z.Secondaries, content, serial)
 	}})
 
 	r.Register(actions.Action{Name: "dns.zone_delete", Mutating: true, Description: "Stop serving a zone and remove its file (confirm = zone name).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {

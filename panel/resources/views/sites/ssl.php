@@ -74,6 +74,34 @@ if ($site['https'] && $cert !== null) {
                 </form>
             </div>
         </div>
+        <div class="card mb-3" id="wildcard">
+            <div class="card-header"><i class="bi bi-asterisk me-1"></i>Wildcard certificate (<code>*.<?= e($site['domain']) ?></code>)</div>
+            <div class="card-body">
+                <?php if ($wildcard['active']): ?>
+                    <p class="small mb-2"><span class="nim-state is-ok">Active</span> This website has a certificate for <code><?= e($site['domain']) ?></code> and <code>*.<?= e($site['domain']) ?></code>. It renews on its own, with the same DNS.</p>
+                <?php endif; ?>
+                <p class="small text-body-secondary mb-2">One certificate for the domain and every subdomain (<code>shop.<?= e($site['domain']) ?></code>, <code>blog.<?= e($site['domain']) ?></code>, …), including subdomains you add later. Let's Encrypt only issues it after a <strong>DNS record</strong> proves you control the domain, so NimVor adds that record for you and removes it afterwards.</p>
+                <?php if (!$wildcard['local'] && !$wildcard['cloudflare']): ?>
+                    <div class="alert alert-warning small mb-0"><i class="bi bi-exclamation-triangle me-1"></i>NimVor needs to reach the domain's DNS. Either add the zone for <strong><?= e($site['domain']) ?></strong> on the DNS page (and point the domain's name servers to this server), or connect Cloudflare on the Cloudflare page.</div>
+                <?php else: ?>
+                <form method="post" action="<?= e($this->url('sites.ssl.wildcard', ['id' => $id])) ?>" data-nim-busy>
+                    <?= $this->csrfField() ?>
+                    <fieldset class="mb-2">
+                        <legend class="form-label fs-6">Where is the domain's DNS?</legend>
+                        <?php $first = true; foreach (\NimVor\Services\SslService::WILDCARD_DNS as $k => [$label, $help]): $ok = !empty($wildcard[$k]); ?>
+                            <div class="form-check mb-1">
+                                <input class="form-check-input" type="radio" name="dns" id="wc-<?= e($k) ?>" value="<?= e($k) ?>"<?= $ok ? '' : ' disabled' ?><?= $ok && $first ? ' checked' : '' ?> required>
+                                <label class="form-check-label<?= $ok ? '' : ' text-body-secondary' ?>" for="wc-<?= e($k) ?>"><strong><?= e($label) ?></strong><?= $ok ? '' : ' (not available)' ?><span class="d-block small text-body-secondary"><?= e($help) ?></span></label>
+                            </div>
+                        <?php if ($ok) { $first = false; } endforeach; ?>
+                    </fieldset>
+                    <div class="form-check small mb-3"><input class="form-check-input" type="checkbox" name="staging" value="1" id="wc-st"><label class="form-check-label" for="wc-st">Use the staging environment (test, untrusted certificate)</label></div>
+                    <button class="btn btn-sm btn-primary" type="submit"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span><?= $wildcard['active'] ? 'Issue it again' : 'Issue wildcard certificate' ?></button>
+                    <span class="small text-body-secondary ms-2">Takes up to a minute or two.</span>
+                </form>
+                <?php endif; ?>
+            </div>
+        </div>
         <?php if ($site['https']): ?>
             <div class="card mb-3" id="https-options">
                 <div class="card-header"><i class="bi bi-sliders me-1"></i>HTTPS options</div>

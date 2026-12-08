@@ -381,6 +381,26 @@ process limits and security profile, and the website's own `php.ini` directives.
 **Settings** keeps domains, application type, the document root and request
 limits.
 
+**Wildcard certificates** (website → *SSL*, from 2.23.0). A certificate for
+`example.com` and `*.example.com` is issued with the DNS-01 challenge: certbot runs
+`certbot certonly --manual --preferred-challenges dns` with an auth and a cleanup hook,
+`<state>/acme-dns-hook.sh auth|cleanup`, which runs `nimvor-agent acme-dns-hook`. The hook
+does nothing itself: it reads `CERTBOT_DOMAIN` and `CERTBOT_VALIDATION`, and asks the
+running agent (`ssl.dns_challenge`, over its socket with its own token) to add or remove
+the TXT record at `_acme-challenge.<domain>`. The action only works for a domain whose
+wildcard certificate was set up here (`<state>/acme-dns.json` maps the domain to its DNS),
+so it cannot be used to write records for any other name. Two providers:
+*This server's DNS* edits the zone file NimVor renders (a TXT line added to the file's text
+and the serial raised, then checked with the nameserver's own checker, loaded and verified, as
+for any zone change; the panel's records are untouched and its next push leaves the finished
+challenge out); *Cloudflare* uses the website's own API token (or the server's), which the
+panel sends to the agent with `ssl.dns_credentials` and the agent keeps per domain in
+`<state>/acme-dns-<domain>.cloudflare.token` (mode 0600, never returned). The certificate is
+stored under the domain's own name, so it replaces that website's certificate and certbot's
+timer renews it through the same hooks. The website's subdomain websites are switched to it
+unless they carry an uploaded certificate. The hook needs the agent running with write
+actions on, as the panel does. Audited as `ssl.wildcard`.
+
 **.htaccess on Apache** (website → *Advanced*, from 2.21.0). Off by default
 (*Ignored*): Nginx never reads `.htaccess`, and NimVor keeps both engines
 behaving alike. *Common directives* writes `AllowOverride FileInfo Indexes

@@ -85,6 +85,17 @@ Open **SSL/TLS**. It has six tabs.
 
 Open **Websites → (site) → SSL / HTTPS**. There you can **Install free certificate** (Let's Encrypt, optionally including aliases, or the staging environment for tests), upload your own (**Certificate (PEM)**, **Private key (PEM)**, **Intermediate chain**, then **Validate and install**), and set **HTTPS options**: **Redirect HTTP to HTTPS**, **HSTS** (browsers refuse plain HTTP for one year, so turn it on only when HTTPS works) and recommended security headers. **Disable HTTPS** is in the Danger zone.
 
+### Wildcard certificates
+
+One certificate for the domain and every subdomain (`*.example.com`), including subdomains you add later. Open the website's **SSL** page and use **Wildcard certificate**. Let's Encrypt issues a wildcard only after a **DNS record** proves you control the domain, so NimVor adds that record (`_acme-challenge`) and removes it afterwards. Choose where the domain's DNS is:
+
+- **This server's DNS**: the domain's zone is served by NimVor's DNS server here and the domain's name servers point to this server.
+- **Cloudflare**: the domain is in the Cloudflare account whose API token you connected on the website's **Cloudflare** page. The token needs permission to edit DNS for the zone.
+
+When it is done, the website uses the certificate and so do its subdomain websites (a subdomain with an uploaded certificate of its own keeps it). It renews on its own with the same DNS, with nobody present. For a Cloudflare domain the token is kept on the server, readable by root only, so renewals do not need the panel.
+
+If the website already has a wildcard certificate, the normal *Issue certificate* button refuses, because it would drop the wildcard names; use **Renew now** or issue the wildcard again.
+
 ### AutoSSL
 
 AutoSSL issues a Let's Encrypt certificate for a new website once its domain points to this server, and replaces expired or invalid ones. Two switches live in **Settings**: **Automatic SSL for new websites** and **Replace expired or invalid certificates**. The AutoSSL tab shows the next check (every 5 minutes for new websites, certificates to replace are looked for every 6 hours), a queue with the reason and number of attempts, and the log with results issued, failed, skipped or queued. **Run AutoSSL for all websites** checks everything now. Renewal itself is done by certbot, 30 days before expiry, and the tab shows its log from `/var/log/letsencrypt`; if the timer is missing, **Turn on renewal** appears.

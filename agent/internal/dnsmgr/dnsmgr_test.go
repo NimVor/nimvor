@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -274,5 +276,66 @@ func TestOpenListen(t *testing.T) {
 	}
 	if localOnly(got) || localOnly("options {\n\tlisten-on port 53 { 192.0.2.1; };\n};\n") {
 		t.Fatal("custom addresses are left alone")
+	}
+}
+
+func TestChallengeTXTIsAddedAndRemovedWithoutTouchingTheZone(t *testing.T) {
+	f := setup(t)
+	if _, err := f.call(t, "dns.configure", map[string]any{"confirm_edit_package_config": true}); err != nil {
+		t.Fatal(err)
+	}
+	z := zone()
+	z.Secondaries = []string{"198.51.100.2"}
+	f.served = 2026090101
+	if _, err := f.call(t, "dns.zone_apply", z); err != nil {
+		t.Fatal(err)
+	}
+	before := f.h.Read("etc/bind/nimvor/db.example.com")
+	ctx := context.Background()
+
+	f.served = 2026090102 // each change raises the serial; the fake nameserver serves whatever it is told
+	if err := ChallengeTXT(ctx, f.h.Env, "example.com", "abc-DEF_123", true); code(err) != "" {
+		t.Fatalf("add: %v", err)
+	}
+	f.served = 2026090103
+	if err := ChallengeTXT(ctx, f.h.Env, "example.com", "second-value-XYZ", true); err != nil {
+		t.Fatalf("second value: %v", err)
+	}
+	got := f.h.Read("etc/bind/nimvor/db.example.com")
+	for _, want := range []string{"_acme-challenge\t60\tIN\tTXT\t\"abc-DEF_123\"", "_acme-challenge\t60\tIN\tTXT\t\"second-value-XYZ\"", "; secondaries 198.51.100.2", "www\t\tIN\tCNAME\texample.com."} {
+		if !strings.Contains(got, want) {
+			t.Errorf("zone lacks %q:\n%s", want, got)
+		}
+	}
+	if FileSerial(got) <= FileSerial(before) || !strings.Contains(got, fmt.Sprintf("%d ; serial", FileSerial(got))) {
+		t.Errorf("serial not raised in both places:\n%s", got)
+	}
+	// Adding the same value again changes nothing.
+	if err := ChallengeTXT(ctx, f.h.Env, "example.com", "abc-DEF_123", true); err != nil || f.h.Read("etc/bind/nimvor/db.example.com") != got {
+		t.Errorf("adding twice: %v", err)
+	}
+	// Removing both leaves the zone as it was apart from the serial.
+	f.served = 2026090104
+	if err := ChallengeTXT(ctx, f.h.Env, "example.com", "abc-DEF_123", false); err != nil {
+		t.Fatal(err)
+	}
+	f.served = 2026090105
+	if err := ChallengeTXT(ctx, f.h.Env, "example.com", "second-value-XYZ", false); err != nil {
+		t.Fatal(err)
+	}
+	after := f.h.Read("etc/bind/nimvor/db.example.com")
+	strip := regexp.MustCompile(`\d{10}`)
+	if strip.ReplaceAllString(after, "N") != strip.ReplaceAllString(before, "N") {
+		t.Errorf("the zone changed beyond its serial:\n--- before\n%s\n--- after\n%s", before, after)
+	}
+	// A zone NimVor does not serve, and a value that is not a challenge.
+	if err := ChallengeTXT(ctx, f.h.Env, "other.org", "abc", true); code(err) != "conflict" {
+		t.Errorf("an unserved domain: %v", err)
+	}
+	if err := ChallengeTXT(ctx, f.h.Env, "example.com", `a"b`, true); code(err) == "" {
+		t.Error("a quote in the value was accepted")
+	}
+	if zone, rel, ok := ZoneFor(f.h.Env, "a.b.example.com"); !ok || zone != "example.com" || rel != "a.b" {
+		t.Errorf("ZoneFor = %q %q %v", zone, rel, ok)
 	}
 }
