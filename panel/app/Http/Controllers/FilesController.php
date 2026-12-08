@@ -33,6 +33,9 @@ final class FilesController extends Controller
         'grep' => ['files.grep', false], 'replace' => ['files.replace', true], 'lint' => ['files.lint', false],
     ];
 
+    /** The most paths the agent accepts in one call. */
+    private const AGENT_BATCH = 500;
+
     /** Parameters each operation may pass through to the agent. */
     private const FIELDS = ['path', 'content', 'expected_mtime', 'from', 'to', 'paths', 'mode', 'query', 'dest', 'overwrite', 'permanent', 'ids',
         'id', 'regex', 'case', 'word', 'include', 'exclude', 'replacement', 'selected', 'apply'];
@@ -119,7 +122,17 @@ final class FilesController extends Controller
             $mutating = false;
         }
         try {
-            $data = $this->agent->call($action, $params);
+            if ($op === 'delete' && isset($params['paths']) && is_array($params['paths']) && count($params['paths']) > self::AGENT_BATCH) {
+                // The agent takes at most 500 paths per call, so a large selection is deleted in batches and the counts added up.
+                $data = ['deleted' => 0, 'trashed' => empty($params['permanent'])];
+                foreach (array_chunk(array_values($params['paths']), self::AGENT_BATCH) as $batch) {
+                    $part = (array) $this->agent->call($action, ['paths' => $batch] + $params);
+                    $data['deleted'] += (int) ($part['deleted'] ?? 0);
+                    $data['trashed'] = $data['trashed'] && !empty($part['trashed']);
+                }
+            } else {
+                $data = $this->agent->call($action, $params);
+            }
         } catch (AgentException $e) {
             return Response::json(['success' => false, 'error' => $e->toArray()], $e->status() >= 400 && $e->status() < 600 ? $e->status() : 502);
         }

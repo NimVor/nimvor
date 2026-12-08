@@ -113,6 +113,7 @@ final class App
         $this->github = new GitHub($http ?? new CurlHttp(), $ghConfig);
         $this->catalog = new \NimVorSite\Services\Catalog($root . '');
         $this->guides = new \NimVorSite\Services\Guides($this->catalog, $cache, $root . '/content/guides');
+        $db->healWith($root . '/database/migrations');
         $this->qaFeedback = new \NimVorSite\Repositories\QaFeedback($db, $root . '/database/migrations');
         $this->qa = new \NimVorSite\Services\Qa($cache, $root . '/content/qa');
         $this->docsService = new DocsService($this->docs, $this->state, $this->github, $ghConfig['branch']);

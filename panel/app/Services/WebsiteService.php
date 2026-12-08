@@ -375,6 +375,33 @@ final class WebsiteService
         $this->patch($site, ['directory_listing' => $on], $on ? 'website.listing_on' : 'website.listing_off');
     }
 
+    /** What Apache does with a website's .htaccess files: label, and what it allows. */
+    public const HTACCESS = [
+        '' => ['Ignored', 'Apache does not read .htaccess files, so the website behaves the same on Nginx and Apache (recommended).'],
+        'common' => ['Common directives', 'Rewrites and redirects, headers, error pages, expiry and index settings: what WordPress, Laravel, Joomla and most applications need. Access rules and PHP settings in the file are refused.'],
+        'all' => ['Every directive', 'Everything .htaccess can do, including access rules and options. A file inside the website can then change who may open it.'],
+    ];
+
+    /**
+     * Lets Apache read the website's .htaccess files (or not). Nginx never reads them, so this only takes effect while Apache is the
+     * web server; it is saved either way and applied when the website is next written for Apache.
+     *
+     * @param array<string, mixed> $site
+     */
+    public function setHtaccess(array $site, string $mode): void
+    {
+        if (!isset(self::HTACCESS[$mode])) {
+            throw new UserFacingException('Choose one of the .htaccess options.');
+        }
+        if ($site['kind'] === 'proxy') {
+            throw new UserFacingException('A proxy website\'s application serves its own pages; .htaccess files do not apply.');
+        }
+        if ((string) ($site['htaccess'] ?? '') === $mode) {
+            return;
+        }
+        $this->patch($site, ['htaccess' => $mode], 'website.htaccess');
+    }
+
     /**
      * Include a website in, or leave it out of, the dashboard's uptime checks
      * and their alerts. Panel-only: nothing on the server changes. The earlier
@@ -638,6 +665,7 @@ final class WebsiteService
             'redirects' => array_values((array) $site['redirects']),
             'client_max_body_mb' => (int) $site['client_max_body_mb'],
         ] + (!empty($site['directory_listing']) && $site['kind'] !== 'proxy' ? ['autoindex' => true] : [])
+          + (!empty($site['htaccess']) && $site['kind'] !== 'proxy' ? ['htaccess' => (string) $site['htaccess']] : [])
           + (!empty($site['ipv4']) ? ['ipv4' => (string) $site['ipv4']] : [])
           + (!empty($site['ipv6']) ? ['ipv6' => (string) $site['ipv6']] : [])
           + (!empty($site['nginx_settings']) ? ['nginx' => (array) $site['nginx_settings']] : [])
@@ -782,7 +810,7 @@ final class WebsiteService
         $id = (int) $previous['id'];
         $fields = array_intersect_key($previous, array_flip([
             'domain', 'system_user', 'root', 'document_root', 'kind', 'php_version', 'php_settings', 'proxy_pass',
-            'https', 'force_https', 'hsts', 'security_headers', 'ssl_mode', 'cert_file', 'key_file', 'redirects', 'client_max_body_mb', 'enabled', 'status', 'directory_listing', 'ipv4', 'ipv6', 'web_policy', 'nginx_settings',
+            'https', 'force_https', 'hsts', 'security_headers', 'ssl_mode', 'cert_file', 'key_file', 'redirects', 'client_max_body_mb', 'enabled', 'status', 'directory_listing', 'htaccess', 'ipv4', 'ipv6', 'web_policy', 'nginx_settings',
         ]));
         $this->sites->update($id, $fields);
         $this->sites->replaceDomains((int) $previous['server_id'], $id, array_merge([(string) $previous['domain']], $previous['aliases']));

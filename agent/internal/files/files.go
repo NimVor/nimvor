@@ -855,6 +855,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			return map[string]any{"copied": n}, err
 		})
 	}})
+	registerSitemap(r, with)
 	r.Register(actions.Action{Name: "files.delete", Mutating: true, Description: "Delete files or folders: moved to the website's trash (restorable), or removed for good with permanent.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domain    string   `json:"domain"`
@@ -982,8 +983,8 @@ func Register(r *actions.Registry, env *host.Env) {
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
 		}
-		if len(in.Paths) == 0 || len(in.Paths) > 500 {
-			return nil, actions.InvalidParams("paths: 1–500 entries")
+		if len(in.Paths) == 0 || len(in.Paths) > maxEntries {
+			return nil, actions.InvalidParams("paths: 1–5000 entries")
 		}
 		return job("files.compress", in.Domain, func(ctx context.Context, s *Site, log io.Writer) (any, error) {
 			n, err := s.Compress(ctx, in.Paths, in.Dest, log)

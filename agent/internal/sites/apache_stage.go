@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
+	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 	"io"
 	"net"
 	"net/http"
@@ -152,9 +153,30 @@ func instanceConf(env *host.Env, ctx context.Context, bin string, modules []stri
 	b.WriteString("<Directory />\n    AllowOverride None\n    Require all denied\n</Directory>\n")
 	if anySSL {
 		b.WriteString("SSLSessionCache none\n")
+		b.WriteString(apacheTLSLines(tlsprofile.Load(env)))
 	}
 	fmt.Fprintf(&b, "IncludeOptional %s/realip.conf\nIncludeOptional %s/modsec.conf\nIncludeOptional %s/sites/*.conf\n", root, root, root)
 	return b.String(), nil
+}
+
+// apacheTLSLines is the server-wide TLS profile (SSL/TLS → TLS configuration) as Apache server-level directives, so the panel, the
+// websites, webmail and the mail host names on Apache follow it as they follow the Nginx snippet: the protocols, the TLS 1.2 ciphers
+// of the chosen list (Apache's own default list when "default"), the client's cipher order, and whether session tickets are kept.
+func apacheTLSLines(p tlsprofile.Profile) string {
+	var b strings.Builder
+	if p.Protocols == "tls13" {
+		b.WriteString("SSLProtocol -all +TLSv1.3\n")
+	} else {
+		b.WriteString("SSLProtocol -all +TLSv1.2 +TLSv1.3\n")
+	}
+	if p.Ciphers == "intermediate" && p.Protocols != "tls13" {
+		b.WriteString("SSLCipherSuite " + tlsprofile.IntermediateCiphers + "\n")
+	}
+	b.WriteString("SSLHonorCipherOrder off\n")
+	if !p.SessionTickets {
+		b.WriteString("SSLSessionTickets off\n")
+	}
+	return b.String()
 }
 
 // restartPolicy is the line that decides what happens when Apache exits: the staging copy stays down (a start that fails must say so, not

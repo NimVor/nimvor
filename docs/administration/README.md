@@ -381,6 +381,53 @@ process limits and security profile, and the website's own `php.ini` directives.
 **Settings** keeps domains, application type, the document root and request
 limits.
 
+**.htaccess on Apache** (website → *Advanced*, from 2.21.0). Off by default
+(*Ignored*): Nginx never reads `.htaccess`, and NimVor keeps both engines
+behaving alike. *Common directives* writes `AllowOverride FileInfo Indexes
+Options=Indexes,MultiViews,SymLinksIfOwnerMatch` for the website: rewrites,
+redirects, headers, error pages, expiry and index settings work; `AuthConfig`
+and `Limit` (which carry `Require`) are left out, so a file inside the website
+cannot replace NimVor's access lists, password protection or country rules, and
+`php_value` is refused (PHP-FPM takes its settings from the website's PHP
+settings page). *Every directive* writes `AllowOverride All`. The setting is
+saved while Nginx runs and applied when the website is written for Apache; the
+migration preview warns that the rules in `.htaccess` stop working on Nginx.
+
+**Page cache on Apache** (from 2.21.0): the website's page cache is rendered as
+mod_cache_disk (`CacheRoot /var/cache/nimvor-apache-cache/<id>`, owned by the web
+server's account, mode 0700) with the Nginx rules for what is never cached. Both the
+request header `Cache-Control: no-cache` and the `no-cache` variable are set for a
+skipped request (signed-in, sensitive or listed path, query string, cookie): the
+header stops the cached page being served, the variable stops the response being
+stored. A response that sets a cookie is marked `private`. The agent's cleaner
+(every 10 minutes) removes pages older than a day and trims each website's folder to
+256 MB, oldest first. *Empty the cache* clears both engines' folders.
+
+**TLS profile and certificates on Apache**: the server-wide TLS profile is written
+as server-level `SSLProtocol`, `SSLCipherSuite`, `SSLHonorCipherOrder` and
+`SSLSessionTickets` in the live Apache instance. Changing a service certificate or
+the profile re-renders the live instance and restores the previous state if Apache
+refuses the new one.
+
+**Sitemap** (website → *Sitemap*, from 2.20.0) writes the website's `sitemap.xml`.
+*Generate now* builds it at once; *Generate the sitemap automatically* repeats it
+every day or every week from the scheduler pass (`bin/nimvor schedule:run`). The
+agent builds it **from the website's files** (`files.sitemap`): no request reaches
+the web server, so traffic limits, country rules, the firewall and logins cannot
+block or slow it, and visitors pay nothing for it. `.html`, `.htm`, `.xhtml` and
+`.shtml` pages and folders with an index file are listed with their modified date;
+hidden and system folders (`wp-admin`, `wp-includes`, `wp-content`, `vendor`,
+`node_modules`, …), pages with `noindex`, addresses `robots.txt` disallows for all
+crawlers and the folders the customer lists are left out. Options: list PHP scripts
+as pages, add addresses that are not files (a shop or blog a script creates), and add
+a `Sitemap:` line to `robots.txt` (created when missing, nothing else changed).
+Above 50,000 addresses (or about 45 MB) it writes `sitemap-1.xml`, `sitemap-2.xml`…
+and a `sitemap.xml` index, and removes parts it wrote earlier that are no longer
+needed. A `sitemap.xml` NimVor did not write (a plugin's, or by hand) is never
+replaced unless the customer turns on *Replace a sitemap.xml that NimVor did not
+create*. Files are written atomically as the website's own user. Generation is
+audited (`sitemap.generate`, `sitemap.settings`).
+
 ### PHP configuration files (per website)
 
 Customers' `php.ini` and `.user.ini` are applied automatically; see [Per-website php.ini and .user.ini](php-config.md) for how they work, the precedence and the limits.

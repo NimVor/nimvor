@@ -53,6 +53,7 @@ final class SiteMenu
         ['python', 'Runtime', 'filetype-py', 'sites.python', P::WEBSITES_MANAGE],
         ['php', 'PHP settings', 'filetype-php', 'sites.php', P::WEBSITES_MANAGE],
         ['redirects', 'Redirects', 'signpost-split', 'sites.redirects', P::WEBSITES_MANAGE],
+        ['sitemap', 'Sitemap', 'diagram-2', 'sites.sitemap', P::WEBSITES_MANAGE],
         ['settings', 'Settings', 'sliders', 'sites.edit', P::WEBSITES_MANAGE],
         ['advanced', 'Advanced', 'tools', 'sites.advanced', P::WEBSITES_MANAGE],
     ];

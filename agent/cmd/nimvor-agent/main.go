@@ -51,7 +51,7 @@ import (
 const shutdownGrace = 5 * time.Minute
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "2.19.0"
+var version = "2.21.0"
 
 func main() {
 	// Commands run as a website account see this binary as their sendmail
@@ -194,6 +194,7 @@ func run() int {
 		// Customers' php.ini files: a change reaches the website's PHP pool
 		// without anyone pressing a button (see sites/phpconfig.go).
 		go (&sites.Manager{Env: env}).WatchPHPConfig(ctx)
+		go (&sites.Manager{Env: env}).WatchApachePageCaches(ctx)
 		// An installation the agent stopped in the middle of was never
 		// validated: roll it back before anything else.
 		go func() {

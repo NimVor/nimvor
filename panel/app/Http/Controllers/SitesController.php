@@ -613,6 +613,23 @@ final class SitesController extends Controller
         return $this->redirectWithSuccess('/sites/' . (int) $id . '/advanced#files', $on ? 'Directory listing is on: folders without an index page list their files.' : 'Directory listing is off.');
     }
 
+    /** Whether Apache reads the website's .htaccess files. */
+    public function htaccess(Request $request, string $id): Response
+    {
+        $site = $this->site($request, $id);
+        if ($site === null) {
+            return $this->notFound();
+        }
+        $mode = (string) $request->input('htaccess');
+        $to = '/sites/' . (int) $id . '/advanced#files';
+        try {
+            $this->service->setHtaccess($site, $mode);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        return $this->redirectWithSuccess($to, '.htaccess files: ' . strtolower(\NimVor\Services\WebsiteService::HTACCESS[$mode][0]) . '.');
+    }
+
     /** Includes the website in, or leaves it out of, the dashboard's uptime checks and alerts. */
     public function monitoring(Request $request, string $id): Response
     {

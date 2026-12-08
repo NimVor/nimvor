@@ -97,6 +97,21 @@ $id = (int) $site['id'];
                         <button class="btn btn-sm btn-outline-secondary text-nowrap"><?= !empty($site['directory_listing']) ? 'Turn off' : 'Turn on' ?></button>
                     </form>
                 <?php endif; ?>
+                <?php if ($site['kind'] !== 'proxy'): ?>
+                    <form class="nim-danger-row" method="post" action="<?= e($this->url('sites.htaccess', ['id' => $id])) ?>" data-nim-busy>
+                        <?= $this->csrfField() ?>
+                        <div>
+                            <div class="fw-medium"><label for="ht-mode">.htaccess files (Apache)</label> <?= (string) ($site['htaccess'] ?? '') === '' ? '<span class="nim-state is-ok">Ignored</span>' : '<span class="nim-state is-warn">' . e(\NimVor\Services\WebsiteService::HTACCESS[(string) $site['htaccess']][0]) . '</span>' ?></div>
+                            <div class="small text-body-secondary mb-2">Some applications need their <code>.htaccess</code> rules (pretty links, redirects, headers). Only Apache reads them: Nginx never does, so the rules stop working if the website goes back to Nginx. <?= e(\NimVor\Services\WebsiteService::HTACCESS[(string) ($site['htaccess'] ?? '')][1]) ?></div>
+                            <select class="form-select form-select-sm w-auto" id="ht-mode" name="htaccess">
+                                <?php foreach (\NimVor\Services\WebsiteService::HTACCESS as $k => [$label, $help]): ?>
+                                    <option value="<?= e((string) $k) ?>"<?= (string) ($site['htaccess'] ?? '') === (string) $k ? ' selected' : '' ?>><?= e($label) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <button class="btn btn-sm btn-outline-secondary text-nowrap">Save</button>
+                    </form>
+                <?php endif; ?>
                 <div>
                     <div class="nim-danger-row">
                         <div><div class="fw-medium">File permissions</div><div class="small text-body-secondary">Find files that do not belong to the website's account, can be written by anyone, carry set-ID bits or cannot be read by their owner, and, in the website's folder, pages the web server is not allowed to read (a 403 error). Files that are private on purpose (wp-config.php, .env, keys, anything starting with a dot) are left as they are.</div></div>

@@ -151,7 +151,7 @@ func RenderApachePanelAt(ps PanelSite, addr, port string, translated map[string]
 		findings = append(findings, Finding{"Server name", "review", "The Nginx site answers for any name (server_name _); the Apache virtual host is the default one for its port."})
 	}
 	fmt.Fprintf(&b, "    ServerName %s\n", name)
-	fmt.Fprintf(&b, "    SSLEngine on\n    SSLCertificateFile %s\n    SSLCertificateKeyFile %s\n    Protocols h2 http/1.1\n    SSLProtocol -all +TLSv1.2 +TLSv1.3\n", ps.CertFile, ps.KeyFile)
+	fmt.Fprintf(&b, "    SSLEngine on\n    SSLCertificateFile %s\n    SSLCertificateKeyFile %s\n    Protocols h2 http/1.1\n", ps.CertFile, ps.KeyFile)
 	fmt.Fprintf(&b, "    LimitRequestBody %d\n", ps.MaxBodyMB*1024*1024)
 	// Apache does not apply LimitRequestBody to a request it hands to a proxy target: a body larger than the limit announced in
 	// its Content-Length is refused before it is read.
@@ -186,7 +186,11 @@ func RenderApachePanelAt(ps PanelSite, addr, port string, translated map[string]
 		case strings.Contains(inc, "nimvor-streams.d"):
 			findings = append(findings, Finding{"Radio streams", "unsupported", "The HTTPS address of each radio stream (/radio/<token>) is an Nginx snippet and is not translated yet: players on the panel's address would not work."})
 		default:
-			findings = append(findings, Finding{"TLS profile", "review", "The server-wide TLS profile (" + inc + ") is Nginx syntax and is not included: the staged site uses TLS 1.2 and 1.3 with Apache's default ciphers."})
+			if strings.Contains(inc, "nimvor-tls.conf") {
+				findings = append(findings, Finding{"TLS profile", "translated", "The server-wide TLS configuration (protocols, ciphers, session tickets) is written as Apache's server-level SSL directives, so the panel follows it."})
+			} else {
+				findings = append(findings, Finding{"Included file", "review", "The included file (" + inc + ") is Nginx syntax and is not carried over."})
+			}
 		}
 	}
 	for _, l := range ps.Unrecognised {

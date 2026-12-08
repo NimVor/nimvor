@@ -202,7 +202,7 @@ func registerServices(r *actions.Registry, env *host.Env) {
 			if err := ensureHostnameSite(ctx, env, name); err != nil {
 				return nil, err
 			}
-			fmt.Fprintf(log, "Nginx answers the %s check for the host name on port 80.\n", p.Label)
+			fmt.Fprintf(log, "The web server (%s) answers the %s check for the host name on port 80.\n", engineName(env), p.Label)
 			fmt.Fprintf(log, "Asking %s (this can take a minute)…\n", p.Label)
 			res, err := Issue(ctx, env, issueReq{CertName: name, Names: []string{name}, Email: in.Email, Provider: p.ID}, log)
 			if err != nil {
@@ -277,6 +277,14 @@ func useHostnameCert(ctx context.Context, env *host.Env, name string, log io.Wri
 			fmt.Fprintf(log, "The mail server (Postfix and Dovecot) now uses it.\n")
 		}
 	}
+}
+
+// engineName says which web server answers (Web is nil while Nginx does).
+func engineName(env *host.Env) string {
+	if env.Web != nil && env.Web.ID() == "apache" {
+		return "Apache"
+	}
+	return "Nginx"
 }
 
 // hostnameRe accepts a DNS host name for SNI (letters, digits, hyphen, dots).

@@ -49,11 +49,11 @@ MD,
         'id' => 'what-differs-on-apache',
         'q' => 'What differs on Apache?',
         'a' => <<<'MD'
-A few answers differ from Nginx and the page cache is not translated. The migration preview lists everything that cannot be carried over, and nothing is dropped silently.
+A few answers differ from Nginx. The migration preview lists everything that cannot be carried over, and nothing is dropped silently.
 
 The main differences:
 
-- The page cache is Nginx only.
+- The page cache works on Apache too, but the header differs: `X-Cache` says `HIT` or `MISS`, and `X-Page-Cache` only says `BYPASS`.
 - Free-form Nginx directives are not translated.
 - Where Nginx closes a connection on a traffic limit (`444`), Apache answers `429`.
 - A limit that counts address plus browser counts the address alone on Apache.
@@ -187,7 +187,7 @@ NimVor runs its own Apache instance and does not touch the distribution's Apache
 | Live service | `nimvor-apache.service` |
 | Logs | `/var/log/nimvor-apache-live/` |
 
-Do not edit these files: they are rewritten from your websites. **`.htaccess` is never read**, on either server, because every website gets `AllowOverride None`. Use the website's own pages for redirects, security headers, access lists and PHP settings.
+Do not edit these files: they are rewritten from your websites. **`.htaccess` is ignored by default**, because Nginx never reads it and NimVor keeps both servers alike. If an application needs it, open the website's **Advanced** page and choose **.htaccess files (Apache)**: *Common directives* (rewrites, redirects, headers, error pages, expiry) or *Every directive*. Nginx still ignores the file, so the rules stop working if the website goes back to Nginx. Access rules and PHP settings are not accepted in *Common directives*; use the website's own pages for them.
 
 ```bash
 $ sudo apache2 -t -f /etc/nimvor-apache-live/httpd.conf
@@ -240,9 +240,9 @@ MD,
         'id' => 'page-cache',
         'q' => 'How do I turn on the page cache?',
         'a' => <<<'MD'
-Open the website, **Headers & cache**, **Cache rules** tab, switch on **Page cache**, choose **Keep a page for** (default 10 minutes) and press **Save and apply**. It is off by default, for PHP websites only, and works on Nginx only.
+Open the website, **Headers & cache**, **Cache rules** tab, switch on **Page cache**, choose **Keep a page for** (default 10 minutes) and press **Save and apply**. It is off by default and for PHP websites only. It works on Nginx and on Apache.
 
-Signed-in visitors, carts, admin areas, non-GET requests and any address with a query string are never cached. After you publish a change, press **Empty the page cache**. Check with `curl -sI https://example.com/ | grep -i x-page-cache`: the header reads `MISS` the first time and `HIT` afterwards.
+Signed-in visitors, carts, admin areas, non-GET requests and any address with a query string are never cached. After you publish a change, press **Empty the page cache**. Check with `curl -sI https://example.com/ | grep -i x-`: on Nginx `X-Page-Cache` reads `MISS` the first time and `HIT` afterwards; on Apache `X-Cache` does, and `X-Page-Cache` says `BYPASS` for a skipped request.
 MD,
         'related' => [['Page cache add-on', '/addons/page-cache']],
         'limits' => 'Not translated to Apache.',
