@@ -17,6 +17,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/files"
 	"github.com/NimVor/nimvor/agent/internal/ftpmgr"
 	"github.com/NimVor/nimvor/agent/internal/hardening"
+	"github.com/NimVor/nimvor/agent/internal/http3conf"
 	"github.com/NimVor/nimvor/agent/internal/hulk"
 	"github.com/NimVor/nimvor/agent/internal/intrusion"
 	"github.com/NimVor/nimvor/agent/internal/limits"
@@ -113,6 +114,7 @@ func All() []Module {
 		pgmgr.Register,
 		nginxmgr.Register,
 		webserver.Register,
+		http3conf.Register,
 		tomcatmgr.Register,
 		telemetry.Register,
 	}

@@ -524,6 +524,7 @@ return static function (Router $r): void {
     $r->post('/apps-manager/app', [\NimVor\Http\Controllers\AppManagerController::class, 'app'], ['name' => 'apps.manager.app', 'permission' => P::SETTINGS_MANAGE]);
     $r->get('/server/web-server', [\NimVor\Http\Controllers\WebServerController::class, 'index'], ['name' => 'server.webserver', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/web-server/preview', [\NimVor\Http\Controllers\WebServerController::class, 'preview'], ['name' => 'server.webserver.preview', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/web-server/http3', [\NimVor\Http\Controllers\WebServerController::class, 'http3'], ['name' => 'server.webserver.http3', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/switch', [\NimVor\Http\Controllers\WebServerController::class, 'switchEngine'], ['name' => 'server.webserver.switch', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/tomcat/install', [\NimVor\Http\Controllers\WebServerController::class, 'tomcatInstall'], ['name' => 'server.webserver.tomcat.install', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/web-server/tomcat/restrict', [\NimVor\Http\Controllers\WebServerController::class, 'tomcatRestrict'], ['name' => 'server.webserver.tomcat.restrict', 'permission' => P::SERVER_MANAGE]);

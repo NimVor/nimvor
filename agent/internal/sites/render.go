@@ -11,18 +11,19 @@ import (
 
 // Layout holds the paths a site's configuration refers to.
 type Layout struct {
-	NginxFile   string
-	NginxLink   string
-	PoolFile    string
-	Socket      string
-	LogDir      string
-	TmpDir      string
-	ACMERoot    string
-	WebUser     string
-	HTTP2Direct bool   // nginx >= 1.25.1 uses "http2 on;"
-	IPv6        bool   // add [::] listeners
-	TLSInclude  string // the server-wide TLS snippet's include line
-	Slice       string // the account's slice when it has resource limits
+	NginxFile    string
+	NginxLink    string
+	PoolFile     string
+	Socket       string
+	LogDir       string
+	TmpDir       string
+	ACMERoot     string
+	WebUser      string
+	HTTP2Direct  bool   // nginx >= 1.25.1 uses "http2 on;"
+	IPv6         bool   // add [::] listeners
+	TLSInclude   string // the server-wide TLS snippet's include line
+	HTTP3Include string // the server-wide HTTP/3 snippet's include line (empty while HTTP/3 is off, the snippet is then empty too)
+	Slice        string // the account's slice when it has resource limits
 	// FPMStatus adds pm.status_path to the pool (an administrator's opt-in, see fpmstatus.go).
 	FPMStatus bool
 	// Timing adds a second, small access log with the request time (an administrator's opt-in, see timing.go).
@@ -100,6 +101,7 @@ func RenderNginx(s Spec, l Layout) string {
 		fmt.Fprintf(&b, "    ssl_certificate %s;\n    ssl_certificate_key %s;\n", s.CertFile, s.KeyFile)
 		if l.TLSInclude != "" {
 			b.WriteString(l.TLSInclude)
+			b.WriteString(l.HTTP3Include)
 		} else {
 			b.WriteString(tlsprofile.LegacyBlock)
 		}

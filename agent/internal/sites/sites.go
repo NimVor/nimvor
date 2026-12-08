@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/NimVor/nimvor/agent/internal/egress"
+	"github.com/NimVor/nimvor/agent/internal/http3conf"
 	"github.com/NimVor/nimvor/agent/internal/limits"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/netmgr"
@@ -73,14 +74,15 @@ func (m *Manager) layout(s Spec) Layout {
 	e := m.Env
 	name := "nimvor-" + s.Domain + ".conf"
 	l := Layout{
-		NginxFile:  filepath.Join(e.M.NginxAvailable, name),
-		NginxLink:  filepath.Join(e.M.NginxEnabled, name),
-		Socket:     filepath.Join(e.M.PHPSocketDir, "nimvor-"+s.Domain+".sock"),
-		LogDir:     filepath.Join(s.Root, "logs"),
-		TmpDir:     filepath.Join(s.Root, "tmp"),
-		ACMERoot:   e.M.ACMERoot,
-		WebUser:    e.M.WebUser,
-		TLSInclude: tlsprofile.Include(e),
+		NginxFile:    filepath.Join(e.M.NginxAvailable, name),
+		NginxLink:    filepath.Join(e.M.NginxEnabled, name),
+		Socket:       filepath.Join(e.M.PHPSocketDir, "nimvor-"+s.Domain+".sock"),
+		LogDir:       filepath.Join(s.Root, "logs"),
+		TmpDir:       filepath.Join(s.Root, "tmp"),
+		ACMERoot:     e.M.ACMERoot,
+		WebUser:      e.M.WebUser,
+		TLSInclude:   tlsprofile.Include(e),
+		HTTP3Include: http3conf.Include(e),
 		// ModSecurity: the website's file, when it has one.
 		ModSecInclude: modsec.SiteInclude(e, s.Domain),
 		// Password, hotlink and WordPress protection, when it has any.

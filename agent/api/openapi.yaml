@@ -587,6 +587,8 @@ paths:
               - tomcat.status
               - webreport.site
               - webserver.apache_install
+              - webserver.http3
+              - webserver.http3_set
               - webserver.stage_apply
               - webserver.stage_control
               - webserver.stage_probe
@@ -1239,6 +1241,8 @@ x-nimvor-actions:
   tomcat.status: { mutating: false, description: "Apache Tomcat (the Java runtime behind a reverse proxy): installed, running, its connector ports and whether any is reachable from outside the host." }
   webreport.site: { mutating: false, description: "Summary of a website's access log for a window of up to 7 days: requests over time, status classes, refused requests (403, 429, 444), the busiest and most refused addresses and URLs (without query strings) and the browsers most refused. Reads the website's own access log only." }
   webserver.apache_install: { mutating: true, description: "Install the Apache program and modules without starting any Apache service (a job). Apache never takes port 80 or 443 from this." }
+  webserver.http3: { mutating: false, description: "HTTP/3 (QUIC): whether this Nginx can serve it (version and module), whether it is on, how many HTTPS websites carry it, whether Nginx listens on UDP 443 and whether the firewall lets UDP 443 in." }
+  webserver.http3_set: { mutating: true, description: "Turn HTTP/3 on or off for every HTTPS website of Nginx: writes the snippet the websites include and the QUIC default server, checks with nginx -t and reloads; restores everything if the check or reload fails. It does not change the firewall: UDP 443 must be open for browsers to use it." }
   webserver.stage_apply: { mutating: true, description: "Write the translated virtual hosts of the given websites into the Apache staging instance (loopback only), validated with the Apache config test and rolled back if refused." }
   webserver.stage_control: { mutating: true, description: "Start, stop or restart the Apache staging instance (loopback only; ports 80 and 443 are never used)." }
   webserver.stage_probe: { mutating: true, description: "Request each staged website from the Apache staging instance and from Nginx (both on the loopback address) and compare the answers. It changes no website or server setting; it only saves the result for the switch checklist." }

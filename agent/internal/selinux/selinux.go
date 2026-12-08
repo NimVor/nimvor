@@ -99,12 +99,17 @@ func Boolean(ctx context.Context, env *host.Env, name string) error {
 
 // Port lets services of type t use a TCP port (e.g. ssh_port_t 2222).
 func Port(ctx context.Context, env *host.Env, t string, port int) error {
-	if !typeRe.MatchString(t) || port < 1 || port > 65535 || !Enabled(ctx, env) {
+	return PortProto(ctx, env, t, "tcp", port)
+}
+
+// PortProto is Port for tcp or udp (HTTP/3 needs the web server to use UDP 443).
+func PortProto(ctx context.Context, env *host.Env, t, proto string, port int) error {
+	if !typeRe.MatchString(t) || (proto != "tcp" && proto != "udp") || port < 1 || port > 65535 || !Enabled(ctx, env) {
 		return nil
 	}
 	p := fmt.Sprint(port)
-	if out, err := env.Runner.Run(ctx, "semanage", "port", "-a", "-t", t, "-p", "tcp", p); err != nil {
-		if out2, err2 := env.Runner.Run(ctx, "semanage", "port", "-m", "-t", t, "-p", "tcp", p); err2 != nil {
+	if out, err := env.Runner.Run(ctx, "semanage", "port", "-a", "-t", t, "-p", proto, p); err != nil {
+		if out2, err2 := env.Runner.Run(ctx, "semanage", "port", "-m", "-t", t, "-p", proto, p); err2 != nil {
 			return fmt.Errorf("semanage port %s: %s %s", p, host.Output(out), host.Output(out2))
 		}
 	}

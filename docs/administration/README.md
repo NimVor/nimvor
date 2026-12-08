@@ -381,6 +381,22 @@ process limits and security profile, and the website's own `php.ini` directives.
 **Settings** keeps domains, application type, the document root and request
 limits.
 
+**HTTP/3 (QUIC)** (Server → Web server → *HTTP/3*, from 2.24.0). One switch for every
+HTTPS website of Nginx. `webserver.http3` reports whether it can work (Nginx 1.25.1 or
+newer with `--with-http_v3_module` in `nginx -V`, and Nginx as the active engine), whether it
+is on, how many websites carry it, whether Nginx listens on UDP 443, and whether the
+firewall (UFW or firewalld) allows UDP 443; `webserver.http3_set` turns it on or off. It writes
+`/etc/nginx/nimvor-http3.conf` (`listen 443 quic; listen [::]:443 quic; http3 on; quic_retry on;`
+and `add_header Alt-Svc 'h3=":443"; ma=86400' always;`), which every HTTPS website includes
+right after the TLS profile include (websites written earlier get the include added; a website
+without the TLS include is left as it is), and a default server `nimvor-http3-default.conf` with
+`listen 443 quic reuseport default_server; ssl_reject_handshake on;` (nginx wants exactly one
+`reuseport` per address). Off empties the snippet and removes the default server; the websites
+keep their include. The change is checked with `nginx -t`, reloaded, and restored on failure.
+SELinux is told that the web server may use UDP 443 (`semanage port -t http_port_t -p udp`). The
+firewall is never changed by NimVor: the card says when UDP 443 is closed. Audited as
+`webserver.http3`.
+
 **Wildcard certificates** (website → *SSL*, from 2.23.0). A certificate for
 `example.com` and `*.example.com` is issued with the DNS-01 challenge: certbot runs
 `certbot certonly --manual --preferred-challenges dns` with an auth and a cleanup hook,

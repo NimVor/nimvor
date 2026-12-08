@@ -341,4 +341,67 @@ final class WebServerTest extends HttpTestCase
         self::assertStringContainsString('this setting has no Apache translation, so it does not take effect', $page);
         self::assertStringContainsString('shop.test: Traffic limits', $page);
     }
+
+    /** @return array<string, mixed> */
+    private function http3(array $over = []): array
+    {
+        return $over + ['supported' => true, 'reason' => '', 'nginx_version' => '1.26.1', 'enabled' => false, 'https_websites' => 3, 'websites_with_http3' => 0, 'snippet' => '/etc/nginx/nimvor-http3.conf', 'listening_udp_443' => false, 'firewall' => ['state' => 'closed', 'backend' => 'ufw']];
+    }
+
+    public function testTheHTTP3CardSaysWhetherItCanBeUsedAndWhatIsMissing(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('webserver.http3', $this->http3());
+        $body = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('HTTP/3 (QUIC)', $body);
+        self::assertStringContainsString('Turn on HTTP/3', $body);
+        self::assertStringContainsString('UDP 443 is not allowed', $body);
+
+        $this->agent->succeed('webserver.http3', $this->http3(['supported' => false, 'reason' => 'This Nginx (1.24.0) is older than 1.25.1, the first release with HTTP/3 in its stable form.']));
+        $body = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('older than 1.25.1', $body);
+        self::assertStringNotContainsString('Turn on HTTP/3', $body);
+
+        $this->agent->succeed('webserver.http3', $this->http3(['enabled' => true, 'websites_with_http3' => 3, 'listening_udp_443' => true, 'firewall' => ['state' => 'open']]));
+        $body = $this->request('GET', '/server/web-server')->body();
+        self::assertStringContainsString('Turn off HTTP/3', $body);
+        self::assertStringContainsString('UDP 443 is allowed', $body);
+        self::assertStringContainsString('3 of 3 serve HTTP/3', $body);
+    }
+
+    public function testTurningHTTP3OnAndOffGoesThroughTheAgentAndIsAudited(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('webserver.http3_set', $this->http3(['enabled' => true, 'websites_with_http3' => 3]));
+        $res = $this->post('/server/web-server/http3', ['enabled' => '1']);
+        self::assertSame(303, $res->status());
+        self::assertTrue($this->lastCall('webserver.http3_set')['enabled']);
+        $msg = (string) $this->flash('success');
+        self::assertStringContainsString('HTTP/3 is on for 3 HTTPS website(s).', $msg);
+        self::assertStringContainsString('does not allow UDP port 443', $msg, 'a closed firewall is said at once');
+        $db = $this->app->container->get(\NimVor\Database\Connection::class);
+        self::assertSame(1, (int) $db->scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'webserver.http3'"));
+
+        $this->agent->succeed('webserver.http3_set', $this->http3(['enabled' => false]));
+        $this->post('/server/web-server/http3', ['enabled' => '0']);
+        self::assertFalse($this->lastCall('webserver.http3_set')['enabled']);
+        self::assertStringContainsString('HTTP/3 is off', (string) $this->flash('success'));
+    }
+
+    public function testAnAgentRefusalIsShownAndACustomerCannotChangeIt(): void
+    {
+        $this->login('admin');
+        $this->agent->fail('webserver.http3_set', 409, 'conflict', 'This Nginx (1.24.0) is older than 1.25.1');
+        $this->post('/server/web-server/http3', ['enabled' => '1']);
+        self::assertStringContainsString('older than 1.25.1', (string) $this->flash('error'));
+        $this->login('cust');
+        self::assertSame(403, $this->post('/server/web-server/http3', ['enabled' => '1'])->status());
+    }
+
+    public function testAnOlderAgentWithoutHTTP3JustLeavesTheCardOut(): void
+    {
+        $this->login('admin');
+        $body = $this->request('GET', '/server/web-server')->body();
+        self::assertStringNotContainsString('HTTP/3 (QUIC)', $body);
+    }
 }
