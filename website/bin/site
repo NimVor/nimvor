@@ -151,10 +151,13 @@ switch ($cmd) {
         break;
 
     case 'telemetry:maintain':
-        // Retention: heartbeats 90 days, feature/health snapshots 180, the request log 30, registrations that never confirmed 14, installations silent for 400.
-        foreach ($app->telemetry->purge() as $what => $n) {
+        // Retention: heartbeats 90 days, feature/health snapshots 180, the request log 30, the security log (addresses) 14, registrations that
+        // never sent a first heartbeat 14, installations silent for 400. Safe to run again at any time; it prints and records a summary.
+        $summary = $app->telemetry->maintain($app->state);
+        foreach ($summary as $what => $n) {
             out("telemetry {$what}: {$n} removed");
         }
+        out('telemetry maintenance done: ' . ($summary['unconfirmed'] ?? 0) . ' unconfirmed registration(s) expired, ' . ($summary['security_log'] ?? 0) . ' security log row(s) removed');
         break;
 
     default:

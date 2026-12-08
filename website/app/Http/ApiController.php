@@ -65,7 +65,7 @@ final class ApiController extends Controller
             return Response::text("invalid report\n", 'text/plain', 422);
         }
         $this->app->installs->record($id, $version, in_array($os, self::OS, true) ? $os : 'other', $osVersion, in_array($arch, self::ARCH, true) ? $arch : 'other');
-        $this->app->cache->delete('stats:public');
+        $this->app->cache->delete('stats:public:v2');
         return (new Response(204))->header('Cache-Control', 'no-store');
     }
 }

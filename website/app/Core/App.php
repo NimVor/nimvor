@@ -125,7 +125,7 @@ final class App
         $this->captcha = new Captcha($this->state, $cache, $http ?? new CurlHttp(), (array) ($config['captcha'] ?? []));
         $this->telemetry = new Telemetry($db);
         $this->stats = new Stats($this->installs, $this->telemetry, $cache);
-        $this->telemetryService = new TelemetryService($this->telemetry, $this->limiter);
+        $this->telemetryService = new TelemetryService($this->telemetry, $this->limiter, fn () => $cache->delete('stats:public:v2'));
         $this->router = new Router();
         $this->routes();
     }

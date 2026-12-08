@@ -28,8 +28,19 @@ final class TelemetryService
 
     /** requests per installation per hour, by endpoint */
     private const LIMITS = ['register' => 5, 'heartbeat' => 12, 'inventory' => 6, 'features' => 6, 'health' => 12, 'unregister' => 5];
+    /** The first release with a telemetry client: a registration that claims an older NimVor cannot be a real panel. */
+    public const MIN_VERSION = '1.10.0';
+    /** Registering needs no proof of a server, so it is limited by sender, overall, and by how many may wait for a first heartbeat. */
+    private const REGISTER_PER_IP_PER_DAY = 10;
+    private const REGISTER_ALL_PER_HOUR = 300;
+    public const PENDING_CAP = 5000;
+    private const REQUESTS_PER_IP_PER_HOUR = 600;
+    private const UNAUTHORIZED_PER_IP_PER_HOUR = 30;
+    /** At most this many suspicious requests of one sender are written to the security log per hour, so abuse cannot fill it. */
+    private const LOG_PER_IP_PER_HOUR = 20;
 
-    public function __construct(private readonly Telemetry $repo, private readonly RateLimiter $limiter)
+    /** @param (\Closure(): mixed)|null $onConfirmed called when an installation has just been confirmed (the public numbers are cached) */
+    public function __construct(private readonly Telemetry $repo, private readonly RateLimiter $limiter, private readonly ?\Closure $onConfirmed = null)
     {
     }
 
@@ -55,17 +66,21 @@ final class TelemetryService
         if (!isset(self::LIMITS[$endpoint])) {
             return $this->fail(404, 'unknown_endpoint');
         }
-        if ($this->limiter->hit('tel:ip:' . $ip, 600, 3600)) {
+        if ($this->limiter->hit('tel:ip:' . $ip, self::REQUESTS_PER_IP_PER_HOUR, 3600)) {
+            $this->suspicious('rate_limited_ip', $endpoint, $ip, null);
             return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
         }
         if ($schema === null || !in_array($schema, self::SCHEMAS, true)) {
+            $this->suspicious('malformed', $endpoint, $ip, null, 'schema');
             return $this->fail(400, 'unsupported_schema', [], ['supported' => self::SCHEMAS]);
         }
         $uuid = is_string($d['installation_uuid'] ?? null) ? strtolower($d['installation_uuid']) : '';
         if (preg_match(self::UUID, $uuid) !== 1) {
+            $this->suspicious('malformed', $endpoint, $ip, null, 'installation_uuid');
             return $this->invalid('installation_uuid');
         }
         if ($this->limiter->hit("tel:{$endpoint}:{$uuid}", self::LIMITS[$endpoint], 3600)) {
+            $this->suspicious('rate_limited_installation', $endpoint, $ip, $uuid);
             return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
         }
         if ($this->repo->wasDeleted($uuid)) {
@@ -73,15 +88,22 @@ final class TelemetryService
         }
         $event = is_string($d['event_id'] ?? null) ? strtolower($d['event_id']) : '';
         if (preg_match(self::UUID, $event) !== 1) {
+            $this->suspicious('malformed', $endpoint, $ip, $uuid, 'event_id');
             return $this->invalid('event_id');
         }
         if ($endpoint === 'register') {
-            return $this->register($uuid, $d, $schema);
+            return $this->register($uuid, $d, $schema, $ip);
         }
 
         $inst = $this->repo->byUuid($uuid);
         if ($inst === null || $bearer === '' || !hash_equals((string) $inst['token_hash'], hash('sha256', $bearer))) {
-            return $this->fail(401, 'unauthorized'); // the same answer for "unknown id" and "wrong token"
+            // A wrong token never confirms anything. The same answer for "unknown id" and "wrong token"; many in an hour is guessing.
+            if ($this->limiter->hit('tel:unauth:' . $ip, self::UNAUTHORIZED_PER_IP_PER_HOUR, 3600)) {
+                $this->suspicious('token_guessing', $endpoint, $ip, $uuid);
+                return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
+            }
+            $this->suspicious('unauthorized', $endpoint, $ip, $uuid);
+            return $this->fail(401, 'unauthorized');
         }
         $id = (int) $inst['id'];
         if ($endpoint === 'unregister') {
@@ -97,25 +119,67 @@ final class TelemetryService
             default => $this->health($id, $event, $d),
         };
         if ($result[0] < 300) {
-            $this->repo->touch($id, $endpoint === 'heartbeat' ? (string) $d['nimvor_version'] : null, $endpoint === 'heartbeat' && isset($d['agent_version']) ? (string) $d['agent_version'] : null);
+            if ($endpoint === 'heartbeat') {
+                // The first valid heartbeat with the installation's own token is what makes it an installation.
+                $this->repo->heartbeatSeen($id, (string) $d['nimvor_version'], isset($d['agent_version']) ? (string) $d['agent_version'] : null);
+                if ((int) $inst['token_confirmed'] === 0 && $this->onConfirmed !== null) {
+                    ($this->onConfirmed)();
+                }
+            } else {
+                $this->repo->touch($id);
+            }
         }
         return $result;
     }
 
+    /** Writes a suspicious request to the 14-day security log (with the sender's address), at most a few per sender per hour. */
+    private function suspicious(string $kind, string $endpoint, string $ip, ?string $uuid, string $detail = ''): void
+    {
+        try {
+            if ($this->limiter->hit('tel:logcap:' . $ip, self::LOG_PER_IP_PER_HOUR, 3600)) {
+                return;
+            }
+            $this->repo->logSecurity($kind, $endpoint, $ip, $uuid, $detail);
+        } catch (\Throwable) {
+            // Keeping the log never decides the answer.
+        }
+    }
+
     /** @param array<string, mixed> $d @return array{0: int, 1: array<string, mixed>, 2: array<string, string>} */
-    private function register(string $uuid, array $d, int $schema): array
+    private function register(string $uuid, array $d, int $schema, string $ip): array
     {
         $version = $this->version($d['nimvor_version'] ?? null);
         $agent = isset($d['agent_version']) ? $this->version($d['agent_version']) : '';
         if ($version === null || $agent === null) {
+            $this->suspicious('malformed', 'register', $ip, $uuid, $version === null ? 'nimvor_version' : 'agent_version');
             return $this->invalid($version === null ? 'nimvor_version' : 'agent_version');
         }
-        $token = bin2hex(random_bytes(24));
+        if (version_compare((string) preg_replace('/-.*$/', '', $version), self::MIN_VERSION, '<')) {
+            $this->suspicious('old_version', 'register', $ip, $uuid, $version);
+            return $this->fail(422, 'unsupported_version');
+        }
+        if ($this->limiter->hit('tel:register:ip:' . $ip, self::REGISTER_PER_IP_PER_DAY, 86400)) {
+            $this->suspicious('register_ip_limit', 'register', $ip, $uuid);
+            return $this->fail(429, 'rate_limited', ['Retry-After' => '86400']);
+        }
+        if ($this->limiter->hit('tel:register:all', self::REGISTER_ALL_PER_HOUR, 3600)) {
+            $this->suspicious('register_global_limit', 'register', $ip, $uuid);
+            return $this->fail(429, 'rate_limited', ['Retry-After' => '3600']);
+        }
         $existing = $this->repo->byUuid($uuid);
+        if ($existing === null && $this->repo->pendingCount() >= self::PENDING_CAP) {
+            $this->suspicious('register_pending_cap', 'register', $ip, $uuid);
+            return $this->fail(503, 'busy', ['Retry-After' => '3600']);
+        }
+        $token = bin2hex(random_bytes(24));
         if ($existing === null) {
             $this->repo->create($uuid, hash('sha256', $token), $schema, $version, $agent);
         } elseif ((int) $existing['token_confirmed'] === 0 && $existing['status'] === 'active') {
             // The first answer was lost on the way: the installation never used its token, so it may have a new one.
+            // Doing it again and again is not a lost answer.
+            if ($this->limiter->hit('tel:regretry:' . $uuid, 3, 86400)) {
+                $this->suspicious('repeat_registration', 'register', $ip, $uuid);
+            }
             $this->repo->replaceToken((int) $existing['id'], hash('sha256', $token), $version, $agent);
         } else {
             return $this->fail(409, 'already_registered');
