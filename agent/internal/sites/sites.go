@@ -46,6 +46,7 @@ func Register(r *actions.Registry, env *host.Env) {
 	m.registerFPMStatus(r)
 	m.registerTiming(r)
 	m.registerApachePreview(r)
+	m.registerUpstreamHealth(r)
 	m.registerApacheStage(r)
 	m.registerSwitch(r)
 	r.Register(actions.Action{Name: "sites.delete", Mutating: true, Description: "Remove a NimVor website's configuration; optionally move its files to the trash.", Handler: m.handleDelete})

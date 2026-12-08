@@ -73,6 +73,7 @@ func RenderNginx(s Spec, l Layout) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s\n# Website: %s\n\n", header, s.Domain)
 	names := strings.Join(s.Names(), " ")
+	b.WriteString(renderUpstreamNginx(s))
 	b.WriteString(renderCacheMaps(s))
 
 	// Port 80: either the site itself or a redirect to HTTPS.
@@ -207,7 +208,8 @@ func body(b *strings.Builder, s Spec, l Layout) {
 	case "static":
 		b.WriteString("    location / {\n        try_files $uri $uri/ =404;\n    }\n")
 	case "proxy":
-		fmt.Fprintf(b, "    location / {\n        proxy_pass %s;\n", s.ProxyPass)
+		fmt.Fprintf(b, "    location / {\n        proxy_pass %s;\n", nginxProxyTarget(s))
+		b.WriteString(nginxProxyRetry(s))
 		b.WriteString("        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n")
 		b.WriteString("        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto $scheme;\n")
 		b.WriteString("        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection $connection_upgrade_nimvor;\n")

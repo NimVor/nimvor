@@ -669,6 +669,7 @@ final class WebsiteService
           + (!empty($site['ipv4']) ? ['ipv4' => (string) $site['ipv4']] : [])
           + (!empty($site['ipv6']) ? ['ipv6' => (string) $site['ipv6']] : [])
           + (!empty($site['nginx_settings']) ? ['nginx' => (array) $site['nginx_settings']] : [])
+          + (!empty($site['upstream']['servers']) && $site['kind'] === 'proxy' ? ['upstream' => (array) $site['upstream']] : [])
           + WebPolicyService::specParts($site);
     }
 
@@ -810,7 +811,7 @@ final class WebsiteService
         $id = (int) $previous['id'];
         $fields = array_intersect_key($previous, array_flip([
             'domain', 'system_user', 'root', 'document_root', 'kind', 'php_version', 'php_settings', 'proxy_pass',
-            'https', 'force_https', 'hsts', 'security_headers', 'ssl_mode', 'cert_file', 'key_file', 'redirects', 'client_max_body_mb', 'enabled', 'status', 'directory_listing', 'htaccess', 'ipv4', 'ipv6', 'web_policy', 'nginx_settings',
+            'https', 'force_https', 'hsts', 'security_headers', 'ssl_mode', 'cert_file', 'key_file', 'redirects', 'client_max_body_mb', 'enabled', 'status', 'directory_listing', 'htaccess', 'ipv4', 'ipv6', 'web_policy', 'nginx_settings', 'upstream',
         ]));
         $this->sites->update($id, $fields);
         $this->sites->replaceDomains((int) $previous['server_id'], $id, array_merge([(string) $previous['domain']], $previous['aliases']));

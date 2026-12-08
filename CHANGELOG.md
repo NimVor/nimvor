@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.26.0] — 2026-12-08
+
+### Added
+- **Backend pool for reverse-proxy websites** (website → *Backend pool*): list several local copies of the application and NimVor spreads the requests over them (round robin, least connections, or on Nginx by visitor), skips a copy that fails for a while and tries the next, and uses `backup` copies only when the others are down. Weights, failure count, skip time, kept-open connections and an optional health page are settable; *Check now* connects to each backend and shows which answer and how fast. Written as an Nginx `upstream` block or an Apache `mod_proxy_balancer` set, checked with `nginx -t` / `apache2 -t`, previous file kept on failure. Local addresses only. Apache has no 5xx failover and no visitor-sticky mode (the capability table says so). New agent action `sites.upstream_health`; migration 0101; audited as `website.upstream`. Needs agent 2.26.0.
+
 ## [2.25.0] — 2026-12-08
 
 ### Fixed

@@ -88,6 +88,8 @@ type Spec struct {
 	Cache   *CachePolicy  `json:"cache,omitempty"`
 	// Nginx is the administrator's per-website tuning (see NginxTuning).
 	Nginx *NginxTuning `json:"nginx,omitempty"`
+	// Upstream spreads a proxy website's requests over several local backends (see UpstreamPool); ProxyPass stays the first one.
+	Upstream *UpstreamPool `json:"upstream,omitempty"`
 	// Env are the website's environment variables (see siteenv.go).
 	Env             map[string]string `json:"env,omitempty"`
 	CertFile        string            `json:"cert_file"`
@@ -281,6 +283,13 @@ func (s *Spec) Normalize(sitesRoot, stateDir string) error {
 	}
 	if s.Cache != nil {
 		if err := s.Cache.normalize(); err != nil {
+			return err
+		}
+	}
+	if s.Kind != "proxy" {
+		s.Upstream = nil
+	} else if s.Upstream != nil {
+		if err := s.Upstream.normalize(); err != nil {
 			return err
 		}
 	}

@@ -653,6 +653,18 @@ such as `…/databases#new-database`, and again after a validation error).
   delete them in the File manager. Owners can also scan their website
   from its Malware scan page.
 
+
+### Backend pool for a reverse-proxy website
+
+A reverse-proxy website normally passes visitors to one local application. Under **Backend pool** (menu of a proxy website only) you can list
+several copies of it, one `127.0.0.1:PORT` per line (optional `weight=N` and `backup`). NimVor writes an Nginx `upstream` block (or an Apache
+`mod_proxy_balancer` set) and spreads requests by round robin, least connections or, on Nginx, by visitor address. A copy that fails the set
+number of times is skipped for the set time and a failed or timed-out request is retried on the next copy; a `backup` copy is used only when
+all others are down. **Check now** asks the server to connect to each port (and to request the optional health page) and shows which answer.
+Only local addresses are accepted. The config is tested (`nginx -t` / `apache2 -t`) before it is loaded and the previous file is kept on
+failure. Apache has no 5xx failover and no visitor-sticky mode; the capability table says so. A single backend is the website's ordinary
+target and needs no pool. Action `sites.upstream_health` (read-only); audited as `website.upstream`.
+
 ## Traffic protection (websites)
 
 A website's **Traffic protection** page limits how much one visitor can ask
