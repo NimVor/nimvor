@@ -18,13 +18,13 @@ $t = $stats['totals'];
     <p class="muted mb-0"><?= $hasToken ? 'A GitHub token is set (higher rate limit).' : 'No GitHub token is set: GitHub allows 60 anonymous requests an hour, which is enough here.' ?></p>
 </div>
 <div class="panel form">
-    <h2 class="mb-0">Installations reported</h2>
+    <h2 class="mb-0">Telemetry-confirmed installations</h2>
     <div class="tiles">
-        <div class="tile"><small>Servers</small><strong><?= number_format($t['total']) ?></strong></div>
-        <div class="tile"><small>Reported in 30 days</small><strong><?= number_format($t['active_30']) ?></strong></div>
-        <div class="tile"><small>New in 30 days</small><strong><?= number_format($t['new_30']) ?></strong></div>
+        <div class="tile"><small>Confirmed</small><strong><?= number_format($t['total']) ?></strong></div>
+        <div class="tile"><small>Active in 30 days</small><strong><?= number_format($t['active_30']) ?></strong></div>
+        <div class="tile"><small>Newly confirmed in 30 days</small><strong><?= number_format($t['new_30']) ?></strong></div>
     </div>
-    <p class="mb-0"><a href="/resources/stats">Open the public statistics page</a>. Counts are anonymous and indicative; see the privacy policy for what is sent.</p>
+    <p class="mb-0"><a href="/resources/stats">Open the public statistics page</a>. Only installations that opted in and sent their first heartbeat are counted: a lower bound, not the number of NimVor servers. Pending registrations are shown under Admin → Telemetry.</p>
 </div>
 <?php if ($pages !== []): ?>
 <div class="table-wrap"><table class="data"><thead><tr><th>Page</th><th>Group</th><th>Address</th></tr></thead><tbody>

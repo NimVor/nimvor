@@ -9,65 +9,56 @@ use NimVorSite\Repositories\Installs;
 use NimVorSite\Repositories\Telemetry;
 
 /**
- * The public usage numbers, cached for ten minutes. Two sources are added: the anonymous reports older installers sent
- * (`installs`), and the installations that opted in to telemetry (registered, heard from lately). No installer sends the old report any
- * more, so without the second source a new installation would never change these numbers.
+ * The public usage numbers, cached for ten minutes. They are telemetry-confirmed installations and nothing else: an installation whose
+ * administrator turned telemetry on and whose first heartbeat has arrived. A registration alone, and every server that never opted in,
+ * is not in them (the website cannot know about those), so they are a lower bound and must be labelled so.
+ * The reports older installers sent without asking are kept apart as `legacy`; they are not added to anything.
  */
 final class Stats
 {
-    /** Telemetry names the processor the way the system does; the old reports used the packaging names. */
+    /** Telemetry names the processor the way the system does. */
     private const ARCH = ['x86_64' => 'amd64', 'aarch64' => 'arm64'];
 
     public function __construct(private readonly Installs $installs, private readonly Telemetry $telemetry, private readonly Cache $cache)
     {
     }
 
-    /** @return array{totals: array{total: int, active_30: int, new_30: int, latest: ?string}, versions: array<string, int>, systems: array<string, int>, arch: array<string, int>, months: array<string, int>} */
+    /** @return array{totals: array{total: int, active_30: int, new_30: int, latest: ?string}, legacy: int, versions: array<string, int>, systems: array<string, int>, arch: array<string, int>, months: array<string, int>} */
     public function public(): array
     {
-        $c = $this->cache->get('stats:public');
+        $c = $this->cache->get('stats:public:v2');
         if (is_array($c)) {
             return $c;
         }
-        $old = $this->installs->totals();
-        $tel = $this->telemetry->publicTotals();
-        // When the last report of either source came in.
-        $latest = max((string) $old['latest'], (string) $tel['latest']);
-        $latest = $latest === '' ? null : $latest;
-        $months = $this->installs->perMonth(12);
-        foreach ($this->telemetry->registrationsPerMonth(12) as $m => $n) {
-            $months[$m] = ($months[$m] ?? 0) + $n;
-        }
         $s = [
-            'totals' => ['total' => $old['total'] + $tel['total'], 'active_30' => $old['active_30'] + $tel['active_30'], 'new_30' => $old['new_30'] + $tel['new_30'], 'latest' => $latest],
-            'versions' => self::merge($this->installs->breakdown('version'), $this->telemetry->breakdown('version', 400)),
-            'systems' => self::merge($this->installs->breakdown('os'), $this->telemetry->breakdown('os', 400)),
-            'arch' => self::merge($this->installs->breakdown('arch'), $this->telemetry->breakdown('arch', 400), self::ARCH),
-            'months' => $months,
+            'totals' => $this->telemetry->publicTotals(),
+            'legacy' => $this->installs->totals()['total'],
+            'versions' => $this->telemetry->breakdown('version', 400),
+            'systems' => $this->telemetry->breakdown('os', 400),
+            'arch' => self::rename($this->telemetry->breakdown('arch', 400), self::ARCH),
+            'months' => $this->telemetry->confirmationsPerMonth(12),
         ];
-        $this->cache->set('stats:public', $s, 600);
+        $this->cache->set('stats:public:v2', $s, 600);
         return $s;
     }
 
     /**
-     * Adds two value => count lists, most first, at most 12 as before.
-     *
      * @param array<string, int> $a
-     * @param array<string, int> $b
-     * @param array<string, string> $rename names of the second list to the first list's names
+     * @param array<string, string> $names
      * @return array<string, int>
      */
-    private static function merge(array $a, array $b, array $rename = []): array
+    private static function rename(array $a, array $names): array
     {
-        foreach ($b as $k => $n) {
-            $k = $rename[(string) $k] ?? (string) $k;
-            $a[$k] = ($a[$k] ?? 0) + $n;
+        $out = [];
+        foreach ($a as $k => $n) {
+            $k = $names[(string) $k] ?? (string) $k;
+            $out[$k] = ($out[$k] ?? 0) + $n;
         }
-        uksort($a, static fn (string $x, string $y): int => [$a[$y], $y] <=> [$a[$x], $x]);
-        return array_slice($a, 0, 12, true);
+        arsort($out);
+        return array_slice($out, 0, 12, true);
     }
 
-    /** A count worth showing on the home page, or null while it would only say "0". */
+    /** The number of telemetry-confirmed installations worth showing on the home page, or null while it would only say "0". */
     public function headline(): ?int
     {
         $t = $this->public()['totals']['total'];

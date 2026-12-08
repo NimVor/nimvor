@@ -75,23 +75,19 @@ final class InstallStatsTest extends SiteTestCase
         self::assertSame(30, $this->rows('installs'));
     }
 
-    public function testThePublicNumbersAndTheHomeStrip(): void
+    public function testOlderInstallerReportsStayApartFromThePublicNumbers(): void
     {
-        self::assertStringNotContainsString('have installed NimVor', $this->get('/')->body, 'nothing to boast about yet');
-        self::assertStringContainsString('No reports yet', $this->get('/resources/stats')->body);
+        self::assertStringNotContainsString('telemetry-confirmed installation', $this->get('/')->body, 'nothing to boast about yet');
+        self::assertStringContainsString('No confirmed installation yet', $this->get('/resources/stats')->body);
         $this->report($this->good());
         $this->report($this->good(sprintf('%032x', 2), ['os' => 'almalinux', 'os_version' => '9', 'arch' => 'arm64', 'version' => '1.0.1']));
-        $home = $this->get('/')->body;
-        self::assertStringContainsString('<strong>2</strong><span>servers have installed NimVor</span>', $home);
+        // the endpoint still accepts them (older installers), but they are not confirmed installations
+        self::assertSame(2, $this->app->installs->totals()['total']);
+        self::assertStringNotContainsString('telemetry-confirmed installation', $this->get('/')->body);
         $page = $this->get('/resources/stats')->body;
-        self::assertStringContainsString('<strong>2</strong>', $page);
-        self::assertStringContainsString('ubuntu 24.04', $page);
-        self::assertStringContainsString('almalinux 9', $page);
-        self::assertStringContainsString('arm64', $page);
-        self::assertStringContainsString('1.0.1', $page);
+        self::assertStringContainsString('No confirmed installation yet', $page);
+        self::assertStringContainsString('2 such reports are stored', $page);
         self::assertStringContainsString('off by default', $page, 'the page says telemetry is optional');
-        self::assertStringContainsString('Servers installed by older versions', $page, 'and what the older numbers are made from');
-        self::assertStringContainsString('<svg class="chart"', $page);
     }
 
     public function testThePrivacyPolicyDescribesTheOptionalReports(): void

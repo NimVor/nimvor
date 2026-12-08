@@ -73,7 +73,8 @@ final class TelemetryController extends Controller
             'systems' => $t->breakdown('os', $days, $f), 'arch' => $t->breakdown('arch', $days, $f), 'virt' => $t->breakdown('virtualization', $days, $f),
             'cpu' => $t->breakdown('cpu', $days, $f), 'memory' => $t->breakdown('memory', $days, $f), 'disk' => $t->breakdown('disk', $days, $f),
             'software' => $t->software($days, $f), 'features' => $t->features($days, $f), 'health' => $t->health($days, $f),
-            'releases' => $t->releases($days), 'activeDaily' => $t->activePerDay($chartDays), 'registrations' => $t->registrationsPerDay($chartDays), 'chartDays' => $chartDays,
+            'releases' => $t->releases($days), 'activeDaily' => $t->activePerDay($chartDays), 'registrations' => $t->registrationsPerDay($chartDays), 'confirmations' => $t->confirmationsPerDay($chartDays), 'chartDays' => $chartDays,
+            'security' => $t->securitySummary(14), 'securityTop' => $t->securityTop(14), 'maintenance' => $t->maintenanceSummary($this->app->state),
             'api' => $t->apiHealth(min($days, 30)),
         ]);
     }

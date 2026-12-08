@@ -163,6 +163,38 @@ final class TelemetryTest extends HttpTestCase
         self::assertSame($this->db()->scalar("SELECT value FROM telemetry_state WHERE key = 'uuid'"), $t->status()['uuid'], 'turning it on again continues the same installation');
     }
 
+    public function testRowsLeftInTheQueueAreNeverSentWhileTelemetryIsOff(): void
+    {
+        $t = $this->svc();
+        $this->accept();
+        // a queue left behind (a restored backup, an old release): nothing in it may leave the server while the choice is "off"
+        $payload = json_encode(['schema' => 1, 'installation_uuid' => 'stale', 'event_id' => 'stale', 'nimvor_version' => '1.9.0']);
+        foreach (['register', 'heartbeat', 'inventory', 'health', 'features'] as $endpoint) {
+            $this->db()->run('INSERT INTO telemetry_queue (endpoint, event_id, payload, next_attempt_at, created_at) VALUES (?, ?, ?, ?, ?)', [$endpoint, 'e-' . $endpoint, $payload, gmdate('c', time() - 60), gmdate('c')]);
+        }
+        for ($i = 0; $i < 3; $i++) {
+            self::assertSame([], $t->run());
+        }
+        self::assertSame([], $this->sent, 'zero requests while telemetry is off, however many scheduler passes run');
+        self::assertFalse($t->enabled());
+        self::assertNull($t->status()['uuid'], 'and no installation id is made');
+        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM telemetry_state WHERE key IN ('uuid', 'token', 'registered')"));
+    }
+
+    public function testNothingIsRegisteredWithoutAnExplicitChoiceEvenWhenTheInstallerLeftNoAnswer(): void
+    {
+        $t = $this->svc();
+        $this->accept();
+        self::assertFalse($t->decided());
+        $t->run();
+        $t->run();
+        self::assertSame([], $this->sent, 'no answer is not a yes');
+        $this->sent = [];
+        $t->enable(1);
+        $t->run();
+        self::assertSame(['register'], $this->endpoints(), 'only after enabling does the first request go out, and it is the registration');
+    }
+
     public function testAFailureIsRetriedWithBackOffAndNeverAllAtOnce(): void
     {
         $t = $this->svc();

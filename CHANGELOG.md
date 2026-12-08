@@ -6,6 +6,27 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.19.0] — 2026-12-08
+
+### Changed
+- **Telemetry: an installation counts only after its first authenticated heartbeat.** Registering gives a token; the first valid heartbeat sent with it *confirms* the installation (`confirmed_at`), later ones set `last_heartbeat_at`. Nothing else confirms: not the registration, not a report of another kind, not an invalid heartbeat, not a wrong token. Retries and lost answers change nothing. Migration `0010_telemetry_confirmation` adds the two columns (filled in from the heartbeats already stored) and the security log; sites without a terminal import `database/sql/0010_telemetry_confirmation.sql`. The protocol is unchanged, so existing telemetry-enabled installations keep working.
+- **Statistics are kept apart and labelled.** *Confirmed* (first heartbeat received), *active* (confirmed, a heartbeat in the last 30 days) and *pending* (registered, no heartbeat) are separate numbers everywhere. The home page, `/resources/stats` and the monthly chart show **telemetry-confirmed installations** only, say that they are a lower bound and not the number of NimVor servers, and never include pending registrations. The reports of older installers are no longer added to them; the page says how many are stored. "New" and the monthly chart follow the first heartbeat, not the registration.
+- **Admin → Telemetry** shows confirmed, active (7 days and the period), pending, expired, stopped, heartbeats in 24 hours and 7 days, newly confirmed per day, registrations per day (a burst without confirmations stands out), versions, and suspicious activity.
+
+### Added
+- **Protection against automated registration.** A registration is limited per address (10 a day) and overall (300 an hour), refused when it claims a NimVor older than 1.10.0 (the first release with a telemetry client), and refused with `503 busy` while 5000 registrations wait for a first heartbeat. A wrong token does not confirm and 30 of them an hour from one address are refused. Repeated registration of one id is noticed.
+- **A 14-day security log** of the few requests that look like abuse (limit reached, wrong or guessed token, impossible version, repeated registration, malformed request): time, kind, endpoint, the sender's address, a 16-character hash of the installation id and a short note, at most 20 rows per address and hour, readable by website administrators only and never public. Installation records still hold no address.
+- `php bin/site telemetry:maintain` removes registrations that never sent a first heartbeat after 14 days (never a confirmed installation), the security log after 14 days and the older detail by the existing retention periods, prints and records a summary (shown under Admin → Telemetry), and can be run again at any time.
+- Tests for the whole lifecycle (`TelemetryLifecycleTest`), the public numbers and the 30-day window, and, in the panel, for the queue left behind while telemetry is off.
+
+### Fixed
+- **The telemetry count on nimvor.com was inflated.** On nimvor.com 829 of 862 "servers" were registrations that never sent a heartbeat. They are no longer counted and are deleted after 14 days. Telemetry on the panel side was already correct: with it off, nothing is registered, queued or sent and no id is made.
+
+## [2.18.1] — 2026-12-08
+
+### Fixed
+- **Website: the public installation count included registrations that never became installations.** The telemetry `register` call needs no proof that a real server is behind it, and the statistics counted every registration. On nimvor.com 829 of 862 "servers" were registrations that had never used their token and never sent a heartbeat (some claimed version 1.9.0, which has no telemetry client). The home page and `/resources/stats` now count an installation only after it has used its token once (its first heartbeat, within a day of opting in). **Admin → Telemetry** counts the same way and shows the unconfirmed registrations as their own figure. `php bin/site telemetry:maintain` deletes registrations that never confirmed after 14 days. The published number will drop to the real one.
+
 ## [2.18.0] — 2026-12-08
 
 ### Added

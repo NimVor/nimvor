@@ -41,9 +41,19 @@ final class Telemetry
         $this->db->run('UPDATE telemetry_installations SET token_hash = ?, nimvor_version = ?, agent_version = ?, last_seen = UTC_TIMESTAMP() WHERE id = ?', [$tokenHash, $version, $agent, $id]);
     }
 
+    /** A valid report of any kind: the installation was heard from. It never confirms an installation. */
     public function touch(int $id, ?string $version = null, ?string $agent = null): void
     {
-        $this->db->run('UPDATE telemetry_installations SET token_confirmed = 1, last_seen = UTC_TIMESTAMP(), nimvor_version = COALESCE(?, nimvor_version), agent_version = COALESCE(?, agent_version) WHERE id = ?', [$version, $agent, $id]);
+        $this->db->run('UPDATE telemetry_installations SET last_seen = UTC_TIMESTAMP(), nimvor_version = COALESCE(?, nimvor_version), agent_version = COALESCE(?, agent_version) WHERE id = ?', [$version, $agent, $id]);
+    }
+
+    /**
+     * A valid heartbeat, sent with the installation's own token. The first one confirms the installation; every one records
+     * when the last heartbeat came. Repeating it (a retry after a lost answer) changes nothing but that time.
+     */
+    public function heartbeatSeen(int $id, string $version, ?string $agent): void
+    {
+        $this->db->run('UPDATE telemetry_installations SET token_confirmed = 1, confirmed_at = COALESCE(confirmed_at, UTC_TIMESTAMP()), last_heartbeat_at = UTC_TIMESTAMP(), last_seen = UTC_TIMESTAMP(), nimvor_version = ?, agent_version = COALESCE(?, agent_version) WHERE id = ?', [$version, $agent, $id]);
     }
 
     /** Stops the reports; what was sent stays (it is anonymous). */
@@ -143,16 +153,83 @@ final class Telemetry
         }
     }
 
+    // ------------------------------------------------------------------ security log (abuse investigation, 14 days)
+
+    /**
+     * Records one suspicious request: what kind, which endpoint, the sender's address and a short hash of the installation id. It is
+     * not part of any installation's record, is shown to administrators only and is deleted after 14 days.
+     */
+    public function logSecurity(string $kind, string $endpoint, string $ip, ?string $uuid, string $detail = ''): void
+    {
+        $this->db->run('INSERT INTO telemetry_security_log (created_at, kind, endpoint, ip, uuid_hash, detail) VALUES (UTC_TIMESTAMP(), ?, ?, ?, ?, ?)', [substr($kind, 0, 32), substr($endpoint, 0, 16), substr($ip, 0, 45), $uuid === null ? null : substr(hash('sha256', $uuid), 0, 16), substr($detail, 0, 80)]);
+    }
+
+    /** @return array<string, int> kind => events in the last $days days, most first */
+    public function securitySummary(int $days): array
+    {
+        $rows = $this->db->all('SELECT kind AS k, COUNT(*) AS n FROM telemetry_security_log WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) GROUP BY k ORDER BY n DESC, k', [$days]);
+        return array_map('intval', array_column($rows, 'n', 'k'));
+    }
+
+    /** @return list<array{created_at: string, kind: string, endpoint: string, ip: string, uuid_hash: ?string, detail: string, n: int}> the busiest senders (address and kind) of the last $days days */
+    public function securityTop(int $days, int $limit = 10): array
+    {
+        $rows = $this->db->all('SELECT MAX(created_at) AS created_at, kind, endpoint, ip, MAX(uuid_hash) AS uuid_hash, MAX(detail) AS detail, COUNT(*) AS n FROM telemetry_security_log WHERE created_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY) GROUP BY kind, endpoint, ip ORDER BY n DESC, created_at DESC LIMIT ' . max(1, $limit), [$days]);
+        return array_map(static fn (array $r): array => ['created_at' => (string) $r['created_at'], 'kind' => (string) $r['kind'], 'endpoint' => (string) $r['endpoint'], 'ip' => (string) $r['ip'], 'uuid_hash' => isset($r['uuid_hash']) ? (string) $r['uuid_hash'] : null, 'detail' => (string) $r['detail'], 'n' => (int) $r['n']], $rows);
+    }
+
+    /** @return array<string, int> Y-m-d => suspicious events that day */
+    public function securityPerDay(int $days): array
+    {
+        return $this->perDay('SELECT DATE(created_at) AS d, COUNT(*) AS n FROM telemetry_security_log WHERE created_at >= DATE_SUB(UTC_DATE(), INTERVAL ? DAY) GROUP BY d', $days);
+    }
+
+    /** Registrations waiting for their first heartbeat. */
+    public function pendingCount(): int
+    {
+        return (int) $this->db->scalar("SELECT COUNT(*) FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 0");
+    }
+
+    // ------------------------------------------------------------------ daily maintenance
+
+    private const STATE_EXPIRED = 'telemetry:expired_total';
+    private const STATE_LAST = 'telemetry:last_maintenance';
+
+    /**
+     * What `php bin/site telemetry:maintain` does, and a summary of it: how many registrations that never sent a first heartbeat were
+     * deleted (and the running total), and what else was removed. Safe to repeat: a second run finds nothing more to remove.
+     *
+     * @return array<string, int> rows removed per kind
+     */
+    public function maintain(State $state): array
+    {
+        $out = $this->purge();
+        $state->set(self::STATE_EXPIRED, (string) ((int) ($state->get(self::STATE_EXPIRED) ?? 0) + $out['unconfirmed']));
+        $state->set(self::STATE_LAST, (string) json_encode(['at' => gmdate('Y-m-d H:i') . ' UTC'] + $out));
+        return $out;
+    }
+
+    /** @return array{expired_total: int, last: ?array<string, mixed>} */
+    public function maintenanceSummary(State $state): array
+    {
+        $last = json_decode((string) ($state->get(self::STATE_LAST) ?? ''), true);
+        return ['expired_total' => (int) ($state->get(self::STATE_EXPIRED) ?? 0), 'last' => is_array($last) ? $last : null];
+    }
+
     // ------------------------------------------------------------------ retention
 
     /** @return array<string, int> rows removed per table */
-    public function purge(int $heartbeatDays = 90, int $snapshotDays = 180, int $apiDays = 30, int $inactiveDays = 400): array
+    public function purge(int $heartbeatDays = 90, int $snapshotDays = 180, int $apiDays = 30, int $inactiveDays = 400, int $unconfirmedDays = 14, int $securityDays = 14): array
     {
         $out = [];
         $out['heartbeats'] = $this->db->run('DELETE FROM telemetry_heartbeats WHERE received_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$heartbeatDays]);
         $out['features'] = $this->db->run('DELETE FROM telemetry_feature_snapshots WHERE captured_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$snapshotDays]);
         $out['health'] = $this->db->run('DELETE FROM telemetry_health_snapshots WHERE captured_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$snapshotDays]);
         $out['api_events'] = $this->db->run('DELETE FROM telemetry_api_events WHERE received_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$apiDays]);
+        // The security log holds addresses, so it is short-lived.
+        $out['security_log'] = $this->db->run('DELETE FROM telemetry_security_log WHERE created_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$securityDays]);
+        // A real installation sends its first heartbeat within a day. A registration that never did is not an installation.
+        $out['unconfirmed'] = $this->db->run('DELETE FROM telemetry_installations WHERE token_confirmed = 0 AND registered_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$unconfirmedDays]);
         $out['installations'] = $this->db->run('DELETE FROM telemetry_installations WHERE last_seen < DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)', [$inactiveDays]);
         return $out;
     }
@@ -160,14 +237,14 @@ final class Telemetry
     // ------------------------------------------------------------------ the developer dashboard
 
     /**
-     * Installations that reported in the last $days days, optionally of one version / one operating system.
+     * Confirmed installations whose last heartbeat is within the last $days days, optionally of one version / one operating system.
      *
      * @param array{version?: string, os?: string} $f
      * @return array{0: string, 1: list<mixed>} a WHERE fragment on the alias "i" and its parameters
      */
     private function scope(int $days, array $f): array
     {
-        $sql = "i.status = 'active' AND i.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)";
+        $sql = "i.status = 'active' AND i.token_confirmed = 1 AND i.last_heartbeat_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)";
         $p = [$days];
         if (($f['version'] ?? '') !== '') {
             $sql .= ' AND i.nimvor_version = ?';
@@ -180,17 +257,24 @@ final class Telemetry
         return [$sql, $p];
     }
 
-    /** @return array{registered: int, active: int, active_7: int, unregistered: int, new_period: int, reporting_inventory: int, reporting_health: int, first: ?string} */
+    /**
+     * The numbers that must never be mixed: confirmed (the first heartbeat arrived), active (confirmed, and a heartbeat in the
+     * last $days days), pending (registered, no heartbeat yet) and stopped (unregistered by their administrator).
+     *
+     * @return array{confirmed: int, active: int, active_7: int, pending: int, unregistered: int, new_period: int, heartbeats_24h: int, heartbeats_7d: int, reporting_inventory: int, reporting_health: int, first: ?string}
+     */
     public function totals(int $days, array $f = []): array
     {
         [$w, $p] = $this->scope($days, $f);
-        $r = $this->db->one("SELECT COUNT(*) AS active, SUM(i.last_seen >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) AS active7, SUM(i.registered_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)) AS fresh FROM telemetry_installations i WHERE {$w}", [$days, ...$p]) ?? [];
-        $all = $this->db->one("SELECT COUNT(*) AS n, SUM(status = 'unregistered') AS gone, MIN(registered_at) AS first FROM telemetry_installations") ?? [];
+        $r = $this->db->one("SELECT COUNT(*) AS active, SUM(i.last_heartbeat_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) AS active7, SUM(i.confirmed_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL ? DAY)) AS fresh FROM telemetry_installations i WHERE {$w}", [$days, ...$p]) ?? [];
+        $all = $this->db->one("SELECT SUM(status = 'active' AND token_confirmed = 1) AS confirmed, SUM(status = 'active' AND token_confirmed = 0) AS pending, SUM(status = 'unregistered') AS gone, MIN(confirmed_at) AS first FROM telemetry_installations") ?? [];
+        $hb = $this->db->one('SELECT SUM(received_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 DAY)) AS d1, SUM(received_at >= DATE_SUB(UTC_TIMESTAMP(), INTERVAL 7 DAY)) AS d7 FROM telemetry_heartbeats') ?? [];
         $inv = (int) $this->db->scalar("SELECT COUNT(*) FROM telemetry_installations i JOIN telemetry_os_inventory o ON o.installation_id = i.id WHERE {$w}", $p);
         $hl = (int) $this->db->scalar("SELECT COUNT(DISTINCT i.id) FROM telemetry_installations i JOIN telemetry_health_snapshots h ON h.installation_id = i.id WHERE {$w}", $p);
         return [
-            'registered' => (int) ($all['n'] ?? 0), 'active' => (int) ($r['active'] ?? 0), 'active_7' => (int) ($r['active7'] ?? 0), 'unregistered' => (int) ($all['gone'] ?? 0),
-            'new_period' => (int) ($r['fresh'] ?? 0), 'reporting_inventory' => $inv, 'reporting_health' => $hl, 'first' => isset($all['first']) ? (string) $all['first'] : null,
+            'confirmed' => (int) ($all['confirmed'] ?? 0), 'active' => (int) ($r['active'] ?? 0), 'active_7' => (int) ($r['active7'] ?? 0), 'pending' => (int) ($all['pending'] ?? 0),
+            'unregistered' => (int) ($all['gone'] ?? 0), 'new_period' => (int) ($r['fresh'] ?? 0), 'heartbeats_24h' => (int) ($hb['d1'] ?? 0), 'heartbeats_7d' => (int) ($hb['d7'] ?? 0),
+            'reporting_inventory' => $inv, 'reporting_health' => $hl, 'first' => isset($all['first']) ? (string) $all['first'] : null,
         ];
     }
 
@@ -302,10 +386,22 @@ final class Telemetry
         return $out;
     }
 
-    /** @return array<string, int> Y-m-d => new registrations */
+    /** @return array<string, int> Y-m-d => registrations that day (pending ones included: a burst shows here) */
     public function registrationsPerDay(int $days): array
     {
-        $rows = $this->db->all('SELECT DATE(registered_at) AS d, COUNT(*) AS n FROM telemetry_installations WHERE registered_at >= DATE_SUB(UTC_DATE(), INTERVAL ? DAY) GROUP BY d', [$days - 1]);
+        return $this->perDay('SELECT DATE(registered_at) AS d, COUNT(*) AS n FROM telemetry_installations WHERE registered_at >= DATE_SUB(UTC_DATE(), INTERVAL ? DAY) GROUP BY d', $days);
+    }
+
+    /** @return array<string, int> Y-m-d => installations confirmed that day */
+    public function confirmationsPerDay(int $days): array
+    {
+        return $this->perDay('SELECT DATE(confirmed_at) AS d, COUNT(*) AS n FROM telemetry_installations WHERE token_confirmed = 1 AND confirmed_at >= DATE_SUB(UTC_DATE(), INTERVAL ? DAY) GROUP BY d', $days);
+    }
+
+    /** @return array<string, int> */
+    private function perDay(string $sql, int $days): array
+    {
+        $rows = $this->db->all($sql, [$days - 1]);
         $by = array_column($rows, 'n', 'd');
         $out = [];
         for ($i = $days - 1; $i >= 0; $i--) {
@@ -316,21 +412,21 @@ final class Telemetry
     }
 
     /**
-     * The numbers the public statistics page adds to the old installer reports: the installations that opted in and have not
-     * unregistered, those heard from in the last 30 days and those registered in the last 30 days.
+     * What the public statistics may say: confirmed installations (their first heartbeat arrived) that have not unregistered, those
+     * with a heartbeat in the last 30 days and those confirmed in the last 30 days. A registration alone is never in these numbers.
      *
-     * @return array{total: int, active_30: int, new_30: int, latest: ?string} latest: when one of them was last heard from
+     * @return array{total: int, active_30: int, new_30: int, latest: ?string} latest: when a confirmed installation last sent a heartbeat
      */
     public function publicTotals(): array
     {
-        $r = $this->db->one("SELECT COUNT(*) AS total, SUM(last_seen > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS active, SUM(registered_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS fresh, MAX(last_seen) AS latest FROM telemetry_installations WHERE status = 'active'") ?? [];
+        $r = $this->db->one("SELECT COUNT(*) AS total, SUM(last_heartbeat_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS active, SUM(confirmed_at > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)) AS fresh, MAX(last_heartbeat_at) AS latest FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 1") ?? [];
         return ['total' => (int) ($r['total'] ?? 0), 'active_30' => (int) ($r['active'] ?? 0), 'new_30' => (int) ($r['fresh'] ?? 0), 'latest' => isset($r['latest']) ? (string) $r['latest'] : null];
     }
 
-    /** @return array<string, int> Y-m => installations registered that month, the last $months months, oldest first, zeros included */
-    public function registrationsPerMonth(int $months): array
+    /** @return array<string, int> Y-m => installations confirmed that month, the last $months months, oldest first, zeros included */
+    public function confirmationsPerMonth(int $months): array
     {
-        $rows = $this->db->all("SELECT DATE_FORMAT(registered_at, '%Y-%m') AS m, COUNT(*) AS n FROM telemetry_installations WHERE status = 'active' AND registered_at >= DATE_SUB(DATE_FORMAT(UTC_DATE(), '%Y-%m-01'), INTERVAL ? MONTH) GROUP BY m", [$months - 1]);
+        $rows = $this->db->all("SELECT DATE_FORMAT(confirmed_at, '%Y-%m') AS m, COUNT(*) AS n FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 1 AND confirmed_at >= DATE_SUB(DATE_FORMAT(UTC_DATE(), '%Y-%m-01'), INTERVAL ? MONTH) GROUP BY m", [$months - 1]);
         $by = array_column($rows, 'n', 'm');
         $out = [];
         for ($i = $months - 1; $i >= 0; $i--) {
@@ -343,7 +439,7 @@ final class Telemetry
     /** @return list<string> */
     public function versions(): array
     {
-        return array_map('strval', array_column($this->db->all("SELECT DISTINCT nimvor_version AS v FROM telemetry_installations WHERE status = 'active' ORDER BY v DESC LIMIT 50"), 'v'));
+        return array_map('strval', array_column($this->db->all("SELECT DISTINCT nimvor_version AS v FROM telemetry_installations WHERE status = 'active' AND token_confirmed = 1 ORDER BY v DESC LIMIT 50"), 'v'));
     }
 
     /** @return list<string> */

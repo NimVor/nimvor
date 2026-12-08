@@ -41,21 +41,42 @@ $hl = $health['reporting'];
     <select class="select" name="os" aria-label="Operating system"><option value="">Any system</option><?php foreach ($systemsList as $x): ?><option<?= $f['os'] === $x ? ' selected' : '' ?>><?= e($x) ?></option><?php endforeach; ?></select>
     <button class="btn btn-outline btn-sm" type="submit">Apply</button>
 </form>
-<?php if ($totals['registered'] === 0): ?>
+<?php if ($totals['confirmed'] === 0 && $totals['pending'] === 0): ?>
     <div class="panel empty"><strong>No installation has registered yet.</strong> Reporting is off until a server's administrator turns it on (Settings → Telemetry in the panel), so these pages stay empty until then. Nothing is estimated or filled in.</div>
 <?php endif; ?>
 <div class="tiles">
-    <div class="tile"><small>Active, last <?= $days ?> days</small><strong><?= $active ?></strong></div>
+    <div class="tile"><small>Confirmed installations</small><strong><?= (int) $totals['confirmed'] ?></strong><span class="muted">opted in, first heartbeat received</span></div>
+    <div class="tile"><small>Active, last <?= $days ?> days</small><strong><?= $active ?></strong><span class="muted">a heartbeat in the period</span></div>
     <div class="tile"><small>Active, last 7 days</small><strong><?= (int) $totals['active_7'] ?></strong></div>
-    <div class="tile"><small>New in the period</small><strong><?= (int) $totals['new_period'] ?></strong></div>
-    <div class="tile"><small>Registered, ever</small><strong><?= (int) $totals['registered'] ?></strong></div>
-    <div class="tile"><small>Stopped reporting</small><strong><?= (int) $totals['unregistered'] ?></strong></div>
+    <div class="tile"><small>Newly confirmed in the period</small><strong><?= (int) $totals['new_period'] ?></strong></div>
+    <div class="tile"><small>Pending registrations</small><strong><?= (int) $totals['pending'] ?></strong><span class="muted">no heartbeat yet, not counted</span></div>
+    <div class="tile"><small>Registrations expired</small><strong><?= (int) $maintenance['expired_total'] ?></strong><span class="muted"><?= $maintenance['last'] === null ? 'maintenance has not run yet' : 'last run ' . e((string) $maintenance['last']['at']) . ': ' . (int) $maintenance['last']['unconfirmed'] . ' removed' ?></span></div>
+    <div class="tile"><small>Stopped reporting</small><strong><?= (int) $totals['unregistered'] ?></strong><span class="muted">unregistered by their administrator</span></div>
+    <div class="tile"><small>Heartbeats, last 24 hours</small><strong><?= (int) $totals['heartbeats_24h'] ?></strong><span class="muted"><?= (int) $totals['heartbeats_7d'] ?> in 7 days</span></div>
 </div>
-<p class="muted">Only installations whose administrator opted in are counted, so these are lower bounds, not the number of NimVor servers. Percentages are of the installations that sent that kind of report (<?= (int) $totals['reporting_inventory'] ?> inventory, <?= $hl ?> health).</p>
+<p class="muted">An installation counts only after its first heartbeat arrived with its own token. A registration alone never counts, here or on the public statistics, and a registration that never sends that heartbeat is deleted after 14 days by <code>php bin/site telemetry:maintain</code>. A server with telemetry off is unknown to this site and appears nowhere.</p>
+<p class="muted">Only installations whose administrator opted in are counted, so these are lower bounds, not the number of NimVor servers. Percentages are of the installations that sent that kind of report (<?= (int) $totals['reporting_inventory'] ?> inventory, <?= (int) $hl ?> health).</p>
 <div class="grid grid-2">
     <div class="panel"><h2>Installations reporting each day</h2><?php if (array_sum($activeSeries) === 0): ?><p class="muted mb-0">N/A: no heartbeat in the last <?= (int) $chartDays ?> days.</p><?php else: ?><?= $v->barChart($activeSeries, 'installations') ?><div class="bars-axis"><span><?= e(array_key_first($activeSeries)) ?></span><span><?= e(array_key_last($activeSeries)) ?></span></div><?php endif; ?></div>
-    <div class="panel"><h2>New registrations</h2><?php if (array_sum($registrations) === 0): ?><p class="muted mb-0">N/A: none in the last <?= (int) $chartDays ?> days.</p><?php else: ?><?= $v->barChart($registrations, 'registrations') ?><div class="bars-axis"><span><?= e(array_key_first($registrations)) ?></span><span><?= e(array_key_last($registrations)) ?></span></div><?php endif; ?></div>
+    <div class="panel"><h2>Registrations per day <span class="muted">(a burst here with no confirmations is not a real rise)</span></h2><?php if (array_sum($registrations) === 0): ?><p class="muted mb-0">N/A: none in the last <?= (int) $chartDays ?> days.</p><?php else: ?><?= $v->barChart($registrations, 'registrations') ?><div class="bars-axis"><span><?= e(array_key_first($registrations)) ?></span><span><?= e(array_key_last($registrations)) ?></span></div><?php endif; ?></div>
 </div>
+<div class="grid grid-2">
+    <div class="panel"><h2>Newly confirmed per day</h2><?php if (array_sum($confirmations) === 0): ?><p class="muted mb-0">N/A: no installation was confirmed in the last <?= (int) $chartDays ?> days.</p><?php else: ?><?= $v->barChart($confirmations, 'confirmed installations') ?><?php endif; ?></div>
+    <div class="panel"><h2>Suspicious activity, last 14 days</h2>
+        <?php if ($security === []): ?><p class="muted mb-0">Nothing was refused or limited.</p><?php else: ?>
+            <div class="bar-list"><?php foreach ($security as $kind => $n): ?><div class="bar-row"><div><?= e((string) $kind) ?></div><div class="num"><?= (int) $n ?></div></div><?php endforeach; ?></div>
+        <?php endif; ?>
+        <p class="muted mb-0">Kinds: rate-limited sender or installation, wrong or guessed token, a version older than the first telemetry release, a repeated registration, too many registrations from one address or overall, a malformed request. Only these requests are logged, with the sender's address, for 14 days; the log is for administrators and is not part of any installation's record.</p>
+    </div>
+</div>
+<?php if ($securityTop !== []): ?>
+<div class="panel"><h2>Busiest suspicious senders</h2>
+    <div class="table-wrap"><table class="data"><thead><tr><th>Kind</th><th>Endpoint</th><th>Address</th><th>Requests</th><th>Last</th></tr></thead><tbody>
+        <?php foreach ($securityTop as $r): ?><tr><td><?= e($r['kind']) ?></td><td><?= e($r['endpoint']) ?></td><td><code><?= e($r['ip']) ?></code></td><td><?= (int) $r['n'] ?></td><td><?= e($r['created_at']) ?></td></tr><?php endforeach; ?>
+    </tbody></table></div>
+    <p class="muted mb-0">Addresses are removed after 14 days. Do not copy them into other tools or public places.</p>
+</div>
+<?php endif; ?>
 <div class="grid grid-2">
     <div class="panel"><h2>NimVor versions</h2><?= $bars($versions, $active) ?></div>
     <div class="panel"><h2>Operating systems</h2><?= $bars($systems, $totals['reporting_inventory']) ?></div>
