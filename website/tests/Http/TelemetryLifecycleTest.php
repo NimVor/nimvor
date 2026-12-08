@@ -43,6 +43,19 @@ final class TelemetryLifecycleTest extends SiteTestCase
         return $this->send('register', $this->env(['nimvor_version' => $version, 'agent_version' => $version], $uuid), null, $ip);
     }
 
+    public function testARegistrationWithoutAKnownAgentVersionIsAccepted(): void
+    {
+        // A panel whose agent did not answer used to send an empty agent version and was refused (422 invalid_report).
+        foreach ([['nimvor_version' => '2.29.0'], ['nimvor_version' => '2.29.0', 'agent_version' => '']] as $i => $extra) {
+            $uuid = sprintf('%08x-1111-4111-8111-%012x', 0xabc00 + $i, 7 + $i);
+            $r = $this->send('register', $this->env($extra, $uuid));
+            self::assertSame(201, $r->status, $r->body);
+        }
+        // A wrong one is still refused.
+        $bad = $this->send('register', $this->env(['nimvor_version' => '2.29.0', 'agent_version' => 'x'], 'dddddddd-1111-4111-8111-000000000003'));
+        self::assertSame(422, $bad->status);
+    }
+
     private function registerOk(string $uuid = self::UUID): string
     {
         $r = $this->register($uuid);

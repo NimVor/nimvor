@@ -7,7 +7,7 @@
         </div>
         <div class="announce-links">
             <a href="https://github.com/NimVor/nimvor" rel="noopener"><?= $v->icon('git', 15) ?><span>GitHub</span></a>
-            <span class="announce-family">A <strong>WhaSys</strong> family project</span>
+            <a class="announce-family" href="https://whasys.com" rel="noopener">A <strong>WhaSys</strong> family project</a>
             <a class="announce-sponsor" href="/resources/sponsors"><?= $v->icon('heart', 15) ?><span>Sponsor</span></a>
         </div>
     </div>

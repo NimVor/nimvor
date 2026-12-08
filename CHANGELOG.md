@@ -6,8 +6,13 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.29.1] — 2026-12-08
+
+### Fixed
+- **Telemetry refused with "422 invalid_report" on every try.** A panel whose agent did not answer in time sent an empty agent version, which the central service refused as invalid, so the registration was dropped each pass and the panel stayed "Registered: not yet". The panel now leaves the agent version out when it has none, the service accepts a report without one (deploying the website fixes panels that are already installed), and the message names the field the service refused (for example "422 invalid_report, agent_version").
+
 ### Changed
-- **Website: a news bar above the menu.** The newest blog post on the left (70%) with its date, and on the right (30%) GitHub, "A WhaSys family project" and a Sponsor button; stacked on phones. It is on every page, kept for five minutes, and falls back to the line about the MIT licence when there is no post yet.
+- **Website: a news bar above the menu.** The newest blog post on the left (70%) with its date, and on the right (30%) GitHub, "A WhaSys family project" (linking to whasys.com) and a Sponsor button; stacked on phones. It is on every page, kept for five minutes, and falls back to the line about the MIT licence when there is no post yet.
 - **Website: the Supported services page lists every product on its own.** Email and DNS were one box each naming four programs; Postfix, Dovecot, OpenDKIM, Rspamd and Roundcube, and BIND, NSD, Knot DNS and PowerDNS now have a page each (the old boxes became *Email hosting* and *DNS hosting* and link to them). Security had two boxes while the panel has twenty security pages: SSH access, Security audit, ModSecurity, ClamAV, File integrity, TLS audit, Vulnerability advisories, Shell access, Security policies, Two-factor sign-in, Anti-intrusion, Compiler access, SMTP restrictions, Outgoing connections, Brute-force protection, Website access lists, Password strength, Fork bomb protection, Traceroute control, SELinux and live kernel patching (KernelCare, Canonical Livepatch, kpatch) are listed. Certificates now show ZeroSSL, Buypass Go, Wildcard certificates, Custom certificates and CSRs and Cloudflare next to Let's Encrypt; also HTTP/3, FTP and SFTP (Pure-FTPd, OpenSSH), Backups (with S3-compatible storage and Google Drive), FFmpeg and systemd. Each has its own tile (`scripts/make-catalog-icons.php`), three steps, an audience and questions. Corrected: the Firewall box said UFW only (NimVor manages UFW or firewalld), the Apache box said the page cache is not translated (it is, since 2.21.0), and Nginx and Tomcat list HTTP/3, backend pools and Java sites. Website content only: deploy the website; nothing changes on servers.
 
 ## [2.29.0] — 2026-12-08

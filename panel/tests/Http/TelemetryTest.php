@@ -274,6 +274,20 @@ final class TelemetryTest extends HttpTestCase
         $t->run();
         self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM telemetry_queue WHERE endpoint = \'inventory\''));
         self::assertStringContainsString('refused', $t->status()['last_error']);
+        self::assertStringContainsString('os.version', $t->status()['last_error'], 'the field the service named is shown');
+    }
+
+    public function testAnAgentThatDoesNotAnswerIsLeftOutOfTheReportsNotSentAsEmpty(): void
+    {
+        $this->agent->fail('system.info', 503, 'agent_unavailable', 'The agent did not answer.');
+        $t = $this->svc();
+        $this->answers = [[201, '{"token":"tok"}']];
+        $t->enable(1);
+        $t->run();
+        self::assertSame(['register'], $this->endpoints(), 'the registration was sent');
+        $body = $this->sent[0]['body'];
+        self::assertArrayNotHasKey('agent_version', $body, 'an empty version would be refused as invalid');
+        self::assertArrayHasKey('nimvor_version', $body);
     }
 
     public function testALostTokenMeansANewIdAndANewRegistration(): void
