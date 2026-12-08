@@ -153,6 +153,7 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/delete', [SitesController::class, 'destroy'], ['name' => 'sites.delete', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/ssl', [SslController::class, 'show'], ['name' => 'sites.ssl', 'permission' => P::SSL_VIEW]);
     $r->post('/sites/{id}/ssl/issue', [SslController::class, 'issue'], ['name' => 'sites.ssl.issue', 'permission' => P::SSL_MANAGE]);
+    $r->post('/sites/{id}/ssl/wildcard', [SslController::class, 'wildcard'], ['name' => 'sites.ssl.wildcard', 'permission' => P::SSL_MANAGE]);
     $r->post('/sites/{id}/ssl/custom', [SslController::class, 'custom'], ['name' => 'sites.ssl.custom', 'permission' => P::SSL_MANAGE]);
     $r->post('/sites/{id}/ssl/renew', [SslController::class, 'renew'], ['name' => 'sites.ssl.renew', 'permission' => P::SSL_MANAGE]);
     $r->post('/sites/{id}/ssl/disable', [SslController::class, 'disable'], ['name' => 'sites.ssl.disable', 'permission' => P::SSL_MANAGE]);

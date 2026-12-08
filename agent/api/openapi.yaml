@@ -537,6 +537,8 @@ paths:
               - ssl.custom
               - ssl.custom_delete
               - ssl.delete
+              - ssl.dns_challenge
+              - ssl.dns_credentials
               - ssl.hostname_issue
               - ssl.inspect
               - ssl.issue
@@ -553,6 +555,7 @@ paths:
               - ssl.store
               - ssl.tls_get
               - ssl.tls_set
+              - ssl.wildcard_issue
               - stats.data
               - stats.enable
               - stats.status
@@ -1186,6 +1189,8 @@ x-nimvor-actions:
   ssl.custom: { mutating: true, description: "Install an uploaded certificate and private key after validating them." }
   ssl.custom_delete: { mutating: true, description: "Delete an uploaded (or installed from a server-made key) certificate and its key copy that no Nginx configuration uses." }
   ssl.delete: { mutating: true, description: "Delete a certbot certificate that no NimVor site uses any more." }
+  ssl.dns_challenge: { mutating: true, description: "Add or remove the TXT record for a DNS certificate challenge (the hook certbot runs for a wildcard certificate). Only for a domain whose wildcard certificate was set up here; the record goes where the domain's DNS lives (NimVor's own DNS server or Cloudflare), and nothing else is changed." }
+  ssl.dns_credentials: { mutating: true, description: "Store (or remove) the Cloudflare API token of a domain on the server for DNS certificate challenges, so its wildcard certificate renews without the panel. Verified against Cloudflare: the token must see the domain's zone. The token file is readable by root only and is never returned." }
   ssl.hostname_issue: { mutating: true, description: "Obtain a Let's Encrypt certificate for the server's host name as a job (certbot's output in the job log). An Nginx site answers the challenge on port 80 when no website uses the name. Use it for the panel or the mail server afterwards." }
   ssl.inspect: { mutating: false, description: "Details of a certificate file used by a site." }
   ssl.issue: { mutating: true, description: "Issue or expand a Let's Encrypt certificate (webroot)." }
@@ -1202,6 +1207,7 @@ x-nimvor-actions:
   ssl.store: { mutating: false, description: "Every certificate on the server (Let's Encrypt, uploaded or made here, and others Nginx uses) with where it is used, and every host name Nginx serves with the certificate that answers for it. No private keys." }
   ssl.tls_get: { mutating: false, description: "The server-wide TLS configuration NimVor websites and webmail use, the snippet, and how many NimVor virtual hosts still carry their own TLS lines." }
   ssl.tls_set: { mutating: true, description: "Set the server-wide TLS configuration: writes the snippet every NimVor virtual host includes (moving vhosts that carry their own TLS lines to the include), checks with nginx -t and reloads; restores everything if the check or reload fails." }
+  ssl.wildcard_issue: { mutating: true, description: "Issue a wildcard certificate (example.com and *.example.com) with the DNS challenge, stored under the domain's name so it replaces its certificate and renews on its own. dns is local (NimVor's DNS server serves the zone) or cloudflare (token stored with ssl.dns_credentials)." }
   stats.data: { mutating: false, description: "One month (YYYYMM) of a website's AWStats data (text), read confined to the website." }
   stats.enable: { mutating: true, description: "Turn website statistics on (AWStats configuration, data folder, update every 6 hours as the website's account) or off (the data is kept)." }
   stats.status: { mutating: false, description: "Website statistics: AWStats installed, turned on for the website, months with data and the last update." }

@@ -76,6 +76,17 @@ final class CloudflareSiteService
         return $this->db->fetch('SELECT * FROM cloudflare_sites WHERE website_id = ?', [$websiteId]);
     }
 
+    /**
+     * The website's own API token, for handing to this server's agent so that its wildcard certificate renews without the panel.
+     * It is never shown or returned to a browser.
+     *
+     * @param array<string, mixed> $site
+     */
+    public function credential(array $site): string
+    {
+        return $this->token((int) $site['id']);
+    }
+
     private function token(int $websiteId): string
     {
         $row = $this->row($websiteId);

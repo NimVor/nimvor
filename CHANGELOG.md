@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.23.0] — 2026-12-08
+
+### Added
+- **Wildcard certificates** (website → *SSL* → *Wildcard certificate*): one certificate for `example.com` and `*.example.com`, issued with the DNS challenge (the only one a wildcard can use) and renewed automatically. Choose where the domain's DNS is: **this server's DNS** (the zone is served by NimVor's DNS server: the agent adds the `_acme-challenge` TXT record to the zone file, checks, loads and verifies it like any zone change, and removes it afterwards) or **Cloudflare** (the website's own API token from its Cloudflare page, or the server's; the token is kept on the server, mode 0600, so renewals need no panel). certbot runs `nimvor-agent acme-dns-hook auth|cleanup`, which only asks the running agent (`ssl.dns_challenge`); the agent refuses any domain whose wildcard certificate was not set up here. New actions `ssl.wildcard_issue`, `ssl.dns_credentials`, `ssl.dns_challenge`. The certificate replaces the website's own and its subdomain websites switch to it (one with an uploaded certificate keeps it). An ordinary *Issue certificate* is refused while a wildcard is active, because it would drop the wildcard names. Needs agent 2.23.0; no migration. Audited as `ssl.wildcard`.
+
 ## [2.22.0] — 2026-12-08
 
 ### Added
