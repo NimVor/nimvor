@@ -9,6 +9,8 @@ use PDO;
 final class Db
 {
     private PDO $pdo;
+    private ?string $healDir = null;
+    private bool $healed = false;
 
     /** @param array{host: string, port: int, name: string, user: string, pass: string} $c */
     public function __construct(array $c)
@@ -26,11 +28,44 @@ final class Db
         );
     }
 
+    /**
+     * A site updated without running the migrations (a deploy step that failed) would answer 500 on every page that reads a new
+     * column or table. Naming the migrations folder lets the first such query apply what is pending once, then carry on; the
+     * migrations only ever add, so applying them early is safe.
+     */
+    public function healWith(string $migrations): void
+    {
+        $this->healDir = $migrations;
+    }
+
+    /** @param list<mixed> $params */
+    private function statement(string $sql, array $params): \PDOStatement
+    {
+        try {
+            $st = $this->pdo->prepare($sql);
+            $st->execute($params);
+            return $st;
+        } catch (\PDOException $e) {
+            // 42S22 unknown column, 42S02 unknown table
+            if ($this->healed || $this->healDir === null || $this->pdo->inTransaction() || !in_array((string) $e->getCode(), ['42S22', '42S02'], true)) {
+                throw $e;
+            }
+            $this->healed = true;
+            try {
+                $this->migrate($this->healDir);
+            } catch (\Throwable) {
+                throw $e;
+            }
+            $st = $this->pdo->prepare($sql);
+            $st->execute($params);
+            return $st;
+        }
+    }
+
     /** @param list<mixed> $params */
     public function run(string $sql, array $params = []): int
     {
-        $st = $this->pdo->prepare($sql);
-        $st->execute($params);
+        $st = $this->statement($sql, $params);
         return $st->rowCount();
     }
 
@@ -40,8 +75,7 @@ final class Db
      */
     public function all(string $sql, array $params = []): array
     {
-        $st = $this->pdo->prepare($sql);
-        $st->execute($params);
+        $st = $this->statement($sql, $params);
         return $st->fetchAll();
     }
 
@@ -51,8 +85,7 @@ final class Db
      */
     public function one(string $sql, array $params = []): ?array
     {
-        $st = $this->pdo->prepare($sql);
-        $st->execute($params);
+        $st = $this->statement($sql, $params);
         $row = $st->fetch();
         return $row === false ? null : $row;
     }
@@ -60,8 +93,7 @@ final class Db
     /** @param list<mixed> $params */
     public function scalar(string $sql, array $params = []): mixed
     {
-        $st = $this->pdo->prepare($sql);
-        $st->execute($params);
+        $st = $this->statement($sql, $params);
         $v = $st->fetchColumn();
         return $v === false ? null : $v;
     }

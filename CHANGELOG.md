@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.19.1] — 2026-12-08
+
+### Fixed
+- **The website no longer answers 500 when a deploy skipped its migrations.** If a page needs a column or table that a pending migration adds (for example `0010_telemetry_confirmation` after a deploy whose `migrate` step failed), the first such query now applies the pending migrations once and carries on. Migrations only add, so applying them early is safe. Running `php bin/site migrate` remains the normal way; this is the safety net.
+
 ## [2.19.0] — 2026-12-08
 
 ### Changed
