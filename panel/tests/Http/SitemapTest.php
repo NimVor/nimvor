@@ -115,4 +115,69 @@ final class SitemapTest extends HttpTestCase
         self::assertTrue(SitemapService::isDue(['auto' => 1, 'frequency' => 'weekly', 'last_run_at' => gmdate('c', time() - 8 * 86400)], time()));
         self::assertFalse(SitemapService::isDue(['auto' => 0, 'frequency' => 'daily', 'last_run_at' => null], time()));
     }
+
+    public function testDiscoveryModeStartsAJobAndReadsItsResultWhenItHasFinished(): void
+    {
+        $this->post($this->url(), ['mode' => 'discover', 'max_pages' => '800', 'frequency' => 'daily']);
+        $this->agent->succeed('files.sitemap', ['job_id' => 'abcdef0123456789', 'domain' => 'shop.test']);
+        $res = $this->post($this->url('/generate'));
+        self::assertSame(303, $res->status());
+        self::assertStringContainsString('/jobs/abcdef0123456789', (string) $res->header('Location'), 'the customer is taken to the job to follow it');
+        $call = $this->lastCall('files.sitemap');
+        self::assertSame('discover', $call['mode']);
+        self::assertSame(800, $call['max_pages']);
+
+        $db = $this->app->container->get(Connection::class);
+        self::assertSame(1, (int) $db->scalar("SELECT COUNT(*) FROM agent_jobs WHERE job_id = 'abcdef0123456789'"), 'tracked like any job');
+        $this->agent->succeed('jobs.get', ['id' => 'abcdef0123456789', 'status' => 'running']);
+        $running = $this->request('GET', $this->url())->body();
+        self::assertStringContainsString('Visiting the pages', $running);
+        self::assertStringContainsString('/jobs/abcdef0123456789', $running);
+
+        // Still running: the page stays as it was.
+        self::assertStringContainsString('Visiting the pages', $this->request('GET', $this->url())->body());
+
+        // Finished: the result is read and the run is no longer "running".
+        $this->agent->succeed('jobs.get', ['id' => 'abcdef0123456789', 'status' => 'succeeded', 'result' => ['urls' => 42, 'visited' => 60, 'failed' => 2, 'stopped' => 'pages', 'files' => ['sitemap.xml']]]);
+        $done = $this->request('GET', $this->url())->body();
+        self::assertStringContainsString('Up to date', $done);
+        self::assertStringContainsString('42 page(s) listed after visiting 60, 2 could not be read', $done);
+        self::assertStringContainsString('stopped at the page limit', $done);
+        self::assertSame('', (string) $db->scalar('SELECT last_job FROM website_sitemaps'));
+    }
+
+    public function testAFailedDiscoveryShowsItsReason(): void
+    {
+        $this->post($this->url(), ['mode' => 'discover', 'max_pages' => '500', 'frequency' => 'daily']);
+        $this->agent->succeed('files.sitemap', ['job_id' => '1111111111111111']);
+        $this->post($this->url('/generate'));
+        $this->agent->succeed('jobs.get', ['id' => '1111111111111111', 'status' => 'failed', 'error' => 'This website already serves its own sitemap at /sitemap.xml']);
+        $page = $this->request('GET', $this->url())->body();
+        self::assertStringContainsString('Last run failed', $page);
+        self::assertStringContainsString('already serves its own sitemap', $page);
+    }
+
+    public function testTheSchedulerStartsDiscoveriesButNotWhileOneIsRunning(): void
+    {
+        $svc = $this->app->container->get(SitemapService::class);
+        $this->post($this->url(), ['auto' => '1', 'mode' => 'discover', 'max_pages' => '500', 'frequency' => 'daily']);
+        $this->agent->succeed('files.sitemap', ['job_id' => '2222222222222222']);
+        $this->agent->succeed('jobs.get', ['id' => '2222222222222222', 'status' => 'running']);
+        self::assertStringContainsString('discovery started', $svc->run(time())[0]);
+        self::assertSame(1, $this->calls('files.sitemap'));
+        self::assertSame([], $svc->run(time() + 90000), 'a discovery that is still running is not started again');
+        self::assertSame(1, $this->calls('files.sitemap'));
+        $this->agent->succeed('jobs.get', ['id' => '2222222222222222', 'status' => 'succeeded', 'result' => ['urls' => 5, 'visited' => 5, 'files' => ['sitemap.xml']]]);
+        $this->agent->succeed('files.sitemap', ['job_id' => '3333333333333333']);
+        self::assertCount(1, $svc->run(time() + 90000), 'finished, and due again the next day');
+    }
+
+    public function testDiscoverySettingsAreChecked(): void
+    {
+        $db = $this->app->container->get(Connection::class);
+        $this->post($this->url(), ['mode' => 'crawl-everything', 'max_pages' => '10', 'frequency' => 'daily']);
+        self::assertSame(0, (int) $db->scalar('SELECT COUNT(*) FROM website_sitemaps'));
+        $this->post($this->url(), ['mode' => 'discover', 'max_pages' => '999999', 'frequency' => 'daily']);
+        self::assertSame(0, (int) $db->scalar('SELECT COUNT(*) FROM website_sitemaps'));
+    }
 }

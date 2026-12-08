@@ -44,6 +44,7 @@ final class SitemapController extends Controller
         if ($site === null) {
             return $this->notFound();
         }
+        $this->sitemaps->reconcile($site);
         return $this->render('sites/sitemap', ['site' => $site, 'tab' => 'sitemap', 's' => $this->sitemaps->settings((int) $site['id'])]);
     }
 
@@ -70,9 +71,12 @@ final class SitemapController extends Controller
         }
         $to = '/sites/' . (int) $site['id'] . '/sitemap';
         try {
-            $r = $this->sitemaps->generate($site);
+            $r = $this->sitemaps->generate($site, true, $this->userId($request));
         } catch (UserFacingException $e) {
             return $this->redirectWithFailure($to, $e);
+        }
+        if (isset($r['job_id'])) {
+            return $this->redirectWithSuccess('/jobs/' . $r['job_id'], 'Discovery started: the server is visiting the website\'s pages. When the job has finished, open the Sitemap page again for the result.');
         }
         return $this->redirectWithSuccess($to, sprintf('Sitemap generated: %d page(s) listed.', $r['urls']));
     }
