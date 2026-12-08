@@ -2,7 +2,7 @@
 title: DNS (BIND, NSD, Knot DNS, PowerDNS) with NimVor
 summary: Host authoritative DNS zones on your server, edit records in the panel, choose between PowerDNS, NSD, Knot DNS and BIND, and turn on DNSSEC where the name server supports it.
 updated: 2.16.1
-applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Panel pages, agent actions, file paths and unit names were checked against the code; installing and running each of the four name servers on every operating system was not repeated for this guide; the screenshot shows the page before BIND is installed
 related: email, letsencrypt, firewall
@@ -79,7 +79,7 @@ Open **DNS → Nameserver selection** (needs the right to manage the server). Th
 
 | Name server | Notes from the panel |
 |---|---|
-| PowerDNS | Quick answers with many zones, little memory, signs zones itself with keys in a small database. Not a caching resolver, so the server needs another resolver in `resolv.conf`. On Debian and Ubuntu NimVor also installs `pdns-backend-bind`. |
+| PowerDNS | Quick answers with many zones, little memory, signs zones itself with keys in a small database. Not a caching resolver, so the server needs another resolver in `resolv.conf`. On Ubuntu NimVor also installs `pdns-backend-bind`. |
 | NSD | Fast and small, built with public name servers in mind. Cannot sign zones. Adding or removing a zone restarts it. |
 | Knot DNS | Fast with many zones, signs zones and rolls keys over by itself, loads changes without restarting. NimVor replaces its configuration file and keeps the original next to it as `.pre-nimvor`. |
 | BIND | The longest-established, hand-editable, highly configurable, signs zones itself (BIND 9.16 or newer), can also resolve. Uses more memory. |
@@ -95,7 +95,7 @@ On a zone's page, the **DNSSEC** card is shown to administrators. **Turn on DNSS
 
 ## Where the files are
 
-| What | Debian and Ubuntu | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | NimVor's zone folder (`db.<zone>` files) | `/etc/bind/nimvor` | `/var/named/nimvor` |
 | BIND configuration NimVor adds an include to | `/etc/bind/named.conf.local` | `/etc/named.conf` |

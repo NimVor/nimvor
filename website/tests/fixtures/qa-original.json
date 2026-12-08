@@ -1,0 +1,284 @@
+[
+    {
+        "topic": "Getting started",
+        "q": "What is NimVor?",
+        "a": "A free, MIT-licensed control panel for Linux servers: websites, PHP, databases, email, DNS, backups, security and more, from one web page. The panel (PHP) never runs commands itself; it asks a small agent (Go) to carry out named actions.",
+        "more": "/features"
+    },
+    {
+        "topic": "Getting started",
+        "q": "Is it really free?",
+        "a": "Yes. There are no licence fees, no paid tiers and no feature locks. The source is on GitHub under the MIT licence.",
+        "more": "/resources/community#source"
+    },
+    {
+        "topic": "Getting started",
+        "q": "Which operating systems are supported?",
+        "a": "Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL, on x86_64 and aarch64. Newer releases of these are tested on real machines before they are called supported.",
+        "more": "/get-started"
+    },
+    {
+        "topic": "Getting started",
+        "q": "How do I install it?",
+        "a": "Run the one-line installer from the Get started page as root. It checks the system, asks before it changes anything, and prints the address of the panel and the administrator password once.",
+        "more": "/get-started"
+    },
+    {
+        "topic": "Getting started",
+        "q": "How much memory does it need?",
+        "a": "The panel and agent are light. A hosting server with mail and antivirus wants 4 GB or more (ClamAV alone uses about 1.5 GB); a small web server runs in 2 GB.",
+        "more": ""
+    },
+    {
+        "topic": "Getting started",
+        "q": "How do I update NimVor?",
+        "a": "Run `sudo nimvor update`. It fetches the newest release, runs the installer's own reinstall and the database migrations, and keeps your configuration. `sudo nimvor update --check` only says whether a newer release exists.",
+        "more": ""
+    },
+    {
+        "topic": "Getting started",
+        "q": "`sudo nimvor` says command not found on AlmaLinux",
+        "a": "On some systems sudo does not search /usr/local/bin. Run `sudo /usr/local/bin/nimvor update`, or add that folder to sudo's secure_path.",
+        "more": ""
+    },
+    {
+        "topic": "Getting started",
+        "q": "Where do I get the panel's address and password?",
+        "a": "The installer prints them at the end. The address is read again by `sudo nimvor url`, and a lost password is reset with `sudo nimvor user:password USERNAME`.",
+        "more": ""
+    },
+    {
+        "topic": "Installing on a desktop or laptop",
+        "q": "Can I install NimVor on Ubuntu Desktop or a laptop?",
+        "a": "Yes. The installer detects a desktop (a display manager that runs or is the boot default) and installs gently: no server profile, no change to the graphical session, and a check that no desktop package is removed or upgraded.",
+        "more": "/resources/blog/install-nimvor-on-a-desktop-or-laptop"
+    },
+    {
+        "topic": "Installing on a desktop or laptop",
+        "q": "Why did GNOME show \"Oh no! Something has gone wrong\" after an older install?",
+        "a": "Releases before 2.16 could turn on Shell Fork Bomb Protection, a limit of 300 processes and threads for every account from UID 1000. A desktop session needs more. Remove `/etc/security/limits.d/90-nimvor-forkbomb.conf` from a text console (Ctrl+Alt+F3), restart, then update.",
+        "more": "/docs/troubleshooting"
+    },
+    {
+        "topic": "Installing on a desktop or laptop",
+        "q": "Which address do I open on a desktop?",
+        "a": "The computer's local address, for example https://192.168.1.100:8443/. `sudo nimvor url` shows the current one after DHCP or a change of network, and falls back to 127.0.0.1 when there is no network.",
+        "more": ""
+    },
+    {
+        "topic": "Installing on a desktop or laptop",
+        "q": "Can I keep the panel to this computer only?",
+        "a": "Yes, install with `--local-only`; the panel then listens on 127.0.0.1 only.",
+        "more": ""
+    },
+    {
+        "topic": "Installing on a desktop or laptop",
+        "q": "Will NimVor change my firewall or my network?",
+        "a": "Not on a desktop. The firewall, automatic upgrades, mail restrictions, root-only compilers and process caps are not applied unless you turn them on yourself.",
+        "more": ""
+    },
+    {
+        "topic": "Web servers",
+        "q": "Which web server does NimVor use?",
+        "a": "Nginx by default. Apache is an optional alternative, and Tomcat serves Java applications behind either.",
+        "more": "/services/nginx"
+    },
+    {
+        "topic": "Web servers",
+        "q": "How do I switch to Apache?",
+        "a": "Open Server, Web Server, Engines and press Switch to Apache. NimVor installs Apache privately, tests every website and the panel on a copy, switches, checks again and returns to Nginx by itself if anything differs.",
+        "more": "/resources/blog/switch-the-web-server-between-nginx-and-apache"
+    },
+    {
+        "topic": "Web servers",
+        "q": "Will websites I created by hand keep working on Apache?",
+        "a": "No. Apache's configuration is written only for the websites NimVor manages. The switch lists the others and needs your confirmation first; import them on the Websites page to keep them.",
+        "more": ""
+    },
+    {
+        "topic": "Web servers",
+        "q": "What differs on Apache?",
+        "a": "A few answers differ from Nginx and the page cache is not translated. The migration preview lists everything that cannot be carried over, and nothing is dropped silently.",
+        "more": ""
+    },
+    {
+        "topic": "Web servers",
+        "q": "Is OpenLiteSpeed supported?",
+        "a": "No. NimVor does not manage OpenLiteSpeed.",
+        "more": ""
+    },
+    {
+        "topic": "Web servers",
+        "q": "Why do images return 429 Too Many Requests?",
+        "a": "A traffic limit on `/` used to count every image, style sheet and script. From 2.16 static files are not counted unless the rule is set to count them; save the rule again to apply it.",
+        "more": "/features/protection"
+    },
+    {
+        "topic": "Websites and PHP",
+        "q": "Can two websites use different PHP versions?",
+        "a": "Yes. Each website has its own PHP-FPM pool and PHP version, from 8.0 to the newest release.",
+        "more": "/services/php"
+    },
+    {
+        "topic": "Websites and PHP",
+        "q": "Can I adopt a website that already exists on the server?",
+        "a": "Yes. Discovery finds it, you import it, and the import can be undone.",
+        "more": "/features/websites"
+    },
+    {
+        "topic": "Websites and PHP",
+        "q": "How do I install WordPress?",
+        "a": "Choose the website and WordPress in the application installer. The administrator password is generated and shown once, and the web installer is never left open.",
+        "more": "/apps/wordpress"
+    },
+    {
+        "topic": "Websites and PHP",
+        "q": "Which applications can I install?",
+        "a": "More than fifty, among them WordPress, WooCommerce, Joomla, Drupal, Nextcloud, Gitea, Laravel, Django and Moodle.",
+        "more": "/apps"
+    },
+    {
+        "topic": "Websites and PHP",
+        "q": "Does it support Node.js and Python?",
+        "a": "Yes, as websites and workers behind the web server, and Django and FastAPI as ready installs.",
+        "more": "/services/nodejs"
+    },
+    {
+        "topic": "Databases",
+        "q": "Which databases are supported?",
+        "a": "MySQL or MariaDB, PostgreSQL and MongoDB, plus Redis and Memcached for caching.",
+        "more": "/features/data"
+    },
+    {
+        "topic": "Databases",
+        "q": "How do I open a database in the browser?",
+        "a": "Use the phpMyAdmin or Adminer button on the Databases page. NimVor signs you in for that database only, and the raw Adminer file that could connect to any server is blocked.",
+        "more": "/addons/adminer"
+    },
+    {
+        "topic": "Databases",
+        "q": "Can I remove a database server?",
+        "a": "Yes, from Components, after a plan. A server that holds databases needs an accepted backup warning and a typed confirmation, and the data stays on disk.",
+        "more": ""
+    },
+    {
+        "topic": "Email and DNS",
+        "q": "Do I need port 25?",
+        "a": "Yes, to deliver mail to other servers. Many providers block it; ask them to open it or relay through a smarthost.",
+        "more": "/features/email"
+    },
+    {
+        "topic": "Email and DNS",
+        "q": "Is my own domain protected from forged mail?",
+        "a": "Yes. NimVor checks and refuses mail that claims to come from your own domains but does not.",
+        "more": "/resources/blog/refuse-forged-mail-from-your-own-domains"
+    },
+    {
+        "topic": "Email and DNS",
+        "q": "Which DNS servers can NimVor manage?",
+        "a": "BIND, NSD, Knot DNS and PowerDNS, as authoritative servers, with DNSSEC and one-click mail records.",
+        "more": "/services/dns"
+    },
+    {
+        "topic": "Email and DNS",
+        "q": "Where is webmail?",
+        "a": "At webmail.example.com on your own domain, over HTTPS, once email and webmail are set up.",
+        "more": "/addons/roundcube"
+    },
+    {
+        "topic": "Security",
+        "q": "Can the firewall lock me out?",
+        "a": "No. Every firewall change rolls back unless you confirm it, and the ports for SSH and the panel are checked first.",
+        "more": "/services/firewall"
+    },
+    {
+        "topic": "Security",
+        "q": "What does ModSecurity do?",
+        "a": "It checks web requests against the OWASP Core Rule Set. It starts in detection-only mode so you can read the events before turning blocking on.",
+        "more": "/addons/modsecurity"
+    },
+    {
+        "topic": "Security",
+        "q": "Does NimVor sell live kernel patching?",
+        "a": "No. It shows and enables the service you already have (Canonical Livepatch or KernelCare) and never installs or removes their clients.",
+        "more": "/addons/secure-kernel"
+    },
+    {
+        "topic": "Security",
+        "q": "How are secrets handled?",
+        "a": "Passwords, tokens and keys are never written to logs, responses or the audit record, and backups are encrypted with AES-256-GCM.",
+        "more": ""
+    },
+    {
+        "topic": "Security",
+        "q": "How do I report a vulnerability?",
+        "a": "Privately, never in a public issue; see the security policy.",
+        "more": "/docs/security-policy"
+    },
+    {
+        "topic": "Backups and updates",
+        "q": "Are backups encrypted?",
+        "a": "Yes, with AES-256-GCM, and you download the backup key. Backups run as background tasks you can follow.",
+        "more": "/features/backups"
+    },
+    {
+        "topic": "Backups and updates",
+        "q": "Can I restore a single website?",
+        "a": "Yes, site backups restore one website without touching the others.",
+        "more": "/resources/blog/set-up-backups-and-restore-a-website"
+    },
+    {
+        "topic": "Backups and updates",
+        "q": "Can I move from another panel?",
+        "a": "Yes, from cPanel, DirectAdmin, Plesk, HestiaCP/VestaCP and others, by login or by importing a backup file.",
+        "more": "/features/migration"
+    },
+    {
+        "topic": "Troubleshooting",
+        "q": "\"The panel could not be reached\" after a switch",
+        "a": "The panel restarts during the cutover. The page waits and reconnects by itself; if it does not, reload after a few seconds.",
+        "more": ""
+    },
+    {
+        "topic": "Troubleshooting",
+        "q": "An installation stopped part-way",
+        "a": "Run the installer again with `--reinstall`; finished steps are skipped and nothing is repeated that would damage the server.",
+        "more": ""
+    },
+    {
+        "topic": "Troubleshooting",
+        "q": "Where are the logs?",
+        "a": "In the panel: Server, Logs, with a live tail. On the server: `journalctl -u nimvor-agent` and `journalctl -u nimvor-panel`.",
+        "more": ""
+    },
+    {
+        "topic": "Troubleshooting",
+        "q": "`nimvor doctor` reports a problem",
+        "a": "Read its message: it names the check that failed and what to do. Run it again after the fix.",
+        "more": ""
+    },
+    {
+        "topic": "Community and source",
+        "q": "Where is the source code?",
+        "a": "On GitHub at NimVor/nimvor, under the MIT licence.",
+        "more": "/resources/community#source"
+    },
+    {
+        "topic": "Community and source",
+        "q": "How do I report a problem?",
+        "a": "See Known problems first, then open an issue with the version, your system and what you expected.",
+        "more": "/resources/problems"
+    },
+    {
+        "topic": "Community and source",
+        "q": "Can I contribute?",
+        "a": "Yes. Keep each change small, with a test, and describe how it is validated and rolled back. NimVor is original work: do not copy code, interface or wording from other panels.",
+        "more": "/docs/contributing"
+    },
+    {
+        "topic": "Community and source",
+        "q": "Can the NimVor team do the work for me?",
+        "a": "Yes, migrations, installs and custom work are offered as build services.",
+        "more": "/resources/build-services"
+    }
+]

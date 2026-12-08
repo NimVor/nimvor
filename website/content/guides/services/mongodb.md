@@ -2,7 +2,7 @@
 title: MongoDB with NimVor
 summary: Install MongoDB from its own repository, create databases and users, turn on authentication safely, browse documents, back up, and copy a database from another server.
 updated: 2.16.1
-applies: MongoDB 8.0 on Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: MongoDB 8.0 on Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: postgresql, nodejs, redis
 ---
@@ -39,13 +39,13 @@ MongoDB is not in the base operating-system repositories, so installation is two
 2. Click **Install MongoDB** and confirm. The package `mongodb-org` (server, shell and tools) is installed, and the `mongod` service is enabled and started. Both steps run as background jobs.
 :::
 
-The repository is offered on Ubuntu, Debian and the RHEL family. On any other system the page says so. Installing needs the package permission.
+The repository is offered on Ubuntu and the RHEL family. On any other system the page says so. Installing needs the package permission.
 
 Files NimVor writes for the repository:
 
 | Family | Files |
 |---|---|
-| Ubuntu and Debian | `/etc/apt/keyrings/nimvor-mongodb-8.0.asc` and `/etc/apt/sources.list.d/nimvor-mongodb-8.0.sources` |
+| Ubuntu | `/etc/apt/keyrings/nimvor-mongodb-8.0.asc` and `/etc/apt/sources.list.d/nimvor-mongodb-8.0.sources` |
 | AlmaLinux, Rocky, RHEL | `/etc/yum.repos.d/nimvor-mongodb-8.0.repo` |
 
 ## Databases and users
@@ -147,7 +147,7 @@ $ mongosh --eval 'db.runCommand({ ping: 1 })'
 
 :::faq
 ### "Add repository" is not offered
-MongoDB's repository is only available on Ubuntu, Debian and the RHEL family, and the release name must be readable from `/etc/os-release`. The page shows the reason.
+MongoDB's repository is only available on Ubuntu and the RHEL family, and the release name must be readable from `/etc/os-release`. The page shows the reason.
 
 ### Enabling authentication is refused
 Set the admin password first (**Root password**). NimVor will not turn authentication on without stored admin credentials.

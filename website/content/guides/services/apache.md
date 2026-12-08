@@ -2,7 +2,7 @@
 title: Apache with NimVor
 summary: Switch your websites and the panel from Nginx to Apache with a checked, reversible switch; where the files are, what differs and how to fix problems.
 updated: 2.16.1
-applies: Ubuntu 22.04 and 24.04 · Debian · AlmaLinux, Rocky Linux and RHEL 9 · Apache 2.4 (Event MPM)
+applies: Ubuntu 22.04 and 24.04 · AlmaLinux, Rocky Linux and RHEL 9 · Apache 2.4 (Event MPM)
 status: verified
 related: nginx, tomcat, php, letsencrypt
 ---

@@ -2,7 +2,7 @@
 title: Fail2ban with NimVor
 summary: Ban addresses that keep failing to sign in. Choose the jails, set the ban time and attempts, whitelist your own addresses and unban from the panel.
 updated: 2.16.1
-applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9 (Fail2ban from the distribution packages)
+applies: Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9 (Fail2ban from the distribution packages)
 status: partial
 review: The page was checked against the code; the screenshot shows the page before Fail2ban is installed, and a capture with active jails and banned addresses is still to be added; how the ban is enforced in the firewall depends on Fail2ban's own defaults and was not checked here
 related: firewall, nginx, email
@@ -90,7 +90,7 @@ $ sudo fail2ban-client set sshd unbanip 203.0.113.50
 
 ## Where the files are
 
-| What | Debian and Ubuntu | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | NimVor's jail file | `/etc/fail2ban/jail.d/nimvor.local` | `/etc/fail2ban/jail.d/nimvor.local` |
 | Fail2ban configuration | `/etc/fail2ban` | `/etc/fail2ban` |

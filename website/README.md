@@ -27,6 +27,7 @@ The contact form, and **Account → Tickets**, open tickets. Each has a number (
 |------|--------------|
 | Public pages | Server-rendered, original dark design (deep navy background, violet accent, glass-style cards, oversized headlines, hairline rules), works on phones. Fonts (Inter, Inter Tight, IBM Plex Mono, SIL OFL) are served from `public/assets/fonts`, with their licences. Pages that do not depend on who you are are cacheable and set no cookie. |
 | Guides | One Markdown file per service, feature, application and add-on in `content/guides/<kind>/<slug>.md` (102 files), shown at `/services/<slug>`, `/features/<slug>`, `/apps/<slug>` and `/addons/<slug>` with a left menu, an on-page table of contents, breadcrumbs, previous/next, related guides, FAQ and structured data. See *Writing a guide* below. |
+| Questions and answers | `/resources/community`: a knowledge base of the entries in `content/qa/<category>.php` (14 categories listed in `content/qa/categories.php`). Instant search with highlighting, category navigation, animated accordion, popular questions, related pages, version and system notes, FAQ structured data and a "Was this helpful?" vote that needs no account (`POST /api/v1/qa/feedback`, stored in `qa_feedback`, read under **Admin → Q&A votes**). See *Writing a question and answer* below. |
 | Search | `/docs/search?q=` searches the guides and the synced project documentation together, results grouped by Services, Features, Apps, Add-ons and Documentation. |
 | Blog | Posts in the database, written under Admin, drafts, a small safe text format (headings, lists, bold, code, https links). |
 | Step-by-step guides | Blog posts with screenshots of the panel for each step (DNS, SSL, email, WordPress, backups, firewall, ModSecurity, runtimes, cron and workers, components, server management, migrations, accounts and websites). They ship with the site in `content/blog/` and load by themselves the first time the blog is opened after a deploy (new or changed guides only; posts written or edited under Admin are never replaced). `php bin/site blog:import` and **Admin → Blog → Load the guides** do the same on demand. |
@@ -209,3 +210,25 @@ related: apache, php
 Then Markdown. Besides the usual elements the renderer understands `:::steps`, `:::tabs` (sections start with `== Label`), `:::faq` (`### Question` then the answer; also emitted as FAQ structured data), callouts (`> [!NOTE]`, `TIP`, `WARNING`, `DANGER`), code fences highlighted for bash, nginx, apache, ini, php, json, yaml, sql and diff (a first line `# file: /path` labels the file; terminal lines start with `$ `), and screenshots (`![alt](/assets/docs/panel-x.jpg)`, only files under `/assets/docs/` or `/assets/img/screens/`).
 
 Rules for content: every path, command and menu label must come from the code, never from memory; mark anything unchecked as `status: partial` with a `review:` note; only real screenshots of the panel, never mock-ups. Run `vendor/bin/phpunit tests/Http/GuideLinksTest.php` (links resolve, unique titles and descriptions, one `h1`, breadcrumbs, alt text, sitemap coverage). Rendered guides are cached by file time, so a saved file shows at once.
+
+## Writing a question and answer
+
+Each category file in `content/qa/` returns a list of entries:
+
+```php
+[
+    'id' => 'fix-502-bad-gateway',      // unique, kebab-case, stable: it is the link #fix-502-bad-gateway
+    'q' => 'Why do I get 502 Bad Gateway?',
+    'a' => <<<'MD'
+Markdown: paragraphs, `code`, fenced blocks (shell lines start with "$ "), > [!NOTE] / [!WARNING] callouts,
+and a :::steps block with a numbered list. Keep short answers short.
+MD,
+    'related' => [['Nginx guide', '/services/nginx']],   // internal pages that exist
+    'since' => '2.16.0', 'min' => '2.16.0',               // only from the CHANGELOG
+    'os' => '', 'limits' => '',                           // system-specific notes and known limitations
+    'popular' => false, 'keywords' => 'error text, synonyms',
+    'check' => '',                                        // say exactly what could not be verified; empty when everything was
+],
+```
+
+Every path, command, menu label and default must come from the code (`panel/`, `agent/`, `installer/`, `bin/nimvor`, `docs/`, `CHANGELOG.md`), never from memory. An answer with a `check` note is shown with "Not fully checked" and is left out of the FAQ structured data. `tests/Http/QaTest.php` guards unique ids and questions, that no original question disappears, links, markup and the feedback endpoint.

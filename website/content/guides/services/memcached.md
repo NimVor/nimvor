@@ -2,7 +2,7 @@
 title: Memcached with NimVor
 summary: Install Memcached, set its memory and listen addresses safely, read hit ratio and evictions, flush the cache, and connect a PHP application.
 updated: 2.16.1
-applies: Memcached as provided by Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: Memcached as provided by Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: redis, php, firewall
 ---
@@ -36,7 +36,7 @@ The **web** and **full** setup profiles include Memcached. You can also install 
 **Server → Components** also lists Memcached with its service state.
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ sudo apt install memcached
 $ systemctl is-active memcached
@@ -89,7 +89,7 @@ The **Settings** and **Restart** buttons appear if you may manage services.
 NimVor writes these lines, in the format of your system family (the values are examples):
 
 ```ini
-# file: /etc/memcached.conf  (Ubuntu and Debian)
+# file: /etc/memcached.conf  (Ubuntu)
 -m 128
 -c 1024
 -l 127.0.0.1
@@ -119,7 +119,7 @@ Because the cache is shared, use a key prefix of your own, for example the domai
 
 ## Where the files are
 
-| What | Ubuntu and Debian | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | Configuration | `/etc/memcached.conf` | `/etc/sysconfig/memcached` |
 | Service | `memcached.service` | `memcached.service` |

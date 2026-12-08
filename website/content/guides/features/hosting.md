@@ -2,7 +2,7 @@
 title: Hosting, plans and teams in NimVor
 summary: Run NimVor for customers. Create accounts with a plan, set quotas and CPU or memory limits, decide which features each plan sees, work with roles and resellers, and choose the themes customers may use.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Menu names, plan fields, built-in role names and the account and bandwidth pages were checked against the panel code; the exact permission list of each built-in role and what a reseller's panel hides were not compared line by line; Screenshots of the Plans, Roles and Create account pages are still to be added
 related: security, streaming, api, websites

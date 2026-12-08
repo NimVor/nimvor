@@ -2,7 +2,7 @@
 title: Files and access in NimVor
 summary: Reach a website's files from the browser, by FTPS or by SFTP. The File manager, its code editor and trash, FTP accounts with quotas, SFTP access for the site user, the website terminal and the log viewer.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Menu labels, buttons, FTP defaults, SFTP wording and archive formats were checked against the panel and agent code; the OpenSSH side of SFTP (the chroot settings the agent writes) and the exact log files offered per website were not read in detail; The code editor's features were only listed from its toolbar
 related: websites, security, backups, web-terminal, code-editor

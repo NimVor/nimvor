@@ -2,7 +2,7 @@
 title: DNS and SSL in NimVor
 summary: Zones and certificates that are checked before they go live. Authoritative zones: A, AAAA, CNAME, MX, TXT, NS, SRV and CAA, with templates and secondaries.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel views and agent code, not run against a live server; the exact zone file layout per name server and the Cloudflare page were not exercised; screenshots cover the DNS page (in its install state) and the SSL hosts tab only
 related: websites, email, security
@@ -51,7 +51,7 @@ Administrators also get **Zone settings** (default TTL, **Secondary servers (IP 
 
 Zone files are written as `db.<zone>` in NimVor's zone folder, next to the include list for the active name server.
 
-| | Debian and Ubuntu | AlmaLinux, Rocky, RHEL |
+| | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | Zone folder | `/etc/bind/nimvor` | `/var/named/nimvor` |
 | Include list | `zones.conf` (BIND), `zones-nsd.conf`, `zones-knot.conf`, `zones-pdns.conf` | the same names |

@@ -20,7 +20,7 @@ Redis is an in-memory store that applications use for caching, sessions and queu
 Install **Redis** from **Server → Components** (the web and full setup profiles include it) and start it. The Components page shows whether it runs and starts at boot.
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ sudo apt install redis-server
 $ redis-cli ping

@@ -207,6 +207,18 @@ final class AdminController extends Controller
         return $ctx->redirect('/admin/settings');
     }
 
+    /** How the votes on the questions and answers page came out: the questions people found unhelpful first. */
+    public function qa(Ctx $ctx): Response
+    {
+        $titles = [];
+        foreach ($this->app->qa->categories() as $c) {
+            foreach ($c['items'] as $i) {
+                $titles[(string) $i['id']] = [(string) $i['q'], (string) $c['title']];
+            }
+        }
+        return $ctx->render('admin/qa', ['votes' => $this->app->qaFeedback->summary(), 'titles' => $titles]);
+    }
+
     public function reviews(Ctx $ctx): Response
     {
         return $ctx->render('admin/reviews', ['reviews' => $this->app->reviews->all(), 'sources' => Reviews::SOURCES]);

@@ -2,7 +2,7 @@
 title: Website protection in NimVor
 summary: Decide who may reach a site, how fast, and what its accounts may run. Traffic limits per website: requests per second or minute from one address to a folder, a URL or the whole site, answered with 429, 503 or a closed connection.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel views, services and agent code, not run against a live server; the Apache translation of the rules and the traffic report's time range were not checked; the screenshot shows the Traffic protection page of a website
 related: security, websites, monitoring

@@ -2,7 +2,7 @@
 title: Web terminal add-on for NimVor
 summary: A shell in the browser. Website owners open their own account's shell, and administrators can see and close sessions and, if they allow it, open a root shell.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: code-editor, secure-kernel
 ---

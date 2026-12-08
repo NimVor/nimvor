@@ -2,7 +2,7 @@
 title: SHOUTcast with NimVor
 summary: Install the proprietary SHOUTcast DNAS server from its publisher after accepting its licence, then run each stream as its own service with its own ports and firewall rule.
 updated: 2.16.1
-applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9 (64-bit Linux; the program is downloaded, not packaged)
+applies: Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9 (64-bit Linux; the program is downloaded, not packaged)
 status: partial
 review: The download from shoutcast.com could not be tried from the development environment (the project documentation says so), so the install step is unverified on a live network; a capture of a running SHOUTcast stream is still to be added
 related: icecast, firewall, dns

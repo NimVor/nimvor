@@ -2,7 +2,7 @@
 title: Moving to NimVor in NimVor
 summary: Copy websites, databases and mailboxes from another server or control panel over SSH, or import an account backup file. Choose a source, map it to NimVor websites, check, migrate, validate, switch DNS yourself and roll back if needed.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: The wizard steps, buttons and source list were checked against the panel views and the migration documentation in the repository; every source panel is still marked Experimental in the product (tested on synthetic data and a test server, not on production panels), so each source's real-world behaviour is not verified; No screenshots of the Migrations pages exist yet
 related: websites, email, backups

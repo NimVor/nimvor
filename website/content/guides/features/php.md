@@ -2,7 +2,7 @@
 title: PHP Manager in NimVor
 summary: Choose which PHP versions and extensions the server has, review the whole change before it runs, update versions safely, tune php.ini and PHP-FPM per version, and move a PHP profile to another server.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Page names, buttons, option labels, repository handling and per-version file names were checked against the panel and agent code; the order in which PHP-FPM settings are written and the review page's exact wording were not read line by line; Screenshots of the review step and of a version's Settings page are still to be added
 related: websites, apps, server, php, ioncube
@@ -77,7 +77,7 @@ The PHP Manager has **Export profile** (a file named `nimvor-php-profile.json`) 
 
 ## Where the files are
 
-| What | Ubuntu and Debian | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | NimVor's `php.ini` values for a version | `/etc/php/<version>/fpm/conf.d/99-nimvor.ini` and `/etc/php/<version>/cli/conf.d/99-nimvor.ini` | the version's `conf.d` as `99-nimvor.ini` |
 | Server-wide PHP-FPM settings | `nimvor-global.conf` in the version's pool folder | same file name in that version's pool folder |

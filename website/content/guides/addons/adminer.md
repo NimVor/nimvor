@@ -2,7 +2,7 @@
 title: Adminer add-on for NimVor
 summary: A small database browser in a single PHP file, installed from the panel. It opens MySQL, MariaDB and this server's PostgreSQL databases with one-click sign-in.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · MySQL, MariaDB, PostgreSQL
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · MySQL, MariaDB, PostgreSQL
 status: partial
 review: Adminer's own PostgreSQL driver and sign-in form are described in the NimVor administration guide as tested at the page, role and token level but not run against a real server
 related: phpmyadmin
@@ -71,7 +71,7 @@ It is refused for maintenance databases (`postgres`, `template0`, `template1`), 
 | Temporary files, sessions, tokens | `/var/lib/nimvor-dbtools/tmp/` |
 | PHP error log of the tools | `/var/lib/nimvor-dbtools/tmp/php-error.log` |
 | Nginx snippet | `/etc/nginx/nimvor-dbtools.d/dbtools.conf` |
-| PHP-FPM pool, Debian and Ubuntu | `/etc/php/<version>/fpm/pool.d/nimvor-dbtools.conf` |
+| PHP-FPM pool, Ubuntu | `/etc/php/<version>/fpm/pool.d/nimvor-dbtools.conf` |
 | PHP-FPM pool, AlmaLinux, Rocky, RHEL | `/etc/opt/remi/php<nn>/php-fpm.d/nimvor-dbtools.conf` |
 
 These are managed files ("Do not edit: changes are overwritten").

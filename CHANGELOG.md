@@ -6,6 +6,19 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.18.0] — 2026-12-08
+
+### Added
+- **Website: the questions and answers page is now a knowledge base** (`/resources/community`). 182 answers in 14 categories (General & Getting Started, Installation & System Requirements, Desktop & Laptop Installation, Server Management, Web Servers, Websites & PHP, Applications, Databases, Email & DNS, Security, Backups & Updates, Migration, Troubleshooting, Community & Development): the 47 original answers plus 135 new ones on Nginx and Apache files, PHP-FPM pools and limits, SSL for websites, cron jobs, database users and remote access, SPF, DKIM and DMARC, firewall recovery, malware scans, monitoring, migration and restoring, the `nimvor` command and common errors. Every new answer was written from the panel, agent, installer and documentation sources; 44 of them say plainly what could not be checked on a live server. Instant search over questions, answers, commands and keywords with highlighting and the category of each hit, category navigation, an animated accordion, popular questions, related pages, copy buttons on commands, and version, system and limitation notes where they matter. Every question has a link (`#question-id`); the old topic anchors still work.
+- **Website: "Was this helpful?" on every answer**, with no account or cookie (`POST /api/v1/qa/feedback`; migration `0009_qa_feedback` stores only the question, yes or no and the time; one vote per visitor and question per day). **Admin → Q&A votes** lists the least helpful answers first. A site without a terminal imports `database/sql/0009_qa_feedback.sql`; without the table the first vote applies the pending migrations once.
+- Question and answer pages carry structured data (FAQPage) only for answers that were fully checked.
+
+### Fixed
+- **Website: Debian was named as a supported system** in the old answer and in the guides. The installer supports Ubuntu 22.04 and 24.04 and AlmaLinux, Rocky Linux and RHEL 9 (previews: Ubuntu 26.04, RHEL family 10) and refuses anything else unless `--force-unsupported` is given. The guides and answers now say so.
+- **Website: the application guides said removing an installation is a confirmed step in NimVor.** The panel has no remove action for installed applications; the guides now say to delete the files and the database yourself.
+- **Website: the backups article** said schedules could be monthly and that account backups include mailboxes; schedules are daily or weekly and email is not in account backups.
+- **Website: accessibility.** The "FREE" tag of the announcement bar had too little contrast, and the announcement bar and the contact button sat outside any landmark. An automated check (axe, WCAG 2.1 A and AA) now finds nothing on the questions page at desktop and phone width.
+
 ## [2.17.2] — 2026-12-07
 
 ### Added

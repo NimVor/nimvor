@@ -2,7 +2,7 @@
 title: ModSecurity add-on for NimVor
 summary: A web application firewall with the OWASP Core Rule Set. NimVor installs the connector in one reversible transaction, starts in detection only, and lets you switch blocking on per website once the events look clean.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · Nginx (ModSecurity 3) and Apache (mod_security2)
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · Nginx (ModSecurity 3) and Apache (mod_security2)
 status: partial
 review: The exact connector and rule-set versions NimVor picks depend on the distribution and were taken from the administration guide and the code, not re-run on a live server for this guide; a screenshot of the Server-wide settings dialog and of the Installation tab is still to be added
 related: malware-scans, anti-intrusion
@@ -81,7 +81,7 @@ A request is blocked when the rules it matches add up to the threshold.
 | Base settings and enabled vendors | `/etc/nginx/nimvor-modsec/main.conf` |
 | CRS and custom rules | `/etc/nginx/nimvor-modsec/crs.conf`, `custom.conf` |
 | Per-website settings | `/etc/nginx/nimvor-modsec/sites/<domain>.conf` |
-| Rules loaded once at http level | `nimvor-00-modsecurity.conf` in the Nginx enabled folder (`/etc/nginx/sites-enabled` on Debian and Ubuntu, `/etc/nginx/conf.d` on RHEL family) |
+| Rules loaded once at http level | `nimvor-00-modsecurity.conf` in the Nginx enabled folder (`/etc/nginx/sites-enabled` on Ubuntu, `/etc/nginx/conf.d` on RHEL family) |
 | Module load line | `modules-enabled/50-nimvor-modsecurity.conf` |
 | Audit log (JSON) | `/var/log/nginx/nimvor-modsec-audit.json` |
 | Built connector files | `/usr/local/lib/nimvor/nginx-modules/`, `/usr/local/lib/nimvor/modsecurity/<version>/` |
@@ -116,7 +116,7 @@ Find the event on **Recent events**, then turn that rule off for that website. K
 The connector cannot be built for that Nginx. Use a distribution Nginx build that has it.
 
 ### On Apache nothing is filtered
-Apache needs `libapache2-mod-security2` (Debian family) or `mod_security` (Red Hat family). Without it a website that uses ModSecurity is reported as losing it.
+Apache needs `libapache2-mod-security2` (Ubuntu) or `mod_security` (Red Hat family). Without it a website that uses ModSecurity is reported as losing it.
 :::
 
 ## Frequently asked questions

@@ -2,7 +2,7 @@
 title: Databases and data stores in NimVor
 summary: Where to create and manage MySQL or MariaDB, PostgreSQL, MongoDB, Redis and Memcached from the panel, how databases and users are tied to websites and customers, and which built-in browsers and tools to use.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Menu paths, page titles, form labels, the MariaDB or MySQL port and the Memcached and PostgreSQL install prompts were checked against the panel views; the PostgreSQL backup schedule options, remote PostgreSQL servers and the MongoDB tabs were only listed, not opened one by one; The per-service guides carry the file paths and service names
 related: apps, backups, monitoring, mariadb, postgresql, mongodb, redis, memcached

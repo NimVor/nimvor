@@ -2,7 +2,7 @@
 title: Monitoring and health in NimVor
 summary: Know what the server is doing, and when something is wrong. An alert center: one open alert per problem, with severity, acknowledge and resolve, and the thresholds set in one place.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel views, settings definitions and docs/monitoring, not run against a live server; the exact list of conditions that raise an alert (beyond the thresholds in Settings) and the Settings page's category layout were not checked; the screenshot shows the History and alerts tab on a test server with real alerts
 related: dashboard, backups, server

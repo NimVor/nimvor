@@ -2,7 +2,7 @@
 title: Icecast with NimVor
 summary: Run internet-radio streams with Icecast, one isolated service per website account, with its own port, passwords, firewall rule, player and listener statistics.
 updated: 2.16.1
-applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9 (Icecast from the distribution packages; EPEL on the RHEL family)
+applies: Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9 (Icecast from the distribution packages; EPEL on the RHEL family)
 status: partial
 review: The Radio streaming page is shown; a capture of a running stream's page is still to be added; the file paths, ports, unit settings and menu labels were checked against the code, but a live end-to-end run (installing the package, connecting a broadcaster) was not repeated for this guide
 related: shoutcast, firewall, dns, nginx
@@ -33,7 +33,7 @@ Open **Hosting → Streaming** and the **Icecast Server** tab. If it is not inst
 
 ```bash
 # What the panel does for you, shown for reference
-$ sudo apt install icecast2          # Ubuntu, Debian
+$ sudo apt install icecast2          # Ubuntu
 $ sudo dnf install icecast           # AlmaLinux, Rocky, RHEL (EPEL enabled)
 ```
 
@@ -79,7 +79,7 @@ You can give a stream its own host name, such as `radio.example.com`. NimVor onl
 | Logs | `/var/lib/nimvor-streams/<id>/logs/error.log` and `access.log` |
 | Stream list and passwords | `streams.json` in the agent's state folder (mode 0600) |
 | HTTPS proxy snippet | `/etc/nginx/nimvor-streams.d/streams.conf` |
-| Icecast program | `/usr/bin/icecast2` (Debian family) or `/usr/bin/icecast` (RHEL family) |
+| Icecast program | `/usr/bin/icecast2` (Ubuntu) or `/usr/bin/icecast` (RHEL family) |
 
 The configuration file starts with a comment saying it is managed by NimVor. Do not edit it: changes are overwritten the next time you save the stream. Here is the shape of a generated file, with the passwords left out:
 

@@ -2,7 +2,7 @@
 title: MariaDB and MySQL with NimVor
 summary: Create databases and users, browse and edit data in the browser, tune the server with NimVor's own drop-in, and find the files and logs.
 updated: 2.16.1
-applies: MariaDB or MySQL as provided by Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: MariaDB or MySQL as provided by Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: mysql, postgresql, redis, phpmyadmin, adminer
 ---
@@ -25,7 +25,7 @@ NimVor manages the MySQL-compatible server your operating system provides: Maria
 The web, full and minimal setup profiles install MariaDB. You can also install it from **Server → Components**. On a desktop or laptop, no profile is applied; use Components.
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ sudo apt install mariadb-server
 $ systemctl is-active mariadb
@@ -83,8 +83,8 @@ NimVor changes a fixed list of settings through its **own drop-in file**, read a
 
 | System | NimVor's drop-in |
 |---|---|
-| Ubuntu and Debian (MariaDB) | `/etc/mysql/mariadb.conf.d/zz-nimvor.cnf` |
-| Ubuntu and Debian (MySQL) | `/etc/mysql/mysql.conf.d/zz-nimvor.cnf` |
+| Ubuntu (MariaDB) | `/etc/mysql/mariadb.conf.d/zz-nimvor.cnf` |
+| Ubuntu (MySQL) | `/etc/mysql/mysql.conf.d/zz-nimvor.cnf` |
 
 On the RHEL family the main files are `/etc/my.cnf` and `/etc/my.cnf.d/mariadb-server.cnf`. Do not edit NimVor's drop-in by hand.
 
@@ -96,7 +96,7 @@ On the RHEL family the main files are `/etc/my.cnf` and `/etc/my.cnf.d/mariadb-s
 | What | Path or command |
 |---|---|
 | Data directory | `/var/lib/mysql` |
-| Error log (Ubuntu, Debian) | `/var/log/mysql/error.log` |
+| Error log (Ubuntu) | `/var/log/mysql/error.log` |
 | Error log (RHEL family) | `/var/log/mariadb/mariadb.log` |
 | Service | `mariadb.service` (or `mysql.service`) |
 

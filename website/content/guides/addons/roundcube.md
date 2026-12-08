@@ -2,7 +2,7 @@
 title: Roundcube webmail add-on for NimVor
 summary: Read and send mail in the browser with Roundcube, installed and served by NimVor over HTTPS on a host name of your choice, or on webmail.<domain> for each mail domain.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · needs NimVor's Email set up
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · needs NimVor's Email set up
 status: partial
 review: The exact package versions of Roundcube vary by distribution and were not checked on a live server for this guide; screenshots of the Webmail dialog and the mail-names card are still to be added
 related: phpmyadmin
@@ -17,7 +17,7 @@ Roundcube is a webmail client with folders, search, contacts and a modern interf
 
 ## How NimVor integrates it
 
-- **Packages.** On Debian and Ubuntu NimVor installs `roundcube-core`, `roundcube-sqlite3`, `roundcube-plugins`, `php-fpm`, `php-sqlite3`, `php-intl`, `php-mbstring` and `php-xml`. On AlmaLinux, Rocky and RHEL it installs `roundcubemail` plus the matching PHP extensions. The package's own database setup is skipped, because NimVor keeps Roundcube's data itself.
+- **Packages.** On Ubuntu NimVor installs `roundcube-core`, `roundcube-sqlite3`, `roundcube-plugins`, `php-fpm`, `php-sqlite3`, `php-intl`, `php-mbstring` and `php-xml`. On AlmaLinux, Rocky and RHEL it installs `roundcubemail` plus the matching PHP extensions. The package's own database setup is skipped, because NimVor keeps Roundcube's data itself.
 - **Nothing in the package is edited.** NimVor writes `config.inc.php` in `/etc/nimvor-webmail` and points Roundcube at it with the `ROUNDCUBE_CONFIG_DIR` setting of its PHP-FPM pool. Where the package hard-codes its configuration folder, NimVor adds a small `nimvor-config-dir.php` instead.
 - **Own account and pool.** Roundcube runs as the `nimvor-webmail` system account in a PHP-FPM pool called `nimvor-webmail`, with `open_basedir` set and `exec`, `passthru`, `shell_exec`, `system`, `proc_open`, `popen` and `pcntl_exec` disabled. The pool allows 25 MB uploads (`upload_max_filesize` 25M) and has `memory_limit` 256M.
 - **Own database.** An SQLite database, `roundcube.db`, in `/var/lib/nimvor-webmail`. NimVor creates or upgrades it each time you save the webmail settings.
@@ -49,7 +49,7 @@ By default every domain uses the one webmail host name. An administrator can giv
 
 ## Files and locations
 
-| What | Debian and Ubuntu | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | NimVor's Roundcube configuration | `/etc/nimvor-webmail/config.inc.php` | same |
 | Webmail state | `/etc/nimvor-webmail/webmail.json` | same |

@@ -2,7 +2,7 @@
 title: PostgreSQL with NimVor
 summary: Install or adopt PostgreSQL, create databases and users with access levels, browse tables, run SQL, schedule backups and register remote servers.
 updated: 2.16.1
-applies: PostgreSQL as provided by Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: PostgreSQL as provided by Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: mysql, mariadb, redis, adminer
 ---
@@ -48,7 +48,7 @@ Open **PostgreSQL**. What you see depends on the state of the server:
 PostgreSQL does not appear on the **Components** page; install and removal are done from its own page (the **Remove…** button leads to the planned, confirmed removal).
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ sudo apt install postgresql
 $ systemctl status postgresql --no-pager
@@ -65,7 +65,7 @@ NimVor runs these same steps when you click **Install PostgreSQL**. On the RHEL 
 
 ## Password logins over 127.0.0.1 (pg_hba.conf)
 
-NimVor and the database users for your websites log in with a password over `127.0.0.1`. Debian and Ubuntu allow this out of the box. The RHEL family's default `pg_hba.conf` uses `ident` for `127.0.0.1`, which refuses every password.
+NimVor and the database users for your websites log in with a password over `127.0.0.1`. Ubuntu allow this out of the box. The RHEL family's default `pg_hba.conf` uses `ident` for `127.0.0.1`, which refuses every password.
 
 When, and only when, that is what stops NimVor's own login, NimVor puts one marked block at the top of `pg_hba.conf`, keeps a copy of the file as it was (`pg_hba.conf.nimvor-backup` beside it), reloads PostgreSQL and tests the login. If the login still fails, the file is put back exactly as it was.
 
@@ -150,7 +150,7 @@ When adding a database or user, administrators then pick the server. Browser, SQ
 
 ## Where the files are
 
-| What | Ubuntu and Debian | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | Service | `postgresql.service` | `postgresql.service` |
 | Configuration | under `/etc/postgresql/` | in the data directory under `/var/lib/pgsql/` |

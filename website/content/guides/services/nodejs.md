@@ -2,7 +2,7 @@
 title: Node.js with NimVor
 summary: Install several Node.js versions side by side, host a Node.js app as a supervised service behind Nginx, choose its version, port and start command, and read its logs.
 updated: 2.16.1
-applies: Node.js runtimes from nodejs.org on Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: Node.js runtimes from nodejs.org on Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: python, nginx, mongodb
 ---

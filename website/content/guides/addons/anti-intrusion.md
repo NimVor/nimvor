@@ -2,7 +2,7 @@
 title: Anti-Intrusion add-on for NimVor
 summary: See every program that service and website accounts start, and refuse a blacklist of tools attackers bring, such as port scanners and reverse-shell helpers, without touching programs your sites use.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: modsecurity, malware-scans
 ---

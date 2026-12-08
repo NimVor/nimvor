@@ -64,7 +64,7 @@ return [
     'firewall' => [
         'steps' => ['Review the rules and the ports your services need.', 'Turn the firewall on; SSH and the panel are opened first.', 'Confirm within the time limit or the change is undone.'],
         'audience' => ['Any server on the internet', 'Anyone afraid of locking themselves out'],
-        'faq' => [['Can I lock myself out?', 'Every change rolls back unless you confirm it, and critical ports are checked first.'], ['UFW or firewalld?', 'NimVor uses UFW on Debian and Ubuntu and firewalld on the RHEL family.']]],
+        'faq' => [['Can I lock myself out?', 'Every change rolls back unless you confirm it, and critical ports are checked first.'], ['UFW or firewalld?', 'NimVor uses UFW on Ubuntu and firewalld on the RHEL family.']]],
     'fail2ban' => [
         'steps' => ['Install it from Components.', 'NimVor enables jails for SSH, scanners and Nginx limits.', 'Offenders are banned for a time, repeat offenders for a week.'],
         'audience' => ['Servers with SSH exposed', 'Sites targeted by scanners'],
