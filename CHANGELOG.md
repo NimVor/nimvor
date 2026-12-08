@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.29.2] — 2026-12-08
+
+### Added
+- **Check telemetry from the command line** (over SSH): `sudo nimvor telemetry:status` shows whether it is on, the installation id, whether it is registered, the last answer, the last problem and each queued report with how often it was tried and when it tries next; `sudo nimvor telemetry:send` sends what is waiting now (without waiting for the back-off) and prints each answer, for example `telemetry: register sent`, or `refused (422 invalid_report, agent_version)`, then the same status. It refuses to run while telemetry is off.
+
 ## [2.29.1] — 2026-12-08
 
 ### Fixed
