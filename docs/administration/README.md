@@ -654,6 +654,13 @@ such as `…/databases#new-database`, and again after a validation error).
   from its Malware scan page.
 
 
+### Managing several servers and the fleet overview
+
+*Server → All servers* connects other servers: install the agent there (`install.sh --agent-only --remote-access … --allow-from <this server>`), then enter its address, the pin and the token. The
+panel and the agents should run the same version. The selector at the top switches the panel to a server; everything you do then happens on that server (websites, files, databases, services
+are per server). The scheduler checks every remote server and records its metrics and alerts. *Fleet overview* shows them all together: status, CPU (with the last 24 hours), memory, disk,
+load, services, websites and open alerts, with the reason a server needs attention, and *Open* to work on one. *Check all now* asks every remote server for its health at once.
+
 ### Resellers
 
 A reseller manages their own customers and those customers' websites, within their plan. They can add a website **for** a customer (the owner list in *Add website*), suspend and resume

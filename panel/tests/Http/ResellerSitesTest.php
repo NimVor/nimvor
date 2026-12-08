@@ -67,13 +67,9 @@ final class ResellerSitesTest extends HttpTestCase
                 self::assertArrayHasKey('owner_id', $e->errors());
             }
         }
-        // A customer cannot hand a website to another customer either.
-        try {
-            $svc->create(['domain' => 'y.test', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->other], $this->user($this->mine));
-            self::fail('a customer chose an owner');
-        } catch (\NimVor\Support\ValidationException $e) {
-            self::assertArrayHasKey('owner_id', $e->errors());
-        }
+        // A customer's owner field is ignored: they own what they create.
+        $id = $svc->create(['domain' => 'y.test', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->other], $this->user($this->mine));
+        self::assertSame($this->mine, (int) $this->app->container->get(WebsiteRepository::class)->find(1, $id, null)['owner_id']);
     }
 
     public function testTheFormOffersOnlyTheResellersOwnCustomers(): void

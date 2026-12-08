@@ -233,11 +233,13 @@ final class UsersApiTest extends HttpTestCase
         $res = $this->api('POST', '/api/v1/users/' . $this->cust . '/unsuspend', $admin);
         self::assertSame(200, $res->status());
         self::assertFalse(self::json($res)['data']['user']['suspended']);
-        // Staff are not suspended; a reseller token cannot suspend (administrators only).
+        // Staff are not suspended.
         self::assertSame(409, $this->api('POST', '/api/v1/users/' . $this->admin . '/suspend', $admin)->status());
-        // A reseller sees their customer but only administrators suspend: refused, nothing changes.
-        $res = $this->api('POST', '/api/v1/users/' . $this->sub . '/suspend', $this->token($this->reseller));
-        self::assertSame(409, $res->status());
+        // A reseller suspends and resumes their own customer; somebody else's customer is not theirs to see.
+        $res = $this->api('POST', '/api/v1/users/' . $this->sub . '/suspend', $this->token($this->reseller), ['reason' => 'late payment']);
+        self::assertSame(200, $res->status(), $res->body());
+        self::assertTrue((bool) $this->db->scalar('SELECT suspended_at IS NOT NULL FROM users WHERE id = ?', [$this->sub]));
+        self::assertSame(200, $this->api('POST', '/api/v1/users/' . $this->sub . '/unsuspend', $this->token($this->reseller))->status());
         self::assertFalse((bool) $this->db->scalar('SELECT suspended_at IS NOT NULL FROM users WHERE id = ?', [$this->sub]));
         self::assertSame(404, $this->api('POST', '/api/v1/users/' . $this->cust . '/suspend', $this->token($this->reseller))->status());
     }
