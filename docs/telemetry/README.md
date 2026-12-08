@@ -112,3 +112,11 @@ counted, so the numbers are lower bounds.
 Earlier installers sent one anonymous report (`installer/telemetry.sh` → `/api/v1/installs`: version, OS name and
 version, CPU type, random id) without asking. That is replaced by the consent question; the interface still accepts
 reports from servers installed before. They are stored and counted separately; they are not added to the public numbers, which are telemetry-confirmed installations only.
+
+## Checking from the command line
+
+Over SSH, `sudo nimvor telemetry:status` shows whether telemetry is on, the installation id, whether the installation is registered, the last answer
+from the central service, the last problem and each report still waiting (how often it was tried and when it tries next). `sudo nimvor telemetry:send`
+sends what is waiting immediately and prints each answer, then the same status. A refused report names the field the service did not accept. Neither
+command sends anything while telemetry is off, and neither shows more than the Telemetry page does.
+

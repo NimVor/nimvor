@@ -13,6 +13,8 @@ declare(strict_types=1);
  *   bin/nimvor users:count                 Print the number of panel users
  *   bin/nimvor agent:check                 Check connectivity with the agent
  *   bin/nimvor discovery:run               Run read-only discovery and store a snapshot
+ *   bin/nimvor telemetry:status            Telemetry state, last answer and the queue
+ *   bin/nimvor telemetry:send              Send the due telemetry reports now and show the answers
  *   bin/nimvor cron:sync                   Write every website's cron schedule on this server again
  *   bin/nimvor schedule:run                Record metrics and alerts, start due backups, apply retention
  *   bin/nimvor user:2fa-reset <username>   Turn off two-factor sign-in for a user (lost phone)
@@ -58,6 +60,8 @@ Server and installation
   schedule:run                One monitoring and scheduler pass: metrics, website resources, alerts,
                               due backups, retention (run every few minutes by nimvor-scheduler.timer)
   discovery:run               Read the server's state and store a snapshot
+  telemetry:status            What telemetry holds: on or off, registered, last answer, the queue and why
+  telemetry:send              Send what is due now (retrying at once) and show each answer
   cron:sync                   Write every website's cron schedule again
   setup:apply --profile=full|web|minimal [--hostname=NAME] [--php=8.3,8.4]
                               Set the server up for a profile (idempotent)
@@ -306,6 +310,40 @@ switch ($command) {
         } catch (AgentException $e) {
             fail($e->getMessage() . ' ' . $e->reason() . ' ' . $e->remedy());
         }
+        break;
+
+    case 'telemetry:status':
+    case 'telemetry:send':
+        $t = $c->get(\NimVor\Services\TelemetryService::class);
+        $db = $c->get(Connection::class);
+        $telemetryLines = static function (array $st) use ($db): void {
+            out('Telemetry:        ' . ($st['enabled'] ? 'on' : 'off') . ($st['decided'] ? '' : ' (not decided yet)'));
+            out('Service address:  ' . $st['url']);
+            out('Installation id:  ' . ($st['uuid'] ?? '-'));
+            out('Registered:       ' . ($st['registered'] ? 'yes' : 'not yet'));
+            out('Last answer:      ' . ($st['last_success'] ?? 'never'));
+            foreach ($st['last'] as $k => $v) {
+                out(sprintf('Last %-10s  %s', $k . ':', $v ?? 'never'));
+            }
+            out('Waiting:          ' . $st['pending']);
+            out('Last problem:     ' . ($st['last_error'] !== '' ? $st['last_error'] : 'none'));
+            foreach ($db->fetchAll('SELECT endpoint, attempts, next_attempt_at, last_error FROM telemetry_queue ORDER BY id') as $q) {
+                out(sprintf('  queued %-10s tried %d time(s), next try %s%s', $q['endpoint'], (int) $q['attempts'], $q['next_attempt_at'], ($q['last_error'] ?? '') !== '' ? ', last answer: ' . $q['last_error'] : ''));
+            }
+        };
+        if ($command === 'telemetry:send') {
+            if (!$t->status()['enabled']) {
+                fail('Telemetry is off. Turn it on under Settings, Telemetry, then run this again.');
+            }
+            // Retry what is waiting now instead of at its back-off time.
+            $db->run('UPDATE telemetry_queue SET next_attempt_at = ?', [gmdate('c')]);
+            $lines = $t->run();
+            foreach ($lines === [] ? ['Nothing was due to send.'] : $lines as $l) {
+                out($l);
+            }
+            out('');
+        }
+        $telemetryLines($t->status());
         break;
 
     case 'discovery:run':

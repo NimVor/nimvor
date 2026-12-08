@@ -52,7 +52,7 @@ import (
 const shutdownGrace = 5 * time.Minute
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "2.29.1"
+var version = "2.29.2"
 
 func main() {
 	// Commands run as a website account see this binary as their sendmail
