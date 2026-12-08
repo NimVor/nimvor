@@ -168,7 +168,7 @@ final class TelemetryService
         }
         if ($this->get('registered') !== '1') {
             if ($this->pending('register') === 0 && self::validVersion($this->version)) {
-                $this->queue('register', ['nimvor_version' => $this->version, 'agent_version' => $this->agentVersion()]);
+                $this->queue('register', $this->versions());
             }
             return; // nothing else is sent before the central service has answered the registration
         }
@@ -205,7 +205,7 @@ final class TelemetryService
         if (!self::validVersion($this->version)) {
             return null; // a development build is not a release
         }
-        $body = ['nimvor_version' => $this->version, 'agent_version' => $this->agentVersion()];
+        $body = $this->versions();
         try {
             $info = (array) $this->agent->call('system.info');
             $up = (float) ($info['system']['uptime_seconds'] ?? 0);
@@ -403,7 +403,8 @@ final class TelemetryService
             }
             if (in_array($status, [400, 413, 415, 422], true)) {
                 $this->db->run('DELETE FROM telemetry_queue WHERE id = ?', [$row['id']]);
-                $this->set('last_error', "The central service refused a {$endpoint} report ({$status} {$code}); it was dropped.");
+                $field = is_string($data['field'] ?? null) && preg_match('/^[a-z_.]{1,40}$/', $data['field']) === 1 ? ', ' . $data['field'] : '';
+                $this->set('last_error', "The central service refused a {$endpoint} report ({$status} {$code}{$field}); it was dropped.");
                 $log[] = "telemetry: {$endpoint} refused ({$status} {$code})";
                 continue;
             }
@@ -472,6 +473,13 @@ final class TelemetryService
         } catch (\Throwable) {
             return '';
         }
+    }
+
+    /** The versions every report carries; the agent's is left out when it did not answer (an empty value is not a version). @return array<string, string> */
+    private function versions(): array
+    {
+        $agent = $this->agentVersion();
+        return ['nimvor_version' => $this->version] + ($agent !== '' ? ['agent_version' => $agent] : []);
     }
 
     private function agentVersion(): string

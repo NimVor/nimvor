@@ -22,7 +22,7 @@ final class NewsBarTest extends SiteTestCase
         self::assertStringNotContainsString('An older post</a><time', $body);
         self::assertStringContainsString('2026-01-02', $body);
         self::assertStringContainsString('href="https://github.com/NimVor/nimvor"', $body);
-        self::assertStringContainsString('A <strong>WhaSys</strong> family project', $body);
+        self::assertStringContainsString('<a class="announce-family" href="https://whasys.com" rel="noopener">A <strong>WhaSys</strong> family project</a>', $body);
         self::assertStringContainsString('class="announce-sponsor" href="/resources/sponsors"', $body);
         self::assertSame($body === '' ? 0 : 1, substr_count($body, 'class="announce"'), 'one bar per page');
     }

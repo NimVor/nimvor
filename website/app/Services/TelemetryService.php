@@ -149,7 +149,7 @@ final class TelemetryService
     private function register(string $uuid, array $d, int $schema, string $ip): array
     {
         $version = $this->version($d['nimvor_version'] ?? null);
-        $agent = isset($d['agent_version']) ? $this->version($d['agent_version']) : '';
+        $agent = isset($d['agent_version']) && $d['agent_version'] !== '' ? $this->version($d['agent_version']) : '';
         if ($version === null || $agent === null) {
             $this->suspicious('malformed', 'register', $ip, $uuid, $version === null ? 'nimvor_version' : 'agent_version');
             return $this->invalid($version === null ? 'nimvor_version' : 'agent_version');
@@ -205,7 +205,7 @@ final class TelemetryService
     private function heartbeat(int $id, string $event, array $d): array
     {
         $version = $this->version($d['nimvor_version'] ?? null);
-        $agent = isset($d['agent_version']) ? $this->version($d['agent_version']) : '';
+        $agent = isset($d['agent_version']) && $d['agent_version'] !== '' ? $this->version($d['agent_version']) : '';
         $uptime = $d['uptime_days'] ?? null;
         if ($version === null) {
             return $this->invalid('nimvor_version');
