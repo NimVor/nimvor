@@ -14,7 +14,7 @@ A page cache keeps the finished HTML of a page so that later visits do not run P
 - **Off by default.**
 - **Only plain public pages are kept.** Personal and sensitive pages are never cached (see below).
 - **A purge button** empties one website's cache at once.
-- **Nginx only.** When Apache serves the websites, NimVor does not translate the page cache, and the Apache migration preview says so.
+- **Nginx and Apache.** Apache uses mod_cache_disk with the same rules; the header is `X-Cache` instead of `X-Page-Cache`.
 
 ## How NimVor integrates it
 
@@ -97,8 +97,8 @@ The request matched a rule that skips the cache: a query string, a cookie, an `A
 ### I published a change and visitors still see the old page
 Press **Empty the page cache**, or wait for the lifetime to end.
 
-### It does nothing on Apache
-The page cache has no Apache equivalent in NimVor. It works while Nginx serves the website.
+### Does it work on Apache?
+It does work on Apache since 2.21.0, with the same rules; look at the `X-Cache` header (`HIT` or `MISS`) instead of `X-Page-Cache`. On an older version it only works while Nginx serves the website.
 :::
 
 ## Frequently asked questions

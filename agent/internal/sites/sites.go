@@ -239,6 +239,8 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 		// The cache is the web server's alone: no website's PHP account can read another's cached pages.
 		dirs.Mkdir(PageCacheBase, 0o700, agentfs.Owner{UID: web.UID, GID: web.GID})
 		dirs.Mkdir(pageCacheDir(s.Domain), 0o700, agentfs.Owner{UID: web.UID, GID: web.GID})
+		dirs.Mkdir(ApachePageCacheBase, 0o700, agentfs.Owner{UID: web.UID, GID: web.GID})
+		dirs.Mkdir(apachePageCacheDir(s.Domain), 0o700, agentfs.Owner{UID: web.UID, GID: web.GID})
 	}
 	dirsApplied, err := dirs.Apply()
 	if err != nil {
@@ -258,10 +260,12 @@ func (m *Manager) ApplyIgnoring(ctx context.Context, s Spec, ignore []string) (*
 	}
 
 	if pageCacheOn(s) {
-		if err := selinux.Rule(ctx, e, PageCacheBase, "httpd_cache_t"); err == nil {
-			err = selinux.Restore(ctx, e, PageCacheBase)
-		} else {
-			e.Log.Warn("selinux", "err", err)
+		for _, base := range []string{PageCacheBase, ApachePageCacheBase} {
+			if err := selinux.Rule(ctx, e, base, "httpd_cache_t"); err == nil {
+				err = selinux.Restore(ctx, e, base)
+			} else {
+				e.Log.Warn("selinux", "err", err)
+			}
 		}
 	}
 

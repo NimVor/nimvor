@@ -96,7 +96,7 @@ func TestTheApachePanelSiteForwardsLikeNginxButCannotBeGivenAForgedClientAddress
 		"<VirtualHost 127.0.0.1:8444>", "SSLCertificateFile /etc/ssl/certs/nimvor-panel.crt", "ProxyPreserveHost On",
 		"RequestHeader unset X-Forwarded-For early", `RequestHeader set X-Forwarded-Proto "https"`,
 		`ProxyPassMatch "^(/terminal/ws)$" "ws://127.0.0.1:8091$1" timeout=3600`, "ProxyPass / http://127.0.0.1:8090/ timeout=300",
-		"LimitRequestBody 268435456", "SSLProtocol -all +TLSv1.2 +TLSv1.3",
+		"LimitRequestBody 268435456",
 	} {
 		if !strings.Contains(conf, want) {
 			t.Errorf("conf lacks %q:\n%s", want, conf)

@@ -34,8 +34,8 @@ var Default = Profile{Protocols: "tls12", Ciphers: "intermediate", SessionTicket
 // changes the TLS configuration.
 var Legacy = Profile{Protocols: "tls12", Ciphers: "default", SessionTickets: true}
 
-// Mozilla's intermediate TLS 1.2 ciphers (TLS 1.3 suites are fixed by OpenSSL).
-const intermediateCiphers = "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-CHACHA20-POLY1305"
+// IntermediateCiphers is the cipher list written for "intermediate", by Nginx and by Apache.
+const IntermediateCiphers = "ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305:DHE-RSA-AES128-GCM-SHA256:DHE-RSA-AES256-GCM-SHA384:DHE-RSA-CHACHA20-POLY1305"
 
 // LegacyBlock is what vhosts carried before the include (replaced on migration).
 const LegacyBlock = "    ssl_protocols TLSv1.2 TLSv1.3;\n    ssl_prefer_server_ciphers off;\n    ssl_session_cache shared:NimVorSSL:10m;\n    ssl_session_timeout 1d;\n"
@@ -61,7 +61,7 @@ func Render(p Profile) string {
 		b.WriteString("ssl_protocols TLSv1.2 TLSv1.3;\n")
 	}
 	if p.Ciphers == "intermediate" && p.Protocols != "tls13" {
-		b.WriteString("ssl_ciphers " + intermediateCiphers + ";\n")
+		b.WriteString("ssl_ciphers " + IntermediateCiphers + ";\n")
 	}
 	b.WriteString("ssl_prefer_server_ciphers off;\nssl_session_cache shared:NimVorSSL:10m;\nssl_session_timeout 1d;\n")
 	if !p.SessionTickets {

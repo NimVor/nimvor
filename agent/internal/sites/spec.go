@@ -98,6 +98,11 @@ type Spec struct {
 	// Autoindex lists the files of folders without an index page (nginx
 	// autoindex); off by default.
 	Autoindex bool `json:"autoindex,omitempty"`
+	// Htaccess is whether Apache reads the website's .htaccess files: "" (never, the default: Nginx reads none and a website
+	// behaves the same on both), "common" (rewrites, redirects, headers, error pages, expiry and index settings: what
+	// WordPress, Laravel, Joomla and most applications need) or "all" (every directive, including access rules and Options).
+	// Nginx ignores it.
+	Htaccess string `json:"htaccess,omitempty"`
 	// IPv4 and IPv6: the addresses the website listens on ("" = every
 	// address of the server).
 	IPv4 string `json:"ipv4,omitempty"`
@@ -278,6 +283,12 @@ func (s *Spec) Normalize(sitesRoot, stateDir string) error {
 		if err := s.Cache.normalize(); err != nil {
 			return err
 		}
+	}
+	if s.Htaccess != "" && s.Htaccess != "common" && s.Htaccess != "all" {
+		return fmt.Errorf("htaccess: leave empty, or use common or all")
+	}
+	if s.Kind == "proxy" {
+		s.Htaccess = ""
 	}
 	if err := normalizeEnv(s.Env); err != nil {
 		return err

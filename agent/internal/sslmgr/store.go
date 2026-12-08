@@ -248,15 +248,17 @@ func registerStore(r *actions.Registry, env *host.Env) {
 			set.Write(f, []byte(strings.ReplaceAll(string(b), tlsprofile.LegacyBlock, tlsprofile.Include(env))), 0o644, agentfs.RootOwner)
 			migrated++
 		}
-		applied, err := set.Commit(func() error { return env.WebTest(ctx) })
+		// The snippet is Nginx syntax and is checked with Nginx (installed on every server); on Apache, ReloadNginx then
+		// re-renders NimVor's live Apache instance, which writes the same profile as Apache's own SSL directives.
+		applied, err := set.Commit(func() error { return env.NginxTest(ctx) })
 		if err != nil {
 			return nil, host.FailWithValidation("The TLS configuration was not applied", err)
 		}
 		if len(applied.Changed) > 0 {
-			if err := env.WebReload(ctx); err != nil {
+			if err := env.ReloadNginx(ctx); err != nil {
 				applied.Rollback()
-				env.WebReload(ctx)
-				return nil, host.FailWithValidation("Nginx did not reload; the previous TLS configuration was restored", err)
+				env.ReloadNginx(ctx)
+				return nil, host.FailWithValidation("The web server did not reload; the previous TLS configuration was restored", err)
 			}
 		}
 		return map[string]any{"profile": p, "migrated_vhosts": migrated, "changed": len(applied.Changed) > 0}, nil

@@ -381,6 +381,34 @@ process limits and security profile, and the website's own `php.ini` directives.
 **Settings** keeps domains, application type, the document root and request
 limits.
 
+**.htaccess on Apache** (website → *Advanced*, from 2.21.0). Off by default
+(*Ignored*): Nginx never reads `.htaccess`, and NimVor keeps both engines
+behaving alike. *Common directives* writes `AllowOverride FileInfo Indexes
+Options=Indexes,MultiViews,SymLinksIfOwnerMatch` for the website: rewrites,
+redirects, headers, error pages, expiry and index settings work; `AuthConfig`
+and `Limit` (which carry `Require`) are left out, so a file inside the website
+cannot replace NimVor's access lists, password protection or country rules, and
+`php_value` is refused (PHP-FPM takes its settings from the website's PHP
+settings page). *Every directive* writes `AllowOverride All`. The setting is
+saved while Nginx runs and applied when the website is written for Apache; the
+migration preview warns that the rules in `.htaccess` stop working on Nginx.
+
+**Page cache on Apache** (from 2.21.0): the website's page cache is rendered as
+mod_cache_disk (`CacheRoot /var/cache/nimvor-apache-cache/<id>`, owned by the web
+server's account, mode 0700) with the Nginx rules for what is never cached. Both the
+request header `Cache-Control: no-cache` and the `no-cache` variable are set for a
+skipped request (signed-in, sensitive or listed path, query string, cookie): the
+header stops the cached page being served, the variable stops the response being
+stored. A response that sets a cookie is marked `private`. The agent's cleaner
+(every 10 minutes) removes pages older than a day and trims each website's folder to
+256 MB, oldest first. *Empty the cache* clears both engines' folders.
+
+**TLS profile and certificates on Apache**: the server-wide TLS profile is written
+as server-level `SSLProtocol`, `SSLCipherSuite`, `SSLHonorCipherOrder` and
+`SSLSessionTickets` in the live Apache instance. Changing a service certificate or
+the profile re-renders the live instance and restores the previous state if Apache
+refuses the new one.
+
 **Sitemap** (website → *Sitemap*, from 2.20.0) writes the website's `sitemap.xml`.
 *Generate now* builds it at once; *Generate the sitemap automatically* repeats it
 every day or every week from the scheduler pass (`bin/nimvor schedule:run`). The

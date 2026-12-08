@@ -9,6 +9,7 @@ import (
 	"crypto/x509/pkix"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/host"
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 )
@@ -174,5 +176,49 @@ func TestTLSProfileMigratesVhostsAndRollsBack(t *testing.T) {
 	}
 	if _, err := call(t, r, "ssl.tls_set", `{"protocols":"ssl3","ciphers":"default"}`); err == nil {
 		t.Fatal("bad profile accepted")
+	}
+}
+
+type apacheStub struct{}
+
+func (apacheStub) ID() string                                { return "apache" }
+func (apacheStub) Unit(*host.Env) string                     { return "nimvor-apache.service" }
+func (apacheStub) Test(context.Context, *host.Env) error     { return nil }
+func (apacheStub) Precheck(context.Context, *host.Env) error { return nil }
+func (apacheStub) Reload(context.Context, *host.Env) error   { return nil }
+
+// While Apache is the web server, a TLS change re-renders the live Apache instance (which carries the profile), and a failure there
+// puts the previous profile back.
+func TestTLSProfileRefreshesTheLiveApacheAndRollsBackWhenItFails(t *testing.T) {
+	h := testhost.New(t)
+	h.Env.Web = apacheStub{}
+	old := host.LiveRefresh
+	defer func() { host.LiveRefresh = old }()
+	refreshes := 0
+	host.LiveRefresh = func(context.Context, *host.Env) error { refreshes++; return nil }
+	r := actions.NewRegistry(true)
+	Register(r, h.Env)
+	if _, err := call(t, r, "ssl.tls_set", `{"protocols":"tls13","ciphers":"intermediate","session_tickets":false}`); err != nil {
+		t.Fatal(err)
+	}
+	if refreshes != 1 {
+		t.Fatalf("live Apache refreshed %d times", refreshes)
+	}
+	snip, _ := os.ReadFile(filepath.Join(h.Base, tlsprofile.Path(h.Env)))
+	host.LiveRefresh = func(context.Context, *host.Env) error {
+		refreshes++
+		if refreshes == 2 {
+			return errors.New("apache -t: bad")
+		}
+		return nil
+	}
+	if _, err := call(t, r, "ssl.tls_set", `{"protocols":"tls12","ciphers":"default","session_tickets":true}`); err == nil {
+		t.Fatal("accepted although the live Apache refused it")
+	}
+	if now, _ := os.ReadFile(filepath.Join(h.Base, tlsprofile.Path(h.Env))); string(now) != string(snip) {
+		t.Fatal("the previous TLS configuration was not restored")
+	}
+	if refreshes != 3 {
+		t.Fatalf("the live Apache was not refreshed again after the rollback (%d)", refreshes)
 	}
 }

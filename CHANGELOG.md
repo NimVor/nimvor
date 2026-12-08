@@ -6,6 +6,16 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.21.0] — 2026-12-08
+
+### Added
+- **Apache: `.htaccess` files, per website** (website → *Advanced* → *.htaccess files (Apache)*). *Ignored* stays the default, so a website behaves the same on Nginx and Apache. *Common directives* lets Apache read rewrites and redirects, headers, error pages, expiry and index settings (what WordPress, Laravel, Joomla and most applications need) and refuses access rules (`Require`) and PHP settings in the file, so a file inside the website cannot replace NimVor's access lists or password protection. *Every directive* allows everything (`AllowOverride All`). Nginx never reads `.htaccess`, so the migration preview says the rules stop working if the website goes back to Nginx. Migration `0099_site_htaccess`; audited as `website.htaccess`.
+- **Apache: page cache for PHP websites.** The per-website page cache now works on Apache (mod_cache_disk) with the same rules as Nginx: nothing is served from the cache or stored in it for signed-in visitors, sensitive or listed paths, query strings, cookies or non-GET requests, and responses that set a cookie or say private are not stored. Checked on Apache 2.4.58 against a backend that varies its answers, which showed that both the request header and the no-cache variable are needed (with the header alone a signed-in visitor's page replaced the cached one). Apache has no size limit for the folder, so the agent removes pages past their lifetime and keeps each website's cache under 256 MB (`/var/cache/nimvor-apache-cache`). The header is `X-Cache` (HIT or MISS); `X-Page-Cache` says BYPASS. *Empty the cache* clears both engines' caches.
+
+### Changed
+- **Apache follows the server-wide TLS configuration** (SSL/TLS → TLS configuration): protocols, the Mozilla intermediate ciphers and session tickets are written as Apache's server-level SSL directives, so the panel, websites, webmail and mail host names follow it, as they follow the Nginx snippet. Changing the profile while Apache is the web server re-renders the live Apache instance and puts the previous profile back if it refuses it. Before, Apache used its own defaults and the panel's site was fixed to TLS 1.2/1.3.
+- **Certificates of the panel and the server's host name work with Apache**: choosing, issuing or reverting one edits the Nginx site and then refreshes the live Apache instance, which serves the same certificate, the host-name challenge site and the TLS profile. The web server page no longer lists these three as "Not translated yet". Issuing a certificate through Apache has not been run against Let's Encrypt.
+
 ## [2.20.0] — 2026-12-08
 
 ### Added

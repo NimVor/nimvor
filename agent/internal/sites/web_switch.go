@@ -293,6 +293,14 @@ func (m *Manager) writeLiveCore(ctx context.Context, specs []Spec, allowLost boo
 		for path, text := range pv.Files {
 			files[path] = text
 		}
+		if pageCacheOn(s) {
+			// The cache folder belongs to Apache's account alone, like the Nginx one.
+			if web, err := e.WebUser(); err == nil {
+				owner := agentfs.Owner{UID: web.UID, GID: web.GID}
+				set.Mkdir(ApachePageCacheBase, 0o700, owner)
+				set.Mkdir(apachePageCacheDir(s.Domain), 0o700, owner)
+			}
+		}
 		for _, f := range pv.Findings {
 			if f.Level == "unsupported" || f.Level == "invalid" {
 				lost = append(lost, s.Domain+": "+f.Feature)

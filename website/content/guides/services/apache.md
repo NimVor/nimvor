@@ -107,11 +107,11 @@ NimVor checks that each website answers like it did on Nginx, but a few things d
 
 | Difference | Detail |
 |---|---|
-| Page cache | Not translated to Apache (the migration preview says so). |
+| Page cache | Translated (mod_cache_disk, same rules). The header is `X-Cache` (`HIT`/`MISS`) instead of `X-Page-Cache`. |
 | Free-form Nginx directives | Not translated; reported. |
 | Closing a connection on a limit | Nginx can answer `444` (close the connection); Apache answers `429`. |
 | Per-browser traffic limits | A limit that counts an address together with its browser counts the address alone on Apache (stricter). |
-| `.htaccess` | Never read, on either server (`AllowOverride None`). |
+| `.htaccess` | Ignored by default; a website can allow it on Apache (*Advanced*). Nginx never reads it. |
 | `PATH_INFO` | Slightly different for a path like `/index.php/extra/path`. |
 | Encoded path traversal | The status code answered can differ. |
 
@@ -157,7 +157,7 @@ The first eight steps change nothing on the live server, and the switch returns 
 No. It takes ports 80 and 443 from Nginx. The staging copy listens on the loopback address only.
 
 ### Can websites use `.htaccess`?
-No. NimVor writes `AllowOverride None` for every website, so `.htaccess` files are not read, exactly as on Nginx, which never reads them. Use the website's pages for redirects, security headers, access lists and PHP settings instead.
+Not by default: NimVor writes `AllowOverride None`, so the files are ignored exactly as on Nginx, which never reads them. If an application needs them, open the website's **Advanced** page and choose **.htaccess files (Apache)**. *Common directives* allows rewrites, redirects, headers, error pages and expiry, and refuses access rules and PHP settings; *Every directive* allows everything. Nginx still ignores the file, so its rules stop working if the website goes back to Nginx.
 
 ### Which is faster?
 Both serve PHP through the same PHP-FPM pools. Choose by what your applications expect, not by speed.

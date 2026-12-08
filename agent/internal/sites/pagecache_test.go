@@ -406,3 +406,27 @@ func TestPageCacheFolderDoesNotLiveInsideNimVorsOwnCacheFolder(t *testing.T) {
 		t.Fatalf("a website's cache folder is inside NimVor's own cache folder: %s", pageCacheDir("a.test"))
 	}
 }
+
+func TestApachePageCacheCleanerRemovesOldPagesThenTheOldestOverTheLimit(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Now()
+	write := func(name string, size int, age time.Duration) string {
+		p := filepath.Join(dir, "a", name)
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, make([]byte, size), 0o644)
+		os.Chtimes(p, now.Add(-age), now.Add(-age))
+		return p
+	}
+	expired := write("expired", 10, 30*time.Hour)
+	oldest := write("oldest", 60, 3*time.Hour)
+	middle := write("middle", 60, 2*time.Hour)
+	newest := write("newest", 60, time.Hour)
+	cleanCacheFolder(dir, now, 24*time.Hour, 130)
+	exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+	if exists(expired) {
+		t.Error("a page past its lifetime was kept")
+	}
+	if exists(oldest) || !exists(middle) || !exists(newest) {
+		t.Errorf("the oldest page should go first: oldest=%v middle=%v newest=%v", exists(oldest), exists(middle), exists(newest))
+	}
+}

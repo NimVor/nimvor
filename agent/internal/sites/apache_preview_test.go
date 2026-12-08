@@ -70,8 +70,8 @@ func TestHTTPSForcesTheRedirectButKeepsCertificateChecksWorking(t *testing.T) {
 			t.Errorf("conf lacks %q:\n%s", want, p.Conf)
 		}
 	}
-	if !strings.Contains(strings.Join(findings(p, "review"), ","), "TLS settings") {
-		t.Error("the server-wide TLS policy is Nginx's: the preview must say it is not carried over")
+	if !strings.Contains(strings.Join(findings(p, "translated"), ","), "TLS settings") {
+		t.Error("the server-wide TLS profile is carried over to Apache and the preview says so")
 	}
 }
 
@@ -98,10 +98,11 @@ func TestNginxOnlySettingsAreReportedNeverDroppedSilently(t *testing.T) {
 	s.BandwidthExceeded = true
 	p := preview(t, h, s)
 	got := strings.Join(findings(p, "unsupported"), ",")
-	for _, want := range []string{"Page cache", "Nginx tuning"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("an unsupported %q must be reported, got %s", want, got)
-		}
+	if !strings.Contains(got, "Nginx tuning") {
+		t.Errorf("an unsupported %q must be reported, got %s", "Nginx tuning", got)
+	}
+	if strings.Contains(got, "Page cache") || !strings.Contains(strings.Join(findings(p, "translated"), ","), "Page cache") {
+		t.Errorf("the page cache is translated now, not unsupported: %s", got)
 	}
 }
 
@@ -367,5 +368,74 @@ func TestAProxiedApplicationIsToldTheVisitorsAddressLikeOnNginx(t *testing.T) {
 		if !strings.Contains(p.Conf, want) {
 			t.Errorf("lacks %q:\n%s", want, p.Conf)
 		}
+	}
+}
+
+func TestHtaccessIsOffByDefaultAndAllowedPerWebsiteWithoutOpeningAccessRules(t *testing.T) {
+	h := testhost.New(t)
+	render := func(mode string) (string, []string) {
+		s := spec()
+		s.Htaccess = mode
+		p := preview(t, h, s)
+		return p.Conf, findings(p, "review")
+	}
+	off, f := render("")
+	if !strings.Contains(off, "AllowOverride None") || strings.Contains(strings.Join(f, ","), ".htaccess") {
+		t.Errorf("off by default:\n%s %v", off, f)
+	}
+	common, f := render("common")
+	if !strings.Contains(common, "AllowOverride FileInfo Indexes Options=Indexes,MultiViews,SymLinksIfOwnerMatch") {
+		t.Errorf("common:\n%s", common)
+	}
+	for _, bad := range []string{"AuthConfig", "Limit ", "AllowOverride All"} {
+		if strings.Contains(common, bad) {
+			t.Errorf("common must not allow %s", bad)
+		}
+	}
+	if !strings.Contains(strings.Join(f, ","), ".htaccess") {
+		t.Error("the preview must warn that Nginx ignores .htaccess")
+	}
+	if all, _ := render("all"); !strings.Contains(all, "AllowOverride All") {
+		t.Errorf("all:\n%s", all)
+	}
+	bad := spec()
+	bad.Htaccess = "everything"
+	if err := bad.Normalize("/home/nimvor/sites", t.TempDir()); err == nil {
+		t.Error("an unknown .htaccess mode was accepted")
+	}
+}
+
+func TestThePageCacheIsTranslatedToModCacheWithTheSameBypassRules(t *testing.T) {
+	h := testhost.New(t)
+	s := spec()
+	s.Cache = &CachePolicy{PageCache: &PageCache{Enabled: true, TTL: 600}, BypassPaths: []string{"/shop/cart.php"}}
+	p := preview(t, h, s)
+	for _, want := range []string{
+		"CacheQuickHandler off", "CacheRoot " + apachePageCacheDir(s.Domain), "CacheDefaultExpire 600", "CacheMaxExpire 600", "CacheIgnoreNoLastMod On", "CacheLock on",
+		"CacheIgnoreHeaders Set-Cookie", "CacheEnable disk /",
+		// Both are needed: the request header alone lets the answer to a signed-in visitor replace the cached page.
+		`SetEnvIfExpr`, `no-cache nimvor_nocache`, `RequestHeader set Cache-Control "no-cache" env=nimvor_nocache`,
+		`-n %{HTTP:Authorization}`, `wp-admin|wp-login`, `/shop/cart\.php`, `%{THE_REQUEST} =~ m#^\S+ \S*[?%;]#`,
+		`Header onsuccess merge Cache-Control "private" "expr=-n %{resp:Set-Cookie}"`, `X-Page-Cache`,
+	} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("conf lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	if !strings.Contains(strings.Join(findings(p, "translated"), ","), "Page cache") || len(findings(p, "unsupported")) != 0 {
+		t.Errorf("the preview should say the page cache is translated: %+v", p.Findings)
+	}
+	for _, mod := range []string{"cache", "cache_disk"} {
+		found := false
+		for _, m := range p.Modules {
+			found = found || m == mod
+		}
+		if !found {
+			t.Errorf("module %s is not requested: %v", mod, p.Modules)
+		}
+	}
+	off := spec()
+	if q := preview(t, h, off); strings.Contains(q.Conf, "CacheEnable") {
+		t.Error("a website without the page cache must not get one")
 	}
 }

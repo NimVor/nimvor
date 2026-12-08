@@ -86,7 +86,7 @@ func RenderApache(s Spec, l Layout) ApachePreview {
 		b.WriteString("\n" + listen(httpsPort))
 		head()
 		fmt.Fprintf(&b, "    SSLEngine on\n    SSLCertificateFile %s\n    SSLCertificateKeyFile %s\n    Protocols h2 http/1.1\n", s.CertFile, s.KeyFile)
-		find("TLS settings", "review", "The server-wide TLS protocol and cipher policy is an Nginx include and is not carried over: Apache uses its own SSL configuration, so check its protocols and ciphers before switching.")
+		find("TLS settings", "translated", "The server-wide TLS configuration (protocols, ciphers, session tickets) is written as Apache's server-level SSL directives and applies to this website.")
 		switch {
 		case s.Headers != nil:
 			if v := s.Headers.hstsValue(); v != "" {
@@ -136,12 +136,12 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	} else {
 		b.WriteString("    DirectoryIndex index.html index.htm\n")
 	}
-	// Nginx reads no .htaccess and follows a link only when its owner matches: keep both.
+	// Nginx reads no .htaccess, so it is off unless the website asks for it; a link is followed only when its owner matches.
 	opts := "-Indexes +SymLinksIfOwnerMatch"
 	if s.Autoindex && s.Kind != "proxy" {
 		opts = "+Indexes +SymLinksIfOwnerMatch"
 	}
-	fmt.Fprintf(b, "    <Directory %s>\n        AllowOverride None\n        Options %s\n        Require all granted\n    </Directory>\n", s.DocumentRoot, opts)
+	fmt.Fprintf(b, "    <Directory %s>\n        AllowOverride %s\n        Options %s\n        Require all granted\n    </Directory>\n", s.DocumentRoot, htaccessOverride(s.Htaccess), opts)
 	if s.ClientMaxBodyMB > 0 {
 		limit := s.ClientMaxBodyMB * 1024 * 1024
 		fmt.Fprintf(b, "    LimitRequestBody %d\n", limit)
@@ -163,6 +163,7 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		}
 	}
 	apacheCache(b, s, mods)
+	apachePageCache(b, s, mods)
 	apacheTuning(b, s, mods, find)
 	b.WriteString("    <LocationMatch \"/\\.(?!well-known)\">\n        Require all denied\n    </LocationMatch>\n")
 	b.WriteString("    <FilesMatch \"^php\\.ini$\">\n        Require all denied\n    </FilesMatch>\n")
@@ -223,6 +224,19 @@ func orDefault(v, d string) string {
 	return v
 }
 
+// htaccessOverride is the AllowOverride value of a website's choice. "common" lets .htaccess use rewrites and redirects, headers, error
+// pages, expiry, index settings and the Options that cannot widen what the website may do; it leaves out AuthConfig and Limit, because
+// those carry Require, which would let a file inside the website replace NimVor's access lists and password protection.
+func htaccessOverride(mode string) string {
+	switch mode {
+	case "common":
+		return "FileInfo Indexes Options=Indexes,MultiViews,SymLinksIfOwnerMatch"
+	case "all":
+		return "All"
+	}
+	return "None"
+}
+
 // apacheAcme serves the certificate challenge folder: the alias and the permission for the folder behind it (Apache's default
 // refuses every folder that is not a website's, so without the permission the challenge answers 403).
 func apacheAcme(b *strings.Builder, l Layout) {
@@ -277,11 +291,17 @@ func apacheCache(b *strings.Builder, s Spec, mods map[string]bool) {
 
 // apacheUntranslated says what Nginx does for this website that has no Apache translation: said, never dropped.
 func apacheUntranslated(s Spec, l Layout, find func(feature, level, msg string)) {
+	switch s.Htaccess {
+	case "common":
+		find(".htaccess files", "review", "Apache reads this website's .htaccess files for rewrites, redirects, headers, error pages, expiry and index settings. Access rules (Require, Order) and PHP settings (php_value) in them are not allowed, and Nginx never reads .htaccess: the rules in them stop working if the website is moved back to Nginx.")
+	case "all":
+		find(".htaccess files", "review", "Apache reads this website's .htaccess files with every directive allowed, so a file inside the website can change its access rules and options. Nginx never reads .htaccess: the rules in them stop working if the website is moved back to Nginx. PHP settings (php_value) are not valid with PHP-FPM; put them in the website's PHP settings.")
+	}
 	if s.Cache != nil && s.Cache.DynamicMode != "" && s.Cache.DynamicMode != "app" {
 		find("Browser cache rules", "review", "Nginx adds a second Cache-Control header next to the application's own on private pages; Apache replaces it, so each response carries one.")
 	}
-	if s.Cache != nil && s.Cache.PageCache != nil && s.Cache.PageCache.Enabled {
-		find("Page cache", "unsupported", "Nginx's page cache for PHP pages has no Apache equivalent in NimVor; the website would be slower under load.")
+	if pageCacheOn(s) {
+		find("Page cache", "translated", "The page cache is translated to Apache's mod_cache_disk with the same rules: nothing is cached or served from the cache for signed-in visitors, sensitive or listed paths, query strings, cookies or non-GET requests, and responses that set a cookie or say private are not stored. Pages are kept for the chosen time and each website's cache is limited to 256 MB by the agent's cleaner. The response header is X-Cache (HIT or MISS); X-Page-Cache says BYPASS for a skipped request.")
 	}
 	if s.Cache != nil && s.Cache.Brotli != nil && !*s.Cache.Brotli {
 		find("Brotli compression", "review", "Brotli is off for this website, as set; NimVor does not turn Brotli on for Apache at all, so nothing is compressed with it (Nginx compresses the other websites by default).")

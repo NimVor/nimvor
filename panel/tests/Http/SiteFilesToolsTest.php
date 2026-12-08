@@ -39,6 +39,38 @@ final class SiteFilesToolsTest extends HttpTestCase
         self::assertArrayNotHasKey('autoindex', $this->lastCall('sites.apply'));
     }
 
+    public function testHtaccessIsOffUntilTheCustomerAllowsItAndIsSentToTheAgent(): void
+    {
+        $this->login('cust');
+        $page = $this->request('GET', '/sites/' . $this->site . '/advanced')->body();
+        self::assertStringContainsString('.htaccess files (Apache)', $page);
+        self::assertStringContainsString('Ignored', $page);
+        self::assertArrayNotHasKey('htaccess', $this->lastCall('sites.apply'), 'off: not sent (older agents)');
+
+        $this->post('/sites/' . $this->site . '/htaccess', ['htaccess' => 'common']);
+        self::assertSame('common', $this->lastCall('sites.apply')['htaccess']);
+        self::assertStringContainsString('common directives', (string) $this->flash('success'));
+        self::assertStringContainsString('Common directives', $this->request('GET', '/sites/' . $this->site . '/advanced')->body());
+
+        $this->post('/sites/' . $this->site . '/htaccess', ['htaccess' => 'all']);
+        self::assertSame('all', $this->lastCall('sites.apply')['htaccess']);
+
+        $this->post('/sites/' . $this->site . '/htaccess', ['htaccess' => '']);
+        self::assertArrayNotHasKey('htaccess', $this->lastCall('sites.apply'));
+
+        $this->post('/sites/' . $this->site . '/htaccess', ['htaccess' => 'everything; AllowOverride All']);
+        self::assertStringContainsString('Choose one of', (string) $this->flash('error'));
+    }
+
+    public function testAFailedHtaccessChangeIsUndone(): void
+    {
+        $this->login('cust');
+        $this->agent->fail('sites.apply', 500, 'failed', 'apache -t failed');
+        $this->post('/sites/' . $this->site . '/htaccess', ['htaccess' => 'all']);
+        $this->agent->succeed('sites.apply', ['ok' => true]);
+        self::assertStringContainsString('Ignored', $this->request('GET', '/sites/' . $this->site . '/advanced')->body());
+    }
+
     public function testFailedApplyRestoresTheSetting(): void
     {
         $this->login('cust');

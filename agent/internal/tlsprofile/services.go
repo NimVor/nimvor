@@ -66,7 +66,7 @@ func (m Mail) PostfixMandatoryProtocols() string {
 // PostfixCiphers are the cipher settings for postconf -e.
 func (m Mail) PostfixCiphers() [][2]string {
 	if m.Ciphers == "intermediate" {
-		return [][2]string{{"smtpd_tls_mandatory_ciphers", "high"}, {"tls_high_cipherlist", intermediateCiphers}}
+		return [][2]string{{"smtpd_tls_mandatory_ciphers", "high"}, {"tls_high_cipherlist", IntermediateCiphers}}
 	}
 	return [][2]string{{"smtpd_tls_mandatory_ciphers", "medium"}}
 }
@@ -78,7 +78,7 @@ func (m Mail) DovecotLines() string {
 		s = "ssl_min_protocol = TLSv1.3\n"
 	}
 	if m.Ciphers == "intermediate" && m.Protocols != "tls13" {
-		s += "ssl_cipher_list = " + intermediateCiphers + "\n"
+		s += "ssl_cipher_list = " + IntermediateCiphers + "\n"
 	}
 	return s
 }

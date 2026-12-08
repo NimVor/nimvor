@@ -3,6 +3,7 @@ package sites
 import (
 	"context"
 	"encoding/json"
+	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -519,5 +520,24 @@ func TestAnInvalidApacheConfigurationIsNeverReloaded(t *testing.T) {
 	kill := strings.Index(u, "ExecReload=/bin/kill -USR1")
 	if test < 0 || kill < 0 || test > kill {
 		t.Errorf("the unit must test the configuration before it signals Apache:\n%s", u)
+	}
+}
+
+func TestTheServerWideTLSProfileIsWrittenAsApacheDirectives(t *testing.T) {
+	intermediate := apacheTLSLines(tlsprofile.Profile{Protocols: "tls12", Ciphers: "intermediate", SessionTickets: true})
+	for _, want := range []string{"SSLProtocol -all +TLSv1.2 +TLSv1.3", "SSLCipherSuite ECDHE-ECDSA-AES128-GCM-SHA256:", "SSLHonorCipherOrder off"} {
+		if !strings.Contains(intermediate, want) {
+			t.Errorf("lacks %q:\n%s", want, intermediate)
+		}
+	}
+	if strings.Contains(intermediate, "SSLSessionTickets") {
+		t.Error("tickets are on: no directive needed")
+	}
+	strict := apacheTLSLines(tlsprofile.Profile{Protocols: "tls13", Ciphers: "intermediate", SessionTickets: false})
+	if !strings.Contains(strict, "SSLProtocol -all +TLSv1.3\n") || strings.Contains(strict, "TLSv1.2") || strings.Contains(strict, "SSLCipherSuite") || !strings.Contains(strict, "SSLSessionTickets off") {
+		t.Errorf("tls13 profile:\n%s", strict)
+	}
+	if def := apacheTLSLines(tlsprofile.Legacy); strings.Contains(def, "SSLCipherSuite") {
+		t.Errorf("the default list is Apache's own:\n%s", def)
 	}
 }
