@@ -2,7 +2,7 @@
 title: Server management in NimVor
 summary: Look after the machine itself from the panel. The Server page, health checks, disk use, swap, kernel and restart state, the setup wizard, Components and Packages, services, runtimes, the web server choice and managing other servers.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Page names, tabs, buttons and the profile and removable-component lists were read from the panel views and the agent's component list; none of the actions was run on a live server for this guide; The Services, Runtimes, Web Server and Swap pages have screenshots only for Services and Web Server and those were not compared with the text
 related: dashboard, security, hosting, php

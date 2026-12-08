@@ -2,7 +2,7 @@
 title: Python with NimVor
 summary: Install several Python versions, host Django, Flask or FastAPI as a supervised service behind Nginx, use a virtual environment, and fix common start-up problems.
 updated: 2.16.1
-applies: Python runtimes on Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: Python runtimes on Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: nodejs, nginx, mongodb
 ---
@@ -133,7 +133,7 @@ $ venv/bin/pip install some-package
 Nothing answers on the app port. Check on the Workers page that the worker runs, that the app uses the `PORT` value and listens on `127.0.0.1`, and read the worker's log.
 
 ### "the python3-venv package is probably missing"
-On Debian and Ubuntu, the system Python needs its `venv` package to create virtual environments. Install it under **Packages**, or choose a Python version installed from **Runtimes**.
+On Ubuntu, the system Python needs its `venv` package to create virtual environments. Install it under **Packages**, or choose a Python version installed from **Runtimes**.
 
 ### Django says it needs a newer SQLite
 Django needs SQLite 3.37 or newer in the Python you chose. Use a distribution with a newer SQLite, or a Python installed from **Runtimes**.

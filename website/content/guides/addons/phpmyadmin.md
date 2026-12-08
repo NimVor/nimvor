@@ -2,7 +2,7 @@
 title: phpMyAdmin add-on for NimVor
 summary: Browse and edit MySQL and MariaDB databases with phpMyAdmin, signed in with one click and confined to the one database you opened.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · MySQL and MariaDB
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · MySQL and MariaDB
 status: verified
 related: adminer, wordpress-toolkit
 ---
@@ -68,9 +68,9 @@ You can also open `https://your-panel-address/dbtools/phpmyadmin/` directly and 
 | PHP error log of the tools | `/var/lib/nimvor-dbtools/tmp/php-error.log` |
 | What is installed | `/var/lib/nimvor-dbtools/dbtools.json` |
 | Nginx snippet | `/etc/nginx/nimvor-dbtools.d/dbtools.conf` |
-| PHP-FPM pool, Debian and Ubuntu | `/etc/php/<version>/fpm/pool.d/nimvor-dbtools.conf` |
+| PHP-FPM pool, Ubuntu | `/etc/php/<version>/fpm/pool.d/nimvor-dbtools.conf` |
 | PHP-FPM pool, AlmaLinux, Rocky, RHEL | `/etc/opt/remi/php<nn>/php-fpm.d/nimvor-dbtools.conf` |
-| Pool socket, Debian and Ubuntu | `/run/php/nimvor-dbtools.sock` |
+| Pool socket, Ubuntu | `/run/php/nimvor-dbtools.sock` |
 | Pool socket, AlmaLinux, Rocky, RHEL | `/run/php-fpm/nimvor-dbtools.sock` |
 
 The pool's limits are fixed by NimVor: `pm = ondemand`, at most 8 children, `memory_limit` 512M, `upload_max_filesize` 100M, `post_max_size` 110M and `max_execution_time` 300. Do not edit these files; the header says "Managed by NimVor (database tools). Do not edit: changes are overwritten." The panel's scheduler rewrites them when a release changes them.

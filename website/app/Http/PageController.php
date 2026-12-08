@@ -344,7 +344,7 @@ final class PageController extends Controller
 
     public function community(Ctx $ctx): Response
     {
-        return $ctx->render('pages/community', ['qa' => (array) require dirname(__DIR__, 2) . '/content/qa.php']);
+        return $ctx->render('pages/community', ['categories' => $this->app->qa->categories(), 'popular' => $this->app->qa->popular(6)]);
     }
 
     public function buildServices(Ctx $ctx): Response

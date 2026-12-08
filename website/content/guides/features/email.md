@@ -2,7 +2,7 @@
 title: Email in NimVor
 summary: A complete mail stack, set up for you and kept consistent with DNS. Postfix and Dovecot with sign-in on submission and anti-spoofing checks.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel views and agent code, not run against a live server; greylisting default values, the Mail server tab's individual Postfix and Dovecot settings and the reports page were not checked in detail; the screenshot shows the Email page before the mail server is installed
 related: dns-ssl, security, monitoring

@@ -2,7 +2,7 @@
 title: WordPress Toolkit add-on for NimVor
 summary: Find every WordPress installation, update core, plugins and themes, run security and health checks, apply reversible hardening, clone to a staging copy and sync it back, with restore points before anything is replaced.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · WP-CLI 2.12.0 (downloaded and verified by NimVor)
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · WP-CLI 2.12.0 (downloaded and verified by NimVor)
 status: partial
 review: The Toolkit's pages and agent logic were read in the code, but its commands (WP-CLI updates, WPVulnerability lookups, clone and sync) were not re-run against a live WordPress site for this guide; a screenshot of the installation page is still to be added
 related: page-cache, ioncube

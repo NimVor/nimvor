@@ -2,7 +2,7 @@
 title: Code editor add-on for NimVor
 summary: Edit a website's files in the browser with syntax colouring, tabs, project-wide search and replace, file history and a PHP syntax check, all confined to the website's own folder.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: web-terminal
 ---

@@ -2,7 +2,7 @@
 title: Backups in NimVor
 summary: Encrypted by default, restorable, and tested. AES-256-GCM encrypted site, account and server backups, with a backup key you download.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Remote storage was read from the panel and agent code but not tried against a live S3, SFTP, FTPS or Google Drive account; the screenshot shows the Backups page as captured and may not show every tab described here
 related: data, migration, monitoring

@@ -2,7 +2,7 @@
 title: Nginx with NimVor
 summary: How NimVor writes, tests and reloads Nginx, where every file lives, how to create sites and reverse proxies, read logs and fix the common errors.
 updated: 2.16.1
-applies: Ubuntu 22.04 and 24.04 · Debian · AlmaLinux, Rocky Linux and RHEL 9
+applies: Ubuntu 22.04 and 24.04 · AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: apache, php, letsencrypt, firewall
 ---
@@ -39,7 +39,7 @@ NimVor works with the Nginx your operating system provides.
 - **Already installed by hand:** NimVor detects it and leaves your files alone. Only sites NimVor creates, or sites you import on the Websites page, are managed.
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ sudo apt install nginx
 $ systemctl is-active nginx
@@ -60,7 +60,7 @@ active
 
 Paths differ by operating system family. NimVor writes only the `nimvor-*` files.
 
-| What | Ubuntu and Debian | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | Main configuration | `/etc/nginx/nginx.conf` | `/etc/nginx/nginx.conf` |
 | A website's configuration | `/etc/nginx/sites-available/nimvor-<domain>.conf` | `/etc/nginx/nimvor-available/nimvor-<domain>.conf` |
@@ -191,7 +191,7 @@ For Node.js and Python sites NimVor runs your application as a service on a port
 
 - **Do not edit** the `nimvor-*.conf` files. They are overwritten the next time the website is saved.
 - To add your own Nginx configuration, put it in a file of your own that is not named `nimvor-*`, for example `/etc/nginx/conf.d/my-extras.conf`, test it with `sudo nginx -t` and reload. NimVor never touches files it did not create.
-- To see exactly what NimVor generated for a site, read its file under `sites-available` (Debian and Ubuntu) or `nimvor-available` (RHEL family).
+- To see exactly what NimVor generated for a site, read its file under `sites-available` (Ubuntu) or `nimvor-available` (RHEL family).
 - Redirects, access lists, traffic limits and security headers have their own pages under each website. They are written into the generated file or its include files; they are not things to add by hand.
 
 ## Validate, reload and restart

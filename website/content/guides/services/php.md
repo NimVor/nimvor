@@ -2,7 +2,7 @@
 title: PHP and PHP-FPM with NimVor
 summary: Run several PHP versions side by side, give each website its own PHP-FPM pool, change php.ini values safely and find the logs and files that matter.
 updated: 2.16.1
-applies: PHP 8.0 to the newest release · Ubuntu, Debian · AlmaLinux, Rocky Linux and RHEL 9 (Remi packages)
+applies: PHP 8.0 to the newest release · Ubuntu · AlmaLinux, Rocky Linux and RHEL 9 (Remi packages)
 status: verified
 related: nginx, mysql, redis, ioncube
 ---
@@ -74,7 +74,7 @@ Open **PHP → PHP Manager**.
 :::
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ php -v
 $ php8.3 -m | sort
@@ -144,7 +144,7 @@ On the PHP page you can choose how PHP-FPM manages the website's processes. The 
 
 ## Where the files are
 
-| What | Ubuntu and Debian | AlmaLinux, Rocky, RHEL |
+| What | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | Version's `php.ini` | `/etc/php/8.3/fpm/php.ini` | `/etc/opt/remi/php83/php.ini` |
 | Pool files of NimVor | `/etc/php/8.3/fpm/pool.d/nimvor-<domain>.conf` | `/etc/opt/remi/php83/php-fpm.d/` |

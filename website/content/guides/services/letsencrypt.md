@@ -2,7 +2,7 @@
 title: Let's Encrypt certificates with NimVor
 summary: Issue, renew and use free HTTPS certificates for websites, the panel and the mail server, and fix the usual validation problems.
 updated: 2.16.1
-applies: Ubuntu, Debian · AlmaLinux, Rocky Linux and RHEL 9 · certbot
+applies: Ubuntu · AlmaLinux, Rocky Linux and RHEL 9 · certbot
 status: verified
 related: nginx, apache, email, firewall
 ---
@@ -44,7 +44,7 @@ $ echo | openssl s_client -connect example.com:443 -servername example.com 2>/de
 
 ## Renewal
 
-certbot renews certificates by itself with a systemd timer: `certbot.timer` on Debian and Ubuntu, `certbot-renew.timer` when certbot comes from EPEL, and `snap.certbot.renew.timer` for the snap. NimVor looks for whichever is installed and shows the result of the last renewal on the SSL pages.
+certbot renews certificates by itself with a systemd timer: `certbot.timer` on Ubuntu, `certbot-renew.timer` when certbot comes from EPEL, and `snap.certbot.renew.timer` for the snap. NimVor looks for whichever is installed and shows the result of the last renewal on the SSL pages.
 
 ```bash
 $ systemctl list-timers | grep -i certbot

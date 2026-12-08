@@ -2,7 +2,7 @@
 title: Dashboard in NimVor
 summary: One screen for the server and its websites. What each dashboard widget shows, how to arrange, resize and hide widgets, how often they refresh, and how the layout is saved per user.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Widget names, descriptions, default sizes, refresh choices and the Arrange and Customize controls were read from the panel code; the dashboard was not opened in a browser for this guide, so how the widgets look on a live server is not described; A screenshot of the dashboard is still to be added
 related: monitoring, security, server

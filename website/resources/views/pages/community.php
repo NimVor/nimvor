@@ -1,37 +1,111 @@
 <?php
-/** @var \NimVorSite\Core\View $v */
-/** @var array<string, list<array{0:string,1:string,2:string}>> $qa */
+/**
+ * The questions and answers knowledge base (see Services\Qa and public/assets/js/qa.js).
+ * @var \NimVorSite\Core\View $v
+ * @var list<array<string, mixed>> $categories
+ * @var list<array<string, mixed>> $popular
+ */
 $v->layout('layouts/site');
-$v->set('title', 'Questions and answers');
-$v->set('description', 'Short, plain answers about installing NimVor, web servers, websites, databases, email, security, backups and troubleshooting, and where to find the source and the community.');
-$gh = 'https://github.com/NimVor/nimvor';
-$code = static fn (string $t): string => preg_replace('/`([^`]+)`/', '<code>$1</code>', e($t)) ?? e($t);
-$total = array_sum(array_map('count', $qa));
+$v->set('title', 'Questions and answers: install, configure and fix NimVor');
+$v->set('script', 'js/qa.js');
+$total = 0;
 $faq = [];
-foreach ($qa as $rows) {
-    foreach ($rows as $r) {
-        $faq[] = ['@type' => 'Question', 'name' => $r[0], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $r[1]]];
+foreach ($categories as $c) {
+    foreach ($c['items'] as $i) {
+        $total++;
+        if ($i['check'] === '') { // only answers that were checked against the code are offered as structured data
+            $faq[] = ['@type' => 'Question', 'name' => $i['q'], 'acceptedAnswer' => ['@type' => 'Answer', 'text' => $i['text']]];
+        }
     }
 }
+$v->set('description', $total . ' answers about installing NimVor, Nginx and Apache, PHP, SSL, email (SPF, DKIM, DMARC), databases, firewall, backups, migration and troubleshooting, checked against the source code.');
+$gh = 'https://github.com/NimVor/nimvor';
 ?>
-<?= $v->partial('partials/page-head', ['title' => 'Questions and answers', 'intro' => $total . ' short answers about installing, running and securing NimVor, and where to get help.', 'crumbs' => [['Resources', '/resources'], ['Questions and answers', '']]]) ?>
-<section class="section">
+<?= $v->partial('partials/page-head', ['title' => 'Questions and answers', 'intro' => $total . ' answers about installing, running, securing and fixing NimVor: commands, file locations and steps, checked against the source.', 'crumbs' => [['Resources', '/resources'], ['Questions and answers', '']]]) ?>
+<section class="section qa-top" data-qa>
     <div class="container">
-        <?= $v->partial('partials/filter-bar', ['label' => 'Search the answers', 'groups' => array_keys($qa)]) ?>
-        <?php foreach ($qa as $topic => $rows): ?>
-            <div class="qa-block filter-group" data-filter-group="<?= e($topic) ?>" id="<?= e(preg_replace('/[^a-z0-9]+/', '-', strtolower($topic)) ?? '') ?>">
-                <h2><?= e($topic) ?></h2>
-                <div class="faq">
-                    <?php foreach ($rows as [$q, $a, $more]): ?>
-                        <details data-filter-item data-name="<?= e(strtolower($q . ' ' . $a)) ?>">
-                            <summary><?= e($q) ?></summary>
-                            <p><?= $code($a) ?><?php if ($more !== ''): ?> <a href="<?= e($more) ?>">Read more</a><?php endif; ?></p>
-                        </details>
+        <form class="qa-search" role="search" action="/resources/community" method="get" data-qa-form>
+            <label class="sr-only" for="qa-q">Search the questions and answers</label>
+            <span class="qa-search-icon" aria-hidden="true"><?= $v->icon('search', 22) ?></span>
+            <input id="qa-q" class="qa-input" name="q" type="search" placeholder="Search questions and commands" autocomplete="off" spellcheck="false" aria-controls="qa-results" data-qa-input>
+            <button class="qa-clear" type="button" aria-label="Clear the search" hidden data-qa-clear>&times;</button>
+            <kbd class="qa-key" aria-hidden="true">/</kbd>
+        </form>
+        <p class="qa-status muted" id="qa-status" role="status" aria-live="polite" data-qa-status><?= $total ?> answers in <?= count($categories) ?> categories</p>
+        <noscript><p class="muted">Search, filtering and voting need JavaScript. Every answer is listed below.</p></noscript>
+
+        <?php if ($popular !== []): ?>
+            <div class="qa-popular" data-qa-popular>
+                <h2 class="qa-h-small">Popular questions</h2>
+                <ul class="qa-pop-grid">
+                    <?php foreach ($popular as $p): ?>
+                        <li><a class="qa-pop" href="#<?= e((string) $p['id']) ?>" data-qa-jump="<?= e((string) $p['id']) ?>"><span class="qa-pop-cat"><?= e((string) $p['category']) ?></span><span class="qa-pop-q"><?= e((string) $p['q']) ?></span></a></li>
                     <?php endforeach; ?>
-                </div>
+                </ul>
             </div>
-        <?php endforeach; ?>
-        <p class="muted" data-filter-empty hidden>No answer matches. Try another word, or <a href="/support/contact">ask us</a>.</p>
+        <?php endif; ?>
+    </div>
+</section>
+<section class="section qa-body-section" data-qa-root>
+    <div class="container qa-layout">
+        <nav class="qa-nav" aria-label="Question categories">
+            <h2 class="qa-h-small">Categories</h2>
+            <ul>
+                <li><a href="#qa-all" class="is-on" aria-current="true" data-qa-cat="">All categories <span class="qa-count" data-qa-count="all"><?= $total ?></span></a></li>
+                <?php foreach ($categories as $c): if ($c['items'] === []) { continue; } ?>
+                    <li><a href="#<?= e((string) $c['slug']) ?>" data-qa-cat="<?= e((string) $c['slug']) ?>"><?= $v->icon((string) $c['icon'], 16) ?><span><?= e((string) $c['title']) ?></span> <span class="qa-count" data-qa-count="<?= e((string) $c['slug']) ?>"><?= count($c['items']) ?></span></a></li>
+                <?php endforeach; ?>
+            </ul>
+        </nav>
+        <div class="qa-main" id="qa-results">
+            <span id="qa-all"></span>
+            <p class="qa-empty" data-qa-empty hidden>No answer matches. Try another word, remove a filter, or <a href="/support/contact">ask us</a>.</p>
+            <?php foreach ($categories as $c): if ($c['items'] === []) { continue; } ?>
+                <section class="qa-block" id="<?= e((string) $c['slug']) ?>" data-qa-block="<?= e((string) $c['slug']) ?>" aria-labelledby="h-<?= e((string) $c['slug']) ?>">
+                    <?php foreach ($c['aliases'] as $alias): ?><span id="<?= e((string) $alias) ?>" class="qa-alias"></span><?php endforeach; ?>
+                    <header class="qa-block-head">
+                        <span class="qa-block-icon"><?= $v->icon((string) $c['icon'], 22) ?></span>
+                        <div><h2 id="h-<?= e((string) $c['slug']) ?>"><?= e((string) $c['title']) ?></h2><p class="muted"><?= e((string) $c['summary']) ?></p></div>
+                    </header>
+                    <div class="qa-list">
+                        <?php foreach ($c['items'] as $i): ?>
+                            <article class="qa-item" id="<?= e((string) $i['id']) ?>" data-qa-item data-keywords="<?= e((string) $i['keywords']) ?>" data-cat-title="<?= e((string) $c['title']) ?>">
+                                <details>
+                                    <summary><span class="qa-sum"><span class="qa-cat-tag"><?= e((string) $c['title']) ?></span><h3 class="qa-q"><?= e((string) $i['q']) ?></h3></span><span class="qa-chev" aria-hidden="true"></span></summary>
+                                    <div class="qa-panel">
+                                        <p class="qa-snippet" hidden data-qa-snippet></p>
+                                        <div class="qa-answer prose"><?= $i['html'] ?></div>
+                                        <?php if ($i['since'] !== '' || $i['min'] !== '' || $i['os'] !== '' || $i['limits'] !== ''): ?>
+                                            <ul class="qa-meta" aria-label="Version and system notes">
+                                                <?php if ($i['since'] !== ''): ?><li><span>Since</span> NimVor <?= e((string) $i['since']) ?></li><?php endif; ?>
+                                                <?php if ($i['min'] !== ''): ?><li><span>Needs</span> NimVor <?= e((string) $i['min']) ?> or newer</li><?php endif; ?>
+                                                <?php if ($i['os'] !== ''): ?><li><span>Systems</span> <?= e((string) $i['os']) ?></li><?php endif; ?>
+                                                <?php if ($i['limits'] !== ''): ?><li class="is-limit"><span>Limitation</span> <?= e((string) $i['limits']) ?></li><?php endif; ?>
+                                            </ul>
+                                        <?php endif; ?>
+                                        <?php if ($i['check'] !== ''): ?><p class="qa-check"><strong>Not fully checked:</strong> <?= e((string) $i['check']) ?></p><?php endif; ?>
+                                        <?php if ($i['related'] !== []): ?>
+                                            <p class="qa-related"><strong>Related</strong>
+                                                <?php foreach ($i['related'] as [$label, $href]): ?><a href="<?= e((string) $href) ?>"><?= e((string) $label) ?></a><?php endforeach; ?>
+                                            </p>
+                                        <?php endif; ?>
+                                        <div class="qa-foot">
+                                            <div class="qa-vote" data-qa-vote="<?= e((string) $i['id']) ?>" hidden>
+                                                <span class="qa-vote-q" id="vote-<?= e((string) $i['id']) ?>">Was this helpful?</span>
+                                                <button type="button" class="qa-vote-btn" data-vote="1" aria-describedby="vote-<?= e((string) $i['id']) ?>">Yes</button>
+                                                <button type="button" class="qa-vote-btn" data-vote="0" aria-describedby="vote-<?= e((string) $i['id']) ?>">No</button>
+                                                <span class="qa-vote-msg" role="status" aria-live="polite"></span>
+                                            </div>
+                                            <a class="qa-link" href="#<?= e((string) $i['id']) ?>" data-qa-copy-link aria-label="Link to this answer">#</a>
+                                        </div>
+                                    </div>
+                                </details>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+            <?php endforeach; ?>
+        </div>
     </div>
 </section>
 <script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $faq], JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?></script>

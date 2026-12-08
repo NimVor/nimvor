@@ -1,5 +1,5 @@
 <?php /** @var \NimVorSite\Core\View $v */ ?>
-<div class="announce"><span class="tag">FREE</span>NimVor is free and open source under the MIT licence.<a href="https://github.com/NimVor/nimvor" rel="noopener">Read the code &rarr;</a></div>
+<div class="announce" role="region" aria-label="About NimVor"><span class="tag">FREE</span>NimVor is free and open source under the MIT licence.<a href="https://github.com/NimVor/nimvor" rel="noopener">Read the code &rarr;</a></div>
 <header class="site-header">
     <div class="container bar">
         <a class="brand" href="/" aria-label="NimVor home"><img src="<?= e($v->asset('img/logo-light.png')) ?>" width="44" height="44" alt="">NimVor</a>

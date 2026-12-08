@@ -2,7 +2,7 @@
 title: Automation and extension in NimVor
 summary: Script it or extend it. A REST API with personal access tokens, described by an OpenAPI file.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel routes, the OpenAPI file, the token view and docs/api and docs/plugins, not run against a live server; plugin development is only summarised from docs/plugins
 related: hosting, server, security

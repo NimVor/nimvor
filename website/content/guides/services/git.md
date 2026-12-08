@@ -2,7 +2,7 @@
 title: Git with NimVor
 summary: Deploy a website from a Git repository with a per-site deploy key, optional commands after each deployment, a deployment history and a signed push webhook.
 updated: 2.16.1
-applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9 (the git program from your distribution)
+applies: Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9 (the git program from your distribution)
 status: partial
 review: The page, routes, validation and webhook rules were checked against the code; a live deployment against a real Git host was not repeated for this guide; the screenshot shows the connect form only (no deploy key, webhook or history yet)
 related: nginx, php
@@ -22,7 +22,7 @@ NimVor uses the `git` program on the server to deploy a repository into a websit
 Git is needed on the server. NimVor's bootstrap installer installs it when it is missing. If you need to install it yourself, open **Server → Packages**, where it appears as **Git (deployments)**, or install it with your package manager.
 
 ```bash
-$ sudo apt install git     # Ubuntu, Debian
+$ sudo apt install git     # Ubuntu
 $ sudo dnf install git     # AlmaLinux, Rocky, RHEL
 ```
 

@@ -2,7 +2,7 @@
 title: Websites and domains in NimVor
 summary: Create PHP, static, Node.js, Python and reverse-proxy websites from one wizard, add aliases, subdomains, addon domains and redirects, and switch a site off, re-apply it or delete it safely.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: The wizard, the website menu and the Advanced page were checked against the panel code, but a real create, import and undo run was not repeated on a live server for this guide; What the Overview page of a website shows was not read line by line; Apache and Tomcat sites are only mentioned, see their own guides
 related: php, dns-ssl, protection, migration, files
@@ -104,7 +104,7 @@ NimVor never edits configuration it did not create. **Server → Discovery** (an
 
 ## Where the files are
 
-| Item | Ubuntu and Debian | AlmaLinux, Rocky, RHEL |
+| Item | Ubuntu | AlmaLinux, Rocky, RHEL |
 |---|---|---|
 | Site folder | `/home/nimvor/<domain>` (default sites root) | same |
 | Document root (new sites) | `/home/nimvor/<domain>/public_html` | same |

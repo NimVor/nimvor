@@ -2,7 +2,7 @@
 title: Page cache add-on for NimVor
 summary: Let Nginx keep finished PHP pages and serve repeat visits without starting PHP or touching the database, per website, with a lifetime you choose and a button to empty it.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · PHP websites served by Nginx
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · PHP websites served by Nginx
 status: verified
 related: wordpress-toolkit, modsecurity
 ---
@@ -69,7 +69,7 @@ When the cache is on, the same tab has **Empty the page cache**. It removes ever
 | What | Where |
 |---|---|
 | A website's cached pages | `/var/cache/nimvor-fastcgi/<id>/` (a hashed name, never the domain) |
-| The website's Nginx configuration | `nimvor-<domain>.conf` in NimVor's Nginx folder (`/etc/nginx/sites-available` on Debian and Ubuntu, `/etc/nginx/nimvor-available` on RHEL family) |
+| The website's Nginx configuration | `nimvor-<domain>.conf` in NimVor's Nginx folder (`/etc/nginx/sites-available` on Ubuntu, `/etc/nginx/nimvor-available` on RHEL family) |
 
 ```bash
 $ sudo ls /var/cache/nimvor-fastcgi/

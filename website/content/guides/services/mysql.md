@@ -2,7 +2,7 @@
 title: MySQL with NimVor
 summary: What changes when your server runs MySQL instead of MariaDB: package names, configuration drop-in, logs and the one set of pages that manages both.
 updated: 2.16.1
-applies: MySQL where your distribution ships it · Ubuntu, Debian · AlmaLinux, Rocky Linux and RHEL 9
+applies: MySQL where your distribution ships it · Ubuntu · AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: mariadb, postgresql, redis
 ---
@@ -19,9 +19,9 @@ NimVor manages the MySQL-compatible server your operating system provides. Where
 
 | | MySQL | MariaDB |
 |---|---|---|
-| Package (Ubuntu, Debian) | `mysql-server` | `mariadb-server` |
+| Package (Ubuntu) | `mysql-server` | `mariadb-server` |
 | NimVor's configuration drop-in | `/etc/mysql/mysql.conf.d/zz-nimvor.cnf` | `/etc/mysql/mariadb.conf.d/zz-nimvor.cnf` |
-| Error log (Ubuntu, Debian) | `/var/log/mysql/error.log` | `/var/log/mysql/error.log` |
+| Error log (Ubuntu) | `/var/log/mysql/error.log` | `/var/log/mysql/error.log` |
 | Service name | `mysql.service` | `mariadb.service` |
 
 ```bash

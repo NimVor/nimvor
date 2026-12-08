@@ -2,7 +2,7 @@
 title: Secure Kernel and live patching add-on for NimVor
 summary: See whether the running kernel is the newest one, whether a restart is required, optional or not needed and why, and the state of Canonical Livepatch, KernelCare or kpatch. NimVor never installs those clients and never restarts the server for you.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: The provider panels (Canonical Livepatch, KernelCare, kpatch) were checked in the code only, not against live subscriptions; several Provider information fields are shown as "Not reported by NimVor yet" because NimVor has not verified how to read them from the vendors; a screenshot of the Secure Kernel page is still to be added
 related: web-terminal, anti-intrusion

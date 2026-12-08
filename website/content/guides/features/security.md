@@ -2,7 +2,7 @@
 title: Security in NimVor
 summary: Hardening that does not lock you out. A security overview with a safety rating and one-click fixes.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel views and agent code, not run against a live server; ModSecurity, malware scanning, file integrity and the Brute Force Protection (traffic-based) page are only summarised here or left to other guides and are covered by their own guides or still need a walkthrough; the screenshot shows the overview on a server where fail2ban and the firewall are not installed yet
 related: protection, monitoring, hosting
@@ -32,7 +32,7 @@ When you add a firewall rule, switch the firewall, or change SSH settings, a yel
 
 ## Firewall
 
-**Security → Firewall** shows the backend in use (UFW on Debian and Ubuntu, firewalld on the Red Hat family), whether it is on, the SSH port and whether a rule allows it, the ports NimVor keeps open, and your rules. Rules can be allowed, rate-limited, denied or rejected, for a port or an address. If the firewall is not installed the page links to **Packages**. The service itself is described in [Firewall](/services/firewall).
+**Security → Firewall** shows the backend in use (UFW on Ubuntu, firewalld on the Red Hat family), whether it is on, the SSH port and whether a rule allows it, the ports NimVor keeps open, and your rules. Rules can be allowed, rate-limited, denied or rejected, for a port or an address. If the firewall is not installed the page links to **Packages**. The service itself is described in [Firewall](/services/firewall).
 
 ## SSH
 

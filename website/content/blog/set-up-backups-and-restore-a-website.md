@@ -22,7 +22,7 @@ To back up a website, open it and choose Backups. Back up now copies its files a
 
 ![Automatic backups (NimVor panel)](/assets/blog/set-up-backups-and-restore-a-website/03.jpg)
 
-Automatic backups run on a schedule you choose: every day, every week or every month, at the hour you pick. Decide whether to include the files, the databases or both, how many copies to keep, and whether the backup is encrypted. Older copies are removed when the limit is reached.
+Automatic backups run on a schedule you choose: every day or every week, at the hour you pick. Decide whether to include the files, the databases or both, how many copies to keep, and whether the backup is encrypted. Older copies are removed when the limit is reached.
 
 ## Step 4: Server configuration and the backup key
 
@@ -44,7 +44,7 @@ Each storage can be tested again, turned off and on, or edited. A storage that i
 
 ![Account backups: one file for everything (NimVor panel)](/assets/blog/set-up-backups-and-restore-a-website/07.jpg)
 
-An account backup packs a whole hosting account into a single file: its websites, databases, mailboxes and settings. Choose the account, give it a label, and start. When it finishes, the file is listed and you can download it. It is the way to move an account to another NimVor server.
+An account backup packs a whole hosting account into a single file: its websites, databases, database users, DNS zones and cron jobs. Email (mailboxes and messages), SSL certificates and FTP accounts are not included. Choose the account, give it a label, and start. When it finishes, the file is listed and you can download it. It is the way to move an account to another NimVor server.
 
 ## Step 8: Restoring
 

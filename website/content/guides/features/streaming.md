@@ -2,7 +2,7 @@
 title: Internet radio in NimVor
 summary: Icecast and SHOUTcast servers for your customers' stations, with a player they can put on their site. Install Icecast or SHOUTcast from the panel and run one radio server per website account, each as its own system service with its own port from 8100 to 8998.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Read from the panel views, the agent's streammgr package and docs/administration, not run against a live server; the SHOUTcast download was not tried; how many streams one account may create is set by the customer's plan and was not checked per plan; there is no screenshot of the Streaming or Radio pages in the capture set
 related: hosting, monitoring, security

@@ -36,6 +36,6 @@ $desc = $v->meta('description', 'NimVor is a free, open-source hosting control p
 </main>
 <?= $v->partial('partials/tagline') ?>
 <?= $v->partial('partials/footer') ?>
-<a class="chat-fab" href="/support/contact" aria-label="Contact us"><?= $v->icon('chat', 26) ?></a>
+<aside aria-label="Contact"><a class="chat-fab" href="/support/contact" aria-label="Contact us"><?= $v->icon('chat', 26) ?></a></aside>
 </body>
 </html>

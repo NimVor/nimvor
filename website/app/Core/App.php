@@ -69,6 +69,8 @@ final class App
     public readonly DocsService $docsService;
     public readonly \NimVorSite\Services\Catalog $catalog;
     public readonly \NimVorSite\Services\Guides $guides;
+    public readonly \NimVorSite\Services\Qa $qa;
+    public readonly \NimVorSite\Repositories\QaFeedback $qaFeedback;
     public readonly ApiSpec $apiSpec;
     public readonly Problems $problems;
     public readonly Releases $releases;
@@ -111,6 +113,8 @@ final class App
         $this->github = new GitHub($http ?? new CurlHttp(), $ghConfig);
         $this->catalog = new \NimVorSite\Services\Catalog($root . '');
         $this->guides = new \NimVorSite\Services\Guides($this->catalog, $cache, $root . '/content/guides');
+        $this->qaFeedback = new \NimVorSite\Repositories\QaFeedback($db, $root . '/database/migrations');
+        $this->qa = new \NimVorSite\Services\Qa($cache, $root . '/content/qa');
         $this->docsService = new DocsService($this->docs, $this->state, $this->github, $ghConfig['branch']);
         $this->apiSpec = new ApiSpec($this->state, $this->github);
         $this->problems = new Problems($this->github, $cache);
@@ -243,6 +247,7 @@ final class App
         $r->add('GET', '/docs/{a}', [$d, 'show']);
         $r->add('GET', '/docs/{a}/{b}', [$d, 'show']);
         $r->add('POST', '/api/v1/installs', [$api, 'install']);
+        $r->add('POST', '/api/v1/qa/feedback', [$api, 'qaFeedback']);
         $r->add('POST', '/api/v1/telemetry/{endpoint}', [$tel, 'receive']);
         $r->add('GET', '/resources/about', [$p, 'about']);
         $r->add('GET', '/reviews', [$p, 'reviews']);
@@ -320,6 +325,7 @@ final class App
         $r->add('GET', '/admin/settings', [$m, 'settings'], 'admin');
         $r->add('POST', '/admin/settings', [$m, 'settingsSave'], 'admin');
         $r->add('GET', '/admin/reviews', [$m, 'reviews'], 'admin');
+        $r->add('GET', '/admin/qa', [$m, 'qa'], 'admin');
         $r->add('POST', '/admin/reviews', [$m, 'reviewAdd'], 'admin');
         $r->add('POST', '/admin/reviews/{id}/status', [$m, 'reviewStatus'], 'admin');
         $r->add('POST', '/admin/reviews/{id}/delete', [$m, 'reviewDelete'], 'admin');

@@ -2,7 +2,7 @@
 title: ionCube Loader add-on for NimVor
 summary: Run PHP applications that ship ionCube-encoded files. NimVor downloads the loader for one PHP version at a time, checks that PHP really loads it, puts it first in the load order and undoes everything if PHP-FPM refuses it.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9 · x86-64 and aarch64 · PHP versions ionCube publishes a loader for
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9 · x86-64 and aarch64 · PHP versions ionCube publishes a loader for
 status: verified
 related: wordpress-toolkit, page-cache
 ---
@@ -46,9 +46,9 @@ If ionCube has no loader for that version yet, the install stops with a message 
 | What | Where |
 |---|---|
 | Loader files | `/usr/local/lib/nimvor/ioncube/<version>/ioncube_loader_lin_<version>.so` |
-| ini file, Debian and Ubuntu | `/etc/php/<version>/mods-available/ioncube.ini` (enabled for FPM and CLI in the usual way) |
+| ini file, Ubuntu | `/etc/php/<version>/mods-available/ioncube.ini` (enabled for FPM and CLI in the usual way) |
 | ini file, AlmaLinux, Rocky, RHEL | `/etc/opt/remi/php<nn>/php.d/00-ioncube.ini` |
-| PHP-FPM service | `php<version>-fpm.service` (Debian and Ubuntu), `php<nn>-php-fpm.service` (RHEL family with Remi) |
+| PHP-FPM service | `php<version>-fpm.service` (Ubuntu), `php<nn>-php-fpm.service` (RHEL family with Remi) |
 
 The ini file contains one line, `zend_extension = <path to the loader>`, with a comment that ionCube must be the first Zend extension.
 

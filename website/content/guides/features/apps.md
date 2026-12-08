@@ -2,7 +2,7 @@
 title: WordPress and applications in NimVor
 summary: Install more than fifty applications from the Applications page, preview every install with a dry run, understand the three install styles, and decide as administrator which applications and categories customers see.
 updated: 2.16.1
-applies: NimVor 2.16 · Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · Ubuntu, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Menu names, form fields, install styles, compatibility rules and the Application Manager were checked against the panel code; the agent's download verification and the step-by-step install of each individual application were not re-run on a live server; Screenshots of the install window and the Application Manager are still to be added
 related: websites, data, php, wordpress-toolkit
@@ -32,7 +32,7 @@ The panel creates the database and its user; the agent installs the application 
 ![The Applications page of a website (NimVor panel)](/assets/docs/panel-apps.jpg)
 
 > [!NOTE]
-> An installation into a folder that already has files is refused. Take a backup first if the website holds anything you need (see [Backups](/features/backups)). Removing an installation is a separate, confirmed step.
+> An installation into a folder that already has files is refused. Take a backup first if the website holds anything you need (see [Backups](/features/backups)). NimVor has no remove button for an installed application: to remove one you delete its files and its database yourself.
 
 ### Which website can host which application
 

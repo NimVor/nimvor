@@ -2,7 +2,7 @@
 title: Email (Postfix, Dovecot, Rspamd, Roundcube) with NimVor
 summary: Host mail for your domains. Postfix sends and receives, Dovecot stores mailboxes, OpenDKIM signs, Rspamd filters spam and Roundcube is the optional webmail, with DNS records that match.
 updated: 2.16.1
-applies: Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9
 status: partial
 review: Pages, labels, file paths, ports, service names and defaults were checked against the code; a complete live run (install, set up, send and receive with a real domain) was not repeated for this guide; the screenshot shows the page before the mail server is installed; Greylisting, Sending limits and Delivery reports are only summarised here
 related: dns, fail2ban, firewall, letsencrypt

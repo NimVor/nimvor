@@ -2,11 +2,11 @@
 title: Firewall with NimVor
 summary: Turn the firewall on without locking yourself out, open ports for services, add rules, enable flood protections and understand the automatic undo.
 updated: 2.16.1
-applies: UFW on Ubuntu and Debian · firewalld on AlmaLinux, Rocky Linux and RHEL 9 · nftables for the protections
+applies: UFW on Ubuntu · firewalld on AlmaLinux, Rocky Linux and RHEL 9 · nftables for the protections
 status: verified
 related: fail2ban, nginx, letsencrypt
 ---
-A firewall decides which network connections reach your server. NimVor manages the firewall your system uses (UFW on Debian and Ubuntu, firewalld on the RHEL family) and adds one safety net: **every change is undone automatically unless you confirm it**, so a wrong rule cannot lock you out for long.
+A firewall decides which network connections reach your server. NimVor manages the firewall your system uses (UFW on Ubuntu, firewalld on the RHEL family) and adds one safety net: **every change is undone automatically unless you confirm it**, so a wrong rule cannot lock you out for long.
 
 ## Overview
 
@@ -20,7 +20,7 @@ A firewall decides which network connections reach your server. NimVor manages t
 The web, full and minimal setup profiles install a firewall. On a desktop or laptop no firewall step is applied. From **Server → Components** you can install it later.
 
 :::tabs
-== Ubuntu and Debian
+== Ubuntu
 ```bash
 $ sudo apt install ufw
 $ sudo ufw status verbose
@@ -100,7 +100,7 @@ Do nothing: unconfirmed changes are undone automatically. If you confirmed too e
 Check the listening-ports table: a port can be allowed and still closed because the service listens on `127.0.0.1` only. Check your provider's firewall too.
 
 ### The firewall page says no firewall is installed
-Install UFW (Debian, Ubuntu) or firewalld (RHEL family) from **Server → Components** or with your package manager.
+Install UFW (Ubuntu) or firewalld (RHEL family) from **Server → Components** or with your package manager.
 
 ### Rules disappeared after a reboot
 Make sure the firewall service is enabled (`systemctl is-enabled ufw` or `firewalld`) and that the change was confirmed in the panel.

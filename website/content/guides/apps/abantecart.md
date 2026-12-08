@@ -2,7 +2,7 @@
 title: AbanteCart on NimVor
 summary: Install AbanteCart on a website with NimVor: requirements, the install steps, domain, database, HTTPS, permissions, updates, backups and fixes for common problems.
 updated: 2.16.1
-applies: NimVor 2.16 · PHP websites on Ubuntu 22.04/24.04, Debian, AlmaLinux, Rocky Linux and RHEL 9
+applies: NimVor 2.16 · PHP websites on Ubuntu 22.04/24.04, AlmaLinux, Rocky Linux and RHEL 9
 status: verified
 related: modsecurity, phpmyadmin
 ---
@@ -52,7 +52,7 @@ Choose the PHP version on the website's **PHP** page; each website has its own P
 ![The Applications page of a website, with the catalog by category and Review/Install buttons (NimVor panel)](/assets/docs/panel-apps.jpg)
 
 > [!TIP]
-> Back up the website first if the folder holds anything you need. Installing into a folder that has files is refused, and removing an installation is a separate, confirmed step.
+> Back up the website first if the folder holds anything you need. Installing into a folder that has files is refused, and NimVor has no remove button for an installed application: to remove one you delete its files and its database yourself.
 
 ## Domain configuration
 
@@ -148,7 +148,7 @@ Yes: choose an empty folder when you install. Each install needs its own empty f
 When an administrator allows it in the **Application Manager**. Administrators can always install it.
 
 ### How do I remove AbanteCart?
-Removing an installation is a separate, confirmed step in NimVor. Back up the website first.
+NimVor has no remove button for an installed application. To remove one, delete its files from the website's folder (the file manager does this) and drop its database on the **Databases** page. Back up the website first.
 
 ### Does NimVor keep AbanteCart up to date?
 No. Update it with its own updater and back up first.
