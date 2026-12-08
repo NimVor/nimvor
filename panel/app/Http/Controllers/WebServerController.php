@@ -49,8 +49,15 @@ final class WebServerController extends Controller
             $tomcat = (array) json_decode((string) json_encode($this->agent->call('tomcat.status', [], 30)), true);
         } catch (AgentException) {
         }
+        $http3 = null;
+        try {
+            $http3 = (array) json_decode((string) json_encode($this->agent->call('webserver.http3', [], 20)), true);
+        } catch (AgentException) {
+            // An agent older than 2.24.0 does not know HTTP/3: the card is left out.
+        }
         return $this->render('server/webserver', [
             'status' => $status,
+            'http3' => $http3,
             'tomcat' => $tomcat,
             'preview' => $preview,
             'runtimes' => $this->runtimes($this->user($request)),
@@ -119,6 +126,27 @@ final class WebServerController extends Controller
             $this->flashJob((string) $res['job_id']);
         }
         return $this->redirectWithSuccess(self::BACK_ENGINES, 'Switching the web server to ' . ($to === 'apache' ? 'Apache' : 'Nginx') . ': every step is checked in turn and the switch stops at the first one that fails. The panel may be unreachable for a few seconds at the end.');
+    }
+
+    /**
+     * Turns HTTP/3 (QUIC) on or off for the HTTPS websites of Nginx. The agent checks that this Nginx can serve it, writes the
+     * snippet the websites include, tests the configuration and reloads Nginx, and puts everything back if any step fails. It does
+     * not touch the firewall: the page says when UDP 443 is closed.
+     */
+    public function http3(Request $request): Response
+    {
+        $on = $request->input('enabled') === '1';
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('webserver.http3_set', ['enabled' => $on], 90)), true);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure('/server/web-server', $e);
+        }
+        $this->audit->record('webserver.http3', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['enabled' => $on, 'websites' => (int) ($res['websites_with_http3'] ?? 0)], $this->userId($request));
+        $fw = (string) ($res['firewall']['state'] ?? '');
+        $msg = $on
+            ? 'HTTP/3 is on for ' . (int) ($res['websites_with_http3'] ?? 0) . ' HTTPS website(s).' . ($fw === 'closed' ? ' The firewall does not allow UDP port 443 yet: browsers keep using HTTP/2 until you open it (Security → Firewall).' : '')
+            : 'HTTP/3 is off. Browsers that learned about it fall back to HTTP/2 within a day.';
+        return $this->redirectWithSuccess('/server/web-server', $msg);
     }
 
     /** Installs Tomcat from the distribution's packages (a job); its connectors end up on 127.0.0.1 only. */

@@ -7,6 +7,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/changeset"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/http3conf"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
 	"github.com/NimVor/nimvor/agent/internal/webprotect"
@@ -56,6 +57,7 @@ func (b nginxBackend) write(cfg *changeset.Set, s Spec, l Layout) {
 	}
 	if s.HTTPS {
 		tlsprofile.Ensure(e, cfg)
+		http3conf.Ensure(e, cfg)
 	}
 	cfg.Write(l.NginxFile, []byte(RenderNginx(s, l)), ConfigMode, agentfs.RootOwner)
 	if s.Enabled {

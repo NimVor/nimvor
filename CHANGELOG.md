@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.24.0] — 2026-12-08
+
+### Added
+- **HTTP/3 (QUIC) on Nginx** (Server → Web server → *HTTP/3 (QUIC)*): one switch for every HTTPS website. It needs Nginx 1.25.1 or newer built with the HTTP/3 module and UDP 443 open, and the card says which is missing: the Nginx version (Ubuntu 24.04's 1.24 is too old) or the module, and whether the firewall allows UDP 443 (NimVor shows it and never changes the firewall). A single snippet, `/etc/nginx/nimvor-http3.conf` (QUIC listeners, `http3 on`, `quic_retry on` and an `Alt-Svc` header), is included by every HTTPS website after the TLS profile; a default server owns the one `reuseport` QUIC socket nginx wants per address and refuses unknown names; websites written before this get the include added. Browsers switch by themselves and a network that blocks UDP keeps using HTTP/2. Checked with `nginx -t`, reloaded, restored on failure; SELinux is told about UDP 443. Not available on Apache (the capability matrix says so). New actions `webserver.http3`, `webserver.http3_set`; audited as `webserver.http3`. Needs agent 2.24.0; no migration. Not run against a QUIC-capable Nginx in testing (the build host has Nginx 1.24).
+
 ## [2.23.0] — 2026-12-08
 
 ### Added

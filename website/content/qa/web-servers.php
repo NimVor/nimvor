@@ -245,8 +245,27 @@ Open the website, **Headers & cache**, **Cache rules** tab, switch on **Page cac
 Signed-in visitors, carts, admin areas, non-GET requests and any address with a query string are never cached. After you publish a change, press **Empty the page cache**. Check with `curl -sI https://example.com/ | grep -i x-`: on Nginx `X-Page-Cache` reads `MISS` the first time and `HIT` afterwards; on Apache `X-Cache` does, and `X-Page-Cache` says `BYPASS` for a skipped request.
 MD,
         'related' => [['Page cache add-on', '/addons/page-cache']],
-        'limits' => 'Not translated to Apache.',
+        'limits' => 'The Apache header is X-Cache, not X-Page-Cache.',
         'keywords' => 'fastcgi_cache X-Page-Cache purge',
+        'check' => '',
+    ],
+    [
+        'id' => 'http3',
+        'q' => 'Does NimVor support HTTP/3?',
+        'a' => <<<'MD'
+Yes, on Nginx, from NimVor 2.24. Open **Server → Web server** and use the **HTTP/3 (QUIC)** card. The card says first whether it can work here:
+
+- **Nginx 1.25.1 or newer** built with the HTTP/3 module (`--with-http_v3_module`). Ubuntu 24.04 ships Nginx 1.24, which is too old; nginx.org's packages and newer distributions have it.
+- **UDP port 443 open** in the firewall. HTTP/3 uses UDP, not TCP. NimVor shows whether the firewall allows it but does not open it for you (Security → Firewall, UDP, port 443).
+
+Turning it on is one switch for every HTTPS website. Browsers learn about HTTP/3 from an `Alt-Svc` header and switch by themselves; a visitor whose network blocks UDP keeps using HTTP/2, so nothing breaks. The change is checked with `nginx -t` and undone automatically if Nginx refuses it.
+
+Check it with `curl -sI https://example.com/ | grep -i alt-svc`: it should show `h3=":443"`.
+MD,
+        'related' => [['Nginx guide', '/services/nginx']],
+        'limits' => 'Not available on Apache.',
+        'os' => 'On AlmaLinux, Rocky and RHEL NimVor also allows the web server to use UDP 443 in SELinux.',
+        'keywords' => 'http3 quic udp 443 alt-svc nginx 1.25',
         'check' => '',
     ],
 ];

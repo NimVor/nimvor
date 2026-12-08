@@ -148,6 +148,15 @@ The **Tuning** box changes settings for every website. NimVor writes them to a m
 
 On the **Websites** list, the Nginx button of a site opens a window with that site's read timeout, send timeout, body timeout, keep-alive, FastCGI buffer size, gzip, gzip level and a rate limit. A field left empty keeps the server-wide value. The same window has **More directives**: up to 20 lines, limited to an allow-list of directives such as `client_body_buffer_size`, `keepalive_requests`, `proxy_buffering` and `gzip_types`. Values may contain only letters, digits and `. _ : / * + -`, so a line cannot break out of its directive.
 
+## HTTP/3 (QUIC)
+
+HTTP/3 is the newest HTTP, carried over UDP port 443. Open **Server → Web server** and use the **HTTP/3 (QUIC)** card to turn it on for every HTTPS website at once. The card first checks that it can work:
+
+- Nginx must be **1.25.1 or newer** and built with `--with-http_v3_module` (Ubuntu 24.04's Nginx 1.24 is too old; nginx.org's packages have it). The card says which of the two is missing.
+- The firewall must allow **UDP 443**. NimVor shows whether it does; open it under Security → Firewall.
+
+NimVor writes one snippet (`/etc/nginx/nimvor-http3.conf`) that every HTTPS website includes: the QUIC listeners, `http3 on`, `quic_retry on` and an `Alt-Svc` header. A separate default server owns the `reuseport` socket and refuses names no website serves. Browsers learn about HTTP/3 from `Alt-Svc` and switch by themselves; a visitor on a network that blocks UDP keeps using HTTP/2. The change is checked with `nginx -t`, reloaded, and put back if Nginx refuses it. Websites need HTTPS; Apache has no HTTP/3 in NimVor.
+
 ## Create a virtual host
 
 You do not write a `server` block. You create a website, and NimVor writes it.

@@ -159,6 +159,7 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		m.NginxAvailable,
 		m.ApacheAvailable,
 		filepath.Join(filepath.Dir(m.NginxAvailable), "nimvor-tls.conf"),
+		filepath.Join(filepath.Dir(m.NginxAvailable), "nimvor-http3.conf"),
 		// NimVor's managed Nginx tuning drop-in (http context), nothing else in conf.d.
 		filepath.Join(filepath.Dir(m.NginxAvailable), "conf.d", "zz-nimvor-tuning.conf"),
 		m.WebmailData + "/**",

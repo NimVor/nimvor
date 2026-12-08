@@ -79,6 +79,7 @@ var nginxBound = map[string]string{
 	"backup":     "restores Nginx configuration",
 	"dbtools":    "writes the phpMyAdmin/Adminer Nginx vhosts",
 	"host":       "the Nginx engine itself",
+	"http3conf":  "HTTP/3 is Nginx-only by design: the actions refuse while Apache runs and the capability matrix says Apache has none",
 	"mailmgr":    "writes the webmail and mail host-name Nginx vhosts",
 	"modsec":     "ModSecurity for Nginx",
 	"nginxmgr":   "Nginx tuning",

@@ -7,11 +7,13 @@
  * @var \NimVor\View\View $this
  * @var array<string, mixed>|null $status
  * @var array<string, mixed>|null $tomcat
+ * @var array<string, mixed>|null $http3
  * @var array{sites: list<array<string, mixed>>}|null $preview the Apache preview just asked for
  * @var list<array{domain: string, kind: string, runtime: string, detail: string}> $runtimes
  */
 $status = is_array($status ?? null) ? $status : null;
 $tomcat = is_array($tomcat ?? null) ? $tomcat : null;
+$http3 = is_array($http3 ?? null) ? $http3 : null;
 $preview = is_array($preview ?? null) ? $preview : null;
 $migrationOpen = $preview !== null;
 $canManage = $this->can(\NimVor\Security\Permissions::SERVER_MANAGE);
@@ -97,6 +99,33 @@ $owner = static function (int $port) use ($listeners): ?array {
         <?php endforeach; ?>
         </tbody>
     </table></div></div>
+    <?php if ($http3 !== null): $fw = (string) ($http3['firewall']['state'] ?? 'unknown'); ?>
+    <div class="card mb-3" id="http3">
+        <div class="card-header d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold"><i class="bi bi-lightning-charge me-1"></i>HTTP/3 (QUIC)</span>
+            <?php if (!empty($http3['enabled'])): ?><span class="badge text-bg-success">On</span><?php else: ?><span class="badge text-bg-secondary">Off</span><?php endif; ?>
+        </div>
+        <div class="card-body">
+            <p class="small mb-2">HTTP/3 is the newest HTTP, over UDP port 443 instead of TCP. Pages load faster on slow or changing connections (mobile networks, Wi-Fi). Browsers learn about it from an <code>Alt-Svc</code> header on a normal HTTPS answer and switch by themselves; a visitor whose network blocks UDP simply keeps using HTTP/2, so nothing breaks.</p>
+            <?php if (empty($http3['supported'])): ?>
+                <div class="alert alert-warning small mb-0"><i class="bi bi-exclamation-triangle me-1"></i><?= e((string) ($http3['reason'] ?? 'This web server cannot serve HTTP/3.')) ?></div>
+            <?php else: ?>
+                <dl class="row small mb-2">
+                    <dt class="col-sm-4">Nginx</dt><dd class="col-sm-8"><?= e((string) $http3['nginx_version']) ?> <span class="text-body-secondary">(has the HTTP/3 module)</span></dd>
+                    <dt class="col-sm-4">HTTPS websites</dt><dd class="col-sm-8"><?= (int) $http3['websites_with_http3'] ?> of <?= (int) $http3['https_websites'] ?> serve HTTP/3<?= !empty($http3['enabled']) && (int) $http3['websites_with_http3'] < (int) $http3['https_websites'] ? ' <span class="text-body-secondary">(the others use a configuration NimVor did not write)</span>' : '' ?></dd>
+                    <dt class="col-sm-4">Listening on UDP 443</dt><dd class="col-sm-8"><?= !empty($http3['listening_udp_443']) ? 'Yes' : (!empty($http3['enabled']) ? '<span class="text-danger">No: check the Nginx log</span>' : 'No (HTTP/3 is off)') ?></dd>
+                    <dt class="col-sm-4">Firewall</dt><dd class="col-sm-8"><?php if ($fw === 'open'): ?><span class="text-success">UDP 443 is allowed</span><?php elseif ($fw === 'closed'): ?><span class="text-danger">UDP 443 is not allowed</span> — browsers cannot reach HTTP/3 until it is opened under Security → Firewall (UDP, port 443)<?php elseif ($fw === 'inactive'): ?>No firewall is active on this server<?php else: ?>Could not be read<?php endif; ?></dd>
+                </dl>
+                <?php if ($canManage): ?>
+                    <form method="post" action="<?= e($this->url('server.webserver.http3')) ?>" data-nim-busy>
+                        <?= $this->csrfField() ?><input type="hidden" name="enabled" value="<?= !empty($http3['enabled']) ? '0' : '1' ?>">
+                        <button class="btn btn-sm <?= !empty($http3['enabled']) ? 'btn-outline-secondary' : 'btn-primary' ?>" type="submit"><?= !empty($http3['enabled']) ? 'Turn off HTTP/3' : 'Turn on HTTP/3' ?></button>
+                        <span class="small text-body-secondary ms-2">Checked with <code>nginx -t</code> and reloaded; undone automatically if Nginx refuses it. Websites need HTTPS.</span>
+                    </form>
+                <?php endif; ?>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
     <div class="alert alert-info small mb-0"><i class="bi bi-info-circle me-1"></i><?php if ($activeId === 'apache'): ?>Apache is the active web server (NimVor's own Apache instance). You can go back to Nginx from the Engines tab; Nginx's configuration is kept.<?php else: ?>Nginx is the active web server. Apache can take over from the Engines tab once every condition there is met, and the switch is undone automatically if Apache does not answer like Nginx. OpenLiteSpeed is only detected.<?php endif; ?></div>
 </div>
 
