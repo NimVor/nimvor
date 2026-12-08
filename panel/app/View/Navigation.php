@@ -111,6 +111,7 @@ final class Navigation
                 ['Cloudflare', 'cloud', 'cloudflare', P::SERVER_VIEW, '/cloudflare', 'CDN and DNS through your Cloudflare account'],
                 ['Web Server', 'hdd-network', 'server.webserver', P::SERVER_VIEW, '/server/web-server', 'Which web server runs your websites, who owns ports 80 and 443, and each website\'s runtime'],
                 ['Nginx', 'hdd-network', 'nginx', P::SERVER_VIEW, '/nginx', 'Web server state, config test and tuning'],
+                ['Fleet overview', 'speedometer', 'servers.overview', P::SERVERS_MANAGE, '/servers/overview', 'Every managed server at a glance: status, load, disks, alerts, websites'],
                 ['All servers', 'diagram-3', 'servers', P::SERVERS_MANAGE, '/servers', 'Other servers managed from here'],
                 ['Services', 'cpu', 'services', P::SERVICES_VIEW, '/services', 'Start, stop and restart services'],
                 ['IP addresses', 'ethernet', 'ips', P::SERVER_VIEW, '/ips', 'Addresses and their websites'],

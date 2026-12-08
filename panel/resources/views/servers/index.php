@@ -4,7 +4,7 @@
 ?>
 <?php $this->start(); ?>Servers<?php $this->end('title'); ?>
 <?php $this->start(); ?>Manage several servers from this panel<?php $this->end('subtitle'); ?>
-<?php $this->start(); ?><button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#server-connect"><i class="bi bi-plus-lg me-1"></i>Connect a server</button><?php $this->end('actions'); ?>
+<?php $this->start(); ?><a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('servers.overview')) ?>"><i class="bi bi-speedometer me-1"></i>Fleet overview</a> <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#server-connect"><i class="bi bi-plus-lg me-1"></i>Connect a server</button><?php $this->end('actions'); ?>
 <div class="card">
             <div class="table-responsive"><table class="table align-middle mb-0">
                 <thead><tr><th>Server</th><th>Agent</th><th>Status</th><th>Websites</th><th class="text-end">Actions</th></tr></thead>

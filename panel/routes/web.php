@@ -768,6 +768,8 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/wordpress/{wp}/logs', [\NimVor\Http\Controllers\WordPressController::class, 'logs'], ['name' => 'sites.wordpress.logs', 'permission' => P::WEBSITES_VIEW]);
     $r->post('/security/confirm', [SecurityController::class, 'confirm'], ['name' => 'security.confirm', 'permission' => P::SECURITY_MANAGE]);
     $r->post('/security/undo', [SecurityController::class, 'undo'], ['name' => 'security.undo', 'permission' => P::SECURITY_MANAGE]);
+    $r->get('/servers/overview', [\NimVor\Http\Controllers\FleetController::class, 'index'], ['name' => 'servers.overview', 'permission' => P::SERVERS_MANAGE]);
+    $r->post('/servers/overview/check', [\NimVor\Http\Controllers\FleetController::class, 'check'], ['name' => 'servers.overview.check', 'permission' => P::SERVERS_MANAGE]);
     $r->get('/servers', [ServersController::class, 'index'], ['name' => 'servers', 'permission' => P::SERVERS_MANAGE]);
     $r->post('/servers', [ServersController::class, 'store'], ['name' => 'servers.store', 'permission' => P::SERVERS_MANAGE]);
     $r->post('/servers/{id}/check', [ServersController::class, 'check'], ['name' => 'servers.check', 'permission' => P::SERVERS_MANAGE]);
