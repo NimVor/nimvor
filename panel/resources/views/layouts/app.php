@@ -143,7 +143,7 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
 </div>
 <?php if (!$simple): ?><?= $this->partial('partials/palette') ?><?php endif; ?>
 <?= $this->partial('partials/confirm_modal') ?>
-<?php if ($serverAdmin): ?><?= $this->partial('partials/install_queue', ['statusUrl' => $this->url('install_queue'), 'clearUrl' => $this->url('install_queue.clear')]) ?><?= $this->partial('partials/changelog_modal', ['url' => $this->url('changelog.content')]) ?><?= $this->partial('partials/feedback_modal', ['version' => (string) ($app_version ?? '')]) ?><?= $this->partial('partials/update_modal', ['statusUrl' => $this->url('nimvor.update.status'), 'startUrl' => $this->url('nimvor.update.start'), 'canUpdate' => $this->can(\NimVor\Security\Permissions::SERVER_MANAGE)]) ?><?php endif; ?>
+<?php if ($serverAdmin): ?><?= $this->partial('partials/install_queue', ['statusUrl' => $this->url('install_queue'), 'clearUrl' => $this->url('install_queue.clear')]) ?><?= $this->partial('partials/changelog_modal', ['url' => $this->url('changelog.content')]) ?><?= $this->partial('partials/feedback_modal', ['version' => (string) ($app_version ?? '')]) ?><?= $this->partial('partials/update_modal', ['statusUrl' => $this->url('nimvor.update.status'), 'startUrl' => $this->url('nimvor.update.start'), 'undoUrl' => $this->url('nimvor.update.undo'), 'canUpdate' => $this->can(\NimVor\Security\Permissions::SERVER_MANAGE)]) ?><?php endif; ?>
 <?php if ($serverAdmin && $this->can(\NimVor\Security\Permissions::SERVER_MANAGE) && $topHost !== ''): ?>
     <div class="modal fade" id="nim-reboot" tabindex="-1" aria-labelledby="nim-reboot-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">

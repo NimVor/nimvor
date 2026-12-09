@@ -672,6 +672,7 @@ return static function (Router $r): void {
     $r->get('/nimvor/update', [\NimVor\Http\Controllers\TopbarController::class, 'update'], ['name' => 'nimvor.update', 'permission' => P::SERVER_MANAGE]);
     $r->get('/nimvor/update/status', [\NimVor\Http\Controllers\TopbarController::class, 'updateStatus'], ['name' => 'nimvor.update.status', 'permission' => P::SERVER_MANAGE]);
     $r->post('/nimvor/update/check', [\NimVor\Http\Controllers\TopbarController::class, 'updateCheck'], ['name' => 'nimvor.update.check', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/nimvor/update/undo', [\NimVor\Http\Controllers\TopbarController::class, 'updateUndo'], ['name' => 'nimvor.update.undo', 'permission' => P::SERVER_MANAGE]);
     $r->post('/nimvor/update', [\NimVor\Http\Controllers\TopbarController::class, 'updateStart'], ['name' => 'nimvor.update.start', 'permission' => P::SERVER_MANAGE]);
 
     // Security

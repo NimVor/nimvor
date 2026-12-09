@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.38.0] - 2026-12-10
+### Added
+- **A backup before every update, and one click to undo it.** `sudo nimvor update` (and the update window) now back up the installed panel, agent, services, configuration and database first (checksummed; the last three are kept). `sudo nimvor rollback`, or **Undo last update** in the top-bar update window and on the update page, restores them after verification and a warning that panel changes since then are lost from the panel. New `sudo nimvor snapshots` lists the backups, and `installer/upgrade.sh --snapshot` makes one. The first update to this version cannot be backed up; later ones are. `NIMVOR_NO_SNAPSHOT=1` skips the backup.
+
 ## [2.37.0] - 2026-12-09
 ### Changed
 - **Updates go through the installation queue too.** Updating a PHP version, "Check for PHP updates", "Check for updates" and "Repair packages" on the Packages page now add a task to the queue instead of opening a window, so they never run at the same time as an install or another update.

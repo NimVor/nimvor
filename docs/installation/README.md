@@ -419,7 +419,12 @@ sudo nimvor update                    # the newest stable release
 sudo nimvor update --check            # only say whether a newer release exists
 sudo nimvor update --version 1.9.0    # a specific release (older ones need --allow-downgrade)
 sudo nimvor update --branch main      # follow development instead of releases
+sudo nimvor snapshots                 # the backups made before updates (the last three are kept)
+sudo nimvor rollback                  # undo the last update: version, settings and panel database as they were before it
 ```
+
+**Undoing an update.** Before an update pulls anything, NimVor backs up what is installed (panel files, agent, services, `/etc/nimvor` and the panel database; checksummed and kept for the last three). `sudo nimvor rollback` — or "Undo last update" in the update window (top bar) — puts it back after a verification and a warning: changes made in the *panel* since the backup are lost from the panel (what was already done on the server, such as a website created, stays there). The source folder stays at the newer version; run `sudo nimvor update` to move forward again. The very first update to a version that has this cannot be backed up (the old version does not know how); later ones are. Set `NIMVOR_NO_SNAPSHOT=1` to skip the backup.
+
 
 It works from any older version (1.8.1 to the newest, for example): it finds
 the source checkout (recorded in `/etc/nimvor/source` at install time, default

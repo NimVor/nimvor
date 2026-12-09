@@ -103,4 +103,35 @@ final class UpdateModalTest extends HttpTestCase
         self::assertSame($before, $this->calls('nimvor.update'));
         self::assertStringNotContainsString('id="nim-update"', $this->request('GET', '/websites')->body(), 'a customer has no update window');
     }
+
+    public function testTheLastUpdateCanBeUndoneFromTheWindowAndThePage(): void
+    {
+        $this->agent->succeed('nimvor.update_status', ['git' => true, 'commit' => str_repeat('a', 40), 'branch' => 'main', 'updatable' => true, 'running' => false, 'path' => '/opt/nimvor', 'command' => 'sudo nimvor update', 'log' => '', 'last_result' => '',
+            'can_undo' => true, 'snapshots' => [['name' => '20261210T080000Z-2.37.0', 'version' => '2.37.0', 'time' => '2026-12-10T08:00:00Z']]]);
+        $d = $this->windowData();
+        self::assertTrue($d['can_undo']);
+        self::assertSame('2.37.0', $d['snapshot']['version']);
+        $page = $this->request('GET', '/')->body();
+        self::assertStringContainsString('data-nim-updm-undo', $page);
+        self::assertStringContainsString('data-undo-url="/nimvor/update/undo"', $page);
+        $update = $this->request('GET', '/nimvor/update')->body();
+        self::assertStringContainsString('Undo last update', $update);
+        self::assertStringContainsString('back to 2.37.0', $update);
+
+        $this->agent->succeed('nimvor.rollback', ['started' => true]);
+        $res = $this->request('POST', '/nimvor/update/undo', ['_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], ['accept' => 'application/json']);
+        self::assertSame(200, $res->status(), $res->body());
+        self::assertSame(1, $this->calls('nimvor.rollback'));
+
+        $this->agent->fail('nimvor.rollback', 409, 'conflict', 'There is no backup from an earlier update to go back to.');
+        $res = $this->request('POST', '/nimvor/update/undo', ['_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], ['accept' => 'application/json']);
+        self::assertSame(422, $res->status());
+        self::assertStringContainsString('no backup', $res->body());
+
+        $this->seedUser('cust', 'customer');
+        $this->login('cust');
+        $before = $this->calls('nimvor.rollback');
+        $this->request('POST', '/nimvor/update/undo', ['_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], ['accept' => 'application/json']);
+        self::assertSame($before, $this->calls('nimvor.rollback'), 'a customer cannot undo an update');
+    }
 }

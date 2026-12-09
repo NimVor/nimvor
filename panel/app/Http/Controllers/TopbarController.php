@@ -116,6 +116,7 @@ final class TopbarController extends Controller
             'checked_at' => (int) ($check['checked_at'] ?? 0), 'reason' => (string) ($check['reason'] ?? ''),
             'updatable' => !empty($st['updatable'] ?? $check['updatable'] ?? false), 'command' => (string) ($check['command'] ?? ($st['command'] ?? '')),
             'running' => !empty($st['running']), 'log' => (string) ($st['log'] ?? ''), 'result' => (string) ($st['last_result'] ?? ''),
+            'can_undo' => !empty($st['can_undo']), 'snapshot' => (array) (((array) ($st['snapshots'] ?? []))[0] ?? []),
         ]]);
     }
 
@@ -145,5 +146,22 @@ final class TopbarController extends Controller
             return Response::json(['success' => true]);
         }
         return $this->redirectWithSuccess('/nimvor/update', 'The update is running. The panel restarts during it; this page follows its progress.');
+    }
+
+    /** Undo the last update: the version, configuration and database as the backup taken before it has them. */
+    public function updateUndo(Request $request): Response
+    {
+        $json = $request->wantsJson();
+        if (!$this->admin($request)) {
+            return $json ? Response::json(['success' => false, 'error' => ['message' => 'Updating NimVor is for server administrators.']], 403) : $this->redirectWithError('/nimvor/update', 'Updating NimVor is for server administrators.');
+        }
+        try {
+            $this->agent->call('nimvor.rollback', [], 30);
+        } catch (UserFacingException $e) {
+            $this->audit->record('nimvor.rollback', 'server', (string) $this->server->id(), AuditLogger::FAILURE, ['error' => $e->getMessage()]);
+            return $json ? Response::json(['success' => false, 'error' => ['message' => $e->getMessage()]], 422) : $this->redirectWithFailure('/nimvor/update', $e);
+        }
+        $this->audit->record('nimvor.rollback', 'server', (string) $this->server->id());
+        return $json ? Response::json(['success' => true]) : $this->redirectWithSuccess('/nimvor/update', 'The previous version is being restored. The panel restarts during it; this page follows its progress.');
     }
 }

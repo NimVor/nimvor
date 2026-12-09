@@ -8,8 +8,10 @@ import (
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/host"
@@ -35,6 +37,39 @@ const (
 	UpdateLog  = "/var/log/nimvor-update.log"
 )
 
+// BackupRoot holds the backups upgrade.sh makes (also before every update); RollbackUnit undoes the last one.
+const BackupRoot = "/var/backups/nimvor/upgrades"
+
+// Snapshot is one backup an update can be undone from.
+type Snapshot struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Time    string `json:"time"`
+}
+
+// Snapshots lists the backups, newest first (their folder names start with the UTC time they were made).
+func Snapshots(env *host.Env) []Snapshot {
+	entries, err := env.Root.ReadDir(BackupRoot)
+	if err != nil {
+		return nil
+	}
+	var out []Snapshot
+	for _, e := range entries {
+		n := e.Name()
+		if !e.IsDir() || !snapshotRe.MatchString(n) {
+			continue
+		}
+		v, _ := env.Root.ReadFile(filepath.Join(BackupRoot, n, "version"))
+		t, err := time.Parse("20060102T150405Z", n[:16])
+		if err != nil {
+			continue
+		}
+		out = append(out, Snapshot{Name: n, Version: strings.TrimSpace(string(v)), Time: t.UTC().Format(time.RFC3339)})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name > out[j].Name })
+	return out
+}
+
 // Source is what update status reports.
 type Source struct {
 	Path       string `json:"path"`
@@ -48,11 +83,15 @@ type Source struct {
 	Running    bool   `json:"running"`
 	UpdateLog  string `json:"log,omitempty"`
 	LastResult string `json:"last_result,omitempty"`
+	// Snapshots are the backups an update can be undone from; CanUndo says the panel may start that.
+	Snapshots []Snapshot `json:"snapshots"`
+	CanUndo   bool       `json:"can_undo"`
 }
 
 var (
-	shaRe    = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	branchRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$`)
+	shaRe      = regexp.MustCompile(`^[0-9a-f]{40}$`)
+	snapshotRe = regexp.MustCompile(`^[0-9]{8}T[0-9]{6}Z-[A-Za-z0-9._+-]{1,40}$`)
+	branchRe   = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._/-]{0,100}$`)
 )
 
 // ReadSource reads the installer's record and the checkout's git state
@@ -140,6 +179,11 @@ func updatable(env *host.Env, s *Source) (bool, string) {
 	if !s.Git {
 		return false, "This installation came from a release archive."
 	}
+	return trusted(env, s, "installer/update.sh", "installer/install.sh")
+}
+
+// trusted: the checkout, the folders above it and the named scripts belong to root and nobody else can change them.
+func trusted(env *host.Env, s *Source, scripts ...string) (bool, string) {
 	// The folders above the checkout too: whoever may write to one of them
 	// could swap the whole checkout after this check.
 	var parents []string
@@ -149,7 +193,11 @@ func updatable(env *host.Env, s *Source) (bool, string) {
 			break
 		}
 	}
-	for _, p := range append(parents, s.Path, filepath.Join(s.Path, ".git"), filepath.Join(s.Path, "installer"), filepath.Join(s.Path, "installer/update.sh"), filepath.Join(s.Path, "installer/install.sh")) {
+	paths := append(parents, s.Path, filepath.Join(s.Path, ".git"), filepath.Join(s.Path, "installer"))
+	for _, sc := range scripts {
+		paths = append(paths, filepath.Join(s.Path, sc))
+	}
+	for _, p := range paths {
 		fi, err := env.Root.Lstat(p)
 		if err != nil {
 			return false, p + " is missing."
@@ -175,6 +223,12 @@ func registerSelfUpdate(r *actions.Registry, env *host.Env) {
 			return nil, actions.Failed("The installed version could not be read.", err.Error())
 		}
 		s.Running = env.UnitActive(ctx, UpdateUnit)
+		s.Snapshots = Snapshots(env)
+		if len(s.Snapshots) > 3 {
+			s.Snapshots = s.Snapshots[:3]
+		}
+		ok, _ := trusted(env, s, "installer/upgrade.sh")
+		s.CanUndo = s.Git && ok && len(s.Snapshots) > 0 && !s.Running
 		if b, err := env.Root.ReadFile(UpdateLog); err == nil {
 			lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 			if len(lines) > 200 {
@@ -215,6 +269,37 @@ func registerSelfUpdate(r *actions.Registry, env *host.Env) {
 			"--", "/bin/bash", script)
 		if err != nil {
 			return nil, actions.Failed("The update could not be started.", host.Output(out))
+		}
+		return map[string]any{"started": true, "unit": UpdateUnit, "log": UpdateLog}, nil
+	}})
+	r.Register(actions.Action{Name: "nimvor.rollback", Mutating: true, Description: "Undo the last update: runs installer/upgrade.sh --rollback --yes of the root-owned source checkout in the update unit (output in " + UpdateLog + "). It restores the version, configuration and panel database from the backup made before the update; the agent and the panel restart during it.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		if err := host.Decode(raw, &struct{}{}); err != nil {
+			return nil, err
+		}
+		s, err := ReadSource(env)
+		if err != nil {
+			return nil, actions.Failed("The installed version could not be read.", err.Error())
+		}
+		if ok, why := trusted(env, s, "installer/upgrade.sh"); !s.Git || !ok {
+			if why == "" {
+				why = "This installation came from a release archive."
+			}
+			return nil, actions.Conflict(why + " Run: sudo nimvor rollback")
+		}
+		if len(Snapshots(env)) == 0 {
+			return nil, actions.Conflict("There is no backup from an earlier update to go back to.")
+		}
+		if env.UnitActive(ctx, UpdateUnit) {
+			return nil, actions.Conflict("An update is already running.")
+		}
+		env.Runner.Run(ctx, "systemctl", "reset-failed", "--", UpdateUnit)
+		script := filepath.Join(s.Path, "installer/upgrade.sh")
+		out, err := env.Runner.Run(ctx, "systemd-run", "--unit="+UpdateUnit, "--description=NimVor rollback",
+			"--property=StandardOutput=truncate:"+UpdateLog, "--property=StandardError=append:"+UpdateLog,
+			"--property=TimeoutStopSec=30min", "--property=KillMode=control-group",
+			"--", "/bin/bash", script, "--rollback", "--yes")
+		if err != nil {
+			return nil, actions.Failed("The rollback could not be started.", host.Output(out))
 		}
 		return map[string]any{"started": true, "unit": UpdateUnit, "log": UpdateLog}, nil
 	}})
