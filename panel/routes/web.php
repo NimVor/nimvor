@@ -287,6 +287,10 @@ return static function (Router $r): void {
     $r->get('/logs', [LogsController::class, 'index'], ['name' => 'logs', 'permission' => P::LOGS_VIEW]);
     $r->get('/logs/tail', [LogsController::class, 'tail'], ['name' => 'logs.tail', 'permission' => P::LOGS_VIEW]);
     $r->get('/logs/download', [LogsController::class, 'download'], ['name' => 'logs.download', 'permission' => P::LOGS_VIEW]);
+    $r->get('/install-queue', [\NimVor\Http\Controllers\InstallQueueController::class, 'status'], ['name' => 'install_queue', 'permission' => P::SERVER_VIEW]);
+    $r->post('/install-queue/clear', [\NimVor\Http\Controllers\InstallQueueController::class, 'clear'], ['name' => 'install_queue.clear', 'permission' => P::SERVER_VIEW]);
+    $r->post('/install-queue/{id}/retry', [\NimVor\Http\Controllers\InstallQueueController::class, 'retry'], ['name' => 'install_queue.retry', 'permission' => P::SERVER_VIEW]);
+    $r->post('/install-queue/{id}/cancel', [\NimVor\Http\Controllers\InstallQueueController::class, 'cancel'], ['name' => 'install_queue.cancel', 'permission' => P::SERVER_VIEW]);
     $r->get('/jobs/{id}', [JobsController::class, 'show'], ['name' => 'jobs.show']);
     $r->get('/notifications', [NotificationsController::class, 'index'], ['name' => 'notifications', 'permission' => P::NOTIFICATIONS_VIEW]);
     $r->get('/notifications/summary', [NotificationsController::class, 'summary'], ['name' => 'notifications.summary', 'permission' => P::NOTIFICATIONS_VIEW]);

@@ -24,6 +24,7 @@ final class PhpController extends Controller
         private readonly AgentClient $agent,
         private readonly JobTracker $jobs,
         private readonly AuditLogger $audit,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -160,16 +161,18 @@ final class PhpController extends Controller
             $action = $name === 'ioncube'
                 ? ($op === 'remove' ? 'php.ioncube_remove' : 'php.ioncube_install')
                 : ($op === 'remove' ? 'php.extension_remove' : 'php.extension_install');
-            $res = (array) $this->agent->call($action, ['version' => $version, 'name' => $name]);
+            $label = ($op === 'remove' ? 'Remove ' : 'Install ') . $name . ' (PHP ' . $version . ')';
+            // Added to the installation queue (top bar) instead of starting at once: installs run one after another.
+            $added = $this->queue->add($label, $action, ['version' => $version, 'name' => $name], $this->userId($request));
         } catch (AgentException $e) {
             $this->audit->record('php.extension_' . $op, 'php', $version, AuditLogger::FAILURE, ['extension' => $name, 'error' => $e->getMessage()]);
             return $this->redirectWithFailure($to, $e);
+        } catch (\NimVor\Support\UserFacingException $e) {
+            $this->audit->record('php.extension_' . $op, 'php', $version, AuditLogger::FAILURE, ['extension' => $name, 'error' => $e->getMessage()]);
+            return $this->redirectWithError($to, $e->getMessage());
         }
-        $label = ($op === 'remove' ? 'Remove ' : 'Install ') . $name . ' (PHP ' . $version . ')';
-        $this->jobs->track((string) $res['job_id'], $label, 'php', $version, $this->userId($request));
-        $this->audit->record('php.extension_' . $op, 'php', $version, AuditLogger::SUCCESS, ['extension' => $name, 'package' => $res['package'] ?? '']);
-        $this->flashJob((string) $res['job_id']);
-        return $this->redirectWithSuccess($to, $label . ' started.');
+        $this->audit->record('php.extension_' . $op, 'php', $version, AuditLogger::SUCCESS, ['extension' => $name, 'queued' => true]);
+        return $this->redirectWithSuccess($to, $label . ($added['duplicate'] ? ' is already in the queue.' : ' was added to the installation queue.'));
     }
 
     public function ini(Request $request, string $version): Response

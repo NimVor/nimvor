@@ -1,7 +1,7 @@
 # Application tiles
 
 `<slug>.png` is the 192 × 192 tile of each application in the installer (Website → Applications). They are the same tiles as the NimVor
-website's catalogue (`website/public/assets/img/apps/`): a project's mark from Simple Icons (CC0) or devicon (MIT) on a light tile, or
+website's catalogue (now kept in the nimvor-site repository): a project's mark from Simple Icons (CC0) or devicon (MIT) on a light tile, or
 the software's initials on the site's gradient. The marks and names belong to their projects and owners; they are shown only to identify
 the software and say nothing about endorsement.
 

@@ -16,7 +16,7 @@ $enabled = (bool) ($status['enabled'] ?? false);
     <div class="card"><div class="nim-empty-state">
         <i class="bi bi-terminal" aria-hidden="true"></i>
         <div class="fw-medium">The web terminal is not enabled on this server</div>
-        <div class="small">It needs the panel served over HTTPS by Nginx (<code>install.sh --public-https</code>), which turns it on.<?php if ($this->can(P::SERVER_MANAGE)): ?> Until then, use SSH with the account's key or password (FTP / SFTP page).<?php endif; ?></div>
+        <div class="small">It needs the panel served over HTTPS by Nginx (<code>sudo nimvor reinstall --public-https</code>), which turns it on.<?php if ($this->can(P::SERVER_MANAGE)): ?> Until then, use SSH with the account's key or password (FTP / SFTP page).<?php endif; ?></div>
     </div></div>
     <?php return; ?>
 <?php endif; ?>

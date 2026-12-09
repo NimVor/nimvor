@@ -31,7 +31,7 @@
 </div>
 <?= $this->modalStart('server-connect', 'Connect a server', ($old ?? []) !== [], '') ?>
 <ol class="small ps-3">
-    <li>Install NimVor's agent on the new server with <code>install.sh --agent-only --remote-access 0.0.0.0:8443 --allow-from <em>this server's IP</em></code>.</li>
+    <li>Install NimVor's agent on the new server with <code>curl -fsSL https://nimvor.com/install | sudo bash -s -- --agent-only --remote-access 0.0.0.0:8443 --allow-from <em>this server's IP</em></code>.</li>
     <li>The installer prints the <strong>pin</strong> and <strong>token</strong>. Compare the pin over a trusted channel (e.g. your SSH session) — it proves you are talking to that machine.</li>
 </ol>
 <form method="post" action="<?= e($this->url('servers.store')) ?>" data-nim-busy>

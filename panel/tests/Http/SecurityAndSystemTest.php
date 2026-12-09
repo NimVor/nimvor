@@ -334,19 +334,18 @@ final class SecurityAndSystemTest extends HttpTestCase
 
         $this->agent->succeed('packages.install', ['job_id' => '1111111111111111']);
         $this->post('/packages/install', ['name' => 'fail2ban']);
-        self::assertSame('1111111111111111', $this->flash('job'));
-
-        // The installation queue: JSON, no redirect; the component list as JSON.
-        $json = ['accept' => 'application/json', 'content-type' => 'application/json', 'x-csrf-token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()];
-        $this->agent->succeed('packages.install', ['job_id' => '2222222222222222']);
-        $res = $this->request('POST', '/packages/install', [], $json, '{"name":"fail2ban"}');
-        self::assertSame(200, $res->status());
-        self::assertSame(['success' => true, 'name' => 'fail2ban', 'job_id' => '2222222222222222'], json_decode($res->body(), true));
+        self::assertStringContainsString('added to the installation queue', (string) $this->flash('success'));
         self::assertSame(['name' => 'fail2ban'], $this->lastCall('packages.install'));
-        $this->agent->fail('packages.install', 400, 'invalid_params', 'name: nope is not an installable component');
-        $res = $this->request('POST', '/packages/install', [], $json, '{"name":"nope"}');
-        self::assertSame(422, $res->status());
-        self::assertStringContainsString('not an installable component', $res->body());
+
+        // The installation queue: JSON, no redirect; the task waits behind the one running, and a refused name shows as a failed task.
+        $json = ['accept' => 'application/json', 'content-type' => 'application/json', 'x-csrf-token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()];
+        $res = $this->request('POST', '/packages/install', [], $json, '{"name":"nginx"}');
+        self::assertSame(200, $res->status());
+        $body = json_decode($res->body(), true);
+        self::assertTrue($body['success']);
+        self::assertTrue($body['queued']);
+        self::assertSame('nginx', $body['name']);
+        self::assertSame(1, $this->calls('packages.install'), 'the second install waits for the first');
         $res = $this->request('GET', '/packages', [], ['accept' => 'application/json']);
         self::assertSame('fail2ban', json_decode($res->body(), true)['packages'][0]['name']);
         self::assertSame(419, $this->request('POST', '/packages/install', [], ['accept' => 'application/json', 'content-type' => 'application/json'], '{"name":"fail2ban"}')->status(), 'no CSRF token');

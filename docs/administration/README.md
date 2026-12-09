@@ -3254,7 +3254,7 @@ The dashboard's *Server* card has three buttons:
     the newest commit of the checkout's branch. A private repository or a
     remote outside GitHub shows "unknown", never "up to date".
   - **When the panel runs the update:** *NimVor updates* runs
-    `installer/update.sh` in its own unit (`nimvor-update.service`; output in
+    the same update as `sudo nimvor update` in its own unit (`nimvor-update.service`; output in
     `/var/log/nimvor-update.log`), after a recent password confirmation.
   - **Ownership check:** it runs only when root owns the checkout, its
     `.git`, `installer` folder and scripts, and no other account can write

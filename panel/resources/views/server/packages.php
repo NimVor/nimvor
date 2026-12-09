@@ -22,7 +22,7 @@ $kinds = ['failed_script' => 'install script failed', 'missing_dependency' => 'm
 <?php $this->start(); ?>Components and system updates<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>
 <form method="post" action="<?= e($this->url('packages.refresh')) ?>"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary"><i class="bi bi-arrow-repeat"></i> Check for updates</button></form>
-<button type="button" class="btn btn-sm btn-primary" data-nim-pkg-show><i class="bi bi-list-task me-1"></i>Installation queue <span class="badge text-bg-light" data-nim-pkg-count>0</span></button>
+<button type="button" class="btn btn-sm btn-primary" data-nim-queue-open><i class="bi bi-list-task me-1"></i>Installation queue <span class="badge text-bg-light" data-nim-queue-count>0</span></button>
 <?php $this->end('actions'); ?>
 <?php if ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?><?php endif; ?>
 <?php if ($problems !== []): ?>
@@ -124,36 +124,4 @@ $kinds = ['failed_script' => 'install script failed', 'missing_dependency' => 'm
     <div class="card-footer small text-body-secondary">PHP versions are installed under <a href="<?= e($this->url('php')) ?>">PHP</a>.</div>
 </div>
 </div>
-</div>
-
-<div class="modal fade" id="nim-pkg-queue" tabindex="-1" aria-labelledby="nim-pkg-queue-title" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h2 class="modal-title h6" id="nim-pkg-queue-title"><i class="bi bi-box-seam me-1"></i>Installation queue</h2>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <p class="small text-body-secondary mb-2">Components are installed one after another. Add as many as you like; you can close this window and the installation continues on the server.</p>
-                <div class="row g-3">
-                    <div class="col-lg-4">
-                        <div class="fw-semibold small mb-1">Queue <span class="fw-normal text-body-secondary">(installed components leave the list)</span></div>
-                        <ul class="list-group mb-2 nim-pkg-items" data-nim-pkg-items aria-label="Queued components"></ul>
-                        <p class="small text-body-secondary" data-nim-pkg-empty>Nothing queued yet.</p>
-                        <div class="border rounded p-2" data-nim-pkg-addbox>
-                            <div class="d-flex align-items-center mb-1"><span class="fw-semibold small">Add components</span>
-                                <button type="button" class="btn btn-link btn-sm p-0 ms-auto" data-nim-check-all="[data-nim-pkg-add]">All</button></div>
-                            <div class="nim-pkg-add" data-nim-pkg-add></div>
-                            <p class="small text-body-secondary mb-0" data-nim-pkg-add-none hidden>Every component is installed or queued.</p>
-                            <button type="button" class="btn btn-sm btn-primary mt-2" data-nim-pkg-add-btn disabled><i class="bi bi-plus-lg me-1"></i>Add to queue</button>
-                        </div>
-                    </div>
-                    <div class="col-lg-8">
-                        <div class="small fw-semibold mb-1" data-nim-pkg-logname>Output</div>
-                        <pre class="nim-pre nim-joblog nim-pkg-out mb-0" data-nim-pkg-log aria-live="polite">Select a component in the queue to see its output.</pre>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>

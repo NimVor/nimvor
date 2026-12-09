@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NimVor\Tests\Http;
+
+use NimVor\Services\InstallQueueService;
+use NimVor\Tests\Support\HttpTestCase;
+
+final class InstallQueueTest extends HttpTestCase
+{
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seedUser('admin', 'admin');
+        $this->login('admin');
+    }
+
+    private function svc(): InstallQueueService
+    {
+        return $this->app->container->get(InstallQueueService::class);
+    }
+
+    /** @return list<string> */
+    private function statuses(): array
+    {
+        return array_map(static fn (array $t): string => $t['status'], $this->svc()->snapshot()['tasks']);
+    }
+
+    public function testTasksRunOneAfterAnotherAndTheCountFalls(): void
+    {
+        $this->agent->succeed('packages.install', ['job_id' => 'aaaaaaaaaaaaaaaa']);
+        $this->agent->succeed('packages.upgrade', ['job_id' => 'bbbbbbbbbbbbbbbb']);
+        $this->post('/packages/install', ['name' => 'fail2ban']);
+        $this->post('/packages/upgrade', []);
+        self::assertSame(1, $this->calls('packages.install'));
+        self::assertSame(0, $this->calls('packages.upgrade'), 'waits for the install');
+        $snap = $this->svc()->snapshot();
+        self::assertSame(2, $snap['count']);
+        self::assertSame(['running', 'queued'], array_column($snap['tasks'], 'status'));
+
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $snap = $this->svc()->snapshot();
+        self::assertSame(1, $snap['count'], 'one task done, the count went down');
+        self::assertSame(1, $this->calls('packages.upgrade'), 'the next one started');
+        self::assertContains('succeeded', array_column($snap['tasks'], 'status'));
+    }
+
+    public function testAFailedTaskIsKeptAndCanBeTriedAgain(): void
+    {
+        $this->agent->fail('packages.install', 500, 'internal', 'apt is locked');
+        $this->post('/packages/install', ['name' => 'fail2ban']);
+        $snap = $this->svc()->snapshot();
+        self::assertSame(0, $snap['count']);
+        self::assertSame('failed', $snap['tasks'][0]['status']);
+        self::assertNotSame('', $snap['tasks'][0]['error']);
+
+        $this->agent->succeed('packages.install', ['job_id' => 'cccccccccccccccc']);
+        $res = $this->post('/install-queue/' . $snap['tasks'][0]['id'] . '/retry', []);
+        self::assertSame(200, $res->status());
+        self::assertSame(['running'], $this->statuses());
+    }
+
+    public function testTheSameTaskIsNotQueuedTwiceAndAWaitingOneCanBeRemoved(): void
+    {
+        $this->agent->succeed('php.extension_install', ['job_id' => 'dddddddddddddddd']);
+        $this->post('/php/8.3/extensions/install', ['name' => 'redis']);
+        $this->post('/php/8.3/extensions/install', ['name' => 'redis']);
+        $this->post('/php/8.3/extensions/install', ['name' => 'intl']);
+        $tasks = $this->svc()->snapshot()['tasks'];
+        self::assertCount(2, $tasks, 'redis once, intl once');
+
+        $waiting = array_values(array_filter($tasks, static fn (array $t): bool => $t['status'] === 'queued'));
+        self::assertCount(1, $waiting);
+        $res = $this->post('/install-queue/' . $waiting[0]['id'] . '/cancel', []);
+        self::assertSame(200, $res->status());
+        self::assertSame(1, $this->svc()->snapshot()['count']);
+    }
+
+    public function testOnlyServerAdministratorsSeeTheQueue(): void
+    {
+        $res = $this->request('GET', '/install-queue', [], ['accept' => 'application/json']);
+        self::assertSame(200, $res->status());
+        self::assertTrue(json_decode($res->body(), true)['success']);
+
+        $page = $this->request('GET', '/packages')->body();
+        self::assertStringContainsString('data-nim-queue-count', $page);
+        self::assertStringContainsString('id="nim-queue"', $page);
+
+        $this->seedUser('cust', 'customer');
+        $this->session = new \NimVor\Http\Session\ArraySession();
+        $this->app = $this->makeApp();
+        $this->login('cust');
+        $res = $this->request('GET', '/install-queue', [], ['accept' => 'application/json']);
+        self::assertContains($res->status(), [302, 403]);
+    }
+}

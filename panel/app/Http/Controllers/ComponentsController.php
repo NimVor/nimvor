@@ -44,6 +44,7 @@ final class ComponentsController extends Controller
         private readonly JobTracker $jobs,
         private readonly ServerContext $server,
         private readonly SettingsService $settings,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -124,11 +125,9 @@ final class ComponentsController extends Controller
             }
             switch ($step) {
                 case 'install':
-                    $job = (string) ((array) $this->agent->call('packages.install', ['names' => $items]))['job_id'];
-                    $this->jobs->track($job, 'Install ' . $c['name'], 'server', (string) $this->server->id(), $this->userId($request));
-                    $this->audit->record('packages.install', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['names' => $items]);
-                    $this->flashJob($job);
-                    return $this->redirectWithSuccess($back, 'Installing ' . implode(', ', $items) . '…');
+                    $added = $this->queue->add('Install ' . $c['name'], 'packages.install', ['names' => $items], $this->userId($request));
+                    $this->audit->record('packages.install', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['names' => $items, 'queued' => true]);
+                    return $this->redirectWithSuccess($back, $added['duplicate'] ? $c['name'] . ' is already in the installation queue.' : 'Install ' . $c['name'] . ' was added to the installation queue.');
                 case 'start':
                 case 'boot':
                     $op = $step === 'start' ? 'start' : 'enable';

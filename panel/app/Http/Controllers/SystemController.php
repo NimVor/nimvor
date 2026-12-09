@@ -31,6 +31,7 @@ final class SystemController extends Controller
         private readonly \NimVor\Security\PasswordHasher $hasher,
         private readonly \NimVor\Security\PasswordPolicy $policy,
         private readonly \NimVor\Services\SiteOverview $overview,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -83,21 +84,31 @@ final class SystemController extends Controller
         return $job;
     }
 
+    /** Adds a task to the installation queue; the queue runs the tasks one after another. */
+    private function enqueue(Request $request, string $label, string $action, array $params): array
+    {
+        $added = $this->queue->add($label, $action, $params, $this->userId($request));
+        $this->audit->record($action, 'server', (string) $this->server->id(), AuditLogger::SUCCESS, $params + ['queued' => true]);
+        return $added;
+    }
+
     public function install(Request $request): Response
     {
+        $name = $request->string('name');
+        $label = 'Install ' . $name;
         if ($request->wantsJson()) {
-            // The installation queue: the job starts at once; the agent runs
-            // component installs one after another.
-            $name = $request->string('name');
             try {
-                return Response::json(['success' => true, 'name' => $name, 'job_id' => $this->job($request, 'packages.install', ['name' => $name], 'Install ' . $name)]);
+                $added = $this->enqueue($request, $label, 'packages.install', ['name' => $name]);
+                return Response::json(['success' => true, 'name' => $name, 'queued' => true, 'task_id' => $added['id'], 'duplicate' => $added['duplicate']]);
             } catch (AgentException $e) {
-                return Response::json(['success' => false, 'error' => $e->toArray()], in_array($e->errorCode(), ['invalid_params', 'conflict'], true) ? 422 : 503);
+                return Response::json(['success' => false, 'error' => $e->toArray()], 503);
+            } catch (\NimVor\Support\UserFacingException $e) {
+                return Response::json(['success' => false, 'error' => ['message' => $e->getMessage()]], 422);
             }
         }
-        return $this->act('/packages', function () use ($request): array {
-            $name = $request->string('name');
-            return ['Installing ' . $name . '…', $this->job($request, 'packages.install', ['name' => $name], 'Install ' . $name)];
+        return $this->act('/packages', function () use ($request, $name, $label): string {
+            $added = $this->enqueue($request, $label, 'packages.install', ['name' => $name]);
+            return $added['duplicate'] ? $name . ' is already in the installation queue.' : $label . ' was added to the installation queue.';
         });
     }
 
@@ -108,7 +119,10 @@ final class SystemController extends Controller
 
     public function upgrade(Request $request): Response
     {
-        return $this->act('/packages', fn (): array => ['Installing updates…', $this->job($request, 'packages.upgrade', [], 'Install updates')]);
+        return $this->act('/packages', function () use ($request): string {
+            $added = $this->enqueue($request, 'Install updates', 'packages.upgrade', []);
+            return $added['duplicate'] ? 'Installing the updates is already in the installation queue.' : 'Install updates was added to the installation queue.';
+        });
     }
 
     /**

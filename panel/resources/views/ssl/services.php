@@ -140,7 +140,7 @@ $serviceCard = function (string $key, string $title, string $icon, ?array $s, st
 <?php };
 ?>
 <div class="row g-3">
-    <div class="col-xl-6"><?php $serviceCard('panel', 'NimVor panel (web services)', 'window', $svc['panel'] ?? null, 'The panel is not served over HTTPS by Nginx on this server (it was installed without --public-https; reach it through an SSH tunnel).', 'The panel\'s HTTPS uses the server-wide TLS configuration (protocols and ciphers on the TLS configuration tab) once a certificate is chosen here.'); ?></div>
+    <div class="col-xl-6"><?php $serviceCard('panel', 'NimVor panel (web services)', 'window', $svc['panel'] ?? null, 'The panel is not served over HTTPS by Nginx on this server (it was installed without public HTTPS; run sudo nimvor reinstall --public-https, or reach it through an SSH tunnel).', 'The panel\'s HTTPS uses the server-wide TLS configuration (protocols and ciphers on the TLS configuration tab) once a certificate is chosen here.'); ?></div>
     <div class="col-xl-6"><?php $serviceCard('mail', 'Mail server (SMTP, submission, IMAP)', 'envelope', $svc['mail'] ?? null, 'Email is not set up on this server yet (Email → Mail server).', 'Postfix and Dovecot use the same certificate. Mail programs check that it covers the server name they connect to (usually the mail host name).'); ?></div>
     <?php if (isset($svc['mail'])): ?>
     <div class="col-xl-6">

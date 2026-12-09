@@ -14,7 +14,7 @@
     <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-1"></i>The agent did not answer, so what is installed is not known. Try again in a moment.</div>
 <?php else: ?>
     <?php if (empty($status['panel_https']) && $isAdmin): ?>
-        <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>The panel is not served over HTTPS by NimVor's own Nginx site, so the tools have no address to be reached on. Run the installer again with <code>--public-https</code>, then come back.</div>
+        <div class="alert alert-info small"><i class="bi bi-info-circle me-1"></i>The panel is not served over HTTPS by NimVor's own Nginx site, so the tools have no address to be reached on. Run <code>sudo nimvor reinstall --public-https</code>, then come back.</div>
     <?php endif; ?>
     <div class="row g-3">
         <div class="col-md-6">
