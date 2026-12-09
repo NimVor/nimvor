@@ -34,6 +34,11 @@ $showSite ??= false;
                         <?php if ($b['verify_job'] !== '' && $b['verify_ok'] === null): ?><div class="small text-body-secondary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> checking…</div>
                         <?php elseif ($b['verify_ok'] !== null): ?><div class="small <?= (int) $b['verify_ok'] === 1 ? 'text-success' : 'text-danger' ?>" title="<?= e((string) $b['verify_detail']) ?>"><i class="bi bi-<?= (int) $b['verify_ok'] === 1 ? 'patch-check' : 'exclamation-octagon' ?>" aria-hidden="true"></i> <?= (int) $b['verify_ok'] === 1 ? 'checked ' . e(substr((string) $b['verified_at'], 0, 10)) : 'check failed' ?></div><?php if ((int) $b['verify_ok'] === 0): ?><div class="small text-danger"><?= e((string) $b['verify_detail']) ?></div><?php endif; ?>
                         <?php endif; ?>
+                        <?php if ($b['storage_id'] !== null): ?>
+                            <?php if ($b['remote_verify_job'] !== '' && $b['remote_verify_ok'] === null): ?><div class="small text-body-secondary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> checking the off-server copy…</div>
+                            <?php elseif ($b['remote_verify_ok'] !== null): ?><div class="small <?= (int) $b['remote_verify_ok'] === 1 ? 'text-success' : 'text-danger' ?>" title="<?= e((string) $b['remote_verify_detail']) ?>"><i class="bi bi-<?= (int) $b['remote_verify_ok'] === 1 ? 'cloud-check' : 'cloud-slash' ?>" aria-hidden="true"></i> <?= (int) $b['remote_verify_ok'] === 1 ? 'off-server copy checked ' . e(substr((string) $b['remote_verified_at'], 0, 10)) : 'off-server copy failed its check' ?></div><?php if ((int) $b['remote_verify_ok'] === 0): ?><div class="small text-danger"><?= e((string) $b['remote_verify_detail']) ?></div><?php endif; ?>
+                            <?php endif; ?>
+                        <?php endif; ?>
                     <?php endif; ?></td>
                 <?php if ($canManage): ?>
                     <td class="text-end">
@@ -70,6 +75,9 @@ $showSite ??= false;
                         <?php endif; ?>
                         <?php if (!$isServer && $b['status'] === 'completed' && !($b['verify_job'] !== '' && $b['verify_ok'] === null)): ?>
                             <form class="d-inline" method="post" action="<?= e($this->url('sites.backups.verify', $params)) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" title="Read the whole backup to prove it can be restored (nothing is changed)"><i class="bi bi-shield-check me-1"></i>Check</button></form>
+                        <?php endif; ?>
+                        <?php if (!$isServer && $b['status'] === 'completed' && $b['storage_id'] !== null && !($b['remote_verify_job'] !== '' && $b['remote_verify_ok'] === null)): ?>
+                            <form class="d-inline" method="post" action="<?= e($this->url('sites.backups.verify', $params)) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="remote" value="1"><button class="btn btn-sm btn-outline-secondary" title="Download the copy in remote storage and read it end to end, to prove the copy off this server can be restored (nothing is changed)"><i class="bi bi-cloud-check me-1"></i>Check off-server copy</button></form>
                         <?php endif; ?>
                         <?php if ($b['status'] !== 'running'): ?>
                             <form class="d-inline" method="post" action="<?= e($this->url($isServer ? 'backups.server.delete' : 'sites.backups.delete', $params)) ?>" data-nim-confirm="Delete this backup<?= $b['storage_id'] !== null ? ' here and in remote storage' : '' ?>?"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button></form>

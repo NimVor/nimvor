@@ -177,6 +177,8 @@ func Register(r *actions.Registry, env *host.Env) {
 			Domain string  `json:"domain"`
 			ID     string  `json:"id"`
 			Remote *Remote `json:"remote"`
+			// RemoteOnly checks the copy in remote storage (always downloaded) instead of the one on this server.
+			RemoteOnly bool `json:"remote_only"`
 		}
 		if err := host.Decode(p, &in); err != nil {
 			return nil, err
@@ -187,6 +189,9 @@ func Register(r *actions.Registry, env *host.Env) {
 		if !idRe.MatchString(in.ID) {
 			return nil, actions.InvalidParams("id: invalid backup id")
 		}
+		if in.RemoteOnly && in.Remote == nil {
+			return nil, actions.InvalidParams("remote: remote_only needs the remote storage to check")
+		}
 		if in.Remote != nil {
 			if err := in.Remote.Validate(); err != nil {
 				return nil, actions.InvalidParams("remote: " + err.Error())
@@ -196,7 +201,7 @@ func Register(r *actions.Registry, env *host.Env) {
 			return nil, err
 		}
 		j := env.Jobs.Start("backup.drill", jobTarget(in.Domain), func(ctx context.Context, log io.Writer) (any, error) {
-			return s.Drill(ctx, in.Domain, in.ID, in.Remote, log)
+			return s.Drill(ctx, in.Domain, in.ID, in.Remote, in.RemoteOnly, log)
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})

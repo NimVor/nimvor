@@ -189,6 +189,15 @@ final class BackupScheduler
             }
         }
         $log = array_merge($log, $this->prune());
+        // The copy stored off the server is read back now and then: a copy nobody downloads can be missing or damaged unnoticed.
+        $log = array_merge($log, $this->backups->startDueRemoteChecks());
+        foreach ($this->backups->failedRemoteChecks() as $b) {
+            $this->notifications->notify('remotecheck:' . $b['id'] . ':' . substr((string) $b['remote_verified_at'], 0, 10), 'job', 'error', 'A backup copy off the server failed its check', [
+                'website_id' => $b['website_id'] !== null ? (int) $b['website_id'] : null,
+                'link' => $b['website_id'] !== null ? '/sites/' . (int) $b['website_id'] . '/backups' : '/backups',
+                'body' => 'The copy of the backup of ' . $b['domain'] . ' in remote storage could not be read back: ' . (string) $b['remote_verify_detail'] . ' Make a new backup and check your remote storage.',
+            ]);
+        }
         return $log;
     }
 

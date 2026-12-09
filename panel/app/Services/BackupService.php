@@ -728,53 +728,110 @@ final class BackupService
      *
      * @param array<string, mixed> $b
      */
-    public function startDrill(array $b, ?int $userId): string
+    public function startDrill(array $b, ?int $userId, bool $remoteOnly = false): string
     {
         if ($b['status'] !== 'completed' || $b['kind'] !== 'site' || (string) $b['backup_id'] === '') {
             throw new UserFacingException('Only completed website backups can be checked.');
         }
-        if ($b['verify_job'] !== '' && $b['verify_ok'] === null) {
+        $p = $remoteOnly ? 'remote_verify' : 'verify';
+        if ($b[$p . '_job'] !== '' && $b[$p . '_ok'] === null) {
             throw new UserFacingException('This backup is already being checked.');
+        }
+        if ($remoteOnly && $b['storage_id'] === null) {
+            throw new UserFacingException('This backup has no copy in remote storage to check.');
         }
         $params = ['domain' => $b['domain'], 'id' => $b['backup_id']];
         if ($b['storage_id'] !== null) {
             $params['remote'] = $this->storageConfig((int) $b['storage_id']);
         }
+        if ($remoteOnly) {
+            $params['remote_only'] = true;
+        }
         $res = (array) $this->agent->call('backup.drill', $params);
         $job = (string) $res['job_id'];
-        $this->db->run("UPDATE backups SET verify_job = ?, verify_ok = NULL, verified_at = NULL, verify_detail = '' WHERE id = ?", [$job, (int) $b['id']]);
-        $this->audit->record('backup.drill', 'website', (string) ($b['website_id'] ?? ''), AuditLogger::SUCCESS, ['domain' => $b['domain'], 'backup' => $b['backup_id']]);
+        $verified = $remoteOnly ? 'remote_verified_at' : 'verified_at';
+        $this->db->run("UPDATE backups SET {$p}_job = ?, {$p}_ok = NULL, {$verified} = NULL, {$p}_detail = '' WHERE id = ?", [$job, (int) $b['id']]);
+        $this->audit->record($remoteOnly ? 'backup.drill_remote' : 'backup.drill', 'website', (string) ($b['website_id'] ?? ''), AuditLogger::SUCCESS, ['domain' => $b['domain'], 'backup' => $b['backup_id']]);
         return $job;
     }
 
-    /** Records the outcome of finished restore drills. */
+    /**
+     * Starts the check of the off-server copy for the websites whose newest remote backup has not been checked for a while (a copy that was
+     * never downloaded again may be missing or damaged without anyone knowing). At most $max per pass, so a large server is not hit at once.
+     *
+     * @return list<string> lines for the log
+     */
+    public function startDueRemoteChecks(int $max = 3, int $everyDays = 7): array
+    {
+        $log = [];
+        $limit = gmdate('c', time() - $everyDays * 86400);
+        $rows = $this->db->fetchAll(
+            "SELECT b.* FROM backups b
+              WHERE b.server_id = ? AND b.kind = 'site' AND b.status = 'completed' AND b.storage_id IS NOT NULL AND b.backup_id <> ''
+                AND b.id = (SELECT MAX(x.id) FROM backups x WHERE x.server_id = b.server_id AND x.website_id = b.website_id AND x.kind = 'site' AND x.status = 'completed' AND x.storage_id IS NOT NULL)
+                AND (b.remote_verify_job = '' OR (b.remote_verify_ok IS NOT NULL AND b.remote_verified_at < ?))
+              ORDER BY b.id DESC LIMIT ?",
+            [$this->server->id(), $limit, $max]
+        );
+        foreach ($rows as $b) {
+            try {
+                if ($this->storageActive((int) $b['storage_id'])) {
+                    $this->startDrill($b, null, true);
+                    $log[] = 'Started the check of the off-server copy of the backup of ' . $b['domain'] . '.';
+                }
+            } catch (\Throwable $e) {
+                $log[] = 'Check of the off-server copy of ' . $b['domain'] . ' did not start: ' . $e->getMessage();
+            }
+        }
+        return $log;
+    }
+
+    /**
+     * Off-server copies found damaged or missing lately (for a notification).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function failedRemoteChecks(int $days = 8): array
+    {
+        return $this->db->fetchAll("SELECT * FROM backups WHERE server_id = ? AND remote_verify_ok = 0 AND remote_verified_at >= ?", [$this->server->id(), gmdate('c', time() - $days * 86400)]);
+    }
+
+    /** Records the outcome of finished restore drills (of the local copy and of the off-server copy). */
     private function refreshDrills(): void
     {
-        foreach ($this->db->fetchAll("SELECT * FROM backups WHERE server_id = ? AND verify_job <> '' AND verify_ok IS NULL", [$this->server->id()]) as $b) {
+        foreach (['verify' => false, 'remote_verify' => true] as $p => $remote) {
+            $this->refreshDrillSet($p, $remote);
+        }
+    }
+
+    private function refreshDrillSet(string $p, bool $remote): void
+    {
+        $at = $remote ? 'remote_verified_at' : 'verified_at';
+        foreach ($this->db->fetchAll("SELECT * FROM backups WHERE server_id = ? AND {$p}_job <> '' AND {$p}_ok IS NULL", [$this->server->id()]) as $b) {
             try {
-                $job = (array) $this->agent->call('jobs.get', ['id' => $b['verify_job']]);
+                $job = (array) $this->agent->call('jobs.get', ['id' => $b[$p . '_job']]);
             } catch (AgentException $e) {
                 if ($e->errorCode() === 'not_found') {
-                    $this->db->run("UPDATE backups SET verify_ok = 0, verified_at = ?, verify_detail = ? WHERE id = ?", [gmdate('c'), 'The check was lost (the agent restarted). Run it again.', (int) $b['id']]);
+                    $this->db->run("UPDATE backups SET {$p}_ok = 0, {$at} = ?, {$p}_detail = ? WHERE id = ?", [gmdate('c'), 'The check was lost (the agent restarted). Run it again.', (int) $b['id']]);
                 }
                 continue;
             }
             $status = (string) ($job['status'] ?? '');
             if ($status === 'failed') {
-                $this->db->run('UPDATE backups SET verify_ok = 0, verified_at = ?, verify_detail = ? WHERE id = ?', [gmdate('c'), mb_substr((string) ($job['error'] ?? 'The check failed.'), 0, 400), (int) $b['id']]);
+                $this->db->run("UPDATE backups SET {$p}_ok = 0, {$at} = ?, {$p}_detail = ? WHERE id = ?", [gmdate('c'), mb_substr((string) ($job['error'] ?? 'The check failed.'), 0, 400), (int) $b['id']]);
             } elseif ($status === 'succeeded') {
                 $r = (array) ($job['result'] ?? []);
                 $bad = [];
-                foreach ((array) ($r['parts'] ?? []) as $p) {
-                    $p = (array) $p;
-                    if (empty($p['ok'])) {
-                        $bad[] = (string) ($p['name'] ?? '?') . ': ' . (string) ($p['detail'] ?? '');
+                foreach ((array) ($r['parts'] ?? []) as $part) {
+                    $part = (array) $part;
+                    if (empty($part['ok'])) {
+                        $bad[] = (string) ($part['name'] ?? '?') . ': ' . (string) ($part['detail'] ?? '');
                     }
                 }
                 $ok = !empty($r['ok']) && $bad === [];
                 $detail = $ok ? count((array) ($r['parts'] ?? [])) . ' part(s) read end to end.' : mb_substr(implode(' · ', $bad), 0, 400);
-                $this->db->run('UPDATE backups SET verify_ok = ?, verified_at = ?, verify_detail = ? WHERE id = ?', [$ok ? 1 : 0, gmdate('c'), $detail, (int) $b['id']]);
-                $this->audit->record('backup.drill_result', 'website', (string) ($b['website_id'] ?? ''), $ok ? AuditLogger::SUCCESS : AuditLogger::FAILURE, ['domain' => $b['domain'], 'backup' => $b['backup_id'], 'detail' => $detail]);
+                $this->db->run("UPDATE backups SET {$p}_ok = ?, {$at} = ?, {$p}_detail = ? WHERE id = ?", [$ok ? 1 : 0, gmdate('c'), $detail, (int) $b['id']]);
+                $this->audit->record($remote ? 'backup.drill_remote_result' : 'backup.drill_result', 'website', (string) ($b['website_id'] ?? ''), $ok ? AuditLogger::SUCCESS : AuditLogger::FAILURE, ['domain' => $b['domain'], 'backup' => $b['backup_id'], 'detail' => $detail]);
             }
         }
     }

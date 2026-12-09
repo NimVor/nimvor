@@ -144,9 +144,10 @@ final class BackupsController extends SiteController
             if ($hideAuto && !empty($b['schedule_id'])) {
                 throw new UserFacingException('Backup not found.');
             }
-            $job = $this->backups->startDrill($b, $this->userId($request));
-            $this->jobs->track($job, 'Check backup of ' . $site['domain'], 'website', (string) $site['id'], $this->userId($request));
-            return ['Checking the backup: every part is read end to end. Nothing on the website is changed.', $job];
+            $remote = $request->input('remote') === '1';
+            $job = $this->backups->startDrill($b, $this->userId($request), $remote);
+            $this->jobs->track($job, ($remote ? 'Check off-server copy of backup of ' : 'Check backup of ') . $site['domain'], 'website', (string) $site['id'], $this->userId($request));
+            return [$remote ? 'Checking the copy in remote storage: every part is downloaded and read end to end. Nothing on the website is changed.' : 'Checking the backup: every part is read end to end. Nothing on the website is changed.', $job];
         });
     }
 
