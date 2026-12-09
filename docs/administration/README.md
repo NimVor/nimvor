@@ -3375,3 +3375,9 @@ after 80 seconds. If a picture cannot be taken, the refresh icon says why and th
 letter stays.
 
 See also: [Changing the SSH port](ssh-port.md) and [PHP configuration files](php-config.md).
+
+**Removing an installed application** (website → *Applications* → *Installations*, from 2.31.0). The trash button asks for the
+website's name, takes a backup of the website's files and databases first (a failed backup cancels the removal and nothing is
+changed), then moves the application's files to the website's trash, drops its database and database user (unless another
+installation uses them), and removes a service the installer created for it. The folder itself stays. To undo it, restore the
+files from the file manager's trash or the whole website from the backup shown in *Backups*.

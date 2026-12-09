@@ -273,6 +273,7 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/apps/{app}/plan', [AppsController::class, 'plan'], ['name' => 'sites.apps.plan', 'permission' => P::APPS_INSTALL]);
     $r->get('/sites/{id}/apps/{app}/plan-window', [AppsController::class, 'planModal'], ['name' => 'sites.apps.plan_modal', 'permission' => P::APPS_INSTALL]);
     $r->get('/sites/{id}/apps/{app}/details', [AppsController::class, 'details'], ['name' => 'sites.apps.details', 'permission' => P::APPS_INSTALL]);
+    $r->post('/sites/{id}/apps/installs/{install}/remove', [AppsController::class, 'remove'], ['name' => 'sites.apps.remove', 'permission' => P::APPS_INSTALL]);
     $r->post('/sites/{id}/apps/{app}', [AppsController::class, 'install'], ['name' => 'sites.apps.install', 'permission' => P::APPS_INSTALL]);
     $r->get('/logs', [LogsController::class, 'index'], ['name' => 'logs', 'permission' => P::LOGS_VIEW]);
     $r->get('/logs/tail', [LogsController::class, 'tail'], ['name' => 'logs.tail', 'permission' => P::LOGS_VIEW]);

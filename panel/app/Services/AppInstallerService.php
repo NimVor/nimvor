@@ -195,6 +195,7 @@ final class AppInstallerService
         private readonly ServerContext $server,
         private readonly AppCatalogService $catalog,
         private readonly WorkerService $workers,
+        private readonly BackupService $backups,
     ) {
     }
 
@@ -427,6 +428,9 @@ final class AppInstallerService
      */
     public function refresh(array $site): void
     {
+        foreach ($this->db->fetchAll("SELECT * FROM app_installs WHERE website_id = ? AND status = 'removing'", [(int) $site['id']]) as $i) {
+            $this->continueRemoval($site, $i);
+        }
         foreach ($this->db->fetchAll("SELECT * FROM app_installs WHERE website_id = ? AND status = 'running'", [(int) $site['id']]) as $i) {
             try {
                 $job = (array) $this->agent->call('jobs.get', ['id' => $i['job_id']]);
@@ -467,5 +471,102 @@ final class AppInstallerService
     public function history(array $site): array
     {
         return $this->db->fetchAll('SELECT a.*, d.name AS database_name FROM app_installs a LEFT JOIN databases d ON d.id = a.database_id WHERE a.website_id = ? ORDER BY a.id DESC', [(int) $site['id']]);
+    }
+
+    /**
+     * Start removing an installed application: a backup of the website's files and databases is taken first, and the removal itself
+     * follows when that backup has succeeded (see continueRemoval). The visitor must type the website's name.
+     *
+     * @param array<string, mixed> $site
+     * @param array<string, mixed> $actor
+     * @return string the backup's job id
+     */
+    public function beginRemoval(array $site, int $installId, string $confirm, array $actor): string
+    {
+        $i = $this->db->fetch('SELECT * FROM app_installs WHERE id = ? AND website_id = ?', [$installId, (int) $site['id']]);
+        if ($i === null || $i['status'] !== 'succeeded') {
+            throw new UserFacingException('This installation cannot be removed.', 'Only an installation that finished successfully can be removed.');
+        }
+        if (trim($confirm) !== (string) $site['domain']) {
+            throw new UserFacingException('Type the website name to confirm.', 'Type ' . $site['domain'] . ' exactly as shown.');
+        }
+        if ($this->db->scalar("SELECT COUNT(*) FROM app_installs WHERE website_id = ? AND status IN ('running', 'removing')", [(int) $site['id']]) > 0) {
+            throw new UserFacingException('Another installation or removal is still in progress on this website.', 'Wait for it to finish.');
+        }
+        $job = $this->backups->createSite($site, ['files' => true, 'databases' => true, 'label' => mb_substr('Before removing ' . (self::APPS[$i['app']]['title'] ?? $i['app']), 0, 100)], (int) ($actor['id'] ?? 0) ?: null);
+        $this->db->run("UPDATE app_installs SET status = 'removing', remove_job = ?, error = '' WHERE id = ?", [$job, (int) $i['id']]);
+        $this->audit->record('app.remove_start', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['domain' => $site['domain'], 'app' => $i['app'], 'path' => $i['path'], 'backup_job' => $job]);
+        return $job;
+    }
+
+    /**
+     * Carries a removal on once its backup is done. A failed backup cancels it and nothing is removed. Files go to the website's
+     * trash (restorable), and the folder itself is kept; the database and its user are dropped only when no other installation uses them.
+     *
+     * @param array<string, mixed> $site
+     * @param array<string, mixed> $i the app_installs row
+     */
+    private function continueRemoval(array $site, array $i): void
+    {
+        try {
+            $job = (array) $this->agent->call('jobs.get', ['id' => $i['remove_job']]);
+        } catch (AgentException $e) {
+            if ($e->errorCode() === 'not_found') {
+                $this->db->run("UPDATE app_installs SET status = 'succeeded', error = ? WHERE id = ?", ['The backup was lost (the agent restarted), so nothing was removed. Try again.', (int) $i['id']]);
+            }
+            return;
+        }
+        $status = (string) ($job['status'] ?? '');
+        if ($status === 'failed') {
+            $this->db->run("UPDATE app_installs SET status = 'succeeded', error = ? WHERE id = ?", ['Nothing was removed: the backup taken first failed. ' . mb_substr((string) ($job['error'] ?? ''), 0, 300), (int) $i['id']]);
+            $this->audit->record('app.remove_result', 'website', (string) $site['id'], AuditLogger::FAILURE, ['domain' => $site['domain'], 'app' => $i['app'], 'reason' => 'backup failed']);
+            return;
+        }
+        if ($status !== 'succeeded') {
+            return;
+        }
+        try {
+            $path = trim((string) $i['path'], '/');
+            $names = [];
+            foreach ((array) $this->agent->call('files.list', ['domain' => $site['domain'], 'path' => $path]) as $e) {
+                $name = (string) (((array) $e)['name'] ?? '');
+                if ($name !== '' && $name !== '.' && $name !== '..') {
+                    $names[] = $path . '/' . $name;
+                }
+            }
+            for ($n = 0; $n < count($names); $n += 400) {
+                $this->agent->call('files.delete', ['domain' => $site['domain'], 'paths' => array_slice($names, $n, 400)]);
+            }
+            foreach ($this->workers->forSite($site) as $w) {
+                $dir = trim((string) $w['directory'], '/');
+                if ($dir === $path || str_starts_with($dir, $path . '/')) {
+                    $this->workers->delete($site, $w);
+                }
+            }
+            $dbId = (int) ($i['database_id'] ?? 0);
+            if ($dbId > 0 && (int) $this->db->scalar("SELECT COUNT(*) FROM app_installs WHERE database_id = ? AND id <> ? AND status <> 'removed'", [$dbId, (int) $i['id']]) === 0) {
+                $database = $this->dbRepo->database($this->server->id(), $dbId, null);
+                if ($database !== null) {
+                    $userIds = $this->dbRepo->userIdsOf($dbId);
+                    $this->databases->drop($database, (string) $database['name']);
+                    foreach ($userIds as $uid) {
+                        if ($this->dbRepo->grantsOf($uid) === [] && ($u = $this->dbRepo->user($this->server->id(), $uid, null)) !== null) {
+                            $this->databases->dropUser($u);
+                        }
+                    }
+                }
+            }
+            // A website pointed at the app's own web folder goes back to its standard one.
+            $fresh = $this->sites->find((int) $site['server_id'], (int) $site['id'], null);
+            if ($fresh !== null && str_starts_with((string) $fresh['document_root'], rtrim((string) $fresh['root'], '/') . '/' . $path . '/')) {
+                $this->websites->patch($fresh, ['document_root' => rtrim((string) $fresh['root'], '/') . '/public_html'], 'app.document_root');
+            }
+        } catch (\Throwable $e) {
+            $this->db->run("UPDATE app_installs SET status = 'succeeded', error = ? WHERE id = ?", ['The removal stopped part-way (' . mb_substr($e->getMessage(), 0, 200) . '). The backup taken first is in Backups; nothing else was changed after this point.', (int) $i['id']]);
+            $this->audit->record('app.remove_result', 'website', (string) $site['id'], AuditLogger::FAILURE, ['domain' => $site['domain'], 'app' => $i['app'], 'error' => mb_substr($e->getMessage(), 0, 300)]);
+            return;
+        }
+        $this->db->run("UPDATE app_installs SET status = 'removed', removed_at = ?, error = '' WHERE id = ?", [gmdate('c'), (int) $i['id']]);
+        $this->audit->record('app.remove_result', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['domain' => $site['domain'], 'app' => $i['app'], 'path' => $i['path']]);
     }
 }
