@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.29.4] — 2026-12-09
+
+### Fixed
+- **Backend pools did not reuse their connections.** A pooled website asked for `keepalive`, but the shared Connection header map sent `Connection: close` with every request, so Nginx opened a new connection to a backend for each request (40 requests opened 40 connections). A pooled website now has its own map that sends no `Connection: close` (and still passes `upgrade` for WebSockets); 40 requests now open a handful.
+
+### Tested
+- Backend pools and Java websites are now tested for real. `internal/sites/upstream_traffic_test.go` runs a real Nginx with the generated configuration in front of local backends: requests are shared, a stopped backend causes no failed request, the backup answers only when the others are down, a recovered backend takes requests again, weights split 3:1, a visitor stays on one backend, and connections are reused. `internal/javae2e` runs a real Tomcat 10, deploys a `.war` with `tomcat.deploy`, checks the website through a real Nginx (served at the root, session cookie scoped to `/`, 404 for unknown paths), redeploys a new version, refuses another website's archive and a context outside the applications folder, and removes the application. Both are skipped where Nginx, Java or Tomcat is not installed.
+
 ## [2.29.3] — 2026-12-08
 
 ### Fixed
