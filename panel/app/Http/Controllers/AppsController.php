@@ -25,6 +25,7 @@ final class AppsController extends SiteController
         private readonly JobTracker $jobs,
         private readonly \NimVor\Services\AppCatalogService $catalog,
         private readonly \NimVor\Services\AppInfoService $info,
+        private readonly \NimVor\Services\AppUpdateService $appUpdates,
     ) {
         parent::__construct($view, $session, $sites, $server);
     }
@@ -41,7 +42,8 @@ final class AppsController extends SiteController
         }
         return $this->render('sites/apps', [
             'site' => $this->site($request, $id),
-            'installs' => $this->apps->history($site),
+            'installs' => $installs = $this->apps->history($site),
+            'updates' => $this->updateNotices($installs),
             'secret' => $this->session->pullFlash('secret'),
             'docroot' => AppInstallerService::relativeDocroot($site),
             'email' => (string) ($this->user($request)['email'] ?? ''),
@@ -133,6 +135,21 @@ final class AppsController extends SiteController
             }
             return [(AppInstallerService::APPS[$app]['title'] ?? $app) . ' is being installed.', $res['job']];
         });
+    }
+
+    /**
+     * @param list<array<string, mixed>> $installs
+     * @return array<int, string> install id => the newer version, for finished installations that have one
+     */
+    private function updateNotices(array $installs): array
+    {
+        $out = [];
+        foreach ($installs as $i) {
+            if ($i['status'] === 'succeeded' && ($v = $this->appUpdates->newer((string) $i['app'], (string) ($i['version'] ?? ''))) !== null) {
+                $out[(int) $i['id']] = $v;
+            }
+        }
+        return $out;
     }
 
     /**

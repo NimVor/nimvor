@@ -17,6 +17,7 @@ $isPhp = $site['kind'] === 'php';
 $can = static fn (array $s, string $slug): bool => A::compatible($s, $slug);
 $catalog ??= [];
 $logos ??= [];
+$updates ??= [];
 $installerEnabled ??= true;
 $targets ??= [['id' => $id, 'domain' => (string) $site['domain'], 'docroot' => $docroot ?? 'public_html', 'is_php' => $isPhp]];
 ?>
@@ -162,7 +163,7 @@ foreach ($catalog as $cat):
             <?php foreach ($installs as $i): ?>
                 <tr>
                     <td><?= e(A::APPS[$i['app']]['title'] ?? $i['app']) ?><?= $i['admin_user'] !== '' ? ' <span class="small text-body-secondary">admin: ' . e($i['admin_user']) . '</span>' : '' ?></td>
-                    <td class="small"><?= e((string) ($i['version'] ?? '') !== '' ? (string) $i['version'] : '—') ?></td>
+                    <td class="small"><?= e((string) ($i['version'] ?? '') !== '' ? (string) $i['version'] : '—') ?><?php if ($i['status'] === 'succeeded' && !empty($updates[(int) $i['id']])): ?> <span class="badge text-bg-info" title="A newer release is out. Update it with the application's own updater; NimVor does not change its files.">Update available: <?= e($updates[(int) $i['id']]) ?></span><?php endif; ?></td>
                     <td><code><?= e($i['path']) ?></code></td>
                     <td class="small"><?= e((string) ($i['database_name'] ?? '—')) ?></td>
                     <td><?= $this->statusBadge(in_array($i['status'], ['running', 'removing'], true) ? 'activating' : (string) $i['status'], $i['status'] === 'removing' ? 'removing (backup first)' : (string) $i['status']) ?><?php if ($i['error'] !== ''): ?><div class="small text-danger"><?= e($i['error']) ?></div><?php endif; ?></td>

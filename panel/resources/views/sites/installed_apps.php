@@ -7,6 +7,7 @@
  * @var string $q
  */
 use NimVor\Services\AppInstallerService as A;
+$updates ??= [];
 ?>
 <?php $this->start(); ?>Installed applications<?php $this->end('title'); ?>
 <?php $this->start(); ?>What the application installer put on your websites<?php $this->end('subtitle'); ?>
@@ -30,7 +31,7 @@ use NimVor\Services\AppInstallerService as A;
                 <td class="fw-medium"><?= e(A::APPS[$r['app']]['title'] ?? $r['app']) ?></td>
                 <td><a href="<?= e($this->url('sites.apps', ['id' => (int) $r['website_id']])) ?>"><?= e($r['domain']) ?></a><?php if ($r['owner_name'] !== null): ?><div class="small text-body-secondary"><?= e((string) $r['owner_name']) ?></div><?php endif; ?></td>
                 <td><code><?= e($r['path']) ?></code></td>
-                <td class="small"><?= e((string) $r['version'] !== '' ? (string) $r['version'] : '—') ?></td>
+                <td class="small"><?= e((string) $r['version'] !== '' ? (string) $r['version'] : '—') ?><?php if (!empty($updates[(int) $r['id']])): ?> <span class="badge text-bg-info" title="A newer release is out. Update it with the application's own updater; NimVor does not change its files.">Update available: <?= e($updates[(int) $r['id']]) ?></span><?php endif; ?></td>
                 <td class="small"><?= e((string) ($r['database_name'] ?? '—')) ?></td>
                 <td class="small"><?= e(substr((string) $r['created_at'], 0, 10)) ?></td>
                 <td><?= $this->statusBadge($r['status'] === 'succeeded' ? 'active' : 'activating', $r['status'] === 'succeeded' ? 'installed' : ($r['status'] === 'removing' ? 'removing' : 'installing')) ?></td>

@@ -627,6 +627,14 @@ switch ($command) {
                     }
                 }
             }
+            // Newer releases of installed applications (a notice only; nothing is changed).
+            if ((int) $srv['id'] === 1) {
+                $appUpdates = $c->get(\NimVor\Services\AppUpdateService::class);
+                if ($appUpdates->due()) {
+                    $n = count($appUpdates->refresh());
+                    out('[' . $srv['name'] . '] application update feeds checked (' . $n . ' known)');
+                }
+            }
             // Greylisting: trusted providers' address ranges. Asked in the
             // first ten minutes of every sixth hour; the agent reads them at
             // most once a day and only while greylisting is on.

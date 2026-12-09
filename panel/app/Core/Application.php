@@ -218,6 +218,7 @@ final class Application
         ));
         // Vulnerability answers are cached next to the panel's database.
         $c->set(\NimVor\Services\WordPressVulnerabilities::class, static fn () => new \NimVor\Services\WordPressVulnerabilities(dirname($cfg->string('database.path')) . '/cache/wpvulnerability'));
+        $c->set(\NimVor\Services\AppUpdateService::class, static fn (Container $c) => new \NimVor\Services\AppUpdateService(dirname($cfg->string('database.path')) . '/cache/app-updates.json'));
         $c->set(\NimVor\Services\UpdateCheckService::class, static fn (Container $c) => new \NimVor\Services\UpdateCheckService($c->get(\NimVor\Agent\AgentClient::class), dirname($cfg->string('database.path')) . '/cache/update-check.json'));
         $c->set(\NimVor\Services\TelemetryService::class, static fn (Container $c) => new \NimVor\Services\TelemetryService(
             $c->get(\NimVor\Database\Connection::class),
