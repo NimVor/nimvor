@@ -62,7 +62,7 @@ final class OpenApi
                 'title' => 'NimVor panel API',
                 'version' => self::VERSION,
                 'description' => self::intro(),
-                'license' => ['name' => 'MIT', 'url' => 'https://opensource.org/licenses/MIT'],
+                'license' => ['name' => 'Apache-2.0', 'url' => 'https://www.apache.org/licenses/LICENSE-2.0'],
             ],
             'servers' => [['url' => '/api/v1', 'description' => 'Your panel, for example https://panel.example.com/api/v1']],
             'security' => [['bearer' => []]],

@@ -1,0 +1,31 @@
+NimVor
+Copyright 2026 NimVor
+
+This product includes software developed by the NimVor project
+(https://github.com/NimVor/nimvor).
+
+The NimVor name, logos and official branding are not licensed under the
+Apache License; see TRADEMARKS.md.
+
+Third-party software distributed with NimVor stays under its own licence:
+
+  Go modules (agent/vendor, licence text beside each module)
+    github.com/jackc/pgx, pgpassfile, pgservicefile  MIT
+    golang.org/x/crypto, golang.org/x/text           BSD-3-Clause
+
+  Browser assets (panel/public/assets/vendor)
+    Bootstrap                      MIT (bootstrap/LICENSE)
+    Bootstrap Icons                MIT (bootstrap-icons/LICENSE)
+    xterm.js                       MIT (xterm/LICENSE)
+    CodeMirror 6 and its packages  MIT, bundled in code-editor/ and codemirror/
+    sql-formatter                  MIT, bundled in codemirror/sql-editor.min.js
+
+  Images
+    Application and service logos: Simple Icons (CC0) and devicon (MIT);
+    other marks belong to their owners and identify the software only.
+    See panel/public/assets/img/apps/README.md and
+    panel/public/assets/img/services/README.md.
+
+Each of these licences is permissive and compatible with the Apache
+License 2.0. The full texts are in the files named above and in the
+upstream projects.

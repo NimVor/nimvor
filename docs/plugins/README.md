@@ -36,7 +36,7 @@ whose code you have reviewed.
   "version": "1.0.0",
   "description": "What it does.",
   "author": "You",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "permissions": {
     "plugin.my-plugin.view": "View my plugin"
   }

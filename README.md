@@ -1,8 +1,10 @@
 # NimVor
 
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
 **NimVor — A free, open-source server control panel**
 
-NimVor is a free, MIT-licensed control panel for VPS and dedicated servers. It is
+NimVor is a free, Apache-2.0-licensed control panel for VPS and dedicated servers. It is
 built around one rule: **a control panel has root-level consequences, so every
 privileged operation must be explicit, validated, audited and reversible.**
 
@@ -157,4 +159,24 @@ terminology taken from other control panels.
 
 ## License
 
-NimVor is free and open source, released under the [MIT license](LICENSE). Copyright (c) 2026 NimVor.
+NimVor is free and open source, released under the [Apache License 2.0](LICENSE).
+Copyright 2026 NimVor. See [NOTICE](NOTICE) for attributions and third-party
+software. Versions released up to 2.34.x were published under the MIT licence;
+you keep the right to use those copies under it.
+
+The NimVor name and logos are **not** covered by the code licence; see the
+[Trademark and Branding Policy](TRADEMARKS.md).
+
+### Free forever
+
+- **No mandatory licence fees** and **no server limits**: install NimVor on as many servers as you like, for personal or commercial use.
+- **No paid feature tiers**: every feature is in the open-source code.
+- **Optional donations and sponsorships only.** They never unlock anything.
+- You can read, modify, fork and redistribute the source under the Apache License.
+
+This is the project's commitment and the licence guarantees you the code you
+have already received. Anyone may fork the source, and the licence cannot stop
+others from selling their own versions. If the project's licence or terms ever
+change, it will be announced in the changelog and a release before it takes
+effect, copies already released keep their licence, and the change is made in
+the open, in this repository.

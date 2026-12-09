@@ -36,6 +36,30 @@ conventions.
 10. **Original work only.** Do not copy code, UI, assets or wording from other
     control panels.
 
+## Licence and your contributions
+
+NimVor is licensed under the [Apache License 2.0](LICENSE). There is no
+Contributor License Agreement to sign. Instead the licence itself applies, as
+its section 5 says: unless you state otherwise, any contribution you
+deliberately submit for inclusion is licensed under the Apache License 2.0,
+without additional terms.
+
+- **Patents (section 3).** By contributing you grant everyone who uses NimVor a
+  perpetual, royalty-free licence to any of your patents that your contribution
+  necessarily infringes. If you sue someone claiming that NimVor infringes a
+  patent, the patent licence you were given ends.
+- **Only submit what you may.** The code must be your own work, or come from a
+  project whose licence is compatible with Apache 2.0 (MIT, BSD, ISC, Apache 2.0,
+  CC0). **Do not copy code, assets, wording or UI from GPL, AGPL, LGPL or
+  proprietary software**, including other control panels. If you add a
+  third-party file or dependency, keep its licence text and add it to `NOTICE`.
+- **Sign off (optional but welcome).** Add `Signed-off-by: Your Name <you@example.org>`
+  (`git commit -s`) to say you wrote the change or have the right to submit it.
+- **Your copyright stays yours.** Keep the notices in files you change; do not
+  remove other people's.
+- The NimVor name and logo are not covered by the code licence; see
+  [TRADEMARKS.md](TRADEMARKS.md).
+
 ## Pull requests
 
 - One logical change per PR, with tests. Parsers need fixture-based tests;
@@ -44,6 +68,10 @@ conventions.
 - Describe any operation that touches the host in the PR, including how it
   is validated and how it rolls back.
 - `make lint test smoke` must pass.
+- Keep the change focused and readable: no unrelated reformatting, no dead code,
+  no secrets, and friendly error messages for people (technical detail goes to logs).
+- A maintainer reviews every PR. Be ready to change it; small, well-tested PRs
+  are merged fastest.
 
 ## Style
 

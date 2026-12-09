@@ -22,7 +22,8 @@ info:
     All responses use the same envelope. Error messages are safe to show to
     users; internal details are written to the agent log only.
   license:
-    name: MIT
+    name: Apache-2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0
 servers:
   - url: http://agent
     description: Unix socket (use curl --unix-socket /run/nimvor/agent.sock)

@@ -14,7 +14,7 @@ Authoritative sources, in order of precedence when they disagree:
 
 ## 1. What NimVor is
 
-NimVor is a free, MIT-licensed Linux server & hosting
+NimVor is a free, Apache-2.0-licensed Linux server & hosting
 control panel for VPS/dedicated servers (a cPanel/Plesk-class product). Core
 rule: **a control panel has root-level consequences, so every privileged
 operation must be explicit, validated, audited and reversible.**
@@ -36,7 +36,7 @@ VM/real-host), `dist/` (built agent).
 
 ## 2. Repository / branch facts
 
-- Remote: `https://github.com/NimVor/nimvor` (public, MIT). The default branch is `main`;
+- Remote: `https://github.com/NimVor/nimvor` (public, Apache-2.0). The default branch is `main`;
   work happens on the designated feature branch (e.g. `claude/sleepy-ptolemy-bdv6ib`) and is merged
   to `main` only when the user asks.
 - Current version: see `VERSION` (at time of writing `2.16.1`).
