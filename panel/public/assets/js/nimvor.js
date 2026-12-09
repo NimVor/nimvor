@@ -1122,257 +1122,202 @@
         document.addEventListener('visibilitychange', refresh);
     });
 
-    // Packages page: "Install" adds a component to a queue without leaving
-    // the page. The agent installs queued components one after another. The
-    // queue window has two panes: the queue (each component's state) with a
-    // list to add more components at once, and the output of the component
-    // selected (by default the one installing). Each row on the page turns
-    // into "Installed" when its component is done.
+    // The installation queue (server administrators). Installing a component, an update or a PHP extension adds a task to a queue on
+    // the server; the tasks run one after another. The count beside the logo is the tasks waiting or running; clicking it (or the
+    // Installation queue button on the Packages page) opens the window with the queue on the left and the output of the selected
+    // task on the right. The count is read from the server every few seconds, so it follows tasks started from any page.
     document.addEventListener('DOMContentLoaded', function () {
-        var list = document.querySelector('[data-nim-pkg-list]');
-        var modalEl = document.getElementById('nim-pkg-queue');
-        if (!list || !modalEl) { return; }
-        var itemsEl = modalEl.querySelector('[data-nim-pkg-items]');
-        var emptyEl = modalEl.querySelector('[data-nim-pkg-empty]');
-        var logEl = modalEl.querySelector('[data-nim-pkg-log]');
-        var logNameEl = modalEl.querySelector('[data-nim-pkg-logname]');
-        var addEl = modalEl.querySelector('[data-nim-pkg-add]');
-        var addNone = modalEl.querySelector('[data-nim-pkg-add-none]');
-        var addBtn = modalEl.querySelector('[data-nim-pkg-add-btn]');
-        var showBtns = document.querySelectorAll('[data-nim-pkg-show]');
-        var countEl = document.querySelector('[data-nim-pkg-count]');
-        var queue = [];
-        var selected = null;
-        var lastDone = null; // its output stays shown after it left the list
-        var timer = null;
-        var badges = { queued: 'text-bg-secondary', running: 'text-bg-info', succeeded: 'text-bg-success', failed: 'text-bg-danger' };
-        var labels = { queued: 'Queued', running: 'In process…', succeeded: 'Installed', failed: 'Failed' };
-
-        function el(tag, cls, text) {
-            var e = document.createElement(tag);
-            if (cls) { e.className = cls; }
-            if (text !== undefined) { e.textContent = text; }
-            return e;
+        var modalEl = document.getElementById('nim-queue');
+        if (!modalEl) { return; }
+        var url = modalEl.getAttribute('data-nim-queue-url');
+        var itemsEl = modalEl.querySelector('[data-nim-queue-items]');
+        var emptyEl = modalEl.querySelector('[data-nim-queue-empty]');
+        var logEl = modalEl.querySelector('[data-nim-queue-log]');
+        var logNameEl = modalEl.querySelector('[data-nim-queue-logname]');
+        var clearBtn = modalEl.querySelector('[data-nim-queue-clearbtn]');
+        var badges = document.querySelectorAll('.nim-queue-badge');
+        var tasks = [], seen = null, selected = 0, logJob = '', logOffset = 0, logBusy = false, timer = null, busy = false;
+        var LABELS = { queued: 'Queued', running: 'In process…', succeeded: 'Installed', failed: 'Failed' };
+        var CLASSES = { queued: 'text-bg-secondary', running: 'text-bg-warning', succeeded: 'text-bg-success', failed: 'text-bg-danger' };
+        function isOpen() { return modalEl.classList.contains('show'); }
+        function pending(t) { return t.status === 'queued' || t.status === 'running'; }
+        function api(path, method) {
+            return NimVor.fetchJson(path, method ? { method: method, body: JSON.stringify({}) } : undefined);
         }
-        function row(name) {
-            var found = null;
-            list.querySelectorAll('[data-nim-pkg]').forEach(function (r) { if (r.getAttribute('data-nim-pkg') === name) { found = r; } });
-            return found;
-        }
-        function stat(key, delta) {
-            var e = document.querySelector('[data-nim-pkg-stat="' + key + '"]');
-            if (e) { e.textContent = String(Math.max(0, parseInt(e.textContent, 10) + delta)); }
-        }
-        function pending(it) { return it.status === 'queued' || it.status === 'running'; }
-        function setRow(it, version) {
-            var r = row(it.name);
-            if (!r) { return; }
-            var state = r.querySelector('[data-nim-pkg-state]');
-            state.textContent = '';
-            if (it.status === 'failed') {
-                state.appendChild(el('span', 'badge text-bg-danger me-2', 'Failed'));
-                state.appendChild(it.form);
-                it.form.querySelector('button').textContent = 'Retry';
-                return;
-            }
-            var b = el('span', 'badge ' + badges[it.status]);
-            if (it.status === 'succeeded') { b.appendChild(el('i', 'bi bi-check-circle')); b.appendChild(document.createTextNode(' ')); }
-            if (it.status === 'running') { b.appendChild(el('span', 'spinner-border spinner-border-sm me-1')); }
-            b.appendChild(document.createTextNode(labels[it.status]));
-            state.appendChild(b);
-            if (version) { state.appendChild(el('div', 'small text-body-secondary', version)); }
-        }
-        // The step a component is at, from its job log (the agent writes
-        // these lines); on failure, the agent's diagnosis.
-        function phase(it) {
-            var log = it.log || '';
-            if (it.status === 'failed') {
-                var d = log.match(/Diagnosis: ([^\n]+)/);
-                return d ? d[1] : '';
-            }
-            if (it.status !== 'running') { return ''; }
-            var steps = [
-                [/Checking [^\n]*…\n(?![\s\S]*Attempt \d)/, 'Running health check…'],
-                [/Automatic recovery: [^\n]*\n(?![\s\S]*(Checking|succeeded on attempt))/, 'Recovering after a failed attempt…'],
-                [/Preparing repositories[^\n]*\n(?![\s\S]*(Checking|Attempt \d))/, 'Preparing repositories…'],
-                [/Waiting for (another package operation|a package transaction)[^\n]*\n$/, 'Waiting for another package operation…']
-            ];
-            for (var i = 0; i < steps.length; i++) {
-                if (steps[i][0].test(log)) {
-                    var a = log.match(/Attempt (\d)\/(\d) failed[^\n]*\n(?![\s\S]*succeeded on attempt)/g);
-                    return steps[i][1] + (a && i !== 0 ? ' (attempt ' + a.length + ' of 3 failed)' : '');
-                }
-            }
-            return 'Installing package…';
-        }
-        // Components that can still be added: an Install form on the page
-        // and not already waiting in the queue.
-        function addable() {
-            var names = [];
-            list.querySelectorAll('[data-nim-pkg]').forEach(function (r) {
-                var n = r.getAttribute('data-nim-pkg');
-                if (r.querySelector('[data-nim-pkg-install]') && !queue.some(function (it) { return it.name === n && pending(it); })) { names.push(n); }
-            });
-            return names;
-        }
-        function renderAdd() {
-            var checked = {};
-            addEl.querySelectorAll('input:checked').forEach(function (c) { checked[c.value] = true; });
-            addEl.textContent = '';
-            var names = addable();
-            names.forEach(function (n) {
-                var id = 'pkg-add-' + n.replace(/[^A-Za-z0-9_-]/g, '_');
-                var d = el('div', 'form-check');
-                var c = el('input', 'form-check-input');
-                c.type = 'checkbox'; c.value = n; c.id = id; c.checked = !!checked[n];
-                var l = el('label', 'form-check-label small', n);
-                l.htmlFor = id;
-                var desc = row(n).querySelector('.text-body-secondary');
-                if (desc) { l.appendChild(el('span', 'text-body-secondary', ' — ' + desc.textContent)); }
-                d.appendChild(c); d.appendChild(l);
-                addEl.appendChild(d);
-            });
-            addNone.hidden = names.length > 0;
-            syncAddBtn();
-        }
-        function syncAddBtn() { addBtn.disabled = addEl.querySelector('input:checked') === null; }
-        function render() {
-            itemsEl.textContent = '';
-            var auto = null;
-            queue.forEach(function (it) {
-                var li = el('li', 'list-group-item d-flex align-items-center gap-2' + (it.status === 'running' ? ' is-running' : ''));
-                li.setAttribute('data-nim-pkg-item', it.name);
-                li.setAttribute('tabindex', '0');
-                li.setAttribute('role', 'button');
-                li.setAttribute('aria-label', it.name + ': ' + labels[it.status] + ' (show output)');
-                var name = el('div', 'me-auto');
-                name.appendChild(el('span', 'fw-semibold', it.name));
-                var ph = phase(it);
-                if (ph) { name.appendChild(el('div', 'small ' + (it.status === 'failed' ? 'text-danger-emphasis' : 'text-body-secondary'), ph)); }
-                li.appendChild(name);
-                var b = el('span', 'badge ' + badges[it.status]);
-                if (it.status === 'running') { b.appendChild(el('span', 'spinner-border spinner-border-sm me-1')); }
-                b.appendChild(document.createTextNode(labels[it.status]));
-                li.appendChild(b);
-                itemsEl.appendChild(li);
-                if (it.status === 'running' || (!auto && it.log)) { auto = it; }
-            });
-            var shown = queue.filter(function (it) { return it.name === selected; })[0] || auto || lastDone;
-            itemsEl.querySelectorAll('[data-nim-pkg-item]').forEach(function (li) { li.classList.toggle('is-selected', !!shown && li.getAttribute('data-nim-pkg-item') === shown.name); });
-            if (shown) {
-                logNameEl.textContent = 'Output: ' + shown.name + ' (' + labels[shown.status].replace('…', '') + ')';
-                var atEnd = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 8;
-                logEl.textContent = shown.log || (shown.status === 'queued' ? 'Waiting for its turn…' : '');
-                if (atEnd) { logEl.scrollTop = logEl.scrollHeight; }
-            }
-            // Keep the component being installed in view in a long list.
-            var running = itemsEl.querySelector('.is-running');
-            if (running) {
-                var top = running.offsetTop - itemsEl.offsetTop;
-                if (top < itemsEl.scrollTop || top + running.offsetHeight > itemsEl.scrollTop + itemsEl.clientHeight) {
-                    itemsEl.scrollTop = Math.max(0, top - itemsEl.clientHeight / 2);
-                }
-            }
-            emptyEl.hidden = queue.length > 0;
-            var waiting = queue.filter(pending).length;
-            countEl.textContent = String(waiting);
+        function paint() {
+            var count = tasks.filter(pending).length;
+            document.querySelectorAll('[data-nim-queue-count]').forEach(function (e) { e.textContent = String(count); });
+            badges.forEach(function (b) { b.classList.toggle('has-tasks', count > 0); });
             var q = document.querySelector('[data-nim-pkg-stat="queue"]');
-            if (q) { q.textContent = String(waiting); }
-            renderAdd();
+            if (q) { q.textContent = String(count); }
+            document.dispatchEvent(new CustomEvent('nim:queue', { detail: { tasks: tasks, count: count } }));
+            if (!isOpen()) { return; }
+            while (itemsEl.firstChild) { itemsEl.removeChild(itemsEl.firstChild); }
+            emptyEl.hidden = tasks.length > 0;
+            clearBtn.hidden = !tasks.some(function (t) { return !pending(t); });
+            if (!selected || !tasks.some(function (t) { return t.id === selected; })) {
+                var run = tasks.filter(function (t) { return t.status === 'running'; })[0];
+                selected = run ? run.id : (tasks[0] ? tasks[0].id : 0);
+            }
+            tasks.forEach(function (t) {
+                var li = document.createElement('li');
+                li.className = 'list-group-item d-flex align-items-center gap-2' + (t.id === selected ? ' is-selected' : '') + (t.status === 'running' ? ' is-running' : '');
+                li.setAttribute('data-nim-queue-item', String(t.id));
+                li.style.cursor = 'pointer';
+                var name = document.createElement('span');
+                name.className = 'flex-grow-1 text-truncate';
+                name.textContent = t.label;
+                var badge = document.createElement('span');
+                badge.className = 'badge ' + CLASSES[t.status];
+                badge.textContent = LABELS[t.status] || t.status;
+                li.appendChild(name);
+                li.appendChild(badge);
+                if (t.status === 'queued' || t.status === 'failed') {
+                    var b = document.createElement('button');
+                    b.type = 'button';
+                    b.className = 'btn btn-sm btn-outline-secondary py-0';
+                    b.setAttribute('data-nim-queue-act', t.status === 'queued' ? 'cancel' : 'retry');
+                    b.textContent = t.status === 'queued' ? 'Remove' : 'Retry';
+                    li.appendChild(b);
+                }
+                itemsEl.appendChild(li);
+            });
+            showLog();
         }
-        function finished(it) {
-            if (it.status !== 'succeeded') {
-                setRow(it);
-                if (it.counted === 'pending') { stat('pending', -1); stat('failed', 1); }
-                var why = phase(it);
-                NimVor.toast(it.name + ' was not installed' + (why ? ': ' + why : '') + '. The details are in the queue window.', 'danger');
+        function showLog() {
+            var t = tasks.filter(function (x) { return x.id === selected; })[0];
+            if (!t) { logNameEl.textContent = 'Output'; logEl.textContent = 'Select a task in the queue to see its output.'; logJob = ''; return; }
+            logNameEl.textContent = t.label;
+            if (!t.job_id) {
+                logJob = '';
+                logEl.textContent = t.status === 'failed' ? (t.error || 'It failed.') : 'Waiting for the tasks ahead of it to finish…';
                 return;
             }
-            stat('installed', 1);
-            stat(it.counted, -1);
-            NimVor.fetchJson(list.getAttribute('data-url')).then(function (res) {
-                var p = (res.packages || []).filter(function (x) { return x.name === it.name; })[0];
-                setRow(it, p && p.installed ? p.version : '');
-                render();
-            }).catch(function () { setRow(it); render(); });
-            NimVor.toast(it.name + ' installed.', 'success');
-            // Installed components leave the queue (failed ones stay, with
-            // Retry); the output pane keeps showing the last one.
-            setTimeout(function () {
-                if (queue.indexOf(it) < 0 || it.status !== 'succeeded') { return; }
-                queue.splice(queue.indexOf(it), 1);
-                lastDone = it;
-                if (selected === it.name) { selected = null; }
-                render();
-            }, 2500);
+            if (logJob !== t.job_id) { logJob = t.job_id; logOffset = 0; logEl.textContent = ''; }
+            if (logBusy) { return; }
+            logBusy = true;
+            NimVor.fetchJson('/jobs/' + t.job_id + '?offset=' + logOffset).then(function (res) {
+                logBusy = false;
+                if (logJob !== t.job_id) { return; }
+                if (res.log) { logEl.textContent += res.log; logEl.scrollTop = logEl.scrollHeight; }
+                logOffset = res.offset || logOffset;
+            }).catch(function () { logBusy = false; });
         }
-        function poll() {
-            var open = queue.filter(pending);
-            if (open.length === 0) { clearInterval(timer); timer = null; return; }
-            open.forEach(function (it) {
-                if (it.busy) { return; }
-                it.busy = true;
-                NimVor.fetchJson('/jobs/' + it.job + '?offset=' + it.offset).then(function (res) {
-                    it.busy = false;
-                    if (res.log) { it.log += res.log; }
-                    it.offset = res.offset || it.offset;
-                    var s = res.job ? res.job.status : 'running';
-                    if (res.done) { it.status = s === 'succeeded' ? 'succeeded' : 'failed'; finished(it); }
-                    else if (s !== it.status) { it.status = s === 'queued' ? 'queued' : 'running'; setRow(it); }
-                    render();
-                }).catch(function () { it.busy = false; });
-            });
+        function announce(next) {
+            if (seen !== null) {
+                next.forEach(function (t) {
+                    if (seen[t.id] && pending({ status: seen[t.id] }) && !pending(t)) {
+                        NimVor.toast(t.label + (t.status === 'succeeded' ? ' finished.' : ' failed.'), t.status === 'succeeded' ? 'success' : 'danger');
+                    }
+                });
+            }
+            seen = {};
+            next.forEach(function (t) { seen[t.id] = t.status; });
         }
-        // Queue one component; resolves when the server has accepted it.
-        function enqueue(name) {
-            var r = row(name);
-            var form = r ? r.querySelector('[data-nim-pkg-install]') : null;
-            if (!form || queue.some(function (it) { return it.name === name && pending(it); })) { return Promise.resolve(); }
-            var button = form.querySelector('button');
-            button.disabled = true;
-            return NimVor.fetchJson(list.getAttribute('data-install-url'), { method: 'POST', body: JSON.stringify({ name: name }) }).then(function (res) {
-                button.disabled = false;
-                // Which stat tile counts it now: "Failed / not usable" (an
-                // earlier failure, or present but not usable) or "Not installed".
-                var prev = queue.filter(function (x) { return x.name === name; })[0];
-                var failedBefore = (prev && prev.status === 'failed') || /not usable/.test(r.querySelector('[data-nim-pkg-state]').textContent);
-                var it = { name: name, job: res.job_id, status: 'queued', offset: 0, log: '', form: form, counted: failedBefore ? 'failed' : 'pending' };
-                queue = queue.filter(function (x) { return x.name !== name; });
-                queue.push(it);
-                setRow(it);
-                render();
-                if (!timer) { timer = setInterval(poll, 1000); }
-                poll();
-            }).catch(function (err) {
-                button.disabled = false;
-                NimVor.toast(name + ': ' + err.message, 'danger');
-            });
+        function load(data) {
+            announce(data.tasks);
+            tasks = data.tasks;
+            paint();
         }
-        function show() { bootstrap.Modal.getOrCreateInstance(modalEl).show(); }
-        showBtns.forEach(function (b) { b.addEventListener('click', function () { render(); show(); }); });
+        function tick() {
+            clearTimeout(timer);
+            if (busy || document.hidden) { schedule(); return; }
+            busy = true;
+            api(url).then(function (res) { busy = false; load(res.data); schedule(); }).catch(function () { busy = false; schedule(); });
+        }
+        function schedule() {
+            var fast = isOpen() || tasks.some(pending);
+            clearTimeout(timer);
+            timer = setTimeout(tick, fast ? 2000 : 20000);
+        }
+        function act(path) {
+            return api(path, 'POST').then(function (res) { load(res.data); }).catch(function (err) { NimVor.toast(err.message, 'danger'); });
+        }
+        function open() { bootstrap.Modal.getOrCreateInstance(modalEl).show(); }
+        document.addEventListener('click', function (e) {
+            if (e.target.closest('[data-nim-queue-open]')) { e.preventDefault(); open(); }
+        });
+        modalEl.addEventListener('shown.bs.modal', function () { paint(); tick(); });
         itemsEl.addEventListener('click', function (e) {
-            var li = e.target.closest('[data-nim-pkg-item]');
-            if (li) { selected = li.getAttribute('data-nim-pkg-item'); logEl.scrollTop = 0; render(); logEl.scrollTop = logEl.scrollHeight; }
+            var li = e.target.closest('[data-nim-queue-item]');
+            if (!li) { return; }
+            var id = li.getAttribute('data-nim-queue-item');
+            var b = e.target.closest('[data-nim-queue-act]');
+            if (b) { act('/install-queue/' + id + '/' + b.getAttribute('data-nim-queue-act')); return; }
+            selected = parseInt(id, 10);
+            paint();
         });
-        itemsEl.addEventListener('keydown', function (e) {
-            if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-nim-pkg-item]')) { e.preventDefault(); e.target.click(); }
-        });
-        addEl.addEventListener('change', syncAddBtn);
-        modalEl.addEventListener('click', function (e) { if (e.target.closest('[data-nim-check-all]')) { setTimeout(syncAddBtn, 0); } });
-        // Several at once: the server is asked one after the other, so the
-        // queue keeps the order they were ticked in the list.
-        addBtn.addEventListener('click', function () {
-            var names = Array.prototype.map.call(addEl.querySelectorAll('input:checked'), function (c) { return c.value; });
-            addBtn.disabled = true;
-            names.reduce(function (p, n) { return p.then(function () { return enqueue(n); }); }, Promise.resolve()).then(render);
-        });
-        list.addEventListener('submit', function (e) {
+        clearBtn.addEventListener('click', function () { act(modalEl.getAttribute('data-nim-queue-clear')); });
+        // Forms that add a task (Packages page): sent in the background so the page stays; the row shows it is queued.
+        document.addEventListener('submit', function (e) {
             var form = e.target.closest('[data-nim-pkg-install]');
             if (!form) { return; }
             e.preventDefault();
-            enqueue(form.querySelector('input[name=name]').value).then(show);
+            var name = form.querySelector('input[name=name]').value;
+            NimVor.fetchJson(form.getAttribute('action'), { method: 'POST', body: JSON.stringify({ name: name }) }).then(function (res) {
+                NimVor.toast(res.duplicate ? name + ' is already in the queue.' : 'Install ' + name + ' was added to the queue.', 'info');
+                tick();
+            }).catch(function (err) { NimVor.toast(err.message, 'danger'); });
         });
-        render();
+        // Packages page: a row shows Queued / In process… while its install is in the queue, and the page refreshes when it is done.
+        document.addEventListener('nim:queue', function (e) {
+            var list = document.querySelector('[data-nim-pkg-list]');
+            if (!list) { return; }
+            var byName = {};
+            e.detail.tasks.forEach(function (t) {
+                var n = t.params && t.params.name ? [t.params.name] : (t.params && t.params.names) || [];
+                n.forEach(function (x) { if (!byName[x] || pending(t)) { byName[x] = t; } });
+            });
+            var reload = false;
+            list.querySelectorAll('[data-nim-pkg]').forEach(function (row) {
+                var t = byName[row.getAttribute('data-nim-pkg')];
+                var tag = row.querySelector('[data-nim-queue-tag]');
+                if (t && pending(t)) {
+                    if (!tag) {
+                        tag = document.createElement('span');
+                        tag.setAttribute('data-nim-queue-tag', '');
+                        var st = row.querySelector('[data-nim-pkg-state]');
+                        if (st) { st.appendChild(tag); }
+                    }
+                    tag.className = 'badge ms-2 ' + CLASSES[t.status];
+                    tag.textContent = LABELS[t.status];
+                } else if (tag) {
+                    tag.remove();
+                    if (t && t.status === 'succeeded') { reload = true; }
+                }
+            });
+            if (reload) { window.location.reload(); }
+        });
+        // PHP page: an extension in the queue shows Queued / In process…; the page reloads when its task is done.
+        document.addEventListener('nim:queue', function (e) {
+            var table = document.querySelector('[data-nim-php-extensions]');
+            if (!table) { return; }
+            var byName = {};
+            e.detail.tasks.forEach(function (t) {
+                if (t.action.indexOf('php.') === 0 && t.params && t.params.name && (!byName[t.params.name] || pending(t))) { byName[t.params.name] = t; }
+            });
+            var reload = false;
+            table.querySelectorAll('input[name=name]').forEach(function (input) {
+                var cell = input.closest('td');
+                var t = byName[input.value];
+                var tag = cell ? cell.querySelector('[data-nim-queue-tag]') : null;
+                if (!cell) { return; }
+                if (t && pending(t)) {
+                    if (!tag) { tag = document.createElement('span'); tag.setAttribute('data-nim-queue-tag', ''); cell.appendChild(tag); }
+                    tag.className = 'badge ms-2 ' + CLASSES[t.status];
+                    tag.textContent = LABELS[t.status];
+                } else if (tag) {
+                    tag.remove();
+                }
+                if (t && t.status === 'succeeded' && seenPhp.indexOf(t.id) < 0) { reload = true; }
+            });
+            e.detail.tasks.forEach(function (t) { if (!pending(t) && seenPhp.indexOf(t.id) < 0) { seenPhp.push(t.id); } });
+            if (reload && seenPhpReady) { window.location.reload(); }
+            seenPhpReady = true;
+        });
+        var seenPhpReady = false;
+        var seenPhp = [];
+        tick();
     });
     // Backups → Account backups: upload a .nimvor-account file in parts of
     // 4 MiB (the agent appends each at its offset), then open its restore page.

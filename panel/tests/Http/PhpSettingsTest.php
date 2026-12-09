@@ -107,13 +107,16 @@ final class PhpSettingsTest extends HttpTestCase
     {
         $this->agent->succeed('php.ioncube_install', ['job_id' => '3333333333333333', 'package' => 'ionCube Loader']);
         $this->post('/php/8.3/extensions/install', ['name' => 'ioncube']);
+        // Added to the installation queue; the first task starts at once.
         self::assertSame(['version' => '8.3', 'name' => 'ioncube'], $this->lastCall('php.ioncube_install'));
-        self::assertSame('3333333333333333', $this->flash('job'));
+        self::assertStringContainsString('added to the installation queue', (string) $this->flash('success'));
         self::assertSame(0, $this->calls('php.extension_install'), 'not a package install');
 
+        // The remove waits behind the install: tasks run one after another.
         $this->agent->succeed('php.ioncube_remove', ['job_id' => '4444444444444444']);
         $this->post('/php/8.3/extensions/remove', ['name' => 'ioncube']);
-        self::assertSame(['version' => '8.3', 'name' => 'ioncube'], $this->lastCall('php.ioncube_remove'));
+        self::assertSame(0, $this->calls('php.ioncube_remove'));
+        self::assertSame(['running', 'queued'], $this->queueStatuses());
 
         // Switching it on or off is the ordinary extension switch.
         $this->agent->succeed('php.extension_set', ['name' => 'ioncube', 'enabled' => false]);
@@ -142,13 +145,16 @@ final class PhpSettingsTest extends HttpTestCase
         $this->agent->succeed('php.extension_install', ['job_id' => '1111111111111111', 'package' => 'php8.3-redis']);
         $this->post('/php/8.3/extensions/install', ['name' => 'redis']);
         self::assertSame(['version' => '8.3', 'name' => 'redis'], $this->lastCall('php.extension_install'));
-        self::assertSame('1111111111111111', $this->flash('job'));
+        self::assertStringContainsString('added to the installation queue', (string) $this->flash('success'));
+        self::assertNull($this->flash('job'), 'no modal: the install is in the queue');
 
         $this->agent->succeed('php.extension_set', ['name' => 'intl', 'enabled' => false]);
         $this->post('/php/8.3/extensions/toggle', ['name' => 'intl', 'enabled' => '0']);
         self::assertSame(['version' => '8.3', 'name' => 'intl', 'enabled' => false], $this->lastCall('php.extension_set'));
 
+        // Finish the install; the next task (the remove) starts.
         $this->agent->succeed('php.extension_remove', ['job_id' => '2222222222222222']);
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
         $this->post('/php/8.3/extensions/remove', ['name' => 'intl']);
         self::assertSame(['version' => '8.3', 'name' => 'intl'], $this->lastCall('php.extension_remove'));
 
@@ -193,5 +199,11 @@ final class PhpSettingsTest extends HttpTestCase
             self::assertSame(403, $this->post($p, ['name' => 'redis'])->status(), $p);
         }
         self::assertSame(0, $this->calls('php.extension_install') + $this->calls('php.ini_set') + $this->calls('php.fpm_set'));
+    }
+
+    /** @return list<string> */
+    private function queueStatuses(): array
+    {
+        return array_map(static fn (array $t): string => $t['status'], $this->app->container->get(\NimVor\Services\InstallQueueService::class)->snapshot()['tasks']);
     }
 }

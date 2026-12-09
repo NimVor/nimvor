@@ -12,6 +12,9 @@ $groups = Navigation::visible($this);
         <img src="<?= e($this->asset('assets/img/logo-dark.png')) ?>" alt="" width="32" height="32">
         <span><?= e($panel_name ?? 'NimVor') ?></span>
     </a>
+    <?php if (!empty($user) && \NimVor\Hosting\Scope::isAll($user)): ?>
+        <button type="button" class="nim-queue-badge" data-nim-queue-open title="Installation queue: tasks waiting or running" aria-label="Installation queue"><i class="bi bi-hourglass-split" aria-hidden="true"></i><span data-nim-queue-count>0</span></button>
+    <?php endif; ?>
     <?php $st = isset($agent_status) && is_callable($agent_status) ? $agent_status() : null; ?>
     <?php if ($st === null): ?>
         <div class="nim-mode-pill is-offline" title="The NimVor agent is not reachable."><i class="bi bi-plug"></i> Agent offline</div>

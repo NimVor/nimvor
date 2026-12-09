@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.35.0] - 2026-12-09
+### Added
+- **Installation queue.** A count beside the logo (server administrators) shows the installs waiting or running; click it for the queue on the left and the output of the selected task on the right. Installing a component, "Install updates" and PHP extension installs/removals (including ionCube) are added to the queue instead of opening a window; tasks run one after another, the count goes down as each finishes, a failed task can be retried and a waiting one removed. Queued tasks go on even when no page is open (the scheduler advances the queue). Switching a PHP extension on or off stays immediate.
+
+
 ### Changed
 - **Commands people are told to run are the short ones.** The update window and page say `sudo nimvor update`, and the messages that told people to run the installer by its path now say `sudo nimvor reinstall --public-https` and so on. New: `sudo nimvor reinstall [options]` runs the installer again with the options given and `sudo nimvor uninstall [--purge]` removes NimVor; both find the recorded source folder themselves.
 
