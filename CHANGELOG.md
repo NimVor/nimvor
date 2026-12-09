@@ -6,10 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
-### Changed
+## [2.35.0] - 2026-12-09
+### Changed (licence)
 - **NimVor is now licensed under the Apache License 2.0** (it was MIT). New: `NOTICE` (attributions), `TRADEMARKS.md` (the name and logos are not licensed by the code licence), a licence and "Free forever" section in the README, and a licence and patent section in `CONTRIBUTING.md` (no CLA). Releases up to 2.34.x stay available under MIT.
 
-## [2.35.0] - 2026-12-09
 ### Added
 - **Installation queue.** A count beside the logo (server administrators) shows the installs waiting or running; click it for the queue on the left and the output of the selected task on the right. Installing a component, "Install updates" and PHP extension installs/removals (including ionCube) are added to the queue instead of opening a window; tasks run one after another, the count goes down as each finishes, a failed task can be retried and a waiting one removed. Queued tasks go on even when no page is open (the scheduler advances the queue). Switching a PHP extension on or off stays immediate.
 
