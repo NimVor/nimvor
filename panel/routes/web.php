@@ -109,6 +109,7 @@ return static function (Router $r): void {
 
     // Hosting inventory (read-only discovery)
     $r->get('/websites', [WebsitesController::class, 'index'], ['name' => 'websites', 'permission' => P::WEBSITES_VIEW]);
+    $r->get('/installed-apps', [\NimVor\Http\Controllers\InstalledAppsController::class, 'index'], ['name' => 'apps.installed', 'permission' => P::APPS_INSTALL]);
     $r->get('/sites-health', [\NimVor\Http\Controllers\SitesHealthController::class, 'index'], ['name' => 'sites.healthcheck', 'permission' => P::WEBSITES_VIEW]);
     $r->post('/sites-health/fix-email', [\NimVor\Http\Controllers\SitesHealthController::class, 'fixEmail'], ['name' => 'sites.healthcheck.fix_email', 'permission' => P::MAIL_MANAGE]);
     $r->get('/sites/{id}/thumbnail', [\NimVor\Http\Controllers\SiteThumbnailController::class, 'show'], ['name' => 'sites.thumbnail', 'permission' => P::WEBSITES_VIEW]);
