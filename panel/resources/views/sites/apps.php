@@ -165,13 +165,33 @@ foreach ($catalog as $cat):
                     <td class="small"><?= e((string) ($i['version'] ?? '') !== '' ? (string) $i['version'] : '—') ?></td>
                     <td><code><?= e($i['path']) ?></code></td>
                     <td class="small"><?= e((string) ($i['database_name'] ?? '—')) ?></td>
-                    <td><?= $this->statusBadge($i['status'] === 'running' ? 'activating' : (string) $i['status'], (string) $i['status']) ?><?php if ($i['error'] !== ''): ?><div class="small text-danger"><?= e($i['error']) ?></div><?php endif; ?></td>
+                    <td><?= $this->statusBadge(in_array($i['status'], ['running', 'removing'], true) ? 'activating' : (string) $i['status'], $i['status'] === 'removing' ? 'removing (backup first)' : (string) $i['status']) ?><?php if ($i['error'] !== ''): ?><div class="small text-danger"><?= e($i['error']) ?></div><?php endif; ?></td>
                     <td class="text-end"><?php if ($i['job_id'] !== ''): ?><button type="button" class="btn btn-sm btn-outline-secondary" data-nim-job-open="<?= e($i['job_id']) ?>" title="Log"><i class="bi bi-terminal"></i></button><?php endif; ?>
                         <?php if ($i['status'] === 'succeeded' && $i['app'] === 'wordpress'): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(($site['https'] ? 'https://' : 'http://') . $site['domain']) ?>/wp-admin/" target="_blank" rel="noopener noreferrer">Log in</a><?php endif; ?>
+                        <?php if ($i['status'] === 'succeeded'): ?><button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#app-remove-<?= (int) $i['id'] ?>" title="Remove this installation"><i class="bi bi-trash"></i></button><?php endif; ?>
                         <?php if ($i['status'] === 'succeeded' && ($f = A::finishUrl($site, (string) $i['app'])) !== ''): ?><a class="btn btn-sm btn-primary" href="<?= e($f) ?>" target="_blank" rel="noopener noreferrer">Finish setup</a><?php endif; ?></td>
                 </tr>
             <?php endforeach; ?>
             </tbody>
         </table></div>
     </div>
+    <?php foreach ($installs as $i): if ($i['status'] !== 'succeeded') { continue; } ?>
+        <?= $this->modalStart('app-remove-' . (int) $i['id'], 'Remove ' . (A::APPS[$i['app']]['title'] ?? $i['app'])) ?>
+            <form method="post" action="<?= e($this->url('sites.apps.remove', ['id' => $id, 'install' => (int) $i['id']])) ?>">
+                <?= $this->csrfField() ?>
+                <div class="modal-body">
+                    <p>This removes <strong><?= e(A::APPS[$i['app']]['title'] ?? $i['app']) ?></strong> from <code><?= e($i['path']) ?></code>:</p>
+                    <ol class="small">
+                        <li>A backup of the website's files and databases is taken first. If it fails, nothing is removed.</li>
+                        <li>The application's files move to the website's trash (restorable from the file manager); the folder stays.</li>
+                        <?php if (!empty($i['database_name'])): ?><li>The database <code><?= e((string) $i['database_name']) ?></code> and its user are dropped (restore them from the backup).</li><?php endif; ?>
+                        <li>A service the installer created for it is stopped and removed.</li>
+                    </ol>
+                    <label class="form-label" for="rm-<?= (int) $i['id'] ?>">Type <strong><?= e($site['domain']) ?></strong> to confirm</label>
+                    <input class="form-control" id="rm-<?= (int) $i['id'] ?>" name="confirm" autocomplete="off" required>
+                </div>
+                <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-danger" type="submit">Back up and remove</button></div>
+            </form>
+        <?= $this->modalEnd() ?>
+    <?php endforeach; ?>
 <?php endif; ?>

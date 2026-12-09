@@ -9,6 +9,11 @@ All notable changes to NimVor are documented here. The format follows
 ### Added
 - `scripts/capture-app-shots.js`: captures the installer's screenshots from a demo installation of an application into `panel/public/assets/img/apps/shots/<slug>/`.
 
+## [2.31.0] — 2026-12-09
+
+### Added
+- **Remove an installed application.** The *Installations* list on a website's Applications page has a Remove button per finished installation. The visitor types the website's name; a backup of the website's files and databases is taken first, and if it fails nothing is removed. When the backup has succeeded the application's files move to the website's trash (restorable from the file manager; the folder stays), its database and database user are dropped (unless another installation uses them), a service the installer created for it is stopped and removed, and a document root that pointed at the app's own web folder goes back to `public_html`. Every step is audited (`app.remove_start`, `app.remove_result`).
+
 ## [2.30.2] — 2026-12-09
 
 ### Fixed

@@ -107,6 +107,15 @@ final class AppsController extends SiteController
         ]));
     }
 
+    /** Remove an installed application: a backup first, then its files, database and service (see AppInstallerService::beginRemoval). */
+    public function remove(Request $request, string $id, string $install): Response
+    {
+        return $this->act($request, $id, 'apps', function (array $site) use ($request, $install): array {
+            $job = $this->apps->beginRemoval($site, (int) $install, (string) $request->input('confirm'), $this->user($request));
+            return ['A backup is being taken first; the application is removed when it is done.', $job];
+        });
+    }
+
     public function install(Request $request, string $id, string $app): Response
     {
         // The application may go on this website or one of its subdomains; the
