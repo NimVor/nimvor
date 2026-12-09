@@ -22,7 +22,7 @@ use NimVor\View\View;
 /** Security → Configure Security Policies and Password Strength Configuration (administrators). */
 final class SecurityPolicyController extends Controller
 {
-    private const POLICY_KEYS = ['policy_verified_ips', 'policy_password_strength', 'policy_password_age_days'];
+    private const POLICY_KEYS = ['policy_verified_ips', 'policy_login_alert', 'policy_password_strength', 'policy_password_age_days'];
     private const STRENGTH_KEYS = ['password_min_strength', 'password_min_length', 'password_min_special', 'password_min_numeric', 'password_min_alpha', 'password_min_upper', 'password_min_lower'];
 
     public function __construct(

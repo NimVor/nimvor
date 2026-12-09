@@ -47,7 +47,7 @@ final class WebHostSettingsController extends Controller
      * verified so nobody is locked out), or they are lists or state.
      */
     public const OWN_PAGE = [
-        'hulk_enabled' => 'security.hulk', 'policy_verified_ips' => 'security.policies', 'hulk_whitelist' => 'security.hulk',
+        'hulk_enabled' => 'security.hulk', 'policy_verified_ips' => 'security.policies', 'policy_login_alert' => 'security.policies', 'hulk_whitelist' => 'security.hulk',
         'hulk_synced' => null, 'hulk_geo_updated' => null, 'hulk_geo_tried' => null,
     ];
 

@@ -176,6 +176,39 @@ final class DeployService
         return $job;
     }
 
+    /**
+     * Puts the website back on the code of an earlier successful deployment (trigger "rollback" in the history). The commit must be one the
+     * website itself deployed; the post-deploy commands run again, and the next deployment returns to the branch's latest commit.
+     *
+     * @param array<string, mixed> $site
+     */
+    public function rollback(array $site, int $deploymentId, ?int $userId): string
+    {
+        $cfg = $this->config($site);
+        if ($cfg === null) {
+            throw new UserFacingException('Connect a Git repository first.');
+        }
+        $d = $this->db->fetch("SELECT * FROM deployments WHERE id = ? AND website_id = ? AND status = 'succeeded' AND commit_hash <> ''", [$deploymentId, (int) $site['id']]);
+        if ($d === null) {
+            throw new UserFacingException('That deployment cannot be rolled back to.', 'Only a deployment that finished successfully can.');
+        }
+        if ($this->db->scalar("SELECT COUNT(*) FROM deployments WHERE website_id = ? AND status = 'running' AND created_at > ?", [(int) $site['id'], gmdate('c', time() - 3600)]) > 0) {
+            $this->refresh($site);
+            if ($this->db->scalar("SELECT COUNT(*) FROM deployments WHERE website_id = ? AND status = 'running'", [(int) $site['id']]) > 0) {
+                throw new UserFacingException('A deployment is still running on this website.', 'Wait for it to finish.');
+            }
+        }
+        $res = (array) $this->agent->call('deploy.rollback', [
+            'domain' => $site['domain'], 'user' => $site['system_user'], 'root' => $site['root'],
+            'repo' => $cfg['repo'], 'branch' => $cfg['branch'], 'path' => $cfg['path'], 'hooks' => $cfg['hooks'],
+            'commit' => $d['commit_hash'],
+        ]);
+        $job = (string) $res['job_id'];
+        $this->db->run('INSERT INTO deployments (website_id, job_id, trigger, branch, status, user_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [(int) $site['id'], $job, 'rollback', $cfg['branch'], 'running', $userId, gmdate('c')]);
+        $this->audit->record('deploy.rollback', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['domain' => $site['domain'], 'commit' => $d['commit_hash'], 'job' => $job]);
+        return $job;
+    }
+
     /** Update running deployments of this server's websites (scheduler pass). */
     public function refreshRunning(): void
     {

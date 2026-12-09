@@ -87,4 +87,41 @@ final class AppManagerTest extends HttpTestCase
         $catalog->setAppFlag('drupal', 'enabled', false);
         self::assertFalse($catalog->installableBy('drupal', $admin));
     }
+
+    public function testUploadedScreenshotsAreServedShownInTheDetailsAndRemovable(): void
+    {
+        $dir = sys_get_temp_dir() . '/nim-shots-http-' . bin2hex(random_bytes(4));
+        mkdir($dir);
+        $this->app->container->instance(\NimVor\Services\AppShotsService::class, new \NimVor\Services\AppShotsService(new \NimVor\Core\Config([]), $dir));
+        $shots = $this->app->container->get(\NimVor\Services\AppShotsService::class);
+        $png = tempnam(sys_get_temp_dir(), 'png');
+        imagepng(imagecreatetruecolor(300, 200), $png);
+        $name = $shots->add('wordpress', $png);
+
+        $this->login('admin');
+        self::assertStringContainsString('1 uploaded', $this->request('GET', '/apps-manager')->body());
+        $img = $this->request('GET', '/apps/shots/wordpress/' . $name);
+        self::assertSame(200, $img->status());
+        self::assertSame('image/png', $img->header('Content-Type'));
+        self::assertSame('nosniff', $img->header('X-Content-Type-Options'));
+        self::assertSame(404, $this->request('GET', '/apps/shots/wordpress/..%2F..%2Fetc%2Fpasswd')->status());
+
+        $users = $this->app->container->get(\NimVor\Repositories\UserRepository::class);
+        $site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find((int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'")));
+        $this->agent->succeed('apps.manifests', ['manifests' => []]);
+        self::assertStringContainsString('/apps/shots/wordpress/' . $name, $this->request('GET', '/sites/' . $site . '/apps/wordpress/details')->body());
+
+        // A customer cannot add or remove screenshots.
+        $this->login('cust');
+        $this->post('/apps-manager/shots/remove', ['slug' => 'wordpress', 'file' => $name]);
+        self::assertSame(1, count($shots->list('wordpress')));
+
+        $this->login('admin');
+        $this->post('/apps-manager/shots/remove', ['slug' => 'wordpress', 'file' => $name]);
+        self::assertSame([], $shots->list('wordpress'));
+        self::assertSame(404, $this->request('GET', '/apps/shots/wordpress/' . $name)->status());
+        @unlink($png);
+        @rmdir($dir . '/wordpress');
+        @rmdir($dir);
+    }
 }

@@ -7,12 +7,27 @@ $layout ??= 'grid';
 $backups ??= [];
 $ssl ??= [];
 $nginxVersion ??= null;
+$onboarding ??= null;
 $canCreate = $this->can(P::WEBSITES_MANAGE);
 $showOwner = $this->can(P::USERS_VIEW);
 $we = $this->webEngine();
 ?>
 <?php $this->start(); ?>Websites<?php $this->end('title'); ?>
 <?php $this->start(); ?><?= $this->simpleLayout() ? count($managed) . ' website' . (count($managed) === 1 ? '' : 's') : count($managed) . ' managed by NimVor' ?><?= $discoveredAt !== null ? ' · ' . (int) $total . ' other website(s) found on this server' : '' ?><?php $this->end('subtitle'); ?>
+
+<?php if ($onboarding !== null && in_array(false, array_column($onboarding, 'done'), true)): $left = count(array_filter($onboarding, static fn (array $s): bool => !$s['done'])); ?>
+    <div class="nim-panel mb-3" id="onboarding">
+        <div class="fw-semibold mb-2"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Getting started <span class="small fw-normal nim-muted"><?= (int) (count($onboarding) - $left) ?> of <?= count($onboarding) ?> done</span></div>
+        <ul class="list-unstyled mb-0">
+            <?php foreach ($onboarding as $step): ?>
+                <li class="d-flex align-items-center gap-2 py-1">
+                    <i class="bi <?= $step['done'] ? 'bi-check-circle-fill text-success' : 'bi-circle text-body-secondary' ?>" aria-hidden="true"></i>
+                    <?php if ($step['done']): ?><span class="text-body-secondary"><?= e($step['label']) ?></span><?php else: ?><a href="<?= e($step['url']) ?>"><?= e($step['label']) ?></a><?php endif; ?>
+                </li>
+            <?php endforeach; ?>
+        </ul>
+    </div>
+<?php endif; ?>
 
 <?php if (!empty($planUsage)): $shown = array_values(array_filter($planUsage['rows'], static fn (array $u): bool => $u['limit'] > 0 || in_array($u['key'], ['disk', 'bandwidth'], true))); ?>
     <details class="nim-panel mb-3" id="plan-usage" open>

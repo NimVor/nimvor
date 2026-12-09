@@ -110,6 +110,8 @@ return static function (Router $r): void {
     // Hosting inventory (read-only discovery)
     $r->get('/websites', [WebsitesController::class, 'index'], ['name' => 'websites', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/installed-apps', [\NimVor\Http\Controllers\InstalledAppsController::class, 'index'], ['name' => 'apps.installed', 'permission' => P::APPS_INSTALL]);
+    $r->get('/reports/usage', [\NimVor\Http\Controllers\UsageReportController::class, 'index'], ['name' => 'reports.usage', 'permission' => P::USERS_VIEW]);
+    $r->get('/reports/usage.csv', [\NimVor\Http\Controllers\UsageReportController::class, 'csv'], ['name' => 'reports.usage_csv', 'permission' => P::USERS_VIEW]);
     $r->get('/sites-health', [\NimVor\Http\Controllers\SitesHealthController::class, 'index'], ['name' => 'sites.healthcheck', 'permission' => P::WEBSITES_VIEW]);
     $r->post('/sites-health/fix-email', [\NimVor\Http\Controllers\SitesHealthController::class, 'fixEmail'], ['name' => 'sites.healthcheck.fix_email', 'permission' => P::MAIL_MANAGE]);
     $r->get('/sites/{id}/thumbnail', [\NimVor\Http\Controllers\SiteThumbnailController::class, 'show'], ['name' => 'sites.thumbnail', 'permission' => P::WEBSITES_VIEW]);
@@ -200,12 +202,18 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/workers/{worker}/delete', [WorkersController::class, 'delete'], ['name' => 'sites.workers.delete', 'permission' => P::WORKERS_MANAGE]);
     $r->get('/sites/{id}/git', [DeployController::class, 'show'], ['name' => 'sites.git', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git', [DeployController::class, 'configure'], ['name' => 'sites.git.configure', 'permission' => P::DEPLOY_MANAGE]);
+    $r->post('/sites/{id}/git/rollback/{deployment}', [DeployController::class, 'rollback'], ['name' => 'sites.git.rollback', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/deploy', [DeployController::class, 'run'], ['name' => 'sites.git.deploy', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/rotate', [DeployController::class, 'rotate'], ['name' => 'sites.git.rotate', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/remove', [DeployController::class, 'remove'], ['name' => 'sites.git.remove', 'permission' => P::DEPLOY_MANAGE]);
+    $r->get('/sites/{id}/staging', [\NimVor\Http\Controllers\StagingController::class, 'show'], ['name' => 'sites.staging', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/staging', [\NimVor\Http\Controllers\StagingController::class, 'create'], ['name' => 'sites.staging.create', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/staging/refresh', [\NimVor\Http\Controllers\StagingController::class, 'refresh'], ['name' => 'sites.staging.refresh', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/staging/push', [\NimVor\Http\Controllers\StagingController::class, 'push'], ['name' => 'sites.staging.push', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/backups', [BackupsController::class, 'show'], ['name' => 'sites.backups', 'permission' => P::BACKUPS_VIEW]);
     $r->post('/sites/{id}/backups', [BackupsController::class, 'create'], ['name' => 'sites.backups.create', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backups/{backup}/restore', [BackupsController::class, 'restore'], ['name' => 'sites.backups.restore', 'permission' => P::BACKUPS_MANAGE]);
+    $r->post('/sites/{id}/backups/{backup}/verify', [BackupsController::class, 'verify'], ['name' => 'sites.backups.verify', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backups/{backup}/delete', [BackupsController::class, 'delete'], ['name' => 'sites.backups.delete', 'permission' => P::BACKUPS_MANAGE]);
     $r->get('/sites/{id}/backups/{backup}/download', [BackupsController::class, 'download'], ['name' => 'sites.backups.download', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backup-schedules', [BackupsController::class, 'storeSchedule'], ['name' => 'sites.backups.schedule', 'permission' => P::BACKUPS_MANAGE]);
@@ -533,9 +541,17 @@ return static function (Router $r): void {
     $r->get('/setup', [\NimVor\Http\Controllers\SetupController::class, 'index'], ['name' => 'setup', 'permission' => P::SERVER_MANAGE]);
     $r->post('/setup/step', [\NimVor\Http\Controllers\SetupController::class, 'step'], ['name' => 'setup.step', 'permission' => P::SERVER_MANAGE]);
     $r->post('/setup/dismiss', [\NimVor\Http\Controllers\SetupController::class, 'dismiss'], ['name' => 'setup.dismiss', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/webhooks', [\NimVor\Http\Controllers\WebhooksController::class, 'index'], ['name' => 'webhooks', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks', [\NimVor\Http\Controllers\WebhooksController::class, 'store'], ['name' => 'webhooks.store', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks/{id}/delete', [\NimVor\Http\Controllers\WebhooksController::class, 'delete'], ['name' => 'webhooks.delete', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks/{id}/toggle', [\NimVor\Http\Controllers\WebhooksController::class, 'toggle'], ['name' => 'webhooks.toggle', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks/{id}/test', [\NimVor\Http\Controllers\WebhooksController::class, 'test'], ['name' => 'webhooks.test', 'permission' => P::SETTINGS_MANAGE]);
     $r->get('/apps-manager', [\NimVor\Http\Controllers\AppManagerController::class, 'index'], ['name' => 'apps.manager', 'permission' => P::SETTINGS_VIEW]);
     $r->post('/apps-manager/installer', [\NimVor\Http\Controllers\AppManagerController::class, 'installer'], ['name' => 'apps.manager.installer', 'permission' => P::SETTINGS_MANAGE]);
     $r->post('/apps-manager/category', [\NimVor\Http\Controllers\AppManagerController::class, 'category'], ['name' => 'apps.manager.category', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/apps-manager/shots', [\NimVor\Http\Controllers\AppManagerController::class, 'shotAdd'], ['name' => 'apps.manager.shot_add', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/apps-manager/shots/remove', [\NimVor\Http\Controllers\AppManagerController::class, 'shotRemove'], ['name' => 'apps.manager.shot_remove', 'permission' => P::SETTINGS_MANAGE]);
+    $r->get('/apps/shots/{slug}/{file}', [\NimVor\Http\Controllers\AppShotsController::class, 'show'], ['name' => 'apps.shot', 'permission' => P::APPS_INSTALL]);
     $r->post('/apps-manager/app', [\NimVor\Http\Controllers\AppManagerController::class, 'app'], ['name' => 'apps.manager.app', 'permission' => P::SETTINGS_MANAGE]);
     $r->get('/server/web-server', [\NimVor\Http\Controllers\WebServerController::class, 'index'], ['name' => 'server.webserver', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/web-server/preview', [\NimVor\Http\Controllers\WebServerController::class, 'preview'], ['name' => 'server.webserver.preview', 'permission' => P::SERVER_MANAGE]);
@@ -650,6 +666,7 @@ return static function (Router $r): void {
     $r->get('/topbar/status', [\NimVor\Http\Controllers\TopbarController::class, 'status'], ['name' => 'topbar.status', 'permission' => P::MONITORING_VIEW]);
     $r->post('/services/restart-all', [\NimVor\Http\Controllers\TopbarController::class, 'restartAll'], ['name' => 'services.restart_all', 'permission' => P::SERVICES_MANAGE]);
     $r->get('/nimvor/update', [\NimVor\Http\Controllers\TopbarController::class, 'update'], ['name' => 'nimvor.update', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/nimvor/update/status', [\NimVor\Http\Controllers\TopbarController::class, 'updateStatus'], ['name' => 'nimvor.update.status', 'permission' => P::SERVER_MANAGE]);
     $r->post('/nimvor/update/check', [\NimVor\Http\Controllers\TopbarController::class, 'updateCheck'], ['name' => 'nimvor.update.check', 'permission' => P::SERVER_MANAGE]);
     $r->post('/nimvor/update', [\NimVor\Http\Controllers\TopbarController::class, 'updateStart'], ['name' => 'nimvor.update.start', 'permission' => P::SERVER_MANAGE]);
 
@@ -755,6 +772,9 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/access', [\NimVor\Http\Controllers\SiteAccessController::class, 'protect'], ['name' => 'sites.access.protect', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/access/remove', [\NimVor\Http\Controllers\SiteAccessController::class, 'remove'], ['name' => 'sites.access.remove', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/web-policy', [\NimVor\Http\Controllers\WebPolicyController::class, 'show'], ['name' => 'sites.web_policy', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/cache-settings', [\NimVor\Http\Controllers\WebPolicyController::class, 'cache'], ['name' => 'sites.cache_settings', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/cache', [\NimVor\Http\Controllers\CacheManagerController::class, 'redis'], ['name' => 'sites.cache', 'permission' => P::WEBSITES_VIEW]);
+    $r->post('/sites/{id}/cache/redis-credentials', [\NimVor\Http\Controllers\CacheManagerController::class, 'redisCredentials'], ['name' => 'sites.cache.redis_credentials', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/web-policy/headers', [\NimVor\Http\Controllers\WebPolicyController::class, 'saveHeaders'], ['name' => 'sites.web_policy.headers', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/web-policy/cache', [\NimVor\Http\Controllers\WebPolicyController::class, 'saveCache'], ['name' => 'sites.web_policy.cache', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/web-policy/cache/purge', [\NimVor\Http\Controllers\WebPolicyController::class, 'purgePageCache'], ['name' => 'sites.web_policy.cache_purge', 'permission' => P::WEBSITES_MANAGE]);

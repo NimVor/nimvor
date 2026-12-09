@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -125,6 +126,29 @@ func Register(r *actions.Registry, env *host.Env) {
 		return map[string]any{"public_key": strings.TrimSpace(string(b))}, nil
 	}})
 
+	r.Register(actions.Action{Name: "deploy.rollback", Mutating: true, Description: "Put a Git checkout back on an earlier deployed commit and run the post-deploy commands again (job). The next deployment returns to the branch's latest commit.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var req struct {
+			Request
+			Commit string `json:"commit"`
+		}
+		if err := host.Decode(p, &req); err != nil {
+			return nil, err
+		}
+		if err := req.Request.validate(env); err != nil {
+			return nil, host.Invalid(err)
+		}
+		if !commitRe.MatchString(req.Commit) {
+			return nil, actions.InvalidParams("commit: a full 40-character commit hash")
+		}
+		cred, _, err := env.Credential(req.User)
+		if err != nil {
+			return nil, actions.InvalidParams("user: " + err.Error())
+		}
+		j := env.Jobs.Start("deploy.rollback", "site:"+req.Domain, func(ctx context.Context, log io.Writer) (any, error) {
+			return Rollback(ctx, env, req.Request, req.Commit, cred, log)
+		})
+		return map[string]any{"job_id": j.ID}, nil
+	}})
 	r.Register(actions.Action{Name: "deploy.run", Mutating: true, Description: "Clone or update a Git repository and run post-deploy commands (job).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var req Request
 		if err := host.Decode(p, &req); err != nil {
@@ -142,6 +166,47 @@ func Register(r *actions.Registry, env *host.Env) {
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})
+}
+
+var commitRe = regexp.MustCompile(`^[0-9a-f]{40}$`)
+
+// Rollback puts the website's checkout back on an earlier commit (called inside a job): the commit must already be in the checkout, the
+// files are switched with a forced detached checkout (the branch itself is not moved, so the next deployment simply returns to the
+// latest commit) and the post-deploy commands run again so dependencies and builds match the old code.
+func Rollback(ctx context.Context, env *host.Env, req Request, commit string, cred *execx.Credential, log io.Writer) (*Result, error) {
+	root, _ := env.Root.Path(req.Root)
+	target := filepath.Join(root, req.Path)
+	if !env.Root.Exists(filepath.Join(req.Root, req.Path, ".git")) {
+		return nil, fmt.Errorf("%s is not a Git checkout, so there is nothing to roll back", req.Path)
+	}
+	e := gitEnv(root)
+	run := func(args ...string) (string, error) {
+		fmt.Fprintf(log, "$ git %s\n", strings.Join(args, " "))
+		var out bytes.Buffer
+		_, err := env.Runner.RunWith(ctx, "git", execx.Opts{As: cred, Dir: target, Env: e, Output: io.MultiWriter(log, &out), Timeout: 20 * time.Minute}, gitArgs(args...)...)
+		return strings.TrimSpace(out.String()), err
+	}
+	if _, err := run("cat-file", "-e", commit+"^{commit}"); err != nil {
+		return nil, fmt.Errorf("that commit is not in this checkout any more, so it cannot be rolled back to")
+	}
+	if _, err := run("checkout", "--force", "--detach", commit); err != nil {
+		return nil, fmt.Errorf("git checkout failed")
+	}
+	res := &Result{}
+	if out, err := run("log", "-1", "--format=%H%x09%s"); err == nil {
+		lines := strings.Split(out, "\n")
+		if h, msg, ok := strings.Cut(lines[len(lines)-1], "\t"); ok {
+			res.Commit, res.Message = h, msg
+		}
+	}
+	for i, hook := range req.Hooks {
+		fmt.Fprintf(log, "$ %s\n", hook)
+		if _, err := env.Runner.RunWith(ctx, "sh", execx.Opts{As: cred, Dir: target, Output: log, Timeout: 30 * time.Minute}, "-c", hook); err != nil {
+			return res, fmt.Errorf("post-deploy command %d failed", i+1)
+		}
+	}
+	fmt.Fprintf(log, "Rolled back to %s (%s)\n", shortHash(res.Commit), res.Message)
+	return res, nil
 }
 
 // Result of a deployment.

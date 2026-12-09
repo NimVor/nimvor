@@ -38,13 +38,17 @@ if (is_array($hooks)) {
                     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
                         <thead><tr><th>When</th><th>Commit</th><th>By</th><th>Status</th><th></th></tr></thead>
                         <tbody>
+                        <?php $currentCommit = ''; foreach ($history as $h0) { if ($h0['status'] === 'succeeded' && $h0['commit_hash'] !== '') { $currentCommit = (string) $h0['commit_hash']; break; } } ?>
                         <?php foreach ($history as $d): ?>
                             <tr>
                                 <td class="text-nowrap small"><?= e(gmdate('Y-m-d H:i', (int) strtotime((string) $d['created_at']))) ?> UTC</td>
                                 <td class="small"><?php if ($d['commit_hash'] !== ''): ?><code><?= e(substr((string) $d['commit_hash'], 0, 10)) ?></code> <?= e($d['message']) ?><?php else: ?><span class="text-body-secondary"><?= e($d['error']) ?></span><?php endif; ?></td>
                                 <td class="small"><?= $d['trigger'] === 'webhook' ? 'webhook' : e((string) ($d['username'] ?? '')) ?></td>
                                 <td><?= $this->statusBadge((string) $d['status']) ?></td>
-                                <td class="text-end"><?php if ($d['job_id'] !== ''): ?><button type="button" class="btn btn-sm btn-outline-secondary" data-nim-job-open="<?= e($d['job_id']) ?>" title="Log"><i class="bi bi-terminal"></i></button><?php endif; ?></td>
+                                <td class="text-end"><?php if ($d['job_id'] !== ''): ?><button type="button" class="btn btn-sm btn-outline-secondary" data-nim-job-open="<?= e($d['job_id']) ?>" title="Log"><i class="bi bi-terminal"></i></button><?php endif; ?>
+                                    <?php if ($cfg !== null && $d['status'] === 'succeeded' && $d['commit_hash'] !== '' && $d['commit_hash'] !== $currentCommit): ?>
+                                        <form class="d-inline" method="post" action="<?= e($this->url('sites.git.rollback', ['id' => $id, 'deployment' => (int) $d['id']])) ?>" data-nim-busy data-nim-confirm="Put the website back on this earlier version? The post-deploy commands run again. The next deployment returns to the latest commit."><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-warning" title="Roll back to this version"><i class="bi bi-arrow-counterclockwise me-1"></i>Roll back</button></form>
+                                    <?php endif; ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>

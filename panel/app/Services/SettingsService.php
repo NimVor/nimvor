@@ -37,6 +37,10 @@ final class SettingsService
                 'category' => 'general', 'type' => 'url', 'default' => '', 'max_length' => 200,
                 'label' => 'Public panel URL', 'help' => 'e.g. https://panel.example.com. Used for Git webhook URLs, password reset links and Google Drive; when empty the address you are browsing is used.',
             ],
+            'welcome_email' => [
+                'category' => 'general', 'type' => 'bool', 'default' => false,
+                'label' => 'Send a welcome email to new users', 'help' => 'A new user with an email address gets a short getting-started message (never the password). Needs email sending to be set up.',
+            ],
             'session_idle_minutes' => [
                 'category' => 'security', 'type' => 'int', 'default' => 30, 'min' => 5, 'max' => 1440,
                 'label' => 'Session idle timeout (minutes)', 'help' => 'Users are signed out after this period of inactivity.',
@@ -228,6 +232,10 @@ final class SettingsService
             'policy_verified_ips' => [
                 'category' => 'policy', 'type' => 'bool', 'default' => false,
                 'label' => 'Limit logins to verified IP addresses', 'help' => 'A sign-in from an IP address the user has not used before needs a code sent to the user\'s email address.',
+            ],
+            'policy_login_alert' => [
+                'category' => 'policy', 'type' => 'bool', 'default' => false,
+                'label' => 'Email users about sign-ins from a new IP address', 'help' => 'A user is told by email when their account signs in from an address it has not used before. The sign-in itself is not blocked.',
             ],
             'password_min_strength' => [
                 'category' => 'policy', 'type' => 'int', 'default' => 65, 'min' => 0, 'max' => 100,

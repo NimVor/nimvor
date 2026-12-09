@@ -627,6 +627,21 @@ switch ($command) {
                     }
                 }
             }
+            // Outgoing webhooks: send the events that are due (once, on the first server's pass).
+            if ((int) $srv['id'] === 1) {
+                $wh = $c->get(\NimVor\Services\WebhookService::class)->deliverDue();
+                if ($wh['sent'] + $wh['failed'] > 0) {
+                    out('[' . $srv['name'] . '] webhooks: ' . $wh['sent'] . ' delivered, ' . $wh['failed'] . ' given up');
+                }
+            }
+            // Newer releases of installed applications (a notice only; nothing is changed).
+            if ((int) $srv['id'] === 1) {
+                $appUpdates = $c->get(\NimVor\Services\AppUpdateService::class);
+                if ($appUpdates->due()) {
+                    $n = count($appUpdates->refresh());
+                    out('[' . $srv['name'] . '] application update feeds checked (' . $n . ' known)');
+                }
+            }
             // Greylisting: trusted providers' address ranges. Asked in the
             // first ten minutes of every sixth hour; the agent reads them at
             // most once a day and only while greylisting is on.

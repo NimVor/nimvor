@@ -62,6 +62,8 @@ type Web struct {
 	Skipped   bool  `json:"log_skipped,omitempty"`
 	// Timing is the response-time summary, present only while the timing log is switched on and was read.
 	Timing *RT `json:"timing,omitempty"`
+	// PHPFatals is the number of PHP fatal and parse errors the website's PHP error log gained since the previous call.
+	PHPFatals int64 `json:"php_fatals,omitempty"`
 }
 
 // RT is how long the website's responses took (Nginx's $request_time, from the timing log an administrator switched
@@ -403,6 +405,30 @@ func (c *Collector) readLog(domain, path string) (*Web, bool) {
 	return w, true
 }
 
+// phpFatal matches the lines PHP writes for an error that stopped a script (a fatal error, which includes running out of memory,
+// or a parse error); warnings and notices are not counted.
+var phpFatal = regexp.MustCompile(`PHP (?:Fatal error|Parse error)`)
+
+// CountPHPFatals returns how many fatal or parse errors the lines hold.
+func CountPHPFatals(data []byte) int64 {
+	var n int64
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		if phpFatal.Match(line) {
+			n++
+		}
+	}
+	return n
+}
+
+// readPHPFatals counts the PHP fatal errors added to a website's PHP error log since last time; nil when the log is not readable yet.
+func (c *Collector) readPHPFatals(domain, path string) *int64 {
+	var n int64
+	if got, _, _ := c.tail(domain+"|php", path, func(b []byte) { n += CountPHPFatals(b) }); !got {
+		return nil
+	}
+	return &n
+}
+
 // readTiming summarises the response times added to a website's timing log since last time.
 func (c *Collector) readTiming(domain, path string) *RT {
 	rt := &RT{}
@@ -509,6 +535,9 @@ func (c *Collector) Collect(e *host.Env, domains []string, now time.Time) Result
 		if real, err := e.Root.Path(filepath.Join(e.Cfg.SitesRoot, d, "logs", "access.log")); err == nil {
 			if w, ok := c.readLog(d, real); ok && w != nil && interval > 0 {
 				s.Web = w
+			}
+			if n := c.readPHPFatals(d, filepath.Join(filepath.Dir(real), "php-error.log")); n != nil && interval > 0 && s.Web != nil {
+				s.Web.PHPFatals = *n
 			}
 			if timing {
 				if rt := c.readTiming(d, filepath.Join(filepath.Dir(real), sites.TimingLog)); rt != nil && interval > 0 && s.Web != nil {

@@ -55,7 +55,7 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
             <?php if ($serverAdmin && $topStatus !== null): $load = (array) ($topStatus['load'] ?? []); ?>
                 <dl class="nim-topbar-server d-none d-xl-flex" aria-label="Server">
                     <div data-popover-url="<?= e($this->url('dashboard.popover', ['key' => 'server'])) ?>" class="nim-topbar-host" tabindex="0" role="button" aria-haspopup="dialog"><dt>Hostname</dt><dd class="text-truncate"><?= e($topHost !== '' ? $topHost : '—') ?></dd></div>
-                    <div data-bs-toggle="modal" data-bs-target="#nim-changelog" class="nim-topbar-host" tabindex="0" role="button" title="What changed"><dt>NimVor</dt><dd><?= e((string) ($app_version ?? '')) ?></dd></div>
+                    <div data-bs-toggle="modal" data-bs-target="#nim-update" class="nim-topbar-host" tabindex="0" role="button" title="Check for updates"><dt>NimVor</dt><dd><?= e((string) ($app_version ?? '')) ?></dd></div>
                     <div><dt>Load averages</dt><dd>
                         <?php $loadText = count($load) === 3 ? implode(' ', array_map(static fn ($v): string => number_format((float) $v, 2), $load)) : '—'; ?>
                         <?php if ($this->can(\NimVor\Security\Permissions::MONITORING_VIEW)): ?>
@@ -69,7 +69,8 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
                     <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('terminal')) ?>#term-tab-terminal" title="Web terminal" aria-label="Web terminal"><i class="bi bi-terminal"></i></a>
                 <?php endif; ?>
                 <?php if ($serverAdmin): ?>
-                    <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#nim-feedback" title="Send feedback" aria-label="Send feedback"><i class="bi bi-chat-square-text"></i></button>
+                    <?php $ua = $this->shared('update_available'); $updateOn = !empty($ua) && is_callable($ua) && $ua(); ?>
+                    <button class="btn btn-sm btn-outline-secondary position-relative" type="button" data-bs-toggle="modal" data-bs-target="#nim-update" title="Check for updates" aria-label="Check for updates"><i class="bi bi-cloud-arrow-down"></i><span class="position-absolute top-0 start-100 translate-middle p-1 bg-warning border border-light rounded-circle<?= $updateOn ? '' : ' d-none' ?>" data-nim-topbar-update-dot><span class="visually-hidden">An update is available</span></span></button>
                 <?php endif; ?>
                 <?php $sw = isset($server_switcher) && is_callable($server_switcher) ? $server_switcher() : null; ?>
                 <?php if ($sw !== null && count($sw['servers']) > 1): ?>
@@ -142,7 +143,7 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
 </div>
 <?php if (!$simple): ?><?= $this->partial('partials/palette') ?><?php endif; ?>
 <?= $this->partial('partials/confirm_modal') ?>
-<?php if ($serverAdmin): ?><?= $this->partial('partials/changelog_modal', ['url' => $this->url('changelog.content')]) ?><?= $this->partial('partials/feedback_modal', ['version' => (string) ($app_version ?? '')]) ?><?php endif; ?>
+<?php if ($serverAdmin): ?><?= $this->partial('partials/changelog_modal', ['url' => $this->url('changelog.content')]) ?><?= $this->partial('partials/feedback_modal', ['version' => (string) ($app_version ?? '')]) ?><?= $this->partial('partials/update_modal', ['statusUrl' => $this->url('nimvor.update.status'), 'startUrl' => $this->url('nimvor.update.start'), 'canUpdate' => $this->can(\NimVor\Security\Permissions::SERVER_MANAGE)]) ?><?php endif; ?>
 <?php if ($serverAdmin && $this->can(\NimVor\Security\Permissions::SERVER_MANAGE) && $topHost !== ''): ?>
     <div class="modal fade" id="nim-reboot" tabindex="-1" aria-labelledby="nim-reboot-title" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered">

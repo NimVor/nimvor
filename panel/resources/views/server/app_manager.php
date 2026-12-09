@@ -48,7 +48,7 @@ $toggle = function (string $action, array $fields, bool $on, string $label, bool
     </div>
     <div class="nim-dtable table-responsive">
         <table class="table align-middle mb-0">
-            <thead><tr><th>Application</th><th class="text-center">Enabled</th><th class="text-center">Visible to customers</th></tr></thead>
+            <thead><tr><th>Application</th><th class="text-center">Enabled</th><th class="text-center">Visible to customers</th><th>Screenshots</th></tr></thead>
             <tbody>
             <?php foreach ($cat['apps'] as $app): $en = (int) $app['enabled'] === 1; $vis = (int) $app['customer_visible'] === 1; ?>
                 <tr<?= $catOn ? '' : ' class="opacity-50"' ?>>
@@ -58,6 +58,25 @@ $toggle = function (string $action, array $fields, bool $on, string $label, bool
                     </td>
                     <td class="text-center"><?php if ($canManage): ?><div class="d-inline-block"><?= $toggle($this->url('apps.manager.app'), ['slug' => $app['slug'], 'field' => 'enabled'], $en, 'Enabled', false) ?></div><?php else: ?><?= $en ? 'Yes' : 'No' ?><?php endif; ?></td>
                     <td class="text-center"><?php if ($canManage): ?><div class="d-inline-block"><?= $toggle($this->url('apps.manager.app'), ['slug' => $app['slug'], 'field' => 'customer_visible'], $vis, 'Visible to customers', !$en) ?></div><?php else: ?><?= $vis ? 'Yes' : 'No' ?><?php endif; ?></td>
+                                    <td>
+                        <?php $mine = $shots->list((string) $app['slug']); ?>
+                        <details><summary class="small"><?= count($mine) ?> uploaded</summary>
+                            <?php foreach ($mine as $f): ?>
+                                <form method="post" action="<?= e($this->url('apps.manager.shot_remove')) ?>" class="d-flex align-items-center gap-2 mt-1">
+                                    <?= $this->csrfField() ?><input type="hidden" name="slug" value="<?= e((string) $app['slug']) ?>"><input type="hidden" name="file" value="<?= e($f) ?>">
+                                    <img src="<?= e($this->url('apps.shot', ['slug' => $app['slug'], 'file' => $f])) ?>" alt="" width="64" height="40" class="rounded border nim-shot-thumb" loading="lazy">
+                                    <?php if ($canManage): ?><button class="btn btn-sm btn-outline-danger" type="submit">Remove</button><?php endif; ?>
+                                </form>
+                            <?php endforeach; ?>
+                            <?php if ($canManage && count($mine) < \NimVor\Services\AppShotsService::MAX_PER_APP): ?>
+                                <form method="post" action="<?= e($this->url('apps.manager.shot_add')) ?>" enctype="multipart/form-data" class="mt-2">
+                                    <?= $this->csrfField() ?><input type="hidden" name="slug" value="<?= e((string) $app['slug']) ?>">
+                                    <input class="form-control form-control-sm mb-1" type="file" name="picture" accept="image/jpeg,image/png,image/webp,image/gif" required aria-label="Screenshot of <?= e((string) $app['name']) ?>">
+                                    <button class="btn btn-sm btn-primary" type="submit">Upload</button>
+                                </form>
+                            <?php endif; ?>
+                        </details>
+                    </td>
                 </tr>
             <?php endforeach; ?>
             </tbody>

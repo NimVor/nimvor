@@ -35,7 +35,7 @@ $cid = 'app-shots-' . $app;
             <?php endif; ?>
             <div class="carousel-inner rounded border">
                 <?php foreach ($shots as $i => $shot): ?>
-                    <div class="carousel-item<?= $i === 0 ? ' active' : '' ?>"><img class="d-block w-100" src="<?= e($this->asset($shot)) ?>" alt="<?= e((string) $entry['name']) ?> screenshot <?= (int) $i + 1 ?>" loading="lazy"></div>
+                    <div class="carousel-item<?= $i === 0 ? ' active' : '' ?>"><img class="d-block w-100" src="<?= e(str_starts_with($shot, '/') ? $shot : $this->asset($shot)) ?>" alt="<?= e((string) $entry['name']) ?> screenshot <?= (int) $i + 1 ?>" loading="lazy"></div>
                 <?php endforeach; ?>
             </div>
             <?php if (count($shots) > 1): ?>

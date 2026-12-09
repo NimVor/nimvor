@@ -61,7 +61,7 @@ final class PageCacheTest extends HttpTestCase
         $this->post($this->url($this->phpSite, '/cache'), $this->form(['page_cache' => '1', 'page_cache_ttl' => '1800']));
         self::assertStringContainsString('saved', (string) $this->flash('success'));
         self::assertSame(['enabled' => true, 'ttl' => 1800], $this->lastCall('sites.apply')['cache']['page_cache']);
-        $page = $this->request('GET', $this->url($this->phpSite))->body();
+        $page = $this->request('GET', '/sites/' . $this->phpSite . '/cache-settings')->body();
         self::assertStringContainsString('Empty the page cache', $page);
         self::assertStringContainsString('X-Page-Cache', $page);
     }
@@ -130,7 +130,7 @@ final class PageCacheTest extends HttpTestCase
     {
         $this->login('cust');
         // Default: the switch is on and nothing about Brotli is sent.
-        self::assertMatchesRegularExpression('/id="wp-brotli"[^>]*checked/', $this->request('GET', $this->url($this->phpSite))->body());
+        self::assertMatchesRegularExpression('/id="wp-brotli"[^>]*checked/', $this->request('GET', '/sites/' . $this->phpSite . '/cache-settings')->body());
         $this->post($this->url($this->phpSite, '/cache'), $this->form(['static_ttl' => '3600']));
         self::assertArrayNotHasKey('brotli', $this->lastCall('sites.apply')['cache']);
 

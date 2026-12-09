@@ -48,7 +48,7 @@ final class SiteTrafficTest extends HttpTestCase
     public function testTheTileOpensThePageAndItListsTheLimits(): void
     {
         $this->login('admin');
-        self::assertStringContainsString('href="' . $this->url() . '"', $this->request('GET', '/sites/' . $this->siteId)->body(), 'the Traffic protection tile links to the page');
+        self::assertStringContainsString('href="' . $this->url() . '"', $this->request('GET', '/sites/' . $this->siteId . '/security')->body(), 'the Security tabs link to Traffic protection');
         $page = $this->request('GET', $this->url())->body();
         foreach (['Traffic limits', 'shop.test/wp-login.php', 'exact', '5 per minute, burst 3', 'per address and browser', '20 per second', 'Turn on', 'Turn off', 'value="503" selected', 'name="rate"', 'name="per_ua"', 'every visitor has the proxy'] as $want) {
             self::assertStringContainsString($want, $page, $want);

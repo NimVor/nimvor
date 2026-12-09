@@ -151,6 +151,42 @@ final class SecurityPolicyTest extends HttpTestCase
         self::assertStringContainsString('no email address', (string) $this->flash('error'));
     }
 
+    public function testASignInFromANewAddressIsReportedByEmailWithoutBlockingIt(): void
+    {
+        $this->browser('192.0.2.10');
+        $this->login('cust');
+        $this->login('admin');
+        $this->post('/security/policies', ['policy_login_alert' => '1', 'policy_password_strength' => '1', 'policy_password_age_days' => '0']);
+        $sent = count($this->mailer->sent);
+
+        // The usual address: no mail.
+        $this->browser('192.0.2.10');
+        $this->login('cust');
+        self::assertCount($sent, $this->mailer->sent);
+
+        // A new address: signed in at once, and told by email.
+        $this->browser('198.51.100.7');
+        $res = $this->post('/login', ['username' => 'cust', 'password' => 'a-long-test-password']);
+        self::assertSame('/', $res->header('Location'));
+        self::assertCount($sent + 1, $this->mailer->sent);
+        $mail = end($this->mailer->sent);
+        self::assertSame(['cust@example.test'], $mail['to']);
+        self::assertStringContainsString('198.51.100.7', $mail['text']);
+
+        // The same address again: not reported twice.
+        $this->browser('198.51.100.7');
+        $this->login('cust');
+        self::assertCount($sent + 1, $this->mailer->sent);
+
+        // Off: no mail for another new address.
+        $this->login('admin');
+        $this->post('/security/policies', ['policy_login_alert' => '0', 'policy_password_strength' => '1', 'policy_password_age_days' => '0']);
+        $after = count($this->mailer->sent);
+        $this->browser('203.0.113.50');
+        $this->login('cust');
+        self::assertCount($after, $this->mailer->sent);
+    }
+
     public function testOnlyAdministratorsChangePolicies(): void
     {
         $this->login('cust');

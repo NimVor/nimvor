@@ -36,6 +36,39 @@ final class LoginIpVerifier
         return $this->enabled() && !$this->verified($userId, $ip);
     }
 
+    public function alertEnabled(): bool
+    {
+        return $this->settings->bool('policy_login_alert');
+    }
+
+    /**
+     * Tells the user, when the policy is on, that their account signed in from an address it has not used before. Never blocks the
+     * sign-in and never fails it: no mail setup, no email address or a send error just means no alert. The account's first sign-in
+     * (no address known yet) is not reported.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function alertIfNew(array $user, string $ip): bool
+    {
+        $id = (int) ($user['id'] ?? 0);
+        $email = (string) ($user['email'] ?? '');
+        if (!$this->alertEnabled() || $email === '' || $this->verified($id, $ip)
+            || (int) $this->db->scalar('SELECT COUNT(*) FROM login_ips WHERE user_id = ?', [$id]) === 0 || !$this->mailer->configured()) {
+            return false;
+        }
+        $name = $this->settings->string('panel_name');
+        try {
+            $this->mailer->send([$email], "{$name}: sign-in from a new IP address", implode("\n", [
+                "Your {$name} account \"{$user['username']}\" signed in from the IP address {$ip}, which it has not used before (" . gmdate('Y-m-d H:i') . ' UTC).',
+                '',
+                'If this was you, there is nothing to do. If it was not, change your password now and turn on two-factor sign-in.',
+            ]));
+        } catch (MailException) {
+            return false;
+        }
+        return true;
+    }
+
     public function verified(int $userId, string $ip): bool
     {
         return $this->db->scalar('SELECT id FROM login_ips WHERE user_id = ? AND ip = ?', [$userId, $ip]) !== null;

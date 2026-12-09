@@ -82,6 +82,16 @@ final class DeployController extends SiteController
         });
     }
 
+    /** Put the website back on the code of an earlier successful deployment. */
+    public function rollback(Request $request, string $id, string $deployment): Response
+    {
+        return $this->act($request, $id, 'git', function (array $site) use ($request, $deployment): array {
+            $job = $this->deploy->rollback($site, (int) $deployment, $this->userId($request));
+            $this->jobs->track($job, 'Roll back ' . $site['domain'], 'website', (string) $site['id'], $this->userId($request));
+            return ['Rolling back. The next deployment returns the website to the latest commit.', $job];
+        });
+    }
+
     public function rotate(Request $request, string $id): Response
     {
         return $this->act($request, $id, 'git', function (array $site): string {

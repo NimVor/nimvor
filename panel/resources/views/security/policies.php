@@ -28,6 +28,15 @@ $dis = $canManage ? '' : ' disabled';
         </div>
 
         <div class="border-bottom pb-3 mb-3">
+            <div class="form-check form-switch">
+                <input type="hidden" name="policy_login_alert" value="0">
+                <input class="form-check-input" type="checkbox" role="switch" id="p-alert" name="policy_login_alert" value="1"<?= !empty($values['policy_login_alert']) ? ' checked' : '' ?><?= $dis ?>>
+                <label class="form-check-label fw-medium" for="p-alert">Email users about sign-ins from a new IP address</label>
+            </div>
+            <div class="small text-body-secondary mt-1">A user is told by email when their account signs in from an address it has not used before (the first sign-in of an account is not reported). The sign-in is not blocked; use the limit above for that. Needs email sending to be set up and an email address on the account.</div>
+        </div>
+
+        <div class="border-bottom pb-3 mb-3">
             <div class="fw-medium">Two-Factor Authentication: Google Authenticator</div>
             <div class="small text-body-secondary mb-2">Users of the selected roles must set up an authenticator app (Google Authenticator or any TOTP app) or a security key before they can use NimVor.</div>
             <?php foreach ($roles as $role): ?>

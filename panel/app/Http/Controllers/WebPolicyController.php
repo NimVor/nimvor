@@ -47,7 +47,17 @@ final class WebPolicyController extends Controller
         if ($site === null) {
             return $this->notFound();
         }
-        return $this->render('sites/web_policy', ['site' => $site, 'tab' => 'headers', 'state' => $this->policy->state($site), 'agentError' => null]);
+        return $this->render('sites/web_policy', ['site' => $site, 'tab' => 'headers', 'pane' => 'headers', 'state' => $this->policy->state($site), 'agentError' => null]);
+    }
+
+    /** The cache rules, their own page under the Cache manager. */
+    public function cache(Request $request, string $id): Response
+    {
+        $site = $this->site($request, $id);
+        if ($site === null) {
+            return $this->notFound();
+        }
+        return $this->render('sites/web_policy', ['site' => $site, 'tab' => 'cachesettings', 'pane' => 'cache', 'state' => $this->policy->state($site), 'agentError' => null]);
     }
 
     public function saveHeaders(Request $request, string $id): Response
@@ -77,7 +87,7 @@ final class WebPolicyController extends Controller
         if ($site === null) {
             return $this->notFound();
         }
-        $to = '/sites/' . (int) $site['id'] . '/web-policy#' . $anchor;
+        $to = '/sites/' . (int) $site['id'] . ($anchor === 'cache' ? '/cache-settings' : '/web-policy#headers');
         try {
             $msg = $do($site);
         } catch (ValidationException $e) {

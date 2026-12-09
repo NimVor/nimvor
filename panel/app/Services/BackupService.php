@@ -565,6 +565,7 @@ final class BackupService
     /** Update running backups from their agent jobs. */
     public function refresh(): void
     {
+        $this->refreshDrills();
         foreach ($this->db->fetchAll("SELECT * FROM backups WHERE server_id = ? AND status = 'running'", [$this->server->id()]) as $b) {
             try {
                 $job = (array) $this->agent->call('jobs.get', ['id' => $b['job_id']]);
@@ -719,6 +720,63 @@ final class BackupService
         $res = (array) $this->agent->call('backup.restore', $params);
         $this->audit->record('backup.restore', 'website', (string) $site['id'], AuditLogger::SUCCESS, ['domain' => $site['domain'], 'backup' => $b['backup_id'], 'files' => $files, 'databases' => array_keys($map)]);
         return (string) $res['job_id'];
+    }
+
+    /**
+     * Restore drill: the agent reads every part of a completed website backup end to end (checksum, decryption, decompression, archive and dump
+     * structure) without writing to the website or its databases. The result is recorded on the backup. Returns the job id.
+     *
+     * @param array<string, mixed> $b
+     */
+    public function startDrill(array $b, ?int $userId): string
+    {
+        if ($b['status'] !== 'completed' || $b['kind'] !== 'site' || (string) $b['backup_id'] === '') {
+            throw new UserFacingException('Only completed website backups can be checked.');
+        }
+        if ($b['verify_job'] !== '' && $b['verify_ok'] === null) {
+            throw new UserFacingException('This backup is already being checked.');
+        }
+        $params = ['domain' => $b['domain'], 'id' => $b['backup_id']];
+        if ($b['storage_id'] !== null) {
+            $params['remote'] = $this->storageConfig((int) $b['storage_id']);
+        }
+        $res = (array) $this->agent->call('backup.drill', $params);
+        $job = (string) $res['job_id'];
+        $this->db->run("UPDATE backups SET verify_job = ?, verify_ok = NULL, verified_at = NULL, verify_detail = '' WHERE id = ?", [$job, (int) $b['id']]);
+        $this->audit->record('backup.drill', 'website', (string) ($b['website_id'] ?? ''), AuditLogger::SUCCESS, ['domain' => $b['domain'], 'backup' => $b['backup_id']]);
+        return $job;
+    }
+
+    /** Records the outcome of finished restore drills. */
+    private function refreshDrills(): void
+    {
+        foreach ($this->db->fetchAll("SELECT * FROM backups WHERE server_id = ? AND verify_job <> '' AND verify_ok IS NULL", [$this->server->id()]) as $b) {
+            try {
+                $job = (array) $this->agent->call('jobs.get', ['id' => $b['verify_job']]);
+            } catch (AgentException $e) {
+                if ($e->errorCode() === 'not_found') {
+                    $this->db->run("UPDATE backups SET verify_ok = 0, verified_at = ?, verify_detail = ? WHERE id = ?", [gmdate('c'), 'The check was lost (the agent restarted). Run it again.', (int) $b['id']]);
+                }
+                continue;
+            }
+            $status = (string) ($job['status'] ?? '');
+            if ($status === 'failed') {
+                $this->db->run('UPDATE backups SET verify_ok = 0, verified_at = ?, verify_detail = ? WHERE id = ?', [gmdate('c'), mb_substr((string) ($job['error'] ?? 'The check failed.'), 0, 400), (int) $b['id']]);
+            } elseif ($status === 'succeeded') {
+                $r = (array) ($job['result'] ?? []);
+                $bad = [];
+                foreach ((array) ($r['parts'] ?? []) as $p) {
+                    $p = (array) $p;
+                    if (empty($p['ok'])) {
+                        $bad[] = (string) ($p['name'] ?? '?') . ': ' . (string) ($p['detail'] ?? '');
+                    }
+                }
+                $ok = !empty($r['ok']) && $bad === [];
+                $detail = $ok ? count((array) ($r['parts'] ?? [])) . ' part(s) read end to end.' : mb_substr(implode(' · ', $bad), 0, 400);
+                $this->db->run('UPDATE backups SET verify_ok = ?, verified_at = ?, verify_detail = ? WHERE id = ?', [$ok ? 1 : 0, gmdate('c'), $detail, (int) $b['id']]);
+                $this->audit->record('backup.drill_result', 'website', (string) ($b['website_id'] ?? ''), $ok ? AuditLogger::SUCCESS : AuditLogger::FAILURE, ['domain' => $b['domain'], 'backup' => $b['backup_id'], 'detail' => $detail]);
+            }
+        }
     }
 
     public const SERVER_COMPONENTS = [

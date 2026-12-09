@@ -169,4 +169,33 @@ final class WebsiteHealthTest extends HttpTestCase
         $this->monitor()->check();
         self::assertSame(1, (int) $db->scalar('SELECT COUNT(*) FROM website_checks'));
     }
+
+    public function testAnOutageIsReportedAfterTwoFailedChecksAndTheRecoveryOnce(): void
+    {
+        $db = $this->app->container->get(\NimVor\Database\Connection::class);
+        $count = static fn (string $kind): int => (int) $db->scalar('SELECT COUNT(*) FROM notifications WHERE kind = ?', [$kind]);
+        $ok = ['domain' => 'fast.test', 'status' => 200, 'ms' => 10];
+        $fail = ['domain' => 'fast.test', 'status' => 0, 'error' => 'refused'];
+        $step = function (array $r): void {
+            $this->probe([$r]);
+            $this->monitor()->check();
+        };
+
+        $step($ok);
+        $step($fail);
+        self::assertSame(0, $count('website.down'), 'one failed check is not an outage');
+        $step($fail);
+        self::assertSame(1, $count('website.down'));
+        $step($fail);
+        self::assertSame(1, $count('website.down'), 'the same outage is reported once');
+        $step($ok);
+        self::assertSame(1, $count('website.up'));
+        $step($ok);
+        self::assertSame(1, $count('website.up'));
+
+        // A new outage is a new report.
+        $step($fail);
+        $step($fail);
+        self::assertSame(2, $count('website.down'));
+    }
 }

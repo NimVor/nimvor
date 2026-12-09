@@ -30,17 +30,18 @@ $pageTtl = (int) $hv('page_cache_ttl', (int) $pc['ttl']);
 $isPhp = ($site['kind'] ?? 'php') === 'php';
 $brotliOn = $redo ? (string) ($old['brotli'] ?? '1') === '1' : ($c['brotli'] ?? true) !== false;
 ?>
-<?= $this->partial('sites/header', ['site' => $site, 'tab' => 'headers']) ?>
+<?php $pane = ($pane ?? 'headers') === 'cache' ? 'cache' : 'headers'; ?>
+<?= $this->partial('sites/header', ['site' => $site, 'tab' => $pane === 'cache' ? 'cachesettings' : 'headers']) ?>
 
-<p class="small text-body-secondary">Choose the security headers <strong><?= e($site['domain']) ?></strong> sends to browsers and how browsers may cache it. NimVor's own protections (blocked sensitive files, PHP restrictions, request limits, the web firewall and site passwords) stay on and are not affected by anything here.</p>
+<?php if ($pane === 'headers'): ?>
+<p class="small text-body-secondary">Choose the security headers <strong><?= e($site['domain']) ?></strong> sends to browsers. NimVor's own protections (blocked sensitive files, PHP restrictions, the web firewall) stay on whatever you choose here.</p>
+<?php else: ?>
+<p class="small text-body-secondary">How <strong><?= e($site['domain']) ?></strong> is cached: what browsers may keep, and (for PHP websites) pages Nginx or Apache serve without starting PHP.</p>
+<?php endif; ?>
 
-<div class="nim-subtabs" role="tablist">
-    <button class="active" type="button" role="tab" data-bs-toggle="tab" data-bs-target="#headers" aria-controls="headers" aria-selected="true"><i class="bi bi-shield-check me-1"></i>Security headers<?php if ($state['headers_custom']): ?> <span class="badge rounded-pill text-bg-light border fw-normal">custom</span><?php endif; ?></button>
-    <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#cache" aria-controls="cache" aria-selected="false"><i class="bi bi-speedometer2 me-1"></i>Cache rules<?php if ($state['cache_custom']): ?> <span class="badge rounded-pill text-bg-light border fw-normal">custom</span><?php endif; ?></button>
-</div>
-<div class="tab-content">
 
-<div class="tab-pane fade show active" id="headers" role="tabpanel">
+<?php if ($pane === 'headers'): ?>
+<div id="headers">
     <?php if (!$state['headers_custom']): ?>
         <div class="alert alert-info small">These are the recommended settings. Until you save, this website sends only <code>X-Content-Type-Options: nosniff</code><?= !empty($site['security_headers']) ? ' and the older “recommended security headers” from the SSL page' : '' ?>. Saving here replaces that older switch, so no header is sent twice.</div>
     <?php endif; ?>
@@ -121,7 +122,8 @@ $brotliOn = $redo ? (string) ($old['brotli'] ?? '1') === '1' : ($c['brotli'] ?? 
     <form id="wp-reset-headers" method="post" action="<?= e($this->url('sites.web_policy.reset', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Restore the default security headers? Your saved choices are removed and the website returns to its original settings."><?= $this->csrfField() ?><input type="hidden" name="section" value="headers"></form>
 </div>
 
-<div class="tab-pane fade" id="cache" role="tabpanel">
+<?php else: ?>
+<div id="cache">
     <form class="card mb-3" method="post" action="<?= e($this->url('sites.web_policy.cache', ['id' => $id])) ?>" data-nim-busy>
         <?= $this->csrfField() ?>
         <div class="card-header">Cache rules</div>
@@ -200,5 +202,4 @@ $brotliOn = $redo ? (string) ($old['brotli'] ?? '1') === '1' : ($c['brotli'] ?? 
     <?php endif; ?>
     <form id="wp-reset-cache" method="post" action="<?= e($this->url('sites.web_policy.reset', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Restore the default cache rules? Your saved choices are removed."><?= $this->csrfField() ?><input type="hidden" name="section" value="cache"></form>
 </div>
-
-</div>
+<?php endif; ?>

@@ -29,7 +29,12 @@ $showSite ??= false;
                 </td>
                 <td class="small text-nowrap"><?= $b['status'] === 'completed' ? e(format_bytes((int) $b['size'])) : '' ?></td>
                 <td class="small"><?= $b['local'] ? 'server' : '' ?><?= $b['local'] && $b['storage_id'] !== null ? ' + ' : '' ?><?= $b['storage_id'] !== null ? e((string) ($b['storage_name'] ?? 'remote')) : '' ?><?= $b['encrypted'] ? ' <i class="bi bi-lock" title="Encrypted"></i>' : '' ?></td>
-                <td><?= $this->statusBadge($b['status'] === 'running' ? 'activating' : (string) $b['status'], (string) $b['status']) ?><?php if ($b['status'] === 'running' && $b['job_id'] !== ''): ?> <button type="button" class="btn btn-sm btn-link p-0" data-nim-job-open="<?= e($b['job_id']) ?>">log</button><?php endif; ?></td>
+                <td><?= $this->statusBadge($b['status'] === 'running' ? 'activating' : (string) $b['status'], (string) $b['status']) ?><?php if ($b['status'] === 'running' && $b['job_id'] !== ''): ?> <button type="button" class="btn btn-sm btn-link p-0" data-nim-job-open="<?= e($b['job_id']) ?>">log</button><?php endif; ?>
+                    <?php if (!$isServer && $b['status'] === 'completed'): ?>
+                        <?php if ($b['verify_job'] !== '' && $b['verify_ok'] === null): ?><div class="small text-body-secondary"><i class="bi bi-hourglass-split" aria-hidden="true"></i> checking…</div>
+                        <?php elseif ($b['verify_ok'] !== null): ?><div class="small <?= (int) $b['verify_ok'] === 1 ? 'text-success' : 'text-danger' ?>" title="<?= e((string) $b['verify_detail']) ?>"><i class="bi bi-<?= (int) $b['verify_ok'] === 1 ? 'patch-check' : 'exclamation-octagon' ?>" aria-hidden="true"></i> <?= (int) $b['verify_ok'] === 1 ? 'checked ' . e(substr((string) $b['verified_at'], 0, 10)) : 'check failed' ?></div><?php if ((int) $b['verify_ok'] === 0): ?><div class="small text-danger"><?= e((string) $b['verify_detail']) ?></div><?php endif; ?>
+                        <?php endif; ?>
+                    <?php endif; ?></td>
                 <?php if ($canManage): ?>
                     <td class="text-end">
                         <?php if (!$isServer && $b['status'] === 'completed'): ?>
@@ -62,6 +67,9 @@ $showSite ??= false;
                                     </div>
                                 </form>
                             </details>
+                        <?php endif; ?>
+                        <?php if (!$isServer && $b['status'] === 'completed' && !($b['verify_job'] !== '' && $b['verify_ok'] === null)): ?>
+                            <form class="d-inline" method="post" action="<?= e($this->url('sites.backups.verify', $params)) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary" title="Read the whole backup to prove it can be restored (nothing is changed)"><i class="bi bi-shield-check me-1"></i>Check</button></form>
                         <?php endif; ?>
                         <?php if ($b['status'] !== 'running'): ?>
                             <form class="d-inline" method="post" action="<?= e($this->url($isServer ? 'backups.server.delete' : 'sites.backups.delete', $params)) ?>" data-nim-confirm="Delete this backup<?= $b['storage_id'] !== null ? ' here and in remote storage' : '' ?>?"><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-danger" title="Delete"><i class="bi bi-trash"></i></button></form>

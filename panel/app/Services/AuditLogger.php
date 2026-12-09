@@ -25,11 +25,23 @@ class AuditLogger
     private string $userAgent = '';
     private ?int $actorId = null;
     private string $actorName = '';
+    /** @var list<\Closure(string, string, string, string, array<string, mixed>): void> */
+    private array $listeners = [];
 
     public function __construct(
         private readonly AuditLogRepository $repository,
         private readonly Logger $logger,
     ) {
+    }
+
+    /**
+     * Something to tell about every recorded action (outgoing webhooks). A listener that fails never fails the action it is told about.
+     *
+     * @param \Closure(string, string, string, string, array<string, mixed>): void $listener action, target type, target id, result, details
+     */
+    public function listen(\Closure $listener): void
+    {
+        $this->listeners[] = $listener;
     }
 
     /** @param list<string> $trustedProxies */
@@ -74,6 +86,13 @@ class AuditLogger
         } catch (\Throwable $e) {
             // Audit failures must never be silent.
             $this->logger->error('audit log write failed', ['action' => $action, 'exception' => $e]);
+        }
+        foreach ($this->listeners as $listener) {
+            try {
+                $listener($action, $targetType, $targetId, $result, $details);
+            } catch (\Throwable $e) {
+                $this->logger->error('audit listener failed', ['action' => $action, 'exception' => $e]);
+            }
         }
         $this->logger->info('audit', ['action' => $action, 'target' => $targetType . ':' . $targetId, 'result' => $result, 'user' => $row['username'], 'ip' => $this->ip]);
     }

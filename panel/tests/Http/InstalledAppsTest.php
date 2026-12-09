@@ -62,4 +62,16 @@ final class InstalledAppsTest extends HttpTestCase
         self::assertStringNotContainsString('alice-shop.test', $body);
         self::assertStringContainsString('No installed application matches', $this->request('GET', '/installed-apps', [], [], '', ['q' => 'zzzz'])->body());
     }
+
+    public function testANewerReleaseShowsAsANoticeOnly(): void
+    {
+        $file = sys_get_temp_dir() . '/nim-appupd-http-' . bin2hex(random_bytes(4)) . '.json';
+        file_put_contents($file, json_encode(['checked_at' => time(), 'versions' => ['wordpress' => '6.6.1']]));
+        $this->app->container->instance(\NimVor\Services\AppUpdateService::class, new \NimVor\Services\AppUpdateService($file));
+        $this->db->run("UPDATE app_installs SET version = '6.5.2' WHERE app = 'wordpress'");
+        self::assertStringContainsString('Update available: 6.6.1', $this->request('GET', '/installed-apps')->body());
+        $this->db->run("UPDATE app_installs SET version = '6.6.1' WHERE app = 'wordpress'");
+        self::assertStringNotContainsString('Update available', $this->request('GET', '/installed-apps')->body());
+        @unlink($file);
+    }
 }
