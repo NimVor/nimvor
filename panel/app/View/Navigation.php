@@ -27,6 +27,7 @@ final class Navigation
             'Hosting' => [
                 ['Websites', 'globe2', 'websites', P::WEBSITES_VIEW, '/websites', 'Create and manage websites'],
                 ['Site health', 'heart-pulse', 'sites.healthcheck', P::WEBSITES_VIEW, '/sites-health', 'What needs attention across the websites'],
+                ['Usage report', 'bar-chart-line', 'reports.usage', P::USERS_VIEW, '/reports/usage', 'What each hosting account uses against its plan, with a CSV download'],
                 ['Installed apps', 'box-seam', 'apps.installed', P::APPS_INSTALL, '/installed-apps', 'Every application the installer put on your websites'],
                 ['Resource usage', 'cpu', 'resources', P::WEBSITES_VIEW, '/resources', 'Which websites use the most CPU, memory, disk, requests and traffic'],
                 ['Domains', 'signpost-split', 'domains', P::WEBSITES_VIEW, '/domains', 'Domains, aliases and subdomains'],
