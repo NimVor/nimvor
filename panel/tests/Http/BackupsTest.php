@@ -421,4 +421,38 @@ final class BackupsTest extends HttpTestCase
         $this->post('/backups/schedules/' . $sched . '/delete');
         self::assertSame(0, (int) $this->db->scalar('SELECT COUNT(*) FROM backup_schedules WHERE id = ?', [$sched]));
     }
+
+    public function testRestoreDrillReadsTheBackupAndRecordsWhatItFound(): void
+    {
+        $base = '/sites/' . $this->siteId . '/backups';
+        $this->post($base, ['files' => '1', 'databases' => '1', 'encrypt' => '1']);
+        $this->completeJob();
+        $this->request('GET', $base);
+        $id = (int) $this->db->scalar('SELECT id FROM backups');
+
+        $this->agent->succeed('backup.drill', ['job_id' => 'eeeeeeeeeeeeeeee']);
+        $this->post($base . '/' . $id . '/verify', []);
+        $call = $this->lastCall('backup.drill');
+        self::assertSame(['domain' => 'shop.test', 'id' => '20260901T030000Z-a1b2c3'], $call);
+        self::assertSame('eeeeeeeeeeeeeeee', $this->flash('job'));
+        $this->agent->succeed('jobs.get', ['id' => 'eeeeeeeeeeeeeeee', 'status' => 'running']);
+        self::assertStringContainsString('checking', $this->request('GET', $base)->body());
+
+        // A second start while it runs is refused.
+        $this->post($base . '/' . $id . '/verify', []);
+        self::assertSame(1, $this->calls('backup.drill'));
+
+        // Passed.
+        $this->agent->succeed('jobs.get', ['id' => 'eeeeeeeeeeeeeeee', 'status' => 'succeeded', 'result' => ['ok' => true, 'parts' => [['name' => 'files.tar.gz.enc', 'ok' => true, 'detail' => 'x'], ['name' => 'db', 'ok' => true, 'detail' => 'y']]]]);
+        self::assertStringContainsString('checked', $this->request('GET', $base)->body());
+        self::assertSame(1, (int) $this->db->scalar('SELECT verify_ok FROM backups'));
+
+        // Run again: a damaged part is reported.
+        $this->post($base . '/' . $id . '/verify', []);
+        $this->agent->succeed('jobs.get', ['id' => 'eeeeeeeeeeeeeeee', 'status' => 'succeeded', 'result' => ['ok' => false, 'parts' => [['name' => 'db-shop_db.sql.gz.enc', 'ok' => false, 'detail' => 'the dump has no completion marker: it was cut short']]]]);
+        $page = $this->request('GET', $base)->body();
+        self::assertStringContainsString('check failed', $page);
+        self::assertStringContainsString('cut short', $page);
+        self::assertSame(0, (int) $this->db->scalar('SELECT verify_ok FROM backups'));
+    }
 }

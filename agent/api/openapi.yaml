@@ -87,6 +87,7 @@ paths:
               - backup.create
               - backup.delete
               - backup.download
+              - backup.drill
               - backup.inspect
               - backup.key_export
               - backup.key_import
@@ -752,6 +753,7 @@ x-nimvor-actions:
   backup.remote_import: { mutating: true, description: "Find the backups in a remote storage and make those encrypted with this server's backup key (with an authenticated manifest) restorable here; used to recover onto a new server." }
   backup.remote_test: { mutating: true, description: "Check that remote storage settings work. Returns an SFTP server's host key (to pin), creates the Google Drive folder when none is set, and creates a missing local folder under /backup(s) or /srv/backup(s) (never under /mnt or /media)." }
   backup.restore: { mutating: true, description: "Restore website files and/or databases from a backup (job)." }
+  backup.drill: { mutating: true, description: "Restore drill: prove a website backup can be restored by reading every part end to end (checksum, decryption, decompression, archive and dump structure) without writing to the website or its databases (job)." }
   backup.server: { mutating: true, description: "Archive the server configuration (nginx, PHP, MySQL, Redis, certificates, NimVor) (job)." }
   backup.server_restore: { mutating: true, description: "Restore components (nginx, php, mysql, redis, letsencrypt, fail2ban, cron) of a server backup after a safety backup, validating and rolling back on failure; or extract it for manual review (job)." }
   components.remove: { mutating: true, description: "Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails." }

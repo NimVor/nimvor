@@ -172,6 +172,34 @@ func Register(r *actions.Registry, env *host.Env) {
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})
+	r.Register(actions.Action{Name: "backup.drill", Mutating: true, Description: "Restore drill: prove a website backup can be restored by reading every part end to end (checksum, decryption, decompression, archive and dump structure) without writing to the website or its databases (job).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
+		var in struct {
+			Domain string  `json:"domain"`
+			ID     string  `json:"id"`
+			Remote *Remote `json:"remote"`
+		}
+		if err := host.Decode(p, &in); err != nil {
+			return nil, err
+		}
+		if err := validate.Domain("domain", in.Domain); err != nil {
+			return nil, host.Invalid(err)
+		}
+		if !idRe.MatchString(in.ID) {
+			return nil, actions.InvalidParams("id: invalid backup id")
+		}
+		if in.Remote != nil {
+			if err := in.Remote.Validate(); err != nil {
+				return nil, actions.InvalidParams("remote: " + err.Error())
+			}
+		}
+		if _, _, err := s.Load(in.Domain, in.ID); err != nil {
+			return nil, err
+		}
+		j := env.Jobs.Start("backup.drill", jobTarget(in.Domain), func(ctx context.Context, log io.Writer) (any, error) {
+			return s.Drill(ctx, in.Domain, in.ID, in.Remote, log)
+		})
+		return map[string]any{"job_id": j.ID}, nil
+	}})
 	r.Register(actions.Action{Name: "backup.server_restore", Mutating: true, Description: "Restore components (nginx, php, mysql, redis, letsencrypt, fail2ban, cron) of a server backup after a safety backup, validating and rolling back on failure; or extract it for manual review (job).", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in ServerRestoreRequest
 		if err := host.Decode(p, &in); err != nil {

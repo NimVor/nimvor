@@ -135,6 +135,21 @@ final class BackupsController extends SiteController
         });
     }
 
+    /** Restore drill: read the backup end to end to prove it can be restored (nothing is changed). */
+    public function verify(Request $request, string $id, string $backup): Response
+    {
+        $hideAuto = $this->hidesAutoBackups($this->user($request));
+        return $this->act($request, $id, 'backups', function (array $site) use ($request, $backup, $hideAuto): array {
+            $b = $this->backups->find($site, (int) $backup) ?? throw new UserFacingException('Backup not found.');
+            if ($hideAuto && !empty($b['schedule_id'])) {
+                throw new UserFacingException('Backup not found.');
+            }
+            $job = $this->backups->startDrill($b, $this->userId($request));
+            $this->jobs->track($job, 'Check backup of ' . $site['domain'], 'website', (string) $site['id'], $this->userId($request));
+            return ['Checking the backup: every part is read end to end. Nothing on the website is changed.', $job];
+        });
+    }
+
     public function delete(Request $request, string $id, string $backup): Response
     {
         $hideAuto = $this->hidesAutoBackups($this->user($request));

@@ -208,6 +208,7 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/backups', [BackupsController::class, 'show'], ['name' => 'sites.backups', 'permission' => P::BACKUPS_VIEW]);
     $r->post('/sites/{id}/backups', [BackupsController::class, 'create'], ['name' => 'sites.backups.create', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backups/{backup}/restore', [BackupsController::class, 'restore'], ['name' => 'sites.backups.restore', 'permission' => P::BACKUPS_MANAGE]);
+    $r->post('/sites/{id}/backups/{backup}/verify', [BackupsController::class, 'verify'], ['name' => 'sites.backups.verify', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backups/{backup}/delete', [BackupsController::class, 'delete'], ['name' => 'sites.backups.delete', 'permission' => P::BACKUPS_MANAGE]);
     $r->get('/sites/{id}/backups/{backup}/download', [BackupsController::class, 'download'], ['name' => 'sites.backups.download', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backup-schedules', [BackupsController::class, 'storeSchedule'], ['name' => 'sites.backups.schedule', 'permission' => P::BACKUPS_MANAGE]);
