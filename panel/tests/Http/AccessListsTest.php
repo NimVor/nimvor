@@ -52,7 +52,7 @@ final class AccessListsTest extends HttpTestCase
     public function testThePageListsTheEntries(): void
     {
         $this->login('admin');
-        self::assertStringContainsString('href="' . $this->url() . '"', $this->request('GET', '/sites/' . $this->siteId)->body(), 'the tile links to the page');
+        self::assertStringContainsString('href="' . $this->url() . '"', $this->request('GET', '/sites/' . $this->siteId . '/security')->body(), 'the Security tabs link to the page');
         $page = $this->request('GET', $this->url())->body();
         foreach (['203.0.113.0/24', 'scanner', 'BadBot', '/api/', 'Allow', 'Deny', 'value="404" selected', 'name="kind"', 'name="text"', 'access-lists/export', 'always wins over a deny entry'] as $want) {
             self::assertStringContainsString($want, $page, $want);

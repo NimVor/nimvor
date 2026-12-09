@@ -6,6 +6,13 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.34.0] — 2026-12-09
+
+### Changed
+- **Related website pages are tabs of one menu entry.** *Security* now carries the pages that were separate entries — Web firewall, Traffic protection, IP, browser & URL lists, Country restrictions — and the *Security headers*, which moved there from the old "Headers & cache" page. *Settings* carries *Manual settings* (the old Advanced page). The pages keep their addresses and permissions; the sidebar, the section header and the website dashboard show one entry (or tile) for each group, and the tab strip at the top of every page of a group moves between them.
+- **Cache manager** (new, replaces the separate Redis and Memcached entries and the cache half of "Headers & cache"): three tabs. *Redis* shows how the website connects (host, port, its own user and key prefix), makes or renews the website's Redis user (the password is shown once) and has the *Open Redis browser* button; *Memcached* shows the connection details; *Cache settings* holds the browser-cache and page-cache rules.
+- **One "Check for updates" icon** in the top bar replaces the change log and feedback icons (the NimVor version in the bar opens the same window). The window says whether NimVor is up to date or a newer version is available (with the installed and the newest version), can look it up again, and lets an administrator start the update and follow its output (the panel restarts during it; the window keeps polling). Its footer has *Submit feedback* and *View change logs*. The icon shows a dot while an update is waiting.
+
 ## [2.33.0] — 2026-12-09
 
 ### Added

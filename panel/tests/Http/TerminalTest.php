@@ -172,9 +172,9 @@ final class TerminalTest extends HttpTestCase
         $this->post('/terminal/settings', ['root' => '1', 'password' => 'a-long-test-password']);
         self::assertSame(['enabled' => false, 'root' => false], $this->lastCall('terminal.configure'));
         self::assertSame('The web terminal is off.', $this->flash('success'));
-        // Quick access in the top bar, before the feedback button.
+        // Quick access in the top bar, before the update button.
         $page = $this->request('GET', '/terminal')->body();
-        self::assertLessThan(strpos($page, 'data-bs-target="#nim-feedback"'), strpos($page, 'aria-label="Web terminal"'));
+        self::assertLessThan(strpos($page, 'data-bs-target="#nim-update" title="Check for updates"'), strpos($page, 'aria-label="Web terminal"'));
         // Not for anyone else.
         $this->switchTo('cust');
         $this->post('/terminal/settings', ['enabled' => '1', 'password' => 'a-long-test-password']);

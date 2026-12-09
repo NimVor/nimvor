@@ -666,6 +666,7 @@ return static function (Router $r): void {
     $r->get('/topbar/status', [\NimVor\Http\Controllers\TopbarController::class, 'status'], ['name' => 'topbar.status', 'permission' => P::MONITORING_VIEW]);
     $r->post('/services/restart-all', [\NimVor\Http\Controllers\TopbarController::class, 'restartAll'], ['name' => 'services.restart_all', 'permission' => P::SERVICES_MANAGE]);
     $r->get('/nimvor/update', [\NimVor\Http\Controllers\TopbarController::class, 'update'], ['name' => 'nimvor.update', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/nimvor/update/status', [\NimVor\Http\Controllers\TopbarController::class, 'updateStatus'], ['name' => 'nimvor.update.status', 'permission' => P::SERVER_MANAGE]);
     $r->post('/nimvor/update/check', [\NimVor\Http\Controllers\TopbarController::class, 'updateCheck'], ['name' => 'nimvor.update.check', 'permission' => P::SERVER_MANAGE]);
     $r->post('/nimvor/update', [\NimVor\Http\Controllers\TopbarController::class, 'updateStart'], ['name' => 'nimvor.update.start', 'permission' => P::SERVER_MANAGE]);
 
@@ -771,6 +772,9 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/access', [\NimVor\Http\Controllers\SiteAccessController::class, 'protect'], ['name' => 'sites.access.protect', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/access/remove', [\NimVor\Http\Controllers\SiteAccessController::class, 'remove'], ['name' => 'sites.access.remove', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/web-policy', [\NimVor\Http\Controllers\WebPolicyController::class, 'show'], ['name' => 'sites.web_policy', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/cache-settings', [\NimVor\Http\Controllers\WebPolicyController::class, 'cache'], ['name' => 'sites.cache_settings', 'permission' => P::WEBSITES_MANAGE]);
+    $r->get('/sites/{id}/cache', [\NimVor\Http\Controllers\CacheManagerController::class, 'redis'], ['name' => 'sites.cache', 'permission' => P::WEBSITES_VIEW]);
+    $r->post('/sites/{id}/cache/redis-credentials', [\NimVor\Http\Controllers\CacheManagerController::class, 'redisCredentials'], ['name' => 'sites.cache.redis_credentials', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/web-policy/headers', [\NimVor\Http\Controllers\WebPolicyController::class, 'saveHeaders'], ['name' => 'sites.web_policy.headers', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/web-policy/cache', [\NimVor\Http\Controllers\WebPolicyController::class, 'saveCache'], ['name' => 'sites.web_policy.cache', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/web-policy/cache/purge', [\NimVor\Http\Controllers\WebPolicyController::class, 'purgePageCache'], ['name' => 'sites.web_policy.cache_purge', 'permission' => P::WEBSITES_MANAGE]);

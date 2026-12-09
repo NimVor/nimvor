@@ -73,10 +73,13 @@ final class DashboardPopoverTest extends HttpTestCase
     {
         $this->agent->succeed('agent.status', ['hostname' => 'srv1', 'os' => ['pretty_name' => 'Ubuntu 24.04'], 'load' => [0.1, 0.2, 0.3]]);
         $page = $this->request('GET', '/')->body();
-        self::assertStringContainsString('data-bs-target="#nim-changelog"', $page);
+        // One update icon opens the window; its footer opens the change log and the feedback form.
+        self::assertStringContainsString('data-bs-target="#nim-update"', $page);
+        self::assertStringContainsString('data-nim-modal-switch="#nim-changelog"', $page);
+        self::assertStringContainsString('data-nim-modal-switch="#nim-feedback"', $page);
         self::assertStringContainsString('id="nim-changelog"', $page);
-        self::assertStringContainsString('data-bs-target="#nim-feedback"', $page);
         self::assertStringContainsString('id="nim-feedback"', $page);
+        self::assertStringNotContainsString('data-bs-target="#nim-feedback"', $page);
         self::assertStringNotContainsString('<dt>OS</dt>', $page);
         $res = json_decode($this->request('GET', '/changelog/content')->body(), true);
         self::assertTrue($res['success']);

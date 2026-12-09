@@ -7,9 +7,11 @@ $active = $tab ?? 'overview';
 $scheme = $site['https'] ? 'https://' : 'http://';
 $items = SiteMenu::items($this, $site);
 // The sidebar shows this website's menu under "Websites".
-$this->share('site_menu', ['site' => $site, 'active' => $active, 'items' => $items]);
+// A page that is a tab of another (Web firewall under Security, Manual settings under Settings …) lights the entry of its group.
+$this->share('site_menu', ['site' => $site, 'active' => SiteMenu::leaderOf($active), 'items' => $items]);
+$tabs = SiteMenu::tabs($this, $site, $active);
 $current = null;
-foreach ($items as $i) {
+foreach (SiteMenu::all($this, $site) as $i) {
     if ($i['key'] === $active) {
         $current = $i;
     }
@@ -51,3 +53,8 @@ foreach ($items as $i) {
         <span aria-current="page"><i class="bi bi-<?= e($current['icon']) ?> me-1" aria-hidden="true"></i><?= e($current['label']) ?></span>
     <?php endif; ?>
 </nav>
+<?php if ($tabs !== null): ?>
+<div class="nim-subtabs mb-3" role="navigation" aria-label="<?= e($current !== null ? $current['label'] : 'Sections') ?>">
+    <?php foreach ($tabs as $t): ?><a href="<?= e($t['url']) ?>"<?= $t['active'] ? ' class="active" aria-current="page"' : '' ?>><?= e($t['label']) ?></a><?php endforeach; ?>
+</div>
+<?php endif; ?>

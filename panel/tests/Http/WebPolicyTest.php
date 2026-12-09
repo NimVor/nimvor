@@ -66,9 +66,18 @@ final class WebPolicyTest extends HttpTestCase
         $overview = $this->request('GET', '/sites/' . $this->siteId)->body();
         self::assertStringContainsString('href="' . $this->url($this->siteId) . '"', $overview);
         $page = $this->request('GET', $this->url($this->siteId))->body();
-        foreach (['Security headers', 'Cache rules', 'Framing protection', 'Content Security Policy', 'Report-only', 'Referrer policy', 'Permissions policy', 'HSTS', 'Never cached publicly', 'name="clickjacking"', 'name="static_ttl"'] as $want) {
+        foreach (['Security headers', 'Framing protection', 'Content Security Policy', 'Report-only', 'Referrer policy', 'Permissions policy', 'HSTS', 'name="clickjacking"'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
+        // The cache rules are their own page, a tab of the Cache manager; the headers page is a tab of Security.
+        self::assertStringNotContainsString('name="static_ttl"', $page);
+        self::assertStringContainsString('href="/sites/' . $this->siteId . '/cache-settings"', $this->request('GET', '/sites/' . $this->siteId . '/cache')->body());
+        self::assertStringContainsString('href="/sites/' . $this->siteId . '/web-policy"', $this->request('GET', '/sites/' . $this->siteId . '/security')->body());
+        $cache = $this->request('GET', '/sites/' . $this->siteId . '/cache-settings')->body();
+        foreach (['Never cached publicly', 'name="static_ttl"'] as $want) {
+            self::assertStringContainsString($want, $cache, $want);
+        }
+        self::assertStringNotContainsString('name="clickjacking"', $cache);
         self::assertMatchesRegularExpression('/<option value="sameorigin" selected>/', $page);
         self::assertStringNotContainsString('Restore defaults', $page, 'nothing to restore before saving');
         self::assertStringContainsString('X-Content-Type-Options: nosniff', $page, 'the fixed header is explained');

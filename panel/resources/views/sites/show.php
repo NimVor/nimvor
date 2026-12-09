@@ -41,28 +41,25 @@ $tiles = array_values(array_filter([
     ['Mail', 'envelope', $mailUrl(''), $mail !== null ? (string) $mail['mailboxes'] : null],
     ['Backup copies', 'archive', $u('backups'), $summary['backups'] > 0 ? (string) $summary['backups'] : null],
     ['Site access', 'person-lock', $u('access'), null],
-    ['Headers & cache', 'shield-check', $u('headers'), null],
     ['Terminal', 'terminal', $u('terminal'), null],
-    ['Web firewall', 'shield-shaded', $u('firewall'), null],
     ['Settings', 'gear', $u('settings'), null],
+    ['Cache manager', 'lightning', $u('cache'), null],
     ['PHP settings', 'filetype-php', $site['kind'] === 'php' ? $u('php') : null, $site['kind'] === 'php' ? (string) $site['php_version'] : null],
     ['Redirects', 'signpost-split', $u('redirects'), $site['redirects'] !== [] ? (string) count($site['redirects']) : null],
     ['Applications', 'grid-3x3-gap', $u('apps'), $summary['apps'] !== [] ? implode(', ', array_map('ucfirst', $summary['apps'])) : null],
     ['WordPress', 'wordpress', $site['kind'] === 'php' ? $u('wordpress') : null, null],
     ['Git deployment', 'git', $u('git'), $summary['git'] !== null ? (string) $summary['git']['branch'] : null],
     ['Workers', 'gear-wide-connected', $u('workers'), $summary['workers'] > 0 ? (string) $summary['workers'] : null],
-    ['Redis', 'lightning', $u('redis'), null],
     ['Logs', 'journal-text', $u('logs'), null],
     ['Statistics', 'bar-chart-line', $u('stats'), null],
     ['Subdomains', 'diagram-3', $u('subdomains'), $summary['subdomains'] > 0 ? (string) $summary['subdomains'] : null],
     ['Addon domains', 'plus-square', $u('addons'), $summary['addons'] > 0 ? (string) $summary['addons'] : null],
-    ['Manual settings', 'code-slash', $u('advanced'), null],
 ], static fn (array $t): bool => $t[2] !== null));
 
 // Every page in the website menu gets a tile: the list above carries the notes and
 // shortcuts, and whatever it does not name (pages added to the menu later: Site health,
 // Traffic protection, Environment …) is added here, so the dashboard never falls behind the sidebar.
-$covered = ['overview', 'files', 'ftp', 'databases', 'mongo', 'dns', 'ssl', 'cron', 'mail', 'backups', 'access', 'headers', 'terminal', 'firewall', 'settings', 'php', 'redirects', 'apps', 'wordpress', 'git', 'workers', 'redis', 'logs', 'stats', 'subdomains', 'addons', 'advanced'];
+$covered = ['overview', 'files', 'ftp', 'databases', 'mongo', 'dns', 'ssl', 'cron', 'mail', 'backups', 'access', 'terminal', 'settings', 'cache', 'php', 'redirects', 'apps', 'wordpress', 'git', 'workers', 'logs', 'stats', 'subdomains', 'addons'];
 foreach (SiteMenu::items($this, $site) as $item) {
     if (!in_array($item['key'], $covered, true)) {
         $tiles[] = [$item['label'], $item['icon'], $item['url'], null];
@@ -91,7 +88,8 @@ foreach ([
     ['Domains and aliases', $u('settings', '#domains'), 'globe2', 'alias www domain'],
     ['Redirects', $u('redirects'), 'signpost-split', 'redirect 301 302 forward old address new page'],
     ['Password-protect the website', $u('access'), 'person-lock', 'site access password basic auth htpasswd username restrict private'],
-    ['Security headers and cache rules', $u('headers'), 'shield-check', 'security headers csp content security policy hsts x-frame-options clickjacking referrer permissions policy cache browser cache expires cache-control static assets ttl'],
+    ['Security headers', $u('headers'), 'shield-check', 'security headers csp content security policy hsts x-frame-options clickjacking referrer permissions policy cache browser cache expires cache-control static assets ttl'],
+    ['Cache rules', $u('cachesettings'), 'speedometer2', 'cache rules browser cache page cache brotli expires static ttl'],
     ['Create cron job', $this->can(P::CRON_MANAGE) ? $u('cron', '#new-cron') : null, 'calendar3', 'schedule task crontab scheduler'],
     ['Back up now', $this->can(P::BACKUPS_MANAGE) ? $u('backups', '#backup-now') : null, 'archive', 'backup copy'],
     ['Restore backup', $u('backups', '#backup-list'), 'archive', 'restore recover undo'],

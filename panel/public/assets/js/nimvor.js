@@ -895,9 +895,101 @@
             NimVor.fetchJson(link.getAttribute('data-nim-topbar-load')).then(function (res) {
                 NimVor.setTopbarLoad(res.load);
                 if (upd) { upd.classList.toggle('d-none', !res.update); }
+                var dot = document.querySelector('[data-nim-topbar-update-dot]');
+                if (dot) { dot.classList.toggle('d-none', !res.update); }
             }).catch(function () { /* keep the last values */ }).then(function () { busy = false; });
         }, 5000);
     });
+
+    // The window's footer buttons open another window (feedback, change log) after this one has closed.
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest && e.target.closest('[data-nim-modal-switch]');
+        if (!b || !window.bootstrap) { return; }
+        var from = b.closest('.modal'), to = document.querySelector(b.getAttribute('data-nim-modal-switch'));
+        if (!from || !to) { return; }
+        from.addEventListener('hidden.bs.modal', function () { bootstrap.Modal.getOrCreateInstance(to).show(); }, { once: true });
+        bootstrap.Modal.getInstance(from).hide();
+    });
+
+    // Top bar → Check for updates: status of the installed NimVor, and an administrator can start the update from the window. The panel
+    // restarts during an update, so failed polls are normal and are retried.
+    (function () {
+        var m = document.querySelector('[data-nim-updm-modal]');
+        if (!m) { return; }
+        function q(n) { return m.querySelector('[data-nim-updm-' + n + ']'); }
+        var el = { icon: q('icon'), title: q('title'), sub: q('sub'), versions: q('versions'), from: q('from'), to: q('to'), warn: q('warn'), log: q('log'), hint: q('hint'),
+            recheck: q('recheck'), start: q('start'), confirm: q('confirm'), reload: q('reload') };
+        var timer = null, canUpdate = m.getAttribute('data-can-update') === '1', last = null;
+        function show(node, on) { if (node) { node.classList.toggle('d-none', !on); } }
+        function short(s) { return s ? String(s).slice(0, 7) : '—'; }
+        function icon(kind) {
+            var map = { busy: ['spinner', ''], ok: ['bi-check-circle-fill', 'text-success'], up: ['bi-arrow-up-circle-fill', 'text-warning'], warn: ['bi-exclamation-triangle-fill', 'text-secondary'], run: ['spinner', ''] };
+            var m2 = map[kind] || map.warn;
+            el.icon.textContent = '';
+            if (m2[0] === 'spinner') { var sp = document.createElement('span'); sp.className = 'spinner-border'; el.icon.appendChild(sp); return; }
+            var i = document.createElement('i'); i.className = 'bi ' + m2[0] + ' ' + m2[1]; el.icon.appendChild(i);
+        }
+        function view(kind, title, sub) { icon(kind); el.title.textContent = title; el.sub.textContent = sub || ''; }
+        function when(ts) { return ts ? new Date(ts * 1000).toLocaleString() : ''; }
+        function reset() {
+            show(el.versions, false); show(el.warn, false); show(el.log, false); show(el.hint, false); show(el.start, false); show(el.confirm, false); show(el.reload, false);
+            el.recheck.disabled = false;
+        }
+        function render(d) {
+            last = d; reset();
+            var ver = 'NimVor ' + (d.version || '') + (d.current ? ' (' + short(d.current) + ')' : '') + (d.branch ? ' · ' + d.branch : '');
+            if (d.running) { return follow(d); }
+            if (d.available) {
+                view('up', 'A new version is available', ver);
+                el.from.textContent = short(d.current); el.to.textContent = short(d.latest); show(el.versions, true);
+                if (canUpdate && d.updatable) { show(el.start, true); }
+                else if (canUpdate) { el.hint.textContent = (d.reason ? d.reason + ' ' : '') + (d.command ? 'Update over SSH: ' + d.command : ''); show(el.hint, true); }
+            } else if (d.state === 'current') {
+                view('ok', 'NimVor is up to date', ver + ' · checked ' + when(d.checked_at));
+            } else {
+                view('warn', 'The newest version could not be looked up', d.reason || 'Try again in a moment.');
+                if (d.command) { el.hint.textContent = 'Update over SSH: ' + d.command; show(el.hint, true); }
+            }
+            if (d.result && d.result !== 'success' && d.result !== '') { el.hint.textContent = 'The last update stopped: ' + d.result; show(el.hint, true); }
+        }
+        function load(refresh) {
+            stop(); reset(); view('busy', 'Checking for updates…', '');
+            el.recheck.disabled = true;
+            NimVor.fetchJson(m.getAttribute('data-status-url') + (refresh ? '?refresh=1' : '')).then(function (r) { render(r.data); })
+                .catch(function (e) { reset(); view('warn', 'The check failed', e.message || 'The panel could not be reached.'); });
+        }
+        function stop() { if (timer) { clearInterval(timer); timer = null; } }
+        function follow(d) {
+            view('run', 'Updating NimVor…', 'Keep this window open; the panel restarts during the update.');
+            el.recheck.disabled = true; show(el.log, true);
+            if (d && d.log) { el.log.textContent = d.log; el.log.scrollTop = el.log.scrollHeight; }
+            stop();
+            timer = setInterval(function () {
+                NimVor.fetchJson(m.getAttribute('data-status-url')).then(function (r) {
+                    var x = r.data;
+                    if (x.log) { el.log.textContent = x.log; el.log.scrollTop = el.log.scrollHeight; }
+                    if (!x.running) {
+                        stop();
+                        var ok = x.result === 'success';
+                        view(ok ? 'ok' : 'warn', ok ? 'NimVor was updated' : 'The update stopped', ok ? 'Reload the page to use the new version.' : (x.result || 'See the output below.'));
+                        show(el.reload, ok); el.recheck.disabled = false;
+                    }
+                }).catch(function () { /* the panel is restarting: try again */ });
+            }, 3000);
+        }
+        m.addEventListener('show.bs.modal', function () { load(false); });
+        m.addEventListener('hidden.bs.modal', function () { if (!last || !last.running) { stop(); } });
+        el.recheck.addEventListener('click', function () { load(true); });
+        if (el.start) { el.start.addEventListener('click', function () { show(el.start, false); show(el.warn, true); show(el.confirm, true); }); }
+        if (el.confirm) {
+            el.confirm.addEventListener('click', function () {
+                show(el.confirm, false); show(el.warn, false); el.confirm.disabled = true;
+                NimVor.fetchJson(m.getAttribute('data-start-url'), { method: 'POST', body: '{}' }).then(function () { follow({ log: '' }); })
+                    .catch(function (e) { render(Object.assign({}, last, { result: e.message })); }).then(function () { el.confirm.disabled = false; });
+            });
+        }
+        if (el.reload) { el.reload.addEventListener('click', function () { window.location.reload(); }); }
+    })();
 
     // NimVor update page: follow the update's output while it runs. The
     // panel restarts during the update, so failed requests are retried.

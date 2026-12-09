@@ -50,7 +50,7 @@ final class SiteDashboardTest extends HttpTestCase
             }
             self::assertStringContainsString('href="' . $item['url'] . '"', $page, 'no tile for ' . $item['label']);
         }
-        foreach (['Site health', 'Traffic protection', 'Country restrictions', 'Environment', 'Disk usage'] as $label) {
+        foreach (['Site health', 'Security', 'Cache manager', 'Environment', 'Disk usage'] as $label) {
             self::assertStringContainsString($label, $page, $label);
         }
     }
@@ -63,10 +63,14 @@ final class SiteDashboardTest extends HttpTestCase
         foreach (['data-nim-site-summary', 'Site user', 'Root directory', 'Handler', 'PHP-FPM', '5 MB', 'Not installed', 'None yet', 'data-nim-feature-search', 'Site managing', 'Delete the website', 'Disable the website'] as $s) {
             self::assertStringContainsString($s, $page, $s);
         }
-        foreach (['ftp accounts', 'files', 'databases', 'domains (dns)', 'ssl certificates', 'scheduler', 'mail', 'backup copies', 'site access', 'settings', 'php settings', 'logs', 'manual settings'] as $t) {
+        foreach (['ftp accounts', 'files', 'databases', 'domains (dns)', 'ssl certificates', 'scheduler', 'mail', 'backup copies', 'site access', 'settings', 'php settings', 'logs', 'cache manager'] as $t) {
             self::assertStringContainsString('data-nim-tile="' . $t . '"', $page, $t);
         }
         self::assertStringContainsString('href="' . $base . '/databases#new-database"', $page, 'search opens the form');
+        // Pages that are tabs of another have no tile of their own (Manual settings is a tab of Settings, the web firewall one of Security).
+        foreach (['manual settings', 'web firewall', 'redis'] as $t) {
+            self::assertStringNotContainsString('data-nim-tile="' . $t . '"', $page, $t);
+        }
         // The generated configuration and re-apply stay under Advanced.
         foreach (['server { listen 80; }', 'Re-apply configuration'] as $s) {
             self::assertStringNotContainsString($s, $page, $s);

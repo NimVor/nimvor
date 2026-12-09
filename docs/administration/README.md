@@ -3409,3 +3409,15 @@ backup folder under `clones/<domain>/`, the newest five kept). *Refresh staging*
 with the same name are replaced; files that exist only on the other side stay. A website whose files hold database settings
 (`wp-config.php`, `.env`, `configuration.php`, `settings.php`, `config.php` and similar with database words in them) is refused,
 because its copy would keep using the live database; WordPress has its own staging tool on the WordPress page.
+
+**Website pages as tabs** (from 2.34.0). The website menu has one entry for each group of related pages, and a tab strip at the top of
+every page of the group: *Security* (Security, Web firewall, Traffic protection, IP, browser & URL lists, Country restrictions,
+Security headers), *Settings* (Settings, Manual settings) and *Cache manager* (Redis, Memcached, Cache settings). The tab links are
+shown only for pages the signed-in person may open. In the Cache manager, *Redis* shows the connection details, creates the
+website's own Redis user (limited to the keys that start with the account name and a colon; the password is shown once, a lost one is
+replaced with a new one) and opens the Redis browser; *Memcached* shows the shared server's details (no password); *Cache settings* holds
+the browser-cache and page-cache rules.
+
+**Check for updates** (top bar, administrators, from 2.34.0). The cloud icon opens a window with the installed version, whether a newer
+one exists, a *Check again* button and, when the installation can update itself, *Update now* (after a confirmation); the update's output
+is shown while it runs and the page can be reloaded when it finishes. *Submit feedback* and *View change logs* are in its footer.

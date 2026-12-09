@@ -56,7 +56,7 @@ final class RedisBrowserController extends Controller
         }
         return Response::html($this->view->render('redis/browser', [
             'api' => $this->view->url('sites.redis.api', ['id' => (int) $site['id']]), 'prefix' => self::prefixFor($site), 'fixedPrefix' => true,
-            'back' => $this->view->url('sites.show', ['id' => (int) $site['id']]), 'backLabel' => (string) $site['domain'], 'heading' => 'Redis keys of ' . $site['domain'],
+            'back' => $this->view->url('sites.cache', ['id' => (int) $site['id']]), 'backLabel' => 'Cache manager', 'heading' => 'Redis keys of ' . $site['domain'],
         ], 'layouts/tool'));
     }
 

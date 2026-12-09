@@ -54,7 +54,7 @@ final class SiteCountriesTest extends HttpTestCase
     public function testThePageShowsTheCurrentRestriction(): void
     {
         $this->login('admin');
-        self::assertStringContainsString('href="' . $this->url() . '"', $this->request('GET', '/sites/' . $this->siteId)->body(), 'the tile links to the page');
+        self::assertStringContainsString('href="' . $this->url() . '"', $this->request('GET', '/sites/' . $this->siteId . '/security')->body(), 'the Security tabs link to the page');
         $page = $this->request('GET', $this->url())->body();
         foreach (['Country restrictions', 'Refuse the selected countries', 'Serve only the selected countries', 'is not loaded yet', 'Brute Force Protection'] as $want) {
             self::assertStringContainsString($want, $page, $want);

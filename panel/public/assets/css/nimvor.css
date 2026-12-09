@@ -1586,3 +1586,9 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-app-hero { display: flex; align-items: center; justify-content: center; height: 11rem; border-radius: .5rem; background: linear-gradient(135deg, var(--bs-primary-bg-subtle, #e7f1ff), var(--bs-secondary-bg, #f1f3f5)); font-size: 4rem; color: var(--bs-primary, #0d6efd); }
 .nim-app-slider .carousel-item img { max-height: 22rem; object-fit: contain; background: var(--bs-secondary-bg, #f1f3f5); }
 .nim-shot-thumb { object-fit: cover; }
+
+/* Top bar → Check for updates */
+.nim-update-icon { width: 4.5rem; height: 4.5rem; display: flex; align-items: center; justify-content: center; font-size: 3.6rem; line-height: 1; }
+.nim-update-icon .spinner-border { width: 3rem; height: 3rem; border-width: .3rem; color: var(--bs-primary); }
+.nim-update-versions { display: flex; align-items: center; justify-content: center; gap: 1rem; padding: .75rem 1rem; border: 1px solid var(--nim-card-border, var(--bs-border-color)); border-radius: .5rem; background: var(--bs-tertiary-bg); }
+.nim-update-log { max-height: 14rem; overflow: auto; }

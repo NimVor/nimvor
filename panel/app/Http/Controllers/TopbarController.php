@@ -93,6 +93,32 @@ final class TopbarController extends Controller
         return $this->render('server/update', ['status' => $status, 'check' => $this->updates->cached(), 'agentError' => $error]);
     }
 
+    /**
+     * The update window's data: the installed and the newest version, whether an update can be started here, and the running update's output.
+     * "refresh" looks the newest version up now; otherwise the stored answer is used (and renewed when it is old).
+     */
+    public function updateStatus(Request $request): Response
+    {
+        if (!$this->admin($request)) {
+            return Response::json(['success' => false, 'error' => ['message' => 'Updating NimVor is for server administrators.']], 403);
+        }
+        $check = $request->query('refresh') === '1' || $this->updates->due() || $this->updates->stale() ? $this->updates->check() : ($this->updates->cached() ?? $this->updates->check());
+        $st = [];
+        try {
+            $st = (array) json_decode((string) json_encode($this->agent->call('nimvor.update_status')), true);
+        } catch (AgentException) {
+            // The window still shows the stored answer; running/log stay empty.
+        }
+        return Response::json(['success' => true, 'data' => [
+            'version' => (string) ($this->view->shared('app_version') ?? ''),
+            'state' => (string) ($check['state'] ?? 'unknown'), 'available' => !empty($check['available']),
+            'current' => (string) ($check['current'] ?? ''), 'latest' => (string) ($check['latest'] ?? ''), 'branch' => (string) ($check['branch'] ?? ''),
+            'checked_at' => (int) ($check['checked_at'] ?? 0), 'reason' => (string) ($check['reason'] ?? ''),
+            'updatable' => !empty($st['updatable'] ?? $check['updatable'] ?? false), 'command' => (string) ($check['command'] ?? ($st['command'] ?? '')),
+            'running' => !empty($st['running']), 'log' => (string) ($st['log'] ?? ''), 'result' => (string) ($st['last_result'] ?? ''),
+        ]]);
+    }
+
     public function updateCheck(Request $request): Response
     {
         if (!$this->admin($request)) {
@@ -106,15 +132,18 @@ final class TopbarController extends Controller
     public function updateStart(Request $request): Response
     {
         if (!$this->admin($request)) {
-            return $this->redirectWithError('/nimvor/update', 'Updating NimVor is for server administrators.');
+            return $request->wantsJson() ? Response::json(['success' => false, 'error' => ['message' => 'Updating NimVor is for server administrators.']], 403) : $this->redirectWithError('/nimvor/update', 'Updating NimVor is for server administrators.');
         }
         try {
             $this->agent->call('nimvor.update', [], 30);
         } catch (UserFacingException $e) {
             $this->audit->record('nimvor.update', 'server', (string) $this->server->id(), AuditLogger::FAILURE, ['error' => $e->getMessage()]);
-            return $this->redirectWithFailure('/nimvor/update', $e);
+            return $request->wantsJson() ? Response::json(['success' => false, 'error' => ['message' => $e->getMessage()]], 422) : $this->redirectWithFailure('/nimvor/update', $e);
         }
         $this->audit->record('nimvor.update', 'server', (string) $this->server->id());
+        if ($request->wantsJson()) {
+            return Response::json(['success' => true]);
+        }
         return $this->redirectWithSuccess('/nimvor/update', 'The update is running. The panel restarts during it; this page follows its progress.');
     }
 }
