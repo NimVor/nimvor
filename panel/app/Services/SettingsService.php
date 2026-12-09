@@ -229,6 +229,10 @@ final class SettingsService
                 'category' => 'policy', 'type' => 'bool', 'default' => false,
                 'label' => 'Limit logins to verified IP addresses', 'help' => 'A sign-in from an IP address the user has not used before needs a code sent to the user\'s email address.',
             ],
+            'policy_login_alert' => [
+                'category' => 'policy', 'type' => 'bool', 'default' => false,
+                'label' => 'Email users about sign-ins from a new IP address', 'help' => 'A user is told by email when their account signs in from an address it has not used before. The sign-in itself is not blocked.',
+            ],
             'password_min_strength' => [
                 'category' => 'policy', 'type' => 'int', 'default' => 65, 'min' => 0, 'max' => 100,
                 'label' => 'Minimum password strength', 'help' => '0–100, from the length and the kinds of characters used.',

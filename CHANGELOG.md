@@ -7,6 +7,9 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Sign-in alerts** (Security → Security policies). When on, a user is told by email when their account signs in from an IP address it has not used before. The sign-in is not blocked and the account's first sign-in is not reported. (Requiring two-factor sign-in per role already exists on the same page.)
+
+### Added
 - `scripts/capture-app-shots.js`: captures the installer's screenshots from a demo installation of an application into `panel/public/assets/img/apps/shots/<slug>/`.
 
 ## [2.32.0] — 2026-12-09

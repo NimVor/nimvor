@@ -212,6 +212,7 @@ final class AuthService
         $this->users->recordLogin($id, $ip);
         // Addresses signed in from count as verified (also while the policy
         // is off, so turning it on does not lock anyone out).
+        $this->ipVerifier?->alertIfNew($this->users->find($id) ?? $row, $ip);
         $this->ipVerifier?->remember($id, $ip);
 
         $this->session->regenerate();
