@@ -17,7 +17,7 @@ use NimVor\Support\UserFacingException;
 final class InstallQueueService
 {
     /** The agent actions a task may run (everything else is refused). */
-    public const ACTIONS = ['packages.install', 'packages.upgrade', 'php.extension_install', 'php.extension_remove', 'php.ioncube_install', 'php.ioncube_remove'];
+    public const ACTIONS = ['packages.install', 'packages.upgrade', 'php.install', 'php.extension_install', 'php.extension_remove', 'php.ioncube_install', 'php.ioncube_remove'];
     public const KEEP_FINISHED_HOURS = 24;
 
     public function __construct(

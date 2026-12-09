@@ -37,6 +37,7 @@ final class FtpController extends SiteController
         private readonly JobTracker $jobs,
         private readonly \NimVor\Services\SiteOverview $overview,
         private readonly FtpAccountService $accounts,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session, $sites, $server);
     }
@@ -78,12 +79,10 @@ final class FtpController extends SiteController
 
     public function install(Request $request): Response
     {
-        return $this->serverAct($request, function () use ($request): array {
-            $res = (array) $this->agent->call('packages.install', ['name' => 'pure-ftpd']);
-            $job = (string) $res['job_id'];
-            $this->jobs->track($job, 'Install pure-ftpd', 'server', 'ftp', $this->userId($request));
-            $this->audit->record('packages.install', 'server', 'ftp', AuditLogger::SUCCESS, ['name' => 'pure-ftpd']);
-            return ['Installing pure-ftpd. Then set up the FTP server below.', $job];
+        return $this->serverAct($request, function () use ($request): string {
+            $added = $this->queue->add('Install pure-ftpd', 'packages.install', ['name' => 'pure-ftpd'], $this->userId($request));
+            $this->audit->record('packages.install', 'server', 'ftp', AuditLogger::SUCCESS, ['name' => 'pure-ftpd', 'queued' => true]);
+            return ($added['duplicate'] ? 'Installing pure-ftpd is already in the installation queue.' : 'Installing pure-ftpd was added to the installation queue.') . ' When it is done, set up the FTP server below.';
         });
     }
 

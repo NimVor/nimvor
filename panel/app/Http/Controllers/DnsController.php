@@ -30,6 +30,7 @@ final class DnsController extends Controller
         private readonly JobTracker $jobs,
         private readonly WebsiteRepository $sites,
         private readonly ServerContext $server,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -69,15 +70,9 @@ final class DnsController extends Controller
 
     public function install(Request $request): Response
     {
-        try {
-            $res = (array) $this->agent->call('packages.install', ['name' => 'bind9']);
-        } catch (UserFacingException $e) {
-            return $this->redirectWithFailure('/dns', $e);
-        }
-        $this->jobs->track((string) $res['job_id'], 'Install BIND', 'server', 'dns', $this->userId($request));
-        $this->audit->record('packages.install', 'server', 'dns', AuditLogger::SUCCESS, ['name' => 'bind9']);
-        $this->flashJob((string) $res['job_id']);
-        return $this->redirectWithSuccess('/dns', 'Installing BIND. Then set it up for NimVor below.');
+        $added = $this->queue->add('Install BIND', 'packages.install', ['name' => 'bind9'], $this->userId($request));
+        $this->audit->record('packages.install', 'server', 'dns', AuditLogger::SUCCESS, ['name' => 'bind9', 'queued' => true]);
+        return $this->redirectWithSuccess('/dns', ($added['duplicate'] ? 'Installing BIND is already in the installation queue.' : 'Installing BIND was added to the installation queue.') . ' When it is done, set it up for NimVor below.');
     }
 
     public function setup(Request $request): Response

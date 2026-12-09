@@ -34,6 +34,7 @@ final class StreamingController extends Controller
         private readonly ServerContext $server,
         private readonly \NimVor\Services\RadioService $radio,
         private readonly \NimVor\Services\RadioProvisioner $provisioner,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -142,15 +143,9 @@ final class StreamingController extends Controller
 
     public function installIcecast(Request $request): Response
     {
-        try {
-            $res = (array) $this->agent->call('packages.install', ['names' => ['icecast2']]);
-        } catch (UserFacingException $e) {
-            return $this->redirectWithFailure('/streaming', $e);
-        }
-        $this->jobs->track((string) $res['job_id'], 'Install Icecast', 'server', (string) $this->server->id(), $this->userId($request));
-        $this->audit->record('packages.install', 'server', 'streaming', AuditLogger::SUCCESS, ['names' => ['icecast2']]);
-        $this->flashJob((string) $res['job_id']);
-        return $this->redirectWithSuccess('/streaming', 'Installing Icecast. Then create a stream below.');
+        $added = $this->queue->add('Install Icecast', 'packages.install', ['names' => ['icecast2']], $this->userId($request));
+        $this->audit->record('packages.install', 'server', 'streaming', AuditLogger::SUCCESS, ['names' => ['icecast2'], 'queued' => true]);
+        return $this->redirectWithSuccess('/streaming', ($added['duplicate'] ? 'Installing Icecast is already in the installation queue.' : 'Installing Icecast was added to the installation queue.') . ' When it is done, create a stream below.');
     }
 
     public function installShoutcast(Request $request): Response
