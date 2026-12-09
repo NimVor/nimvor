@@ -9,6 +9,11 @@ All notable changes to NimVor are documented here. The format follows
 ### Added
 - `scripts/capture-app-shots.js`: captures the installer's screenshots from a demo installation of an application into `panel/public/assets/img/apps/shots/<slug>/`.
 
+## [2.32.0] — 2026-12-09
+
+### Added
+- **Installed applications page** (Websites → Installed apps). One list of every application the installer put on the websites you can see, with its website, folder, version, database, install date and status, a search box, a link to the website and a *Manage* link to that website's Applications page (where it can be removed). Customers see their own websites, resellers their customers', administrators all of them. Failed and removed installations are not listed.
+
 ## [2.31.0] — 2026-12-09
 
 ### Added

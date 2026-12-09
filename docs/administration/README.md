@@ -3381,3 +3381,7 @@ website's name, takes a backup of the website's files and databases first (a fai
 changed), then moves the application's files to the website's trash, drops its database and database user (unless another
 installation uses them), and removes a service the installer created for it. The folder itself stays. To undo it, restore the
 files from the file manager's trash or the whole website from the backup shown in *Backups*.
+
+**Installed applications** (Websites → *Installed apps*, from 2.32.0). Lists every application the installer put on the websites
+you can see: the website, folder, version, database, install date and status. A customer sees only their own websites, a reseller
+their customers', an administrator all of them. *Manage* opens the website's Applications page, where an installation can be removed.
