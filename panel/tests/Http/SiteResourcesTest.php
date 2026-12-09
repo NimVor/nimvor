@@ -720,4 +720,32 @@ final class SiteResourcesTest extends HttpTestCase
         }
         self::assertStringNotContainsString('Not measured, and why', $page);
     }
+
+    public function testABurstOfServerErrorsOrPhpFatalsNotifiesTheOwnerOncePerHour(): void
+    {
+        $count = fn (string $kind): int => (int) $this->db->scalar('SELECT COUNT(*) FROM notifications WHERE kind = ? AND website_id = ?', [$kind, $this->shop]);
+        $this->answer(0, [['domain' => 'shop.test', 'user' => 'u1', 'account' => 'acct1', 'php' => self::php(1, 1, 0)]]);
+        $this->svc()->collect(self::T0);
+
+        // A few errors among many requests is normal.
+        $this->answer(60, [['domain' => 'shop.test', 'user' => 'u1', 'account' => 'acct1', 'php' => self::php(1, 1, 1), 'web' => self::web(1000, 5, 20, 1000)]]);
+        $this->svc()->collect(self::T0 + 60);
+        self::assertSame(0, $count('website.errors'));
+
+        // Many of the requests failing is a burst; a second pass in the same hour adds no second message.
+        $burst = ['domain' => 'shop.test', 'user' => 'u1', 'account' => 'acct1', 'php' => self::php(1, 1, 2), 'web' => self::web(100, 0, 40, 1000) + ['php_fatals' => 5]];
+        $this->answer(60, [$burst]);
+        $this->svc()->collect(self::T0 + 120);
+        $this->answer(60, [$burst]);
+        $this->svc()->collect(self::T0 + 180);
+        self::assertSame(1, $count('website.errors'));
+        self::assertSame(1, $count('website.php_fatal'));
+        $owner = (int) $this->db->scalar("SELECT owner_id FROM websites WHERE id = ?", [$this->shop]);
+        self::assertSame($owner, (int) $this->db->scalar("SELECT owner_id FROM notifications WHERE kind = 'website.errors'"));
+
+        // The next hour is a new message.
+        $this->answer(60, [$burst]);
+        $this->svc()->collect(self::T0 + 3700);
+        self::assertSame(2, $count('website.errors'));
+    }
 }

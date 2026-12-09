@@ -31,12 +31,18 @@ final class SiteResourceService
     private const IO_WAIT = 20;
     /** Events of one kind within this many seconds are one event. */
     private const EVENT_GAP = 900;
+    /** A sample is a server-error burst when at least this many responses were 5xx and they were at least this share of the requests. */
+    private const BURST_MIN = 10;
+    private const BURST_RATIO = 0.25;
+    /** PHP fatal errors in one sample that are worth telling the owner about. */
+    private const FATAL_MIN = 3;
 
     public function __construct(
         private readonly Connection $db,
         private readonly AgentClient $agent,
         private readonly ServerContext $server,
         private readonly SettingsService $settings,
+        private readonly ?NotificationService $notifications = null,
     ) {
     }
 
@@ -119,6 +125,9 @@ final class SiteResourceService
                     ]
                 );
                 $n++;
+                if ($web !== null && $rates) {
+                    $this->logAlerts($wid, (string) ($s['domain'] ?? ''), $web, $now);
+                }
                 if ($fpm !== null) {
                     $this->fpmEvents($sid, $wid, (string) ($s['account'] ?? ''), $fpm, $delta('max_children_reached'), $maxChildren[$wid] ?? 0, $now);
                 }
@@ -304,6 +313,35 @@ final class SiteResourceService
         $active = (int) ($fpm['active'] ?? 0);
         if ($maxChildren > 0 && $active >= self::NEAR * $maxChildren && ($hits === null || $hits === 0)) {
             $this->event($sid, $account, 'fpm_near_limit', 'warning', $active . ' of ' . $maxChildren . ' PHP workers were busy', $now, $website);
+        }
+    }
+
+    /**
+     * Tells the website's owner about a burst of server errors (HTTP 5xx) or of PHP fatal errors seen in this sample of its logs. A
+     * notification is made once per website and hour, so a long incident is one message, not one per pass.
+     *
+     * @param array<string, mixed> $web the sample's web figures
+     */
+    private function logAlerts(int $website, string $domain, array $web, int $now): void
+    {
+        if ($this->notifications === null || $domain === '') {
+            return;
+        }
+        $req = (int) ($web['requests'] ?? 0);
+        $s5 = (int) ($web['status_5xx'] ?? 0);
+        $fatal = (int) ($web['php_fatals'] ?? 0);
+        $burst = $s5 >= self::BURST_MIN && $req > 0 && $s5 / $req >= self::BURST_RATIO;
+        if (!$burst && $fatal < self::FATAL_MIN) {
+            return;
+        }
+        $owner = $this->db->scalar('SELECT owner_id FROM websites WHERE id = ?', [$website]);
+        $opts = ['website_id' => $website, 'owner_id' => $owner === null || $owner === false ? null : (int) $owner, 'link' => '/sites/' . $website . '/logs'];
+        $hour = intdiv($now, 3600);
+        if ($burst) {
+            $this->notifications->notify('site-5xx:' . $website . ':' . $hour, 'website.errors', 'warning', $domain . ' is returning server errors', $opts + ['body' => $s5 . ' of ' . $req . ' requests in the last pass failed with a server error (HTTP 5xx). Look at the website\'s error log.']);
+        }
+        if ($fatal >= self::FATAL_MIN) {
+            $this->notifications->notify('site-php-fatal:' . $website . ':' . $hour, 'website.php_fatal', 'warning', $domain . ' has PHP fatal errors', $opts + ['body' => $fatal . ' PHP fatal or parse errors were logged in the last pass. Look at the website\'s PHP error log.']);
         }
     }
 

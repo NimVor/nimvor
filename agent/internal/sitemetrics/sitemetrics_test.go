@@ -326,3 +326,17 @@ func TestApacheWritesWholeMillisecondsWithASuffix(t *testing.T) {
 		t.Errorf("%+v", rt)
 	}
 }
+
+func TestCountPHPFatalsCountsOnlyErrorsThatStoppedAScript(t *testing.T) {
+	log := []byte("[09-Dec-2026 10:00:00 UTC] PHP Warning:  Undefined variable $x in /a.php on line 3\n" +
+		"[09-Dec-2026 10:00:01 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function foo() in /a.php:4\n" +
+		"[09-Dec-2026 10:00:02 UTC] PHP Notice:  x\n" +
+		"[09-Dec-2026 10:00:03 UTC] PHP Fatal error:  Allowed memory size of 134217728 bytes exhausted in /b.php on line 9\n" +
+		"[09-Dec-2026 10:00:04 UTC] PHP Parse error:  syntax error, unexpected end of file in /c.php on line 12\n")
+	if n := CountPHPFatals(log); n != 3 {
+		t.Fatalf("fatals = %d, want 3", n)
+	}
+	if CountPHPFatals(nil) != 0 {
+		t.Error("an empty log has no fatals")
+	}
+}
