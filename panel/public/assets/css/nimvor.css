@@ -1578,7 +1578,8 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-app-logo { border-radius: .4rem; object-fit: contain; flex: none; }
 .nim-app-card { position: relative; overflow: hidden; }
 .nim-app-body { position: relative; }
-.nim-app-overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5rem; background: rgba(15, 23, 42, .78); opacity: 0; visibility: hidden; transition: opacity .15s ease; }
+.nim-app-overlay { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .6rem; padding: 1rem; background: rgba(15, 23, 42, .6); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); opacity: 0; visibility: hidden; transition: opacity .15s ease; }
+.nim-app-overlay .btn { width: 100%; max-width: 15rem; }
 .nim-app-card:hover .nim-app-overlay, .nim-app-card:focus-within .nim-app-overlay { opacity: 1; visibility: visible; }
 .nim-app-touch-links { display: none; }
 @media (hover: none) { .nim-app-touch-links { display: inline; } }

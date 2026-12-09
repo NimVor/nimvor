@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.30.1] — 2026-12-09
+
+### Fixed
+- **Installer hover layer.** The layer with *View details* and *Review what it will do* now covers the whole card (Install button included), with equal-width centred buttons and a lighter, blurred backdrop.
+
 ## [2.30.0] — 2026-12-09
 
 ### Added
