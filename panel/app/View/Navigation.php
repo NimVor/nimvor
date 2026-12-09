@@ -135,6 +135,7 @@ final class Navigation
                 ['Tweak Settings', 'sliders2', 'settings.tweak', P::SETTINGS_VIEW, '/settings/tweak', 'Every setting with its default: search, change, reset'],
                 ['Settings', 'sliders', 'settings', P::SETTINGS_VIEW, '/settings', 'Panel settings'],
                 ['Application Manager', 'grid-3x3-gap', 'apps.manager', P::SETTINGS_VIEW, '/apps-manager', 'Installer categories and applications, and what customers can install'],
+                ['Webhooks', 'broadcast', 'webhooks', P::SETTINGS_MANAGE, '/webhooks', 'Send account events to a billing system or other automation'],
                 ['Audit log', 'list-check', 'audit', P::AUDIT_VIEW, '/audit', 'Who changed what'],
                 ['Plugins', 'plug', 'plugins', P::PLUGINS_MANAGE, '/admin/plugins', 'Panel plugins'],
             ],

@@ -3385,3 +3385,19 @@ files from the file manager's trash or the whole website from the backup shown i
 **Installed applications** (Websites → *Installed apps*, from 2.32.0). Lists every application the installer put on the websites
 you can see: the website, folder, version, database, install date and status. A customer sees only their own websites, a reseller
 their customers', an administrator all of them. *Manage* opens the website's Applications page, where an installation can be removed.
+
+**Webhooks** (Administration → *Webhooks*, from 2.33.0). Sends account events to a billing system or other automation. Add an
+https address (a name that points to a private or loopback address is refused), tick the events you want (none = all) and copy the
+secret shown once. NimVor posts JSON like
+
+```json
+{"id": "9f2c…", "event": "account.suspend", "created_at": "2026-12-09T10:00:00+00:00",
+ "data": {"target_type": "user", "target_id": "7", "details": {…}}}
+```
+
+with the headers `X-NimVor-Event`, `X-NimVor-Delivery`, `X-NimVor-Timestamp` and `X-NimVor-Signature: sha256=<hex>`, where the
+signature is the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Check it, and reject a timestamp more than a few minutes old.
+Answer with any 2xx; otherwise NimVor retries after 1 minute, 5 minutes, 30 minutes, 2 hours and 6 hours, then gives up (the Recent
+deliveries table shows each). Events: `account.create`, `account.suspend`, `account.unsuspend`, `account.plan_change`,
+`account.terminate`, `user.create`, `user.delete`, `website.create`, `website.delete`. To act on NimVor (create, suspend, change the
+plan of, delete accounts) use the REST API (`/api/v1/users`).

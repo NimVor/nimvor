@@ -627,6 +627,13 @@ switch ($command) {
                     }
                 }
             }
+            // Outgoing webhooks: send the events that are due (once, on the first server's pass).
+            if ((int) $srv['id'] === 1) {
+                $wh = $c->get(\NimVor\Services\WebhookService::class)->deliverDue();
+                if ($wh['sent'] + $wh['failed'] > 0) {
+                    out('[' . $srv['name'] . '] webhooks: ' . $wh['sent'] . ' delivered, ' . $wh['failed'] . ' given up');
+                }
+            }
             // Newer releases of installed applications (a notice only; nothing is changed).
             if ((int) $srv['id'] === 1) {
                 $appUpdates = $c->get(\NimVor\Services\AppUpdateService::class);

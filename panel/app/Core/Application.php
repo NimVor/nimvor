@@ -218,6 +218,17 @@ final class Application
         ));
         // Vulnerability answers are cached next to the panel's database.
         $c->set(\NimVor\Services\WordPressVulnerabilities::class, static fn () => new \NimVor\Services\WordPressVulnerabilities(dirname($cfg->string('database.path')) . '/cache/wpvulnerability'));
+        // Account events are also queued for the outgoing webhooks (see WebhookService); a failure there never fails the action.
+        $c->set(AuditLogger::class, static function (Container $c): AuditLogger {
+            $audit = new AuditLogger($c->get(\NimVor\Repositories\AuditLogRepository::class), $c->get(\NimVor\Support\Logger::class));
+            $audit->listen(static function (string $action, string $type, string $id, string $result, array $details) use ($c): void {
+                if ($result === AuditLogger::SUCCESS && isset(\NimVor\Services\WebhookService::EVENTS[$action])) {
+                    $c->get(\NimVor\Services\WebhookService::class)->emit($action, ['target_type' => $type, 'target_id' => $id, 'details' => $details]);
+                }
+            });
+            return $audit;
+        });
+        $c->set(\NimVor\Services\WebhookService::class, static fn (Container $c) => new \NimVor\Services\WebhookService($c->get(\NimVor\Database\Connection::class), $c->get(\NimVor\Security\Crypto::class)));
         $c->set(\NimVor\Services\AppUpdateService::class, static fn (Container $c) => new \NimVor\Services\AppUpdateService(dirname($cfg->string('database.path')) . '/cache/app-updates.json'));
         $c->set(\NimVor\Services\UpdateCheckService::class, static fn (Container $c) => new \NimVor\Services\UpdateCheckService($c->get(\NimVor\Agent\AgentClient::class), dirname($cfg->string('database.path')) . '/cache/update-check.json'));
         $c->set(\NimVor\Services\TelemetryService::class, static fn (Container $c) => new \NimVor\Services\TelemetryService(

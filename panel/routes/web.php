@@ -537,6 +537,11 @@ return static function (Router $r): void {
     $r->get('/setup', [\NimVor\Http\Controllers\SetupController::class, 'index'], ['name' => 'setup', 'permission' => P::SERVER_MANAGE]);
     $r->post('/setup/step', [\NimVor\Http\Controllers\SetupController::class, 'step'], ['name' => 'setup.step', 'permission' => P::SERVER_MANAGE]);
     $r->post('/setup/dismiss', [\NimVor\Http\Controllers\SetupController::class, 'dismiss'], ['name' => 'setup.dismiss', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/webhooks', [\NimVor\Http\Controllers\WebhooksController::class, 'index'], ['name' => 'webhooks', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks', [\NimVor\Http\Controllers\WebhooksController::class, 'store'], ['name' => 'webhooks.store', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks/{id}/delete', [\NimVor\Http\Controllers\WebhooksController::class, 'delete'], ['name' => 'webhooks.delete', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks/{id}/toggle', [\NimVor\Http\Controllers\WebhooksController::class, 'toggle'], ['name' => 'webhooks.toggle', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/webhooks/{id}/test', [\NimVor\Http\Controllers\WebhooksController::class, 'test'], ['name' => 'webhooks.test', 'permission' => P::SETTINGS_MANAGE]);
     $r->get('/apps-manager', [\NimVor\Http\Controllers\AppManagerController::class, 'index'], ['name' => 'apps.manager', 'permission' => P::SETTINGS_VIEW]);
     $r->post('/apps-manager/installer', [\NimVor\Http\Controllers\AppManagerController::class, 'installer'], ['name' => 'apps.manager.installer', 'permission' => P::SETTINGS_MANAGE]);
     $r->post('/apps-manager/category', [\NimVor\Http\Controllers\AppManagerController::class, 'category'], ['name' => 'apps.manager.category', 'permission' => P::SETTINGS_MANAGE]);
