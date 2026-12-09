@@ -3401,3 +3401,11 @@ Answer with any 2xx; otherwise NimVor retries after 1 minute, 5 minutes, 30 minu
 deliveries table shows each). Events: `account.create`, `account.suspend`, `account.unsuspend`, `account.plan_change`,
 `account.terminate`, `user.create`, `user.delete`, `website.create`, `website.delete`. To act on NimVor (create, suspend, change the
 plan of, delete accounts) use the REST API (`/api/v1/users`).
+
+**Staging copy** (website → *Staging*, from 2.33.0). For PHP and static websites that have no database of their own: *Make staging
+copy* creates `staging.<domain>` under the same account and copies the website's files into it. Change things there, then open the
+copy's Staging page and *Push to the live website* (type the live name; a restore point of the live files is saved first, in the
+backup folder under `clones/<domain>/`, the newest five kept). *Refresh staging* copies the live files over the copy again. Files
+with the same name are replaced; files that exist only on the other side stay. A website whose files hold database settings
+(`wp-config.php`, `.env`, `configuration.php`, `settings.php`, `config.php` and similar with database words in them) is refused,
+because its copy would keep using the live database; WordPress has its own staging tool on the WordPress page.

@@ -25,7 +25,7 @@ final class ThemeNav
 
     /** SiteMenu key => category; anything missing is Advanced. */
     private const MAP = [
-        'files' => 'files', 'disk' => 'files', 'ftp' => 'files', 'backups' => 'files',
+        'files' => 'files', 'disk' => 'files', 'ftp' => 'files', 'backups' => 'files', 'staging' => 'files',
         'databases' => 'databases', 'mongo' => 'databases', 'redis' => 'databases', 'memcached' => 'databases',
         'dns' => 'domains', 'subdomains' => 'domains', 'addons' => 'domains', 'redirects' => 'domains', 'cloudflare' => 'domains',
         'mail' => 'email',

@@ -40,6 +40,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/security"
 	"github.com/NimVor/nimvor/agent/internal/services"
 	"github.com/NimVor/nimvor/agent/internal/shotmgr"
+	"github.com/NimVor/nimvor/agent/internal/siteclone"
 	"github.com/NimVor/nimvor/agent/internal/sitemetrics"
 	"github.com/NimVor/nimvor/agent/internal/sites"
 	"github.com/NimVor/nimvor/agent/internal/sslmgr"
@@ -63,6 +64,7 @@ import (
 func All() []Module {
 	return []Module{
 		sites.Register,
+		siteclone.Register,
 		dbmgr.Register,
 		sslmgr.Register,
 		modsec.Register,

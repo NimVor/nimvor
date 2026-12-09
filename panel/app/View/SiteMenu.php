@@ -28,6 +28,7 @@ final class SiteMenu
         ['ssl', 'SSL / HTTPS', 'shield-lock', 'sites.ssl', P::SSL_VIEW],
         ['cloudflare', 'Cloudflare', 'cloud', 'sites.cloudflare', P::WEBSITES_MANAGE],
         ['backups', 'Backups', 'archive', 'sites.backups', P::BACKUPS_VIEW],
+        ['staging', 'Staging', 'files', 'sites.staging', P::WEBSITES_MANAGE],
         ['apps', 'Applications', 'grid-3x3-gap', 'sites.apps', P::APPS_INSTALL],
         ['wordpress', 'WordPress', 'wordpress', 'sites.wordpress', P::WEBSITES_VIEW],
         ['git', 'Git deployment', 'git', 'sites.git', P::DEPLOY_MANAGE],

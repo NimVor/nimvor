@@ -512,6 +512,7 @@ paths:
               - sites.apache_preview
               - sites.apply
               - sites.bandwidth
+              - sites.clone_files
               - sites.delete
               - sites.disk_usage
               - sites.fpm_status
@@ -746,6 +747,7 @@ x-nimvor-actions:
   backup.create: { mutating: true, description: "Back up website files and databases (job)." }
   backup.delete: { mutating: true, description: "Delete a backup (and its remote copy when remote is given)." }
   backup.download: { mutating: false, description: "Read a chunk of a stored backup file (base64)." }
+  backup.drill: { mutating: true, description: "Restore drill: prove a website backup can be restored by reading every part end to end (checksum, decryption, decompression, archive and dump structure) without writing to the website or its databases (job)." }
   backup.inspect: { mutating: false, description: "The manifest of one backup." }
   backup.key_export: { mutating: true, description: "The backup key encrypted with a passphrase (a key file to keep safe; the key itself never leaves the agent unencrypted)." }
   backup.key_import: { mutating: true, description: "Install a backup key from a key file and its passphrase, when this server has no backup key yet (to restore backups made on another server)." }
@@ -754,7 +756,6 @@ x-nimvor-actions:
   backup.remote_import: { mutating: true, description: "Find the backups in a remote storage and make those encrypted with this server's backup key (with an authenticated manifest) restorable here; used to recover onto a new server." }
   backup.remote_test: { mutating: true, description: "Check that remote storage settings work. Returns an SFTP server's host key (to pin), creates the Google Drive folder when none is set, and creates a missing local folder under /backup(s) or /srv/backup(s) (never under /mnt or /media)." }
   backup.restore: { mutating: true, description: "Restore website files and/or databases from a backup (job)." }
-  backup.drill: { mutating: true, description: "Restore drill: prove a website backup can be restored by reading every part end to end (checksum, decryption, decompression, archive and dump structure) without writing to the website or its databases (job)." }
   backup.server: { mutating: true, description: "Archive the server configuration (nginx, PHP, MySQL, Redis, certificates, NimVor) (job)." }
   backup.server_restore: { mutating: true, description: "Restore components (nginx, php, mysql, redis, letsencrypt, fail2ban, cron) of a server backup after a safety backup, validating and rolling back on failure; or extract it for manual review (job)." }
   components.remove: { mutating: true, description: "Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails." }
@@ -1171,6 +1172,7 @@ x-nimvor-actions:
   sites.apache_preview: { mutating: false, description: "Preview the Apache HTTP Server virtual hosts the given websites would have (read-only: nothing is written), with the settings that cannot be translated." }
   sites.apply: { mutating: true, description: "Create or update a NimVor website (Nginx, PHP-FPM pool, directories, system user)." }
   sites.bandwidth: { mutating: false, description: "Bytes sent by websites per month, read from their access logs from where the last read stopped (read-only)." }
+  sites.clone_files: { mutating: true, description: "Copy the files of one website into another (staging copy and the way back). Refused for a website that keeps database settings in its files; a restore point of the target is saved before its files are overwritten (job)." }
   sites.delete: { mutating: true, description: "Remove a NimVor website's configuration; optionally move its files to the trash." }
   sites.disk_usage: { mutating: false, description: "Start a background job measuring the folders of a website folder (or a folder below it; the top level also counts the domain's mailboxes). Read-only." }
   sites.fpm_status: { mutating: false, description: "Whether PHP-FPM's status page (workers in use, queue, saturation) is switched on for the websites' pools, and for how many. Read-only." }

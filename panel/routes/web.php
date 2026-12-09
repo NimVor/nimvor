@@ -206,6 +206,10 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/git/deploy', [DeployController::class, 'run'], ['name' => 'sites.git.deploy', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/rotate', [DeployController::class, 'rotate'], ['name' => 'sites.git.rotate', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/remove', [DeployController::class, 'remove'], ['name' => 'sites.git.remove', 'permission' => P::DEPLOY_MANAGE]);
+    $r->get('/sites/{id}/staging', [\NimVor\Http\Controllers\StagingController::class, 'show'], ['name' => 'sites.staging', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/staging', [\NimVor\Http\Controllers\StagingController::class, 'create'], ['name' => 'sites.staging.create', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/staging/refresh', [\NimVor\Http\Controllers\StagingController::class, 'refresh'], ['name' => 'sites.staging.refresh', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/staging/push', [\NimVor\Http\Controllers\StagingController::class, 'push'], ['name' => 'sites.staging.push', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/backups', [BackupsController::class, 'show'], ['name' => 'sites.backups', 'permission' => P::BACKUPS_VIEW]);
     $r->post('/sites/{id}/backups', [BackupsController::class, 'create'], ['name' => 'sites.backups.create', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/sites/{id}/backups/{backup}/restore', [BackupsController::class, 'restore'], ['name' => 'sites.backups.restore', 'permission' => P::BACKUPS_MANAGE]);
