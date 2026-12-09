@@ -93,6 +93,46 @@ final class SiteToolsTest extends HttpTestCase
         self::assertSame(0, (int) $this->app->container->get(Connection::class)->scalar('SELECT COUNT(*) FROM workers'));
     }
 
+    public function testGitRollbackPutsTheWebsiteBackOnAnEarlierDeployedCommit(): void
+    {
+        $base = '/sites/' . $this->siteId . '/git';
+        $this->agent->succeed('deploy.key', ['public_key' => 'ssh-ed25519 AAAA nimvor-deploy@shop.test']);
+        $this->agent->succeed('deploy.run', ['job_id' => 'bbbbbbbbbbbbbbbb']);
+        $this->agent->succeed('deploy.rollback', ['job_id' => 'rrrrrrrrrrrrrrrr']);
+        $this->post($base, ['repo' => 'git@github.com:acme/shop.git', 'branch' => 'main', 'path' => 'app', 'hooks' => 'composer install', 'auto_deploy' => '0']);
+        $db = $this->app->container->get(Connection::class);
+        $old = str_repeat('a', 40);
+        $new = str_repeat('b', 40);
+        $db->run("INSERT INTO deployments (website_id, job_id, trigger, branch, status, commit_hash, message, created_at) VALUES (?, 'j1', 'manual', 'main', 'succeeded', ?, 'first', '2026-01-01T00:00:00+00:00')", [$this->siteId, $old]);
+        $db->run("INSERT INTO deployments (website_id, job_id, trigger, branch, status, commit_hash, message, created_at) VALUES (?, 'j2', 'manual', 'main', 'succeeded', ?, 'second', '2026-01-02T00:00:00+00:00')", [$this->siteId, $new]);
+        $db->run("INSERT INTO deployments (website_id, job_id, trigger, branch, status, commit_hash, message, created_at) VALUES (?, 'j3', 'manual', 'main', 'failed', '', '', '2026-01-03T00:00:00+00:00')", [$this->siteId]);
+        $first = (int) $db->scalar("SELECT id FROM deployments WHERE commit_hash = ?", [$old]);
+        $second = (int) $db->scalar("SELECT id FROM deployments WHERE commit_hash = ?", [$new]);
+        $failed = (int) $db->scalar("SELECT id FROM deployments WHERE status = 'failed'");
+
+        // Only an earlier successful version offers the button (not the current one, not a failed run).
+        $page = $this->request('GET', $base)->body();
+        self::assertStringContainsString('/git/rollback/' . $first, $page);
+        self::assertStringNotContainsString('/git/rollback/' . $second, $page);
+        self::assertStringNotContainsString('/git/rollback/' . $failed, $page);
+
+        $this->post($base . '/rollback/' . $failed);
+        self::assertSame(0, $this->calls('deploy.rollback'), 'a failed deployment cannot be rolled back to');
+        $this->post($base . '/rollback/' . $first);
+        $call = $this->lastCall('deploy.rollback');
+        self::assertSame($old, $call['commit']);
+        self::assertSame(['composer install'], $call['hooks']);
+        self::assertSame('rrrrrrrrrrrrrrrr', $this->flash('job'));
+        self::assertSame(1, (int) $db->scalar("SELECT COUNT(*) FROM deployments WHERE trigger = 'rollback' AND status = 'running'"));
+        self::assertSame(1, (int) $db->scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'deploy.rollback'"));
+
+        // Another website's deployment id is not usable here.
+        $other = $this->app->container->get(WebsiteService::class)->create(['domain' => 'blog.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $this->app->container->get(UserRepository::class)->find($this->adminId));
+        $calls = $this->calls('deploy.rollback');
+        $this->post('/sites/' . $other . '/git/rollback/' . $first);
+        self::assertSame($calls, $this->calls('deploy.rollback'));
+    }
+
     public function testGitDeployAndWebhooks(): void
     {
         $base = '/sites/' . $this->siteId . '/git';

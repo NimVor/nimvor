@@ -202,6 +202,7 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/workers/{worker}/delete', [WorkersController::class, 'delete'], ['name' => 'sites.workers.delete', 'permission' => P::WORKERS_MANAGE]);
     $r->get('/sites/{id}/git', [DeployController::class, 'show'], ['name' => 'sites.git', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git', [DeployController::class, 'configure'], ['name' => 'sites.git.configure', 'permission' => P::DEPLOY_MANAGE]);
+    $r->post('/sites/{id}/git/rollback/{deployment}', [DeployController::class, 'rollback'], ['name' => 'sites.git.rollback', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/deploy', [DeployController::class, 'run'], ['name' => 'sites.git.deploy', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/rotate', [DeployController::class, 'rotate'], ['name' => 'sites.git.rotate', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/remove', [DeployController::class, 'remove'], ['name' => 'sites.git.remove', 'permission' => P::DEPLOY_MANAGE]);

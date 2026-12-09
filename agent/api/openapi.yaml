@@ -147,6 +147,7 @@ paths:
               - dbtools.signon_sweep
               - dbtools.status
               - deploy.key
+              - deploy.rollback
               - deploy.run
               - discovery.certificates
               - discovery.cron
@@ -805,6 +806,7 @@ x-nimvor-actions:
   dbtools.signon_sweep: { mutating: true, description: "Lock the database tools' sign-in accounts whose time is up and remove unused sign-in tokens. Called every few minutes by the panel's scheduler." }
   dbtools.status: { mutating: false, description: "Which database tools (phpMyAdmin, Adminer) are installed, whether the panel is served over HTTPS so they can be reached, and for an installed Adminer whether it can open PostgreSQL databases (postgres.supported, with a hint when not)." }
   deploy.key: { mutating: true, description: "Create (if needed) and return the website's SSH deploy key." }
+  deploy.rollback: { mutating: true, description: "Put a Git checkout back on an earlier deployed commit and run the post-deploy commands again (job). The next deployment returns to the branch's latest commit." }
   deploy.run: { mutating: true, description: "Clone or update a Git repository and run post-deploy commands (job)." }
   discovery.certificates: { mutating: false, description: "Let's Encrypt certificates managed by certbot." }
   discovery.cron: { mutating: false, description: "System and user cron jobs (secrets redacted)." }
