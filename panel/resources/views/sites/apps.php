@@ -59,11 +59,11 @@ $targets ??= [['id' => $id, 'domain' => (string) $site['domain'], 'docroot' => $
                     <?php foreach ($cat['apps'] as $app): $slug = (string) $app['slug']; $logo = $logos[$slug] ?? null; ?>
                         <div class="col" data-app-card data-app-hay="<?= e(strtolower((string) $app['name'] . ' ' . (string) $app['description'] . ' ' . (string) $cat['name'] . ' ' . $slug)) ?>">
                             <div class="card h-100 nim-app-card">
+                                <div class="nim-app-overlay">
+                                    <button type="button" class="btn btn-sm btn-light" data-app-details="<?= e($this->url('sites.apps.details', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>View details</button>
+                                    <button type="button" class="btn btn-sm btn-outline-light" data-app-plan="<?= e($this->url('sites.apps.plan_modal', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-list-check me-1" aria-hidden="true"></i>Review what it will do</button>
+                                </div>
                                 <div class="card-body d-flex flex-column nim-app-body">
-                                    <div class="nim-app-overlay">
-                                        <button type="button" class="btn btn-sm btn-light" data-app-details="<?= e($this->url('sites.apps.details', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>View details</button>
-                                        <button type="button" class="btn btn-sm btn-outline-light" data-app-plan="<?= e($this->url('sites.apps.plan_modal', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-list-check me-1" aria-hidden="true"></i>Review what it will do</button>
-                                    </div>
                                     <div class="d-flex align-items-center gap-2 mb-2">
                                         <?php if ($logo !== null): ?><img class="nim-app-logo" src="<?= e($this->asset($logo)) ?>" width="32" height="32" alt="" loading="lazy"><?php else: ?><i class="bi <?= e((string) $app['icon']) ?> fs-4" aria-hidden="true"></i><?php endif; ?>
                                         <span class="fw-semibold"><?= e((string) $app['name']) ?></span>
