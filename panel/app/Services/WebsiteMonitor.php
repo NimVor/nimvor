@@ -29,6 +29,7 @@ final class WebsiteMonitor
         private readonly Connection $db,
         private readonly AgentClient $agent,
         private readonly ServerContext $server,
+        private readonly ?NotificationService $notifications = null,
     ) {
     }
 
@@ -88,7 +89,44 @@ final class WebsiteMonitor
             }
             $this->db->run('DELETE FROM website_checks WHERE checked_at < ?', [$now - self::KEEP_SECONDS]);
         });
+        $this->alert($rows, $now);
         return count($byDomain);
+    }
+
+    /** A website counts as failing when nothing answered or the server answered 5xx. */
+    private static function failing(int $status): bool
+    {
+        return $status === 0 || $status >= 500;
+    }
+
+    /**
+     * Tells the website's owner (and the administrators) when a website has failed two checks in a row, and when it answers again. One
+     * failed check is not an outage, so it says nothing; each outage and each recovery is reported once.
+     *
+     * @param list<array<string, mixed>> $rows the websites that were checked
+     */
+    private function alert(array $rows, int $now): void
+    {
+        if ($this->notifications === null) {
+            return;
+        }
+        foreach ($rows as $w) {
+            $recent = $this->db->fetchAll('SELECT checked_at, status FROM website_checks WHERE website_id = ? ORDER BY checked_at DESC, id DESC LIMIT 3', [(int) $w['id']]);
+            if (count($recent) < 2) {
+                continue;
+            }
+            $owner = $this->db->scalar('SELECT owner_id FROM websites WHERE id = ?', [(int) $w['id']]);
+            $opts = ['website_id' => (int) $w['id'], 'owner_id' => $owner === null || $owner === false ? null : (int) $owner, 'link' => '/sites/' . (int) $w['id']];
+            $latest = (int) $recent[0]['status'];
+            $before = (int) $recent[1]['status'];
+            if (self::failing($latest) && self::failing($before)) {
+                // The outage began after the last good check; that check names it, so the next outage is a new notification.
+                $lastGood = $this->db->scalar('SELECT MAX(id) FROM website_checks WHERE website_id = ? AND status > 0 AND status < 500', [(int) $w['id']]);
+                $this->notifications->notify('site-down:' . (int) $w['id'] . ':' . (int) $lastGood, 'website.down', 'error', $w['domain'] . ' is not answering', $opts + ['body' => $latest === 0 ? 'Two checks in a row got no answer from the server.' : 'Two checks in a row got an error (HTTP ' . $latest . ') from the server.']);
+            } elseif (!self::failing($latest) && self::failing($before)) {
+                $this->notifications->notify('site-up:' . (int) $w['id'] . ':' . (int) $this->db->scalar('SELECT MAX(id) FROM website_checks WHERE website_id = ?', [(int) $w['id']]), 'website.up', 'success', $w['domain'] . ' is answering again', $opts);
+            }
+        }
     }
 
     public static function outcome(int $status): string
