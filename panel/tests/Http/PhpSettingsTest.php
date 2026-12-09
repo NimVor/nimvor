@@ -94,11 +94,13 @@ final class PhpSettingsTest extends HttpTestCase
         $this->agent->succeed('php.update', ['job_id' => '5555555555555555', 'packages' => ['php8.3-fpm']]);
         $this->post('/php/8.3/update', []);
         self::assertSame(['version' => '8.3'], $this->lastCall('php.update'));
-        self::assertSame('5555555555555555', $this->flash('job'));
+        self::assertStringContainsString('added to the installation queue', (string) $this->flash('success'));
         $this->post('/php/8.3x/update', []);
         self::assertSame(1, $this->calls('php.update'), 'a bad version reached the agent');
 
+        // The update has finished, so the next task starts.
         $this->agent->succeed('packages.refresh', ['job_id' => '6666666666666666']);
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
         $this->post('/php/refresh', []);
         self::assertSame(1, $this->calls('packages.refresh'));
     }

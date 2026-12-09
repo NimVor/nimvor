@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.37.0] - 2026-12-09
+### Changed
+- **Updates go through the installation queue too.** Updating a PHP version, "Check for PHP updates", "Check for updates" and "Repair packages" on the Packages page now add a task to the queue instead of opening a window, so they never run at the same time as an install or another update.
+
 ## [2.36.0] - 2026-12-09
 ### Changed
 - **More installs go through the installation queue.** Installing PHP versions, the mail server, the spam filter (Rspamd), Memcached, Icecast, the FTP server (pure-ftpd) and BIND now adds a task to the queue (count beside the logo) instead of opening a window, so they run one after another with everything else. (SHOUTcast, which downloads and installs in one step, stays as it was.)
