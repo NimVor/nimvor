@@ -118,6 +118,59 @@
         });
     });
 
+    // App installer: search, and the details / plan windows. One shared window (#nim-app-modal) is filled from
+    // the server; its Install button hands over to that application's own install window.
+    (function () {
+        function root() { return document.getElementById('app-installer'); }
+        document.addEventListener('input', function (e) {
+            var box = e.target.closest && e.target.closest('[data-app-search]');
+            var r = root();
+            if (!box || !r) { return; }
+            var q = box.value.trim().toLowerCase(), any = false;
+            r.querySelectorAll('[data-app-cat-panel]').forEach(function (p) {
+                var shown = 0;
+                p.querySelectorAll('[data-app-card]').forEach(function (c) {
+                    var hit = q === '' || (c.getAttribute('data-app-hay') || '').indexOf(q) !== -1;
+                    c.classList.toggle('d-none', !hit);
+                    if (hit) { shown++; }
+                });
+                var title = p.querySelector('[data-app-cat-title]');
+                if (title) { title.classList.toggle('d-none', q === ''); }
+                // Searching looks across every category; clearing returns to the selected one.
+                if (q !== '') { p.classList.toggle('d-none', shown === 0); any = any || shown > 0; }
+                else { var act = r.querySelector('[data-app-cat].active'); p.classList.toggle('d-none', !act || act.getAttribute('data-app-cat') !== p.getAttribute('data-app-cat-panel')); }
+            });
+            var empty = r.querySelector('[data-app-search-empty]');
+            if (empty) { empty.classList.toggle('d-none', q === '' || any); }
+        });
+        function open(url) {
+            var m = document.getElementById('nim-app-modal');
+            if (!m || !window.bootstrap) { return false; }
+            var body = m.querySelector('[data-app-modal-body]');
+            body.innerHTML = '<div class="modal-body text-center py-5"><span class="spinner-border" aria-hidden="true"></span></div>';
+            bootstrap.Modal.getOrCreateInstance(m).show();
+            fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+                .then(function (r) { return r.text(); })
+                .then(function (html) { body.innerHTML = html; })
+                .catch(function () { body.innerHTML = '<div class="modal-body text-danger small">The window could not be loaded.</div>'; });
+            return true;
+        }
+        document.addEventListener('click', function (e) {
+            var t = e.target.closest && e.target.closest('[data-app-details],[data-app-plan],[data-app-install]');
+            if (!t) { return; }
+            if (t.hasAttribute('data-app-install')) {
+                var m = document.getElementById('nim-app-modal'), target = document.getElementById('app-' + t.getAttribute('data-app-install'));
+                if (!m || !target) { return; }
+                e.preventDefault();
+                m.addEventListener('hidden.bs.modal', function () { bootstrap.Modal.getOrCreateInstance(target).show(); }, { once: true });
+                bootstrap.Modal.getOrCreateInstance(m).hide();
+                return;
+            }
+            var url = t.getAttribute('data-app-details') || t.getAttribute('data-app-plan');
+            if (url && open(url)) { e.preventDefault(); }
+        });
+    })();
+
     // Website → Settings: the custom disable_functions box shows only when the
     // PHP security profile is "custom".
     document.addEventListener('change', function (e) {

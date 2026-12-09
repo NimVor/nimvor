@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.30.0] — 2026-12-09
+
+### Added
+- **Application installer, extended.** Every application card now shows its logo; a search box finds applications by name or by what they do across all categories; hovering a card (or focusing it with the keyboard) shows two buttons over it, *View details* and *Review what it will do*. *Review what it will do* now opens in a window instead of a separate page. *View details* opens a window with a screenshot slider (when screenshots are present), the description, author, website, PHP versions and extensions, space required, first release, licence and features, with the Install button at the bottom. Facts that are not recorded are left out, never guessed. Screenshots are files in `panel/public/assets/img/apps/shots/<slug>/`.
+
 ## [2.29.4] — 2026-12-09
 
 ### Fixed

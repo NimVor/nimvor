@@ -16,6 +16,7 @@ $id = (int) $site['id'];
 $isPhp = $site['kind'] === 'php';
 $can = static fn (array $s, string $slug): bool => A::compatible($s, $slug);
 $catalog ??= [];
+$logos ??= [];
 $installerEnabled ??= true;
 $targets ??= [['id' => $id, 'domain' => (string) $site['domain'], 'docroot' => $docroot ?? 'public_html', 'is_php' => $isPhp]];
 ?>
@@ -47,15 +48,24 @@ $targets ??= [['id' => $id, 'domain' => (string) $site['domain'], 'docroot' => $
         </div>
     </div>
     <div class="col-lg-9">
+        <div class="input-group mb-3">
+            <span class="input-group-text" aria-hidden="true"><i class="bi bi-search"></i></span>
+            <input class="form-control" type="search" placeholder="Search applications by name or what they do" aria-label="Search applications" data-app-search autocomplete="off">
+        </div>
         <?php foreach ($catalog as $ci => $cat): ?>
             <div class="app-cat-panel<?= $ci === 0 ? '' : ' d-none' ?>" data-app-cat-panel="<?= e((string) $cat['slug']) ?>">
+                <h2 class="h6 text-body-secondary mb-2 d-none" data-app-cat-title><?= e((string) $cat['name']) ?></h2>
                 <div class="row g-3 row-cols-1 row-cols-md-2 row-cols-xl-3">
-                    <?php foreach ($cat['apps'] as $app): $slug = (string) $app['slug']; ?>
-                        <div class="col">
-                            <div class="card h-100">
-                                <div class="card-body d-flex flex-column">
+                    <?php foreach ($cat['apps'] as $app): $slug = (string) $app['slug']; $logo = $logos[$slug] ?? null; ?>
+                        <div class="col" data-app-card data-app-hay="<?= e(strtolower((string) $app['name'] . ' ' . (string) $app['description'] . ' ' . (string) $cat['name'] . ' ' . $slug)) ?>">
+                            <div class="card h-100 nim-app-card">
+                                <div class="card-body d-flex flex-column nim-app-body">
+                                    <div class="nim-app-overlay">
+                                        <button type="button" class="btn btn-sm btn-light" data-app-details="<?= e($this->url('sites.apps.details', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>View details</button>
+                                        <button type="button" class="btn btn-sm btn-outline-light" data-app-plan="<?= e($this->url('sites.apps.plan_modal', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-list-check me-1" aria-hidden="true"></i>Review what it will do</button>
+                                    </div>
                                     <div class="d-flex align-items-center gap-2 mb-2">
-                                        <i class="bi <?= e((string) $app['icon']) ?> fs-4" aria-hidden="true"></i>
+                                        <?php if ($logo !== null): ?><img class="nim-app-logo" src="<?= e($this->asset($logo)) ?>" width="32" height="32" alt="" loading="lazy"><?php else: ?><i class="bi <?= e((string) $app['icon']) ?> fs-4" aria-hidden="true"></i><?php endif; ?>
                                         <span class="fw-semibold"><?= e((string) $app['name']) ?></span>
                                         <?php if (($app['status'] ?? 'enabled') === 'testing'): ?><span class="badge text-bg-warning" title="Still being tested: only administrators see it">Testing</span><?php endif; ?>
                                     </div>
@@ -65,10 +75,14 @@ $targets ??= [['id' => $id, 'domain' => (string) $site['domain'], 'docroot' => $
                                         <span class="badge text-bg-light border" title="How it is deployed">Native</span>
                                         <?php if (($app['kind'] ?? 'application') === 'extension'): ?><span class="badge text-bg-info" title="A new WordPress website with this plugin installed and activated">WordPress + plugin</span><?php endif; ?>
                                     </div>
-                                    <p class="small text-body-secondary flex-grow-1"><?= e((string) $app['description']) ?></p>
-                                    <?php if (!$can($site, $slug)): ?><p class="small text-warning-emphasis mb-1"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Needs <?= e(A::needs($slug)) ?>.</p><?php endif; ?>
-                                    <button class="btn btn-sm btn-primary align-self-start" type="button" data-bs-toggle="modal" data-bs-target="#app-<?= e($slug) ?>"<?= $can($site, $slug) ? '' : ' disabled' ?>><i class="bi bi-download me-1"></i>Install</button>
-                                    <a class="small mt-1" href="<?= e($this->url('sites.apps.plan', ['id' => $id, 'app' => $slug])) ?>"><i class="bi bi-list-check me-1" aria-hidden="true"></i>Review what it will do</a>
+                                    <p class="small text-body-secondary flex-grow-1 mb-0"><?= e((string) $app['description']) ?></p>
+                                    <?php if (!$can($site, $slug)): ?><p class="small text-warning-emphasis mt-2 mb-0"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Needs <?= e(A::needs($slug)) ?>.</p><?php endif; ?>
+                                </div>
+                                <div class="card-footer bg-transparent border-0 pt-0">
+                                    <button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#app-<?= e($slug) ?>"<?= $can($site, $slug) ? '' : ' disabled' ?>><i class="bi bi-download me-1"></i>Install</button>
+                                    <span class="nim-app-touch-links small ms-2">
+                                        <a href="<?= e($this->url('sites.apps.plan', ['id' => $id, 'app' => $slug])) ?>" data-app-plan="<?= e($this->url('sites.apps.plan_modal', ['id' => $id, 'app' => $slug])) ?>">Review what it will do</a>
+                                    </span>
                                 </div>
                             </div>
                         </div>
@@ -76,7 +90,12 @@ $targets ??= [['id' => $id, 'domain' => (string) $site['domain'], 'docroot' => $
                 </div>
             </div>
         <?php endforeach; ?>
+        <div class="card d-none" data-app-search-empty><div class="nim-empty-state"><i class="bi bi-search" aria-hidden="true"></i><div class="fw-medium">No application matches</div><div class="small">Try another word.</div></div></div>
     </div>
+</div>
+
+<div class="modal fade" id="nim-app-modal" tabindex="-1" aria-hidden="true" aria-labelledby="nim-app-modal-title">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content" data-app-modal-body></div></div>
 </div>
 
 <?php
