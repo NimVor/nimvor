@@ -37,6 +37,10 @@ final class SettingsService
                 'category' => 'general', 'type' => 'url', 'default' => '', 'max_length' => 200,
                 'label' => 'Public panel URL', 'help' => 'e.g. https://panel.example.com. Used for Git webhook URLs, password reset links and Google Drive; when empty the address you are browsing is used.',
             ],
+            'welcome_email' => [
+                'category' => 'general', 'type' => 'bool', 'default' => false,
+                'label' => 'Send a welcome email to new users', 'help' => 'A new user with an email address gets a short getting-started message (never the password). Needs email sending to be set up.',
+            ],
             'session_idle_minutes' => [
                 'category' => 'security', 'type' => 'int', 'default' => 30, 'min' => 5, 'max' => 1440,
                 'label' => 'Session idle timeout (minutes)', 'help' => 'Users are signed out after this period of inactivity.',

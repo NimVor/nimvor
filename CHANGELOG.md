@@ -7,6 +7,7 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Customer onboarding.** An optional welcome email (Settings → *Send a welcome email to new users*, off by default) with the panel address, the first steps and the name servers; it never contains the password. A customer's Websites page shows a *Getting started* checklist (add a website, HTTPS, first backup, two-factor sign-in) until every step is done.
 - **Screenshots for the installer, uploaded in the panel** (Application Manager). Each application has an *uploaded* list where an administrator adds JPEG, PNG, WebP or GIF pictures (checked by content, at most 2 MB and 8 per application); they show in the application's *View details* slider next to any shipped in `panel/public/assets/img/apps/shots/`. They are kept in the panel's data folder, so upgrades keep them, and served only to signed-in users of the installer.
 - **Sign-in alerts** (Security → Security policies). When on, a user is told by email when their account signs in from an IP address it has not used before. The sign-in is not blocked and the account's first sign-in is not reported. (Requiring two-factor sign-in per role already exists on the same page.)
 

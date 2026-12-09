@@ -29,6 +29,7 @@ final class UsersController extends Controller
         private readonly \NimVor\Services\AuditLogger $audit,
         private readonly \NimVor\Services\AccountOptions $hostingOptions,
         private readonly \NimVor\Services\AccountAdminService $accountAdmin,
+        private readonly \NimVor\Services\OnboardingService $onboarding,
     ) {
         parent::__construct($view, $session);
     }
@@ -69,7 +70,8 @@ final class UsersController extends Controller
             return $this->redirectWithFailure('/users', $e);
         }
         $user = $this->users->find($id);
-        return $this->redirectWithSuccess('/users', 'User "' . ($user['username'] ?? '') . '" was created.');
+        $welcomed = $user !== null && $this->onboarding->sendWelcome($user, $this->requestBase($request));
+        return $this->redirectWithSuccess('/users', 'User "' . ($user['username'] ?? '') . '" was created.' . ($welcomed ? ' A welcome email was sent.' : ''));
     }
 
     public function edit(Request $request, string $id): Response
@@ -115,5 +117,12 @@ final class UsersController extends Controller
         $this->webAuthn->deleteAll((int) $user['id']);
         $this->audit->record('user.two_factor_reset', 'user', (string) $user['id'], \NimVor\Services\AuditLogger::SUCCESS, ['username' => $user['username']]);
         return $this->redirectWithSuccess('/users/' . (int) $user['id'] . '/edit', 'Two-factor sign-in (app and security keys) is off for ' . $user['username'] . '. Ask them to turn it on again.');
+    }
+
+    /** The address the person creating the account is using, when it looks like a host name (used only if no public panel URL is set). */
+    private function requestBase(Request $request): string
+    {
+        $host = $request->header('Host');
+        return preg_match('/^[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?$/', $host) === 1 ? ($request->isSecure() ? 'https://' : 'http://') . $host : '';
     }
 }
