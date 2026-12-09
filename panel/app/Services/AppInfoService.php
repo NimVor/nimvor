@@ -24,7 +24,7 @@ final class AppInfoService
     private readonly string $publicDir;
     private readonly string $infoFile;
 
-    public function __construct(private readonly AgentClient $agent, ?string $publicDir = null, ?string $infoFile = null)
+    public function __construct(private readonly AgentClient $agent, private readonly AppShotsService $uploaded, ?string $publicDir = null, ?string $infoFile = null)
     {
         $this->publicDir = $publicDir ?? dirname(__DIR__, 2) . '/public';
         $this->infoFile = $infoFile ?? dirname(__DIR__, 2) . '/resources/apps/info.php';
@@ -43,7 +43,12 @@ final class AppInfoService
         return preg_match('/^[a-z0-9-]{1,60}$/', $slug) === 1 && is_file($this->publicDir . '/assets/img/apps/' . $slug . '.png') ? 'assets/img/apps/' . $slug . '.png' : null;
     }
 
-    /** Screenshots placed in public/assets/img/apps/shots/<slug>/, in name order (paths below public/). @return list<string> */
+    /**
+     * Screenshots: the ones shipped in public/assets/img/apps/shots/<slug>/ (paths below public/, for View::asset), then the ones an
+     * administrator uploaded (absolute paths of the panel's own route).
+     *
+     * @return list<string>
+     */
     public function screenshots(string $slug): array
     {
         if (preg_match('/^[a-z0-9-]{1,60}$/', $slug) !== 1) {
@@ -51,7 +56,11 @@ final class AppInfoService
         }
         $files = glob($this->publicDir . '/assets/img/apps/shots/' . $slug . '/*.{jpg,jpeg,png,webp,gif}', GLOB_BRACE) ?: [];
         natsort($files);
-        return array_map(static fn (string $f): string => 'assets/img/apps/shots/' . $slug . '/' . basename($f), array_values($files));
+        $out = array_map(static fn (string $f): string => 'assets/img/apps/shots/' . $slug . '/' . basename($f), array_values($files));
+        foreach ($this->uploaded->list($slug) as $f) {
+            $out[] = '/apps/shots/' . $slug . '/' . $f;
+        }
+        return $out;
     }
 
     /**

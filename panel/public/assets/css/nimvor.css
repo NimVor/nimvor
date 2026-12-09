@@ -1585,3 +1585,4 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 @media (hover: none) { .nim-app-touch-links { display: inline; } }
 .nim-app-hero { display: flex; align-items: center; justify-content: center; height: 11rem; border-radius: .5rem; background: linear-gradient(135deg, var(--bs-primary-bg-subtle, #e7f1ff), var(--bs-secondary-bg, #f1f3f5)); font-size: 4rem; color: var(--bs-primary, #0d6efd); }
 .nim-app-slider .carousel-item img { max-height: 22rem; object-fit: contain; background: var(--bs-secondary-bg, #f1f3f5); }
+.nim-shot-thumb { object-fit: cover; }

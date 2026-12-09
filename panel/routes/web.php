@@ -536,6 +536,9 @@ return static function (Router $r): void {
     $r->get('/apps-manager', [\NimVor\Http\Controllers\AppManagerController::class, 'index'], ['name' => 'apps.manager', 'permission' => P::SETTINGS_VIEW]);
     $r->post('/apps-manager/installer', [\NimVor\Http\Controllers\AppManagerController::class, 'installer'], ['name' => 'apps.manager.installer', 'permission' => P::SETTINGS_MANAGE]);
     $r->post('/apps-manager/category', [\NimVor\Http\Controllers\AppManagerController::class, 'category'], ['name' => 'apps.manager.category', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/apps-manager/shots', [\NimVor\Http\Controllers\AppManagerController::class, 'shotAdd'], ['name' => 'apps.manager.shot_add', 'permission' => P::SETTINGS_MANAGE]);
+    $r->post('/apps-manager/shots/remove', [\NimVor\Http\Controllers\AppManagerController::class, 'shotRemove'], ['name' => 'apps.manager.shot_remove', 'permission' => P::SETTINGS_MANAGE]);
+    $r->get('/apps/shots/{slug}/{file}', [\NimVor\Http\Controllers\AppShotsController::class, 'show'], ['name' => 'apps.shot', 'permission' => P::APPS_INSTALL]);
     $r->post('/apps-manager/app', [\NimVor\Http\Controllers\AppManagerController::class, 'app'], ['name' => 'apps.manager.app', 'permission' => P::SETTINGS_MANAGE]);
     $r->get('/server/web-server', [\NimVor\Http\Controllers\WebServerController::class, 'index'], ['name' => 'server.webserver', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/web-server/preview', [\NimVor\Http\Controllers\WebServerController::class, 'preview'], ['name' => 'server.webserver.preview', 'permission' => P::SERVER_MANAGE]);

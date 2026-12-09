@@ -26,6 +26,7 @@ final class AppManagerController extends Controller
         private readonly AppCatalogService $catalog,
         private readonly AuditLogger $audit,
         private readonly ServerContext $server,
+        private readonly \NimVor\Services\AppShotsService $shots,
     ) {
         parent::__construct($view, $session);
     }
@@ -34,6 +35,7 @@ final class AppManagerController extends Controller
     {
         return $this->render('server/app_manager', [
             'tab' => 'apps', 'categories' => $this->catalog->forAdmin(), 'installerEnabled' => $this->catalog->installerEnabled(),
+            'shots' => $this->shots,
         ]);
     }
 
@@ -69,5 +71,36 @@ final class AppManagerController extends Controller
         }
         $this->audit->record('apps.app', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['app' => $slug, 'field' => $field, 'on' => $on], $this->userId($request));
         return $this->redirectWithSuccess('/apps-manager', 'Application updated.');
+    }
+
+    /** Add a screenshot to an application's details window. */
+    public function shotAdd(Request $request): Response
+    {
+        $slug = (string) $request->input('slug');
+        $up = $_FILES['picture'] ?? null;
+        if ($this->catalog->find($slug) === null) {
+            return $this->redirectWithError('/apps-manager', 'Unknown application.');
+        }
+        if (!is_array($up) || ($up['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $up['tmp_name'])) {
+            return $this->redirectWithError('/apps-manager', 'Choose a JPEG, PNG, WebP or GIF picture of at most 2 MB.');
+        }
+        try {
+            $name = $this->shots->add($slug, (string) $up['tmp_name']);
+        } catch (\NimVor\Support\UserFacingException $e) {
+            return $this->redirectWithFailure('/apps-manager', $e);
+        }
+        $this->audit->record('apps.screenshot_add', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['app' => $slug, 'file' => $name], $this->userId($request));
+        return $this->redirectWithSuccess('/apps-manager', 'Screenshot added.');
+    }
+
+    public function shotRemove(Request $request): Response
+    {
+        $slug = (string) $request->input('slug');
+        $file = (string) $request->input('file');
+        if (!$this->shots->remove($slug, $file)) {
+            return $this->redirectWithError('/apps-manager', 'That screenshot no longer exists.');
+        }
+        $this->audit->record('apps.screenshot_remove', 'server', (string) $this->server->id(), AuditLogger::SUCCESS, ['app' => $slug, 'file' => $file], $this->userId($request));
+        return $this->redirectWithSuccess('/apps-manager', 'Screenshot removed.');
     }
 }
