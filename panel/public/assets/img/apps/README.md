@@ -7,3 +7,5 @@ the software and say nothing about endorsement.
 
 Screenshots of an application are shown in the details window when files are placed in `shots/<slug>/` (`1.jpg`, `2.png`, `3.webp`, …;
 shown in name order). Without them the window shows the tile on a gradient.
+
+Screenshots can be captured from a demo installation with `node scripts/capture-app-shots.js <slug>=<https://demo-url> --paths /,/login`.
