@@ -541,3 +541,19 @@ func TestTheServerWideTLSProfileIsWrittenAsApacheDirectives(t *testing.T) {
 		t.Errorf("the default list is Apache's own:\n%s", def)
 	}
 }
+
+// mod_cache keeps its lock folder in the private Apache's own run folder: its default (/tmp/mod_cache-lock) belongs to whoever made it first,
+// and when that is another account the page cache silently stores nothing (found with a real Apache).
+func TestThePrivateApacheKeepsTheCacheLockInItsOwnRunFolder(t *testing.T) {
+	h, _ := stageHost(t)
+	os.WriteFile(filepath.Join(h.Base, "usr/lib/apache2/modules/mod_cache.so"), nil, 0o644)
+	os.WriteFile(filepath.Join(h.Base, "usr/lib/apache2/modules/mod_cache_disk.so"), nil, 0o644)
+	with, err := instanceConf(h.Env, context.Background(), "apache2", []string{"cache", "cache_disk"}, false, "/etc/nimvor-apache", "/run/nimvor-apache", "/var/log/nimvor-apache", []string{"127.0.0.1:8088"})
+	if err != nil || !strings.Contains(with, "CacheLockPath /run/nimvor-apache/cache-lock\n") {
+		t.Fatalf("with the cache module: %v\n%s", err, with)
+	}
+	without, err := instanceConf(h.Env, context.Background(), "apache2", nil, false, "/etc/nimvor-apache", "/run/nimvor-apache", "/var/log/nimvor-apache", []string{"127.0.0.1:8088"})
+	if err != nil || strings.Contains(without, "CacheLockPath") {
+		t.Fatalf("without it: %v\n%s", err, without)
+	}
+}

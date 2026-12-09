@@ -134,6 +134,11 @@ func instanceConf(env *host.Env, ctx context.Context, bin string, modules []stri
 	fmt.Fprintf(&b, "# %s\n# A private Apache for checking the translated websites: loopback only, never on ports 80 or 443.\n", header)
 	fmt.Fprintf(&b, "ServerRoot \"%s\"\nServerName localhost\nServerTokens Prod\nServerSignature Off\n", root)
 	fmt.Fprintf(&b, "PidFile %s/apache.pid\nDefaultRuntimeDir %s\nMutex file:%s default\n", runDir, runDir, runDir)
+	if want["cache"] {
+		// mod_cache's lock folder defaults to /tmp/mod_cache-lock, shared with every other Apache and owned by whoever made it first:
+		// when that is not this instance's account the page cache silently stores nothing. Keep it in the instance's own run folder.
+		fmt.Fprintf(&b, "CacheLockPath %s/cache-lock\n", runDir)
+	}
 	fmt.Fprintf(&b, "User %s\nGroup %s\n", env.M.WebUser, env.M.WebUser)
 	fmt.Fprintf(&b, "ErrorLog %s/error.log\nLogLevel warn\n", logDir)
 	b.WriteString("LogFormat \"%h %l %u %t \\\"%r\\\" %>s %b\" combined\nLogFormat \"%{%s}t.%{msec_frac}t %>s %{ms}Tms\" nimvor_rt\nTypesConfig /etc/mime.types\n")
