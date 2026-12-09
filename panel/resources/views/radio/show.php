@@ -176,7 +176,7 @@ $series = array_map(static fn (array $p): array => ['listeners' => $p['listeners
         </div></div></div>
         <div class="col-lg-7"><div class="card h-100"><div class="card-body">
             <h2 class="h6 mb-2">Preview</h2>
-            <?php if (!$proxyReady): ?><div class="alert alert-warning small">The preview and embed code need the panel to be served by Nginx over HTTPS (<code>install.sh --public-https</code>); without it the player cannot reach the stream.</div><?php endif; ?>
+            <?php if (!$proxyReady): ?><div class="alert alert-warning small">The preview and embed code need the panel to be served by Nginx over HTTPS (<code>sudo nimvor reinstall --public-https</code>); without it the player cannot reach the stream.</div><?php endif; ?>
             <iframe class="radio-preview" src="<?= e($playerUrl) ?>" width="<?= e((string) $settings['width'] === '100%' ? '100%' : (string) (int) $settings['width']) ?>" height="<?= (int) $settings['height'] ?>" frameborder="0" loading="lazy" title="Player preview"></iframe>
             <h2 class="h6 mt-3 mb-2">Embed code</h2>
             <textarea class="form-control form-control-sm font-monospace" id="rs-embed" rows="8" readonly><?= e($embed) ?></textarea>

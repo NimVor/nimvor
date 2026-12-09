@@ -249,7 +249,7 @@ It installs `git` and `curl` when missing, fetches the source from
 `vX.Y.Z` tag, or `main` while there are no tags), shows the commit and runs
 `installer/install.sh` with the arguments it does not know itself. Running it
 again fast-forwards that checkout and re-runs the installer, which is also how
-`installer/update.sh` works.
+`sudo nimvor update` works.
 
 ```bash
 curl -fsSL https://nimvor.com/install | sudo bash -s -- --version 1.0.0 --commit <sha> --yes
@@ -333,8 +333,8 @@ ways.
 `--public-https`, or add it to an installed server:
 
 ```bash
-sudo ./installer/install.sh --reinstall --public-https        # port 8443
-sudo ./installer/install.sh --reinstall --public-https=9443   # another port
+sudo nimvor reinstall --public-https        # port 8443
+sudo nimvor reinstall --public-https=9443   # another port
 ```
 
 Then browse to `https://SERVER-IP:8443/`. The installer:
@@ -431,12 +431,12 @@ It stops without changing anything when the checkout has local changes, when the
 installation is already current, or when it is a development build newer than the
 newest release. The `nimvor` command appears on a server after the first
 installer run that contains it (a one-time `curl -fsSL https://nimvor.com/install | sudo bash`
-or `sudo ./installer/update.sh`); from then on `sudo nimvor update` is enough.
+or `sudo nimvor update`); from then on `sudo nimvor update` is enough.
 
-## Update (source checkout, `update.sh`)
+## Update (`sudo nimvor update`)
 
 ```bash
-sudo ./installer/update.sh
+sudo nimvor update
 ```
 
 One command, with no options and no prompts:
@@ -488,8 +488,8 @@ is marked "interrupted by an agent restart".
 ## Uninstall
 
 ```bash
-sudo ./installer/uninstall.sh          # keep config and data
-sudo ./installer/uninstall.sh --purge  # also remove configuration, panel data and logs
+sudo nimvor uninstall          # keep config and data
+sudo nimvor uninstall --purge  # also remove configuration, panel data and logs
 ```
 
 Uninstalling removes the panel, the agent and their services. It does

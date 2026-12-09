@@ -33,7 +33,7 @@ $running = !empty($status['running']);
                 <div class="d-flex flex-wrap gap-2">
                     <form method="post" action="<?= e($this->url('nimvor.update.check')) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Check now</button></form>
                     <?php if (!empty($status['updatable'])): ?>
-                        <form method="post" action="<?= e($this->url('nimvor.update.start')) ?>" data-nim-noajax data-nim-confirm="Update NimVor now? The installer runs from <?= e((string) $status['path']) ?>: it pulls the newest version, then installs it. The panel and the agent restart during it (about a minute); websites, mail and databases keep running.">
+                        <form method="post" action="<?= e($this->url('nimvor.update.start')) ?>" data-nim-noajax data-nim-confirm="Update NimVor now? It pulls the newest version and installs it. The panel and the agent restart during it (about a minute); websites, mail and databases keep running.">
                             <?= $this->csrfField() ?><button class="btn btn-sm btn-primary"<?= $running ? ' disabled' : '' ?>><i class="bi bi-cloud-arrow-down me-1"></i>Update now</button>
                         </form>
                     <?php endif; ?>

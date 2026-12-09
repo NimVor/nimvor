@@ -68,7 +68,7 @@ func ReadSource(env *host.Env) (*Source, error) {
 	if json.Unmarshal(b, &rec) != nil || !filepath.IsAbs(rec.Path) || filepath.Clean(rec.Path) != rec.Path || rec.Path == "/" {
 		return nil, fmt.Errorf("%s does not name an absolute folder", SourceFile)
 	}
-	s := &Source{Path: rec.Path, Command: "sudo " + filepath.Join(rec.Path, "installer/update.sh")}
+	s := &Source{Path: rec.Path, Command: "sudo nimvor update"}
 	g := filepath.Join(rec.Path, ".git")
 	if env.Root.IsDir(g) {
 		s.Git = true

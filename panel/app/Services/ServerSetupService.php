@@ -1053,7 +1053,7 @@ final class ServerSetupService
                 }
             }
             if (empty($status['panel_https'])) {
-                return ['skip', 'phpMyAdmin needs the panel served by NimVor\'s own HTTPS site (install.sh --public-https), so it has no address yet. Install it later under Databases → Database tools.'];
+                return ['skip', 'phpMyAdmin needs the panel served by NimVor\'s own HTTPS site (sudo nimvor reinstall --public-https), so it has no address yet. Install it later under Databases → Database tools.'];
             }
             $job = (string) ((array) $this->agent->call('dbtools.install', ['tool' => 'phpmyadmin']))['job_id'];
             $this->wait($job, 'Install phpMyAdmin');

@@ -101,7 +101,7 @@ sudo ./installer/install.sh --dry-run          # see exactly what will happen
 sudo ./installer/install.sh --admin-user=admin --admin-email=you@example.com
 ssh -L 8090:127.0.0.1:8090 your-server         # then open http://127.0.0.1:8090
 # or serve it at https://SERVER-IP:8443/ instead of the tunnel:
-sudo ./installer/install.sh --reinstall --public-https
+sudo nimvor reinstall --public-https
 ```
 
 By default NimVor is **read-only**: the installer never edits Nginx, PHP-FPM,
@@ -118,9 +118,6 @@ and keeps the configuration, database, write mode and the panel's ports:
 sudo nimvor update            # newest release
 sudo nimvor update --check    # only say whether a newer release exists
 ```
-
-(`sudo ./installer/update.sh` in the source folder does the same for a checkout
-that follows a branch.)
 
 Release archives are upgraded with `sudo ./installer/upgrade.sh`, which rolls
 back automatically on failure. Details:

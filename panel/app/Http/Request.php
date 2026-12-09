@@ -163,7 +163,7 @@ final class Request
 
     /**
      * The request as the client made it when a trusted proxy (the HTTPS
-     * front end, e.g. install.sh --public-https) forwarded it: HTTPS if the
+     * front end, e.g. nimvor reinstall --public-https) forwarded it: HTTPS if the
      * proxy says so. X-Forwarded-Proto from any other peer is ignored.
      *
      * @param list<string> $trustedProxies

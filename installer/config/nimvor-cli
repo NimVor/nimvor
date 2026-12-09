@@ -7,6 +7,8 @@
 #   sudo nimvor url                     the panel's address on this computer (its local IP)
 #   sudo nimvor update                  update to the newest release (with its database migrations)
 #   sudo nimvor update --check          say whether a newer release exists, change nothing
+#   sudo nimvor reinstall [options]     run the installer again with other options (for example --public-https), keeping the configuration
+#   sudo nimvor uninstall [--purge]     remove NimVor (--purge also removes its configuration and data)
 #   sudo nimvor help                    every command
 #
 # Installed as /usr/local/bin/nimvor by installer/install.sh and upgrade.sh.
@@ -160,7 +162,7 @@ url_main() {
     done
     if [[ -z $port ]]; then
         port=$(grep -oE '127\.0\.0\.1:[0-9]+' "$UNIT" 2>/dev/null | head -1 | cut -d: -f2 || true)
-        echo "http://127.0.0.1:${port:-8090}/   (this computer only; serve it on the network with: install.sh --reinstall --public-https)"
+        echo "http://127.0.0.1:${port:-8090}/   (this computer only; serve it on the network with: sudo nimvor reinstall --public-https)"
         return 0
     fi
     ips=$(nv_lan_ips)
@@ -184,6 +186,31 @@ if [[ $cmd == update ]]; then
     update_main "$@"
     exit $?
 fi
+
+# ---- nimvor reinstall / nimvor uninstall ---------------------------------------
+# The installer's own scripts, found from the recorded source folder, so nobody has to know where it is kept.
+source_dir() {
+    local cand
+    for cand in "${NIMVOR_SRC:-}" "$(cat "$(dirname "$CONF")/source" 2>/dev/null || true)" /usr/local/src/nimvor; do
+        [[ -n $cand && -x $cand/installer/install.sh ]] && { echo "$cand"; return 0; }
+    done
+    return 1
+}
+installer_main() {
+    local script=$1
+    shift
+    [[ $(id -u) -eq 0 ]] || { echo "Run it as root: sudo nimvor $cmd" >&2; return 1; }
+    local src
+    src=$(source_dir) || { echo "Cannot find the NimVor source checkout (looked in /etc/nimvor/source and /usr/local/src/nimvor). Install again with: curl -fsSL https://nimvor.com/install | sudo bash" >&2; return 1; }
+    if [[ $script == install.sh ]]; then
+        exec "$src/installer/install.sh" --reinstall "$@"
+    fi
+    exec "$src/installer/$script" "$@"
+}
+case $cmd in
+    reinstall) installer_main install.sh "$@" ;;
+    uninstall) installer_main uninstall.sh "$@" ;;
+esac
 
 run=("$php" "$PREFIX/panel/bin/nimvor" "$cmd" "$@")
 if [[ $(id -un) == "$ACCOUNT" ]]; then

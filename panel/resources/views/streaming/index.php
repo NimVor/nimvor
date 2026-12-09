@@ -162,7 +162,7 @@ $filtered = $filters['q'] !== '' || $filters['kind'] !== '' || $filters['state']
         <?php endif; ?>
     </div>
     <?php if (empty($status['proxy_ready']) && !empty($status['streams'])): ?>
-        <div class="alert alert-info small"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>The panel is not served by Nginx here (<code>install.sh --public-https</code>), so streams have no HTTPS address and the embeddable player cannot play them. Listeners can still connect to <code>http://<?= e($host) ?>:PORT/mount</code> directly.</div>
+        <div class="alert alert-info small"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>The panel is not served by Nginx here (<code>sudo nimvor reinstall --public-https</code>), so streams have no HTTPS address and the embeddable player cannot play them. Listeners can still connect to <code>http://<?= e($host) ?>:PORT/mount</code> directly.</div>
     <?php endif; ?>
 </div>
 

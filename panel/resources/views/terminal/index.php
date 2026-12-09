@@ -16,7 +16,7 @@ $modes = ['jailed' => 'Jailed', 'normal' => 'Normal', 'root' => 'Root', 'simulat
 <?php if (!$available): ?>
 <div class="alert alert-warning">
     <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
-    The web terminal is not set up on this server. It needs the panel served over HTTPS by Nginx and write mode: run <code>sudo ./installer/install.sh --reinstall --public-https</code>, which sets <code>terminal_listen</code> in <code>/etc/nimvor/agent.json</code> and proxies <code>/terminal/ws</code> to it.
+    The web terminal is not set up on this server. It needs the panel served over HTTPS by Nginx and write mode: run <code>sudo nimvor reinstall --public-https</code>, which sets <code>terminal_listen</code> in <code>/etc/nimvor/agent.json</code> and proxies <code>/terminal/ws</code> to it.
 </div>
 <?php endif; ?>
 

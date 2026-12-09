@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- **Commands people are told to run are the short ones.** The update window and page say `sudo nimvor update`, and the messages that told people to run the installer by its path now say `sudo nimvor reinstall --public-https` and so on. New: `sudo nimvor reinstall [options]` runs the installer again with the options given and `sudo nimvor uninstall [--purge]` removes NimVor; both find the recorded source folder themselves.
+
+### Removed
+- The `website/` folder (the nimvor.com site) now lives in its own repository, `nimvor-site`; its workflow and the icon generator that wrote into it are gone from this one.
+
 ## [2.34.0] — 2026-12-09
 
 ### Changed
