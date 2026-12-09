@@ -24,6 +24,7 @@ final class AppsController extends SiteController
         private readonly AppInstallerService $apps,
         private readonly JobTracker $jobs,
         private readonly \NimVor\Services\AppCatalogService $catalog,
+        private readonly \NimVor\Services\AppInfoService $info,
     ) {
         parent::__construct($view, $session, $sites, $server);
     }
@@ -45,6 +46,7 @@ final class AppsController extends SiteController
             'docroot' => AppInstallerService::relativeDocroot($site),
             'email' => (string) ($this->user($request)['email'] ?? ''),
             'catalog' => $this->catalog->forActor($this->user($request)),
+            'logos' => $this->logos($this->catalog->forActor($this->user($request))),
             'installerEnabled' => $this->catalog->installerEnabled(),
             'targets' => $this->targets($site),
         ]);
@@ -68,6 +70,43 @@ final class AppsController extends SiteController
         ]);
     }
 
+    /** The dry run as a window (the installer page opens it in place instead of leaving the list). */
+    public function planModal(Request $request, string $id, string $app): Response
+    {
+        $site = $this->site($request, $id);
+        if ($site === null) {
+            return $this->siteNotFound();
+        }
+        try {
+            $plan = $this->apps->plan($site, $app, $this->user($request));
+        } catch (\NimVor\Support\UserFacingException $e) {
+            return Response::html($this->view->partial('sites/app_modal_error', ['message' => $e->getMessage()]), 200);
+        }
+        return Response::html($this->view->partial('sites/app_plan_modal', [
+            'site' => $site, 'plan' => $plan, 'app' => $app,
+            'title' => (string) ($this->catalog->find($app)['name'] ?? $app),
+        ]));
+    }
+
+    /** What an application is: description, screenshots, author, site, requirements, features, and the Install button. */
+    public function details(Request $request, string $id, string $app): Response
+    {
+        $site = $this->site($request, $id);
+        $entry = $site === null ? null : $this->catalog->find($app);
+        if ($site === null || $entry === null) {
+            return $this->siteNotFound();
+        }
+        return Response::html($this->view->partial('sites/app_details', [
+            'site' => $site, 'app' => $app, 'entry' => $entry,
+            'curated' => $this->info->curated($app),
+            'logo' => $this->info->logo($app),
+            'shots' => $this->info->screenshots($app),
+            'req' => $this->info->requirements($app),
+            'canInstall' => AppInstallerService::compatible($site, $app),
+            'needs' => AppInstallerService::needs($app),
+        ]));
+    }
+
     public function install(Request $request, string $id, string $app): Response
     {
         // The application may go on this website or one of its subdomains; the
@@ -85,6 +124,24 @@ final class AppsController extends SiteController
             }
             return [(AppInstallerService::APPS[$app]['title'] ?? $app) . ' is being installed.', $res['job']];
         });
+    }
+
+    /**
+     * @param list<array<string, mixed>> $catalog
+     * @return array<string, string> slug => tile path
+     */
+    private function logos(array $catalog): array
+    {
+        $out = [];
+        foreach ($catalog as $cat) {
+            foreach ((array) $cat['apps'] as $a) {
+                $logo = $this->info->logo((string) $a['slug']);
+                if ($logo !== null) {
+                    $out[(string) $a['slug']] = $logo;
+                }
+            }
+        }
+        return $out;
     }
 
     /** The requested install target, or this website when none/invalid was chosen. */

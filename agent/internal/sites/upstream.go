@@ -150,8 +150,17 @@ func renderUpstreamNginx(s Spec) string {
 		fmt.Fprintf(&b, "    keepalive %d;\n", p.Keepalive)
 	}
 	b.WriteString("}\n")
+	if p.Keepalive > 0 {
+		// Connections to the backends are only kept for reuse when the request does not say "Connection: close", which the shared map
+		// sends for every request without an Upgrade header. This website's own map sends nothing in that case (and "upgrade" for a
+		// WebSocket as before).
+		fmt.Fprintf(&b, "map $http_upgrade %s {\n    default upgrade;\n    ''      \"\";\n}\n", upstreamConnVar(s.Domain))
+	}
 	return b.String()
 }
+
+// upstreamConnVar is the name of a pooled website's own Connection header variable.
+func upstreamConnVar(domain string) string { return "$" + siteVar(domain, "conn") }
 
 // nginxProxyTarget is what proxy_pass names: the website's single target, or its pool.
 func nginxProxyTarget(s Spec) string {

@@ -158,4 +158,36 @@ final class AppsTest extends HttpTestCase
         $this->post('/sites/' . $this->siteId . '/apps/wordpress', ['admin_user' => 'owner', 'admin_email' => 'owner@shop.test']);
         self::assertStringContainsString('needs a PHP website', (string) $this->flash('error'));
     }
+
+    public function testInstallerPageHasLogosSearchAndHoverActions(): void
+    {
+        $body = $this->request('GET', '/sites/' . $this->siteId . '/apps')->body();
+        self::assertStringContainsString('data-app-search', $body);
+        self::assertStringContainsString('assets/img/apps/wordpress.png', $body);
+        self::assertStringContainsString('data-app-details="/sites/' . $this->siteId . '/apps/wordpress/details"', $body);
+        self::assertStringContainsString('data-app-plan="/sites/' . $this->siteId . '/apps/wordpress/plan-window"', $body);
+        self::assertStringContainsString('id="nim-app-modal"', $body);
+    }
+
+    public function testDetailsWindowShowsAuthorSiteRequirementsAndInstall(): void
+    {
+        $body = $this->request('GET', '/sites/' . $this->siteId . '/apps/wordpress/details')->body();
+        self::assertStringContainsString('Author', $body);
+        self::assertStringContainsString('https://wordpress.org', $body);
+        self::assertStringContainsString('Space required', $body);
+        self::assertStringContainsString('PHP versions', $body);
+        self::assertStringContainsString('Features', $body);
+        self::assertStringContainsString('data-app-install="wordpress"', $body);
+        self::assertStringNotContainsString('<html', $body, 'a window, not a page');
+        self::assertSame(404, $this->request('GET', '/sites/' . $this->siteId . '/apps/not-an-app/details')->status());
+    }
+
+    public function testPlanOpensAsAWindow(): void
+    {
+        $this->agent->succeed('apps.plan', ['ok' => true, 'checks' => [], 'steps' => [['action' => 'Download', 'detail' => 'WordPress']], 'conflicts' => [], 'disk_needed_mb' => 300]);
+        $body = $this->request('GET', '/sites/' . $this->siteId . '/apps/wordpress/plan-window')->body();
+        self::assertStringContainsString('What installing', $body);
+        self::assertStringContainsString('modal-header', $body);
+        self::assertStringNotContainsString('<html', $body);
+    }
 }
