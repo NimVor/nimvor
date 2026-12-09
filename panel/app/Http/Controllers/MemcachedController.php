@@ -22,6 +22,7 @@ final class MemcachedController extends Controller
         private readonly AgentClient $agent,
         private readonly AuditLogger $audit,
         private readonly JobTracker $jobs,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -83,12 +84,10 @@ final class MemcachedController extends Controller
 
     public function install(Request $request): Response
     {
-        return $this->act(function () use ($request): array {
-            $res = (array) $this->agent->call('packages.install', ['name' => 'memcached']);
-            $job = (string) $res['job_id'];
-            $this->jobs->track($job, 'Install memcached', 'server', 'memcached', $this->userId($request));
-            $this->audit->record('packages.install', 'server', 'memcached', AuditLogger::SUCCESS, ['name' => 'memcached']);
-            return ['Installing Memcached…', $job];
+        return $this->act(function () use ($request): string {
+            $added = $this->queue->add('Install memcached', 'packages.install', ['name' => 'memcached'], $this->userId($request));
+            $this->audit->record('packages.install', 'server', 'memcached', AuditLogger::SUCCESS, ['name' => 'memcached', 'queued' => true]);
+            return $added['duplicate'] ? 'Installing Memcached is already in the installation queue.' : 'Installing Memcached was added to the installation queue.';
         });
     }
 

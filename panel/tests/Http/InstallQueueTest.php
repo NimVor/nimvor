@@ -94,4 +94,19 @@ final class InstallQueueTest extends HttpTestCase
         $res = $this->request('GET', '/install-queue', [], ['accept' => 'application/json']);
         self::assertContains($res->status(), [302, 403]);
     }
+
+    public function testServiceInstallButtonsAddToTheQueue(): void
+    {
+        $this->agent->succeed('packages.install', ['job_id' => 'eeeeeeeeeeeeeeee']);
+        $this->agent->succeed('php.install', ['job_id' => 'ffffffffffffffff', 'packages' => []]);
+        foreach (['/mail/install', '/mail/spam/install', '/memcached/install', '/ftp/install', '/dns/install', '/streaming/icecast/install'] as $path) {
+            $res = $this->post($path, []);
+            self::assertSame(303, $res->status(), $path);
+            self::assertStringContainsString('installation queue', (string) $this->flash('success'), $path);
+        }
+        $this->post('/php/install', ['version' => '8.4']);
+        $labels = array_column($this->svc()->snapshot()['tasks'], 'label');
+        self::assertSame(['Install the mail server', 'Install the spam filter', 'Install memcached', 'Install pure-ftpd', 'Install BIND', 'Install Icecast', 'Install PHP 8.4'], $labels);
+        self::assertSame(1, $this->calls('packages.install'), 'only the first runs; the rest wait');
+    }
 }

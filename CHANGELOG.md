@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.36.0] - 2026-12-09
+### Changed
+- **More installs go through the installation queue.** Installing PHP versions, the mail server, the spam filter (Rspamd), Memcached, Icecast, the FTP server (pure-ftpd) and BIND now adds a task to the queue (count beside the logo) instead of opening a window, so they run one after another with everything else. (SHOUTcast, which downloads and installs in one step, stays as it was.)
+
 ## [2.35.0] - 2026-12-09
 ### Changed (licence)
 - **NimVor is now licensed under the Apache License 2.0** (it was MIT). New: `NOTICE` (attributions), `TRADEMARKS.md` (the name and logos are not licensed by the code licence), a licence and "Free forever" section in the README, and a licence and patent section in `CONTRIBUTING.md` (no CLA). Releases up to 2.34.x stay available under MIT.

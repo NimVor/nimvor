@@ -35,6 +35,7 @@ final class MailController extends Controller
         private readonly ServerContext $server,
         private readonly SiteOverview $overview,
         private readonly \NimVor\Services\MailNamesAuto $namesAuto,
+        private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
     }
@@ -63,15 +64,9 @@ final class MailController extends Controller
 
     public function install(Request $request): Response
     {
-        try {
-            $res = (array) $this->agent->call('packages.install', ['names' => self::PACKAGES]);
-        } catch (UserFacingException $e) {
-            return $this->redirectWithFailure('/mail', $e);
-        }
-        $this->jobs->track((string) $res['job_id'], 'Install the mail server', 'server', 'mail', $this->userId($request));
-        $this->audit->record('packages.install', 'server', 'mail', AuditLogger::SUCCESS, ['names' => self::PACKAGES]);
-        $this->flashJob((string) $res['job_id']);
-        return $this->redirectWithSuccess('/mail', 'Installing Postfix, Dovecot and OpenDKIM. Then set up email below.');
+        $added = $this->queue->add('Install the mail server', 'packages.install', ['names' => self::PACKAGES], $this->userId($request));
+        $this->audit->record('packages.install', 'server', 'mail', AuditLogger::SUCCESS, ['names' => self::PACKAGES, 'queued' => true]);
+        return $this->redirectWithSuccess('/mail', ($added['duplicate'] ? 'Installing the mail server is already in the installation queue.' : 'Installing Postfix, Dovecot and OpenDKIM was added to the installation queue.') . ' When it is done, set up email below.');
     }
 
     public function setup(Request $request): Response
@@ -89,15 +84,9 @@ final class MailController extends Controller
 
     public function installSpam(Request $request): Response
     {
-        try {
-            $res = (array) $this->agent->call('packages.install', ['name' => 'rspamd']);
-        } catch (UserFacingException $e) {
-            return $this->redirectWithFailure('/mail', $e);
-        }
-        $this->jobs->track((string) $res['job_id'], 'Install the spam filter', 'server', 'mail', $this->userId($request));
-        $this->audit->record('packages.install', 'server', 'mail', AuditLogger::SUCCESS, ['name' => 'rspamd']);
-        $this->flashJob((string) $res['job_id']);
-        return $this->redirectWithSuccess('/mail', 'Installing Rspamd. Then turn the spam filter on below.');
+        $added = $this->queue->add('Install the spam filter', 'packages.install', ['name' => 'rspamd'], $this->userId($request));
+        $this->audit->record('packages.install', 'server', 'mail', AuditLogger::SUCCESS, ['name' => 'rspamd', 'queued' => true]);
+        return $this->redirectWithSuccess('/mail', ($added['duplicate'] ? 'Installing Rspamd is already in the installation queue.' : 'Installing Rspamd was added to the installation queue.') . ' When it is done, turn the spam filter on below.');
     }
 
     public function spam(Request $request): Response

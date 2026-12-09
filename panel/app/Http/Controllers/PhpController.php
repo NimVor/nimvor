@@ -59,15 +59,9 @@ final class PhpController extends Controller
         if (!preg_match('/^[5-9]\.[0-9]{1,2}$/', $version)) {
             return $this->redirectWithError('/php', 'Choose a PHP version.');
         }
-        try {
-            $res = (array) $this->agent->call('php.install', ['version' => $version]);
-        } catch (AgentException $e) {
-            return $this->redirectWithFailure('/php', $e);
-        }
-        $this->jobs->track((string) $res['job_id'], 'Install PHP ' . $version, 'php', $version, $this->userId($request));
-        $this->audit->record('php.install', 'php', $version, AuditLogger::SUCCESS, ['packages' => $res['packages'] ?? []]);
-        $this->flashJob((string) $res['job_id']);
-        return $this->redirectWithSuccess('/php', 'Installing PHP ' . $version . '. You can follow the progress below.');
+        $added = $this->queue->add('Install PHP ' . $version, 'php.install', ['version' => $version], $this->userId($request));
+        $this->audit->record('php.install', 'php', $version, AuditLogger::SUCCESS, ['queued' => true]);
+        return $this->redirectWithSuccess('/php', ($added['duplicate'] ? 'Installing PHP ' . $version . ' is already in the installation queue.' : 'Installing PHP ' . $version . ' was added to the installation queue.'));
     }
 
     /** Update one PHP version's own packages (security fixes included). */
