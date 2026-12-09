@@ -425,7 +425,9 @@ redirects, headers, error pages, expiry and index settings work; `AuthConfig`
 and `Limit` (which carry `Require`) are left out, so a file inside the website
 cannot replace NimVor's access lists, password protection or country rules, and
 `php_value` is refused (PHP-FPM takes its settings from the website's PHP
-settings page). *Every directive* writes `AllowOverride All`. The setting is
+settings page). A folder whose `.htaccess` uses a directive that is left out (for example `Require all denied` or
+`Deny from all`) answers *500 Internal Server Error* instead of being served: Apache refuses the
+directive, so the folder is closed rather than opened (checked with a real Apache). *Every directive* writes `AllowOverride All`. The setting is
 saved while Nginx runs and applied when the website is written for Apache; the
 migration preview warns that the rules in `.htaccess` stop working on Nginx.
 

@@ -9,6 +9,14 @@ All notable changes to NimVor are documented here. The format follows
 ### Added
 - `scripts/capture-app-shots.js`: captures the installer's screenshots from a demo installation of an application into `panel/public/assets/img/apps/shots/<slug>/`.
 
+## [2.30.2] — 2026-12-09
+
+### Fixed
+- **Apache page cache could store nothing.** mod_cache keeps its lock folder in `/tmp/mod_cache-lock` unless told otherwise; when another account had made that folder first, every cached request logged "Could not create a cache lock directory" and the page cache silently did nothing. The private Apache now keeps the lock in its own run folder (`CacheLockPath`). Found by running the rendered virtual host on a real Apache.
+
+### Added
+- Real-Apache tests (Event MPM, `mod_proxy_fcgi`, `mod_cache_disk`) for `.htaccess` (rewrites and headers work with *Common directives*, are never read by default, and a forbidden `Require` closes the folder with 500) and for the page cache (hit, miss, and no caching for query strings, sign-in cookies, listed or sensitive paths and Authorization).
+
 ## [2.30.1] — 2026-12-09
 
 ### Fixed
