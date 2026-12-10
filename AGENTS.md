@@ -134,6 +134,7 @@ that way); a form that spans two tabs is itself the `.tab-content`. A form that 
 - Document new features in `docs/` **and add a `CHANGELOG.md` line** (under
   `## [Unreleased]`). This is frequently the step that gets missed — check it.
 - Describe any host-touching operation and how it validates/rolls back.
+- A new page goes in a menu (`app/View/Navigation.php`: a group item or child, or `searchOnly()` for pages reached from another page) so the search (Ctrl+K) finds it, and gets a line in `NewFeatures::SINCE` (route name => version) so it carries the "New" badge after the update that brings it.
 - `make lint test smoke` must pass.
 
 ## 7. Key paths to know

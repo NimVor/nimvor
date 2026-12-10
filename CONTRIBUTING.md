@@ -67,6 +67,7 @@ without additional terms.
 - Document new features in `docs/` and add a line to `CHANGELOG.md`.
 - Describe any operation that touches the host in the PR, including how it
   is validated and how it rolls back.
+- A new page goes in a menu (`app/View/Navigation.php`; `searchOnly()` for pages reached from another page) so the search finds it, and gets a line in `NewFeatures::SINCE` so it is marked "New" after the update that brings it.
 - `make lint test smoke` must pass.
 - Keep the change focused and readable: no unrelated reformatting, no dead code,
   no secrets, and friendly error messages for people (technical detail goes to logs).

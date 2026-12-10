@@ -40,12 +40,12 @@ $groups = Navigation::visible($this);
                 <?php $inSite = $item['route'] === 'websites' && $siteMenu !== null; $active = $this->isActive($item['prefix']); ?>
                 <?php $hasSub = !$inSite && $item['children'] !== []; $subOpen = $hasSub && ($active || array_filter(array_column($item['children'], 'active')) !== []); $subId = 'nim-sub-' . preg_replace('/[^a-z0-9]+/', '-', (string) $item['route']); ?>
                 <a class="nim-nav-link<?= $active || $inSite ? ' active' : '' ?><?= $hasSub ? ' has-sub' : '' ?>" href="<?= e($item['url']) ?>"<?= $active ? ' aria-current="page"' : '' ?><?= $hasSub ? ' data-nim-subnav-toggle aria-controls="' . e($subId) . '" aria-expanded="' . ($subOpen ? 'true' : 'false') . '"' : '' ?>>
-                    <i class="bi bi-<?= e($item['icon']) ?>"></i><span><?= e($item['label']) ?></span><?php if ($hasSub): ?><i class="bi bi-chevron-down nim-nav-caret" aria-hidden="true"></i><?php endif; ?>
+                    <i class="bi bi-<?= e($item['icon']) ?>"></i><span><?= e($item['label']) ?></span><?php if (!empty($item['new'])): ?><span class="nim-new" title="New in a recent update">New</span><?php endif; ?><?php if ($hasSub): ?><i class="bi bi-chevron-down nim-nav-caret" aria-hidden="true"></i><?php endif; ?>
                 </a>
                 <?php if ($hasSub): ?>
                     <div class="nim-subnav" id="<?= e($subId) ?>" data-nim-section-menu="<?= e($item['route']) ?>"<?= $subOpen ? '' : ' hidden' ?>>
                         <?php foreach ($item['children'] as $ch): ?>
-                            <a class="nim-subnav-link<?= $ch['active'] ? ' active' : '' ?>" href="<?= e($ch['url']) ?>"<?= $ch['active'] ? ' aria-current="page"' : '' ?>><span><?= e($ch['label']) ?></span></a>
+                            <a class="nim-subnav-link<?= $ch['active'] ? ' active' : '' ?>" href="<?= e($ch['url']) ?>"<?= $ch['active'] ? ' aria-current="page"' : '' ?>><span><?= e($ch['label']) ?></span><?php if (!empty($ch['new'])): ?><span class="nim-new" title="New in a recent update">New</span><?php endif; ?></a>
                         <?php endforeach; ?>
                     </div>
                 <?php endif; ?>
