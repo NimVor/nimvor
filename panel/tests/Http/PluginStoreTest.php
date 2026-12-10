@@ -120,15 +120,18 @@ final class PluginStoreTest extends HttpTestCase
         $bad = [
             array_merge($this->entry('plain-http'), ['download' => 'http://github.com/x.tar.gz']),
             array_merge($this->entry('elsewhere'), ['download' => 'https://evil.example/x.tar.gz']),
+            array_merge($this->entry('lookalike2'), ['download' => 'https://nimvor.com.evil.example/x.tar.gz']),
+            array_merge($this->entry('plainsite'), ['download' => 'http://nimvor.com/plugins/download/x.tar.gz']),
             array_merge($this->entry('lookalike'), ['download' => 'https://github.com.evil.example/x.tar.gz']),
             array_merge($this->entry('no-sum'), ['sha256' => 'abc']),
             array_merge($this->entry('huge'), ['size' => 99999999]),
             array_merge($this->entry('Bad_Name'), []),
             $this->entry('good'),
+            array_merge($this->entry('from-site'), ['download' => 'https://nimvor.com/plugins/download/from-site-1.2.0.tar.gz']),
         ];
         $this->publish($bad);
         $names = array_column($this->service()->catalog(true)['plugins'], 'name');
-        self::assertSame(['good'], $names);
+        self::assertSame(['from-site', 'good'], $names);
     }
 
     public function testInstallChecksTheFileAndHandsItToTheAgentWhichInstallsItOff(): void

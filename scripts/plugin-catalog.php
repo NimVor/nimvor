@@ -11,6 +11,12 @@ declare(strict_types=1);
  *                                                                      adds or replaces the plugin in the catalog from its plugin.json
  *   php scripts/plugin-catalog.php sign <catalog.json> <name>.secret   writes catalog.json.sig, the signature the panel checks
  *   php scripts/plugin-catalog.php verify <catalog.json> <public key hex>
+ *   PLUGIN_SIGNER_TOKEN=... php scripts/plugin-catalog.php sync <name>.secret [--site=https://nimvor.com] [--keep=DIR]
+ *                                                                      the nimvor.com plugin store: fetches what the reviewers approved,
+ *                                                                      downloads and checks every archive, shows what you are about to
+ *                                                                      sign, asks you to type "yes", signs on this computer with the secret
+ *                                                                      key and posts the signed catalog to the site. The key never leaves
+ *                                                                      this computer; the site checks the signature with the public key.
  *
  * Publish catalog.json and catalog.json.sig side by side (the panel reads CATALOG_URL and CATALOG_URL.sig). A server trusts a catalog only
  * when its public key is listed, one per line, in /etc/nimvor/plugin-keys (or is built into PluginCatalogService::PROJECT_KEYS).
@@ -92,6 +98,118 @@ switch ($cmd) {
         echo $ok ? "The signature is valid.\n" : "The signature does NOT match.\n";
         exit($ok ? 0 : 1);
 
+    case 'sync':
+        sync($argv);
+        break;
+
     default:
-        fail("usage: keygen | add | sign | verify (see the comment at the top of this file)");
+        fail("usage: keygen | add | sign | verify | sync (see the comment at the top of this file)");
+}
+
+
+/** @return array{0: int, 1: string} HTTP status and body */
+function http(string $method, string $url, string $token, ?string $body = null): array
+{
+    // https only; plain http is accepted for this computer's own address (a site being tried out locally).
+    if (!str_starts_with($url, 'https://') && !preg_match('#^http://(?:127\.0\.0\.1|localhost)(?::\d+)?/#', $url)) {
+        fail('Only https:// addresses are used: ' . $url);
+    }
+    $ch = curl_init($url);
+    $headers = ['Authorization: Bearer ' . $token, 'Content-Type: application/json'];
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 60, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_HTTPHEADER => $headers, CURLOPT_USERAGENT => 'NimVor plugin signer']);
+    if ($body !== null) {
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $body);
+    }
+    $out = curl_exec($ch);
+    $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    return [$code, is_string($out) ? $out : ''];
+}
+
+function sync(array $argv): void
+{
+    $secret = $argv[2] ?? '';
+    $site = 'https://nimvor.com';
+    $keep = '';
+    foreach (array_slice($argv, 3) as $a) {
+        if (preg_match('/^--site=(https:\/\/[a-z0-9.-]+|http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?)$/i', $a, $m)) {
+            $site = rtrim($m[1], '/');
+        } elseif (preg_match('/^--keep=(.+)$/', $a, $m)) {
+            $keep = $m[1];
+        }
+    }
+    $token = (string) getenv('PLUGIN_SIGNER_TOKEN');
+    if (!is_file($secret) || strlen($token) < 32) {
+        fail("usage: PLUGIN_SIGNER_TOKEN=<token from the site's configuration> php scripts/plugin-catalog.php sync <name>.secret [--site=https://nimvor.com] [--keep=DIR]");
+    }
+    $key = hex2bin(trim((string) file_get_contents($secret))) ?: fail('the secret key file is not valid');
+    [$code, $body] = http('GET', $site . '/api/v1/plugins/approved', $token);
+    $d = json_decode($body, true);
+    if ($code !== 200 || !is_array($d) || !is_array($d['plugins'] ?? null)) {
+        fail("The site did not give the approved list (HTTP $code).");
+    }
+    // One entry per plugin: the newest approved version.
+    $latest = [];
+    foreach ($d['plugins'] as $p) {
+        if (!isset($latest[$p['name']]) || version_compare($p['version'], $latest[$p['name']]['version'], '>')) {
+            $latest[$p['name']] = $p;
+        }
+    }
+    ksort($latest);
+    echo "Approved on $site: " . count($latest) . " plugin(s)\n\n";
+    $entries = [];
+    foreach ($latest as $p) {
+        $bytes = '';
+        [$c, $bytes] = http('GET', $site . '/api/v1/plugins/archive/' . (int) $p['id'], $token);
+        if ($c !== 200 || hash('sha256', $bytes) !== $p['sha256'] || strlen($bytes) !== (int) $p['size']) {
+            fail("{$p['name']} {$p['version']}: the archive the site holds does not match the approved checksum (HTTP $c). Nothing was signed.");
+        }
+        $tmp = sys_get_temp_dir() . '/nvsign-' . bin2hex(random_bytes(4));
+        mkdir($tmp);
+        file_put_contents($tmp . '.tar.gz', $bytes);
+        $files = [];
+        $manifest = null;
+        try {
+            $ph = new PharData($tmp . '.tar.gz');
+            foreach (new RecursiveIteratorIterator($ph) as $f) {
+                $files[] = substr((string) $f, strlen('phar://' . $tmp . '.tar.gz/'));
+            }
+            $ph->extractTo($tmp);
+            foreach ([$tmp . '/plugin.json', ...(glob($tmp . '/*/plugin.json') ?: [])] as $f) {
+                if (is_file($f)) {
+                    $manifest = json_decode((string) file_get_contents($f), true);
+                    break;
+                }
+            }
+        } catch (Throwable $e) {
+            fail("{$p['name']} {$p['version']}: the archive cannot be read: " . $e->getMessage());
+        }
+        if ($keep !== '') {
+            @mkdir($keep, 0700, true);
+            copy($tmp . '.tar.gz', rtrim($keep, '/') . '/' . $p['name'] . '-' . $p['version'] . '.tar.gz');
+        }
+        exec('rm -rf ' . escapeshellarg($tmp) . ' ' . escapeshellarg($tmp . '.tar.gz'));
+        if (!is_array($manifest) || ($manifest['name'] ?? '') !== $p['name'] || ($manifest['version'] ?? '') !== $p['version']) {
+            fail("{$p['name']} {$p['version']}: the plugin.json inside the archive does not say this name and version. Nothing was signed.");
+        }
+        echo sprintf("  %-24s %-8s %s\n", $p['name'], $p['version'], $p['listed'] ? '(already published)' : 'NEW');
+        echo "      title:   {$p['title']}\n      licence: {$p['license']}   size: {$p['size']} bytes   files: " . count($files) . "\n      sha256:  {$p['sha256']}\n";
+        echo '      files:   ' . implode(', ', array_slice($files, 0, 12)) . (count($files) > 12 ? ', …' : '') . "\n\n";
+        $entries[] = ['name' => $p['name'], 'title' => $p['title'], 'version' => $p['version'], 'description' => $p['description'], 'author' => $p['author'], 'license' => $p['license'],
+            'homepage' => $p['homepage'], 'min_nimvor' => $p['min_nimvor'], 'download' => $p['download'], 'sha256' => $p['sha256'], 'size' => (int) $p['size']];
+    }
+    $catalog = json_encode(['version' => 1, 'plugins' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+    echo "Signing this catalog makes every NimVor panel that trusts your key offer these plugins. A reviewer approved them on the site;\n"
+        . "you are the second check. Use --keep=DIR to save the archives and read them first.\n";
+    echo 'Type yes to sign and publish: ';
+    if (trim((string) fgets(STDIN)) !== 'yes') {
+        fail('Nothing was signed.');
+    }
+    $sig = base64_encode(sodium_crypto_sign_detached($catalog, $key));
+    [$code, $res] = http('POST', $site . '/api/v1/plugins/catalog', $token, (string) json_encode(['catalog' => $catalog, 'signature' => $sig]));
+    $r = json_decode($res, true);
+    if ($code !== 200 || empty($r['ok'])) {
+        fail("The site refused the catalog (HTTP $code): " . implode(' ', (array) ($r['problems'] ?? [$res])));
+    }
+    echo "Published: $site/plugins/catalog.json\n";
 }

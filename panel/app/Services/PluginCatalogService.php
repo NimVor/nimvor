@@ -16,14 +16,14 @@ use NimVor\Support\UserFacingException;
  *  - the catalog (`catalog.json`) has a detached Ed25519 signature (`catalog.json.sig`, base64) that must verify with one of the trusted
  *    public keys: the project's (built in, below) or those listed one per line in `plugin-keys` next to the panel's configuration, which
  *    only root can write. Without a trusted key the store is closed and says so;
- *  - the catalog gives each archive's SHA-256 and size; the archive is downloaded over HTTPS from GitHub only, must match both, and is
+ *  - the catalog gives each archive's SHA-256 and size; the archive is downloaded over HTTPS from nimvor.com or GitHub only, must match both, and is
  *    checked again by the agent, which unpacks it (files and folders only) as root's own, so the panel account cannot change a plugin
  *    afterwards;
  *  - an installed plugin stays disabled until an administrator enables it, as with a plugin put there by hand.
  */
 final class PluginCatalogService
 {
-    public const DEFAULT_URL = 'https://raw.githubusercontent.com/NimVor/nimvor-plugins/main/catalog.json';
+    public const DEFAULT_URL = 'https://nimvor.com/plugins/catalog.json';
     /** The project's catalog-signing public keys (Ed25519, hex). Only public keys belong here; the secret key stays offline with the maintainer. */
     public const PROJECT_KEYS = ['ea2d93701977b888df3782b5b9fd725b84c3d58dcaf7d8fe8701fcd51371bcbb'];
     public const MAX_AGE = 3600;
@@ -152,7 +152,7 @@ final class PluginCatalogService
         $sha = strtolower((string) ($p['sha256'] ?? ''));
         $size = (int) ($p['size'] ?? 0);
         $host = strtolower((string) (parse_url($url, PHP_URL_HOST) ?? ''));
-        $hostOk = $host === 'github.com' || str_ends_with($host, '.githubusercontent.com');
+        $hostOk = in_array($host, ['nimvor.com', 'github.com'], true) || str_ends_with($host, '.githubusercontent.com');
         if (!preg_match(PluginManager::NAME, $name) || !preg_match('/^\d+\.\d+\.\d+$/', $ver) || !str_starts_with($url, 'https://') || !$hostOk
             || !preg_match('/^[0-9a-f]{64}$/', $sha) || $size < 1 || $size > self::MAX_ARCHIVE) {
             return null;
