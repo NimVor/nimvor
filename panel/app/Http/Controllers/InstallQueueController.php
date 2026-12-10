@@ -27,7 +27,18 @@ final class InstallQueueController extends Controller
 
     public function status(Request $request): Response
     {
-        return $this->denied($request) ?? Response::json(['success' => true, 'data' => $this->queue->snapshot()]);
+        return $this->denied($request) ?? Response::json(['success' => true, 'data' => $this->queue->snapshot($request->query('history') === '1')]);
+    }
+
+    /** The stored output of a finished task. */
+    public function log(Request $request, string $id): Response
+    {
+        $denied = $this->denied($request);
+        if ($denied !== null) {
+            return $denied;
+        }
+        $log = $this->queue->log((int) $id);
+        return $log === null ? Response::json(['success' => false, 'error' => ['message' => 'That task is not in the list.']], 404) : Response::json(['success' => true, 'data' => $log]);
     }
 
     public function retry(Request $request, string $id): Response

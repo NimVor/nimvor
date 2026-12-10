@@ -1404,6 +1404,23 @@ and configuration paths that stay on disk. Then:
 - NimVor forgets its saved connection to MongoDB or PostgreSQL (the
   administrator file); installing again creates a new one.
 
+## Installation queue
+
+Installing or updating something on the server (a component, the system's package updates, a PHP
+version or one of its extensions, the mail server, Memcached, Icecast, the FTP server, BIND) does not
+open a window of its own. It adds a task to **the installation queue**, because a server can only
+install one thing at a time. The count beside the logo (server administrators) shows how many tasks
+are waiting or running; click it to open the queue: the tasks on the left, the output of the selected
+one on the right. The same window opens from the **Installation queue** button on *Server → Packages*.
+
+- Tasks run one after another, in the order they were added. A task already waiting is not added twice.
+- **Remove** takes out a task that has not started; **Retry** puts a failed one back.
+- The queue goes on when nobody has a page open (the scheduler advances it), and a message tells you
+  when a task finishes while you are on another page.
+- **History (30 days)** lists finished tasks with the end of their output, which is kept with the task;
+  **Copy output** copies what is shown.
+- Turning a PHP extension on or off is immediate and does not use the queue.
+
 ## PHP Manager
 
 **Server → PHP Manager** (also a button on the PHP page; needs *Install and

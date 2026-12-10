@@ -1152,7 +1152,7 @@
         var logNameEl = modalEl.querySelector('[data-nim-queue-logname]');
         var clearBtn = modalEl.querySelector('[data-nim-queue-clearbtn]');
         var badges = document.querySelectorAll('.nim-queue-badge');
-        var tasks = [], seen = null, selected = 0, logJob = '', logOffset = 0, logBusy = false, timer = null, busy = false;
+        var tasks = [], seen = null, selected = 0, logJob = '', logOffset = 0, logBusy = false, timer = null, busy = false, view = 'queue';
         var LABELS = { queued: 'Queued', running: 'In process…', succeeded: 'Installed', failed: 'Failed' };
         var CLASSES = { queued: 'text-bg-secondary', running: 'text-bg-warning', succeeded: 'text-bg-success', failed: 'text-bg-danger' };
         function isOpen() { return modalEl.classList.contains('show'); }
@@ -1169,13 +1169,15 @@
             document.dispatchEvent(new CustomEvent('nim:queue', { detail: { tasks: tasks, count: count } }));
             if (!isOpen()) { return; }
             while (itemsEl.firstChild) { itemsEl.removeChild(itemsEl.firstChild); }
-            emptyEl.hidden = tasks.length > 0;
             clearBtn.hidden = !tasks.some(function (t) { return !pending(t); });
-            if (!selected || !tasks.some(function (t) { return t.id === selected; })) {
-                var run = tasks.filter(function (t) { return t.status === 'running'; })[0];
-                selected = run ? run.id : (tasks[0] ? tasks[0].id : 0);
+            var shown = view === 'history' ? tasks.filter(function (t) { return !pending(t); }) : tasks;
+            emptyEl.hidden = shown.length > 0;
+            emptyEl.textContent = view === 'history' ? 'Nothing finished in the last 30 days.' : 'Nothing is waiting. Installs you start (components, PHP extensions, updates) appear here.';
+            if (!selected || !shown.some(function (t) { return t.id === selected; })) {
+                var run = shown.filter(function (t) { return t.status === 'running'; })[0];
+                selected = run ? run.id : (shown[0] ? shown[0].id : 0);
             }
-            tasks.forEach(function (t) {
+            shown.forEach(function (t) {
                 var li = document.createElement('li');
                 li.className = 'list-group-item d-flex align-items-center gap-2' + (t.id === selected ? ' is-selected' : '') + (t.status === 'running' ? ' is-running' : '');
                 li.setAttribute('data-nim-queue-item', String(t.id));
@@ -1209,6 +1211,18 @@
                 logEl.textContent = t.status === 'failed' ? (t.error || 'It failed.') : 'Waiting for the tasks ahead of it to finish…';
                 return;
             }
+            if (!pending(t)) {
+                if (logJob === 'stored:' + t.id) { return; }
+                logJob = 'stored:' + t.id;
+                logEl.textContent = 'Loading…';
+                NimVor.fetchJson('/install-queue/' + t.id + '/log').then(function (res) {
+                    if (logJob !== 'stored:' + t.id) { return; }
+                    var d = res.data;
+                    logEl.textContent = (d.log || '') + (d.error ? (d.log ? '\n' : '') + (d.status === 'failed' ? 'Error: ' : '') + d.error : '') || 'No output was kept.';
+                    logEl.scrollTop = logEl.scrollHeight;
+                }).catch(function () { logEl.textContent = 'The output could not be loaded.'; });
+                return;
+            }
             if (logJob !== t.job_id) { logJob = t.job_id; logOffset = 0; logEl.textContent = ''; }
             if (logBusy) { return; }
             logBusy = true;
@@ -1239,7 +1253,7 @@
             clearTimeout(timer);
             if (busy || document.hidden) { schedule(); return; }
             busy = true;
-            api(url).then(function (res) { busy = false; load(res.data); schedule(); }).catch(function () { busy = false; schedule(); });
+            api(url + (view === 'history' ? '?history=1' : '')).then(function (res) { busy = false; load(res.data); schedule(); }).catch(function () { busy = false; schedule(); });
         }
         function schedule() {
             var fast = isOpen() || tasks.some(pending);
@@ -1262,6 +1276,19 @@
             if (b) { act('/install-queue/' + id + '/' + b.getAttribute('data-nim-queue-act')); return; }
             selected = parseInt(id, 10);
             paint();
+        });
+        modalEl.addEventListener('click', function (e) {
+            var v = e.target.closest('[data-nim-queue-view]');
+            if (v) {
+                view = v.getAttribute('data-nim-queue-view');
+                modalEl.querySelectorAll('[data-nim-queue-view]').forEach(function (b) { b.classList.toggle('active', b === v); });
+                selected = 0; logJob = '';
+                tick();
+                return;
+            }
+            if (e.target.closest('[data-nim-queue-copy]') && navigator.clipboard) {
+                navigator.clipboard.writeText(logEl.textContent).then(function () { NimVor.toast('Output copied.', 'success'); });
+            }
         });
         clearBtn.addEventListener('click', function () { act(modalEl.getAttribute('data-nim-queue-clear')); });
         // Forms that add a task (Packages page): sent in the background so the page stays; the row shows it is queued.
