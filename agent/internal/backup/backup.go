@@ -428,8 +428,18 @@ func (s Service) List(domain string) ([]Manifest, error) {
 // from remote storage when needed. It returns the local path and whether
 // it was downloaded (and should be removed afterwards).
 func (s Service) fetch(ctx context.Context, m *Manifest, dir string, f FileEntry, remote *Remote, log io.Writer) (string, bool, error) {
+	return s.fetchFrom(ctx, m, dir, f, remote, log, false)
+}
+
+// fetchFrom is fetch; with remoteOnly the copy in remote storage is always downloaded (to a temporary file next to the
+// local one, which is neither read nor touched), so the check is about what is really stored off the server.
+func (s Service) fetchFrom(ctx context.Context, m *Manifest, dir string, f FileEntry, remote *Remote, log io.Writer, remoteOnly bool) (string, bool, error) {
 	p := filepath.Join(dir, f.Name)
 	downloaded := false
+	if remoteOnly {
+		p += ".remote-check"
+		os.Remove(p)
+	}
 	if _, err := os.Stat(p); err != nil {
 		if remote == nil || m.Remote == nil {
 			return "", false, fmt.Errorf("%s is not stored on this server and no remote storage was given", f.Name)

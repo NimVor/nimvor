@@ -3047,6 +3047,14 @@ were backed up and how many failed.
 storage is tested (upload, list and delete of a probe file) before it is
 saved; credentials are stored encrypted with the panel key.
 
+**Checking the copy off the server.** The **Check** button on a website backup reads the copy on this
+server end to end. A backup that was sent to remote storage also has **Check off-server copy**: it
+downloads the stored copy (the one still on this server is not used), verifies checksums, decrypts
+and reads every archive and database dump to its end, then deletes the download. Nothing on the
+website is changed. NimVor does this by itself about once a week for the newest backup of every
+website that has a remote copy, and sends a notification when a copy is missing or damaged, so a
+broken off-server copy is found before the day it is needed.
+
 Several storages can be connected:
 
 - **On or off.** Only storages that are turned on are offered for new

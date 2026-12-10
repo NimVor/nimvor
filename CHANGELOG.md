@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.39.0] - 2026-12-10
+### Added
+- **The backup copy off the server is checked, not just the one on it.** A website backup stored in remote storage (S3, SFTP, FTPS, Google Drive, mounted disk) now has **Check off-server copy**: the agent downloads the stored copy, ignores the one still on the server, verifies checksums, decrypts and reads every archive and dump to its end, and removes the download (agent action `backup.drill` with `remote_only`). Before, a check used the local copy whenever it was still there, so a missing or damaged copy off the server went unnoticed until a restore. About once a week the scheduler checks the newest remote backup of every website that has one and sends a notification when a copy fails. The result is shown beside the local check on the backup list.
+
 ## [2.38.0] - 2026-12-10
 ### Added
 - **A backup before every update, and one click to undo it.** `sudo nimvor update` (and the update window) now back up the installed panel, agent, services, configuration and database first (checksummed; the last three are kept). `sudo nimvor rollback`, or **Undo last update** in the top-bar update window and on the update page, restores them after verification and a warning that panel changes since then are lost from the panel. New `sudo nimvor snapshots` lists the backups, and `installer/upgrade.sh --snapshot` makes one. The first update to this version cannot be backed up; later ones are. `NIMVOR_NO_SNAPSHOT=1` skips the backup.

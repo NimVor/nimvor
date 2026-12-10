@@ -22,11 +22,15 @@ type DrillPart struct {
 // Drill proves a website backup can be restored without restoring it: every part is fetched (from remote storage when it is not here),
 // checked against its checksum, decrypted with the backup key and decompressed, and its contents are read end to end — the file archive is
 // walked entry by entry, a database dump must look like a complete dump. Nothing on the host is written (the data is read and discarded),
-// so it is safe to run on a live website and as often as wanted. An archive that fails here would fail the real restore.
-func (s Service) Drill(ctx context.Context, domain, id string, remote *Remote, log io.Writer) (map[string]any, error) {
+// so it is safe to run on a live website and as often as wanted. With remoteOnly the local copy is ignored and every part is downloaded from
+// remote storage, which proves the copy stored off the server (not the one still here) can be restored. An archive that fails here would fail the real restore.
+func (s Service) Drill(ctx context.Context, domain, id string, remote *Remote, remoteOnly bool, log io.Writer) (map[string]any, error) {
 	m, dir, err := s.Load(domain, id)
 	if err != nil {
 		return nil, fmt.Errorf("the backup was not found")
+	}
+	if remoteOnly && (remote == nil || m.Remote == nil) {
+		return nil, fmt.Errorf("this backup has no copy in remote storage to check")
 	}
 	var parts []DrillPart
 	var totalBytes int64
@@ -41,7 +45,7 @@ func (s Service) Drill(ctx context.Context, domain, id string, remote *Remote, l
 			return nil, err
 		}
 		fmt.Fprintf(log, "Checking %s…\n", f.Name)
-		p, downloaded, err := s.fetch(ctx, m, dir, f, remote, log)
+		p, downloaded, err := s.fetchFrom(ctx, m, dir, f, remote, log, remoteOnly)
 		if err != nil {
 			fail(f, err.Error())
 			continue
@@ -80,7 +84,7 @@ func (s Service) Drill(ctx context.Context, domain, id string, remote *Remote, l
 		allOK = false
 		parts = append(parts, DrillPart{Name: "(none)", Detail: "the backup lists no files"})
 	}
-	return map[string]any{"id": m.ID, "ok": allOK, "parts": parts, "bytes": totalBytes, "encrypted": m.Encrypted}, nil
+	return map[string]any{"id": m.ID, "ok": allOK, "parts": parts, "bytes": totalBytes, "encrypted": m.Encrypted, "remote_only": remoteOnly}, nil
 }
 
 // drillTar walks an archive to its end: every header and every file's bytes must be readable.

@@ -62,7 +62,7 @@ func TestDrillReadsEveryPartAndPassesAHealthyBackup(t *testing.T) {
 	dump := gz(t, []byte("-- MariaDB dump\nCREATE TABLE a (id int);\nINSERT INTO a VALUES (1);\n-- Dump completed on 2026-12-09\n"))
 	id := writeBackup(t, h.Base, "example.com", gz(t, realTar(t)), dump)
 	var log bytes.Buffer
-	res, err := s.Drill(context.Background(), "example.com", id, nil, &log)
+	res, err := s.Drill(context.Background(), "example.com", id, nil, false, &log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestDrillFailsACutShortDumpADamagedArchiveAndABadChecksum(t *testing.T) {
 		dom := "d" + string(rune('a'+n)) + ".example.com"
 		id := writeBackup(t, h.Base, dom, c.files, c.dump)
 		var log bytes.Buffer
-		res, err := s.Drill(context.Background(), dom, id, nil, &log)
+		res, err := s.Drill(context.Background(), dom, id, nil, false, &log)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -108,7 +108,7 @@ func TestDrillFailsACutShortDumpADamagedArchiveAndABadChecksum(t *testing.T) {
 	b[len(b)-9] ^= 1
 	os.WriteFile(p, b, 0o600)
 	var log bytes.Buffer
-	res, _ := s.Drill(context.Background(), "sum.example.com", id, nil, &log)
+	res, _ := s.Drill(context.Background(), "sum.example.com", id, nil, false, &log)
 	if res["ok"] != false || !strings.Contains(log.String(), "checksum") {
 		t.Errorf("a changed file passed: %+v\n%s", res, log.String())
 	}
@@ -119,7 +119,7 @@ func TestDrillNeverWritesToTheHost(t *testing.T) {
 	id := writeBackup(t, h.Base, "ro.example.com", gz(t, realTar(t)), gz(t, []byte("CREATE TABLE a (id int);\n-- Dump completed\n")))
 	before := len(h.Runner.Calls)
 	var log bytes.Buffer
-	if _, err := s.Drill(context.Background(), "ro.example.com", id, nil, &log); err != nil {
+	if _, err := s.Drill(context.Background(), "ro.example.com", id, nil, false, &log); err != nil {
 		t.Fatal(err)
 	}
 	if len(h.Runner.Calls) != before {
@@ -127,5 +127,64 @@ func TestDrillNeverWritesToTheHost(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(h.Base, "home/nimvor/example.com/public_html/index.php")); err == nil {
 		t.Error("the drill wrote website files")
+	}
+}
+
+// The local copy is healthy, so only a check of the remote copy can see that what is stored off the server is not.
+func TestRemoteOnlyDrillChecksTheCopyOffTheServer(t *testing.T) {
+	h, s := siteHost(t)
+	f, srv := newFakeS3(t)
+	remote := &Remote{Endpoint: srv.URL, Bucket: "bucket-1", AccessKey: "AK", SecretKey: "SK", PathStyle: true, Prefix: "srv1"}
+	if err := remote.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	dump := gz(t, []byte("-- MariaDB dump\nCREATE TABLE a (id int);\nINSERT INTO a VALUES (1);\n-- Dump completed on 2026-12-09\n"))
+	files := gz(t, realTar(t))
+	id := writeBackup(t, h.Base, "remote.example.com", files, dump)
+	dir := filepath.Join(h.Base, "var/backups/nimvor/sites/remote.example.com", id)
+	var m Manifest
+	raw, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	json.Unmarshal(raw, &m)
+	m.Remote = &RemoteRef{Key: "sites/remote.example.com/" + id}
+	raw, _ = json.Marshal(m)
+	os.WriteFile(filepath.Join(dir, "manifest.json"), raw, 0o600)
+	var log bytes.Buffer
+	ctx := context.Background()
+
+	// Nothing was uploaded: the local copy is fine but the remote one is not there.
+	res, err := s.Drill(ctx, "remote.example.com", id, remote, true, &log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res["ok"] == true {
+		t.Fatalf("a missing remote copy passed: %+v", res)
+	}
+	if res, _ := s.Drill(ctx, "remote.example.com", id, nil, false, &log); res["ok"] != true {
+		t.Fatalf("the local copy should pass: %+v", res)
+	}
+
+	f.objects[m.Remote.Key+"/files.tar.gz"] = files
+	f.objects[m.Remote.Key+"/db-shop.sql.gz"] = dump
+	res, err = s.Drill(ctx, "remote.example.com", id, remote, true, &log)
+	if err != nil || res["ok"] != true || res["remote_only"] != true {
+		t.Fatalf("a good remote copy: %v %+v\n%s", err, res, log.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "files.tar.gz.remote-check")); err == nil {
+		t.Fatal("the downloaded copy was left behind")
+	}
+
+	// The remote copy is damaged (same size); the intact local one must not hide it.
+	bad := append([]byte(nil), files...)
+	bad[len(bad)/2] ^= 0xff
+	f.objects[m.Remote.Key+"/files.tar.gz"] = bad
+	res, err = s.Drill(ctx, "remote.example.com", id, remote, true, &log)
+	if err != nil || res["ok"] == true {
+		t.Fatalf("a damaged remote copy passed: %v %+v", err, res)
+	}
+	if res, _ := s.Drill(ctx, "remote.example.com", id, remote, false, &log); res["ok"] != true {
+		t.Fatalf("the normal drill (local copy) should still pass: %+v", res)
+	}
+	if _, err := s.Drill(ctx, "remote.example.com", id, nil, true, &log); err == nil {
+		t.Fatal("remote-only without a remote was accepted")
 	}
 }
