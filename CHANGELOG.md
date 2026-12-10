@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.46.1] - 2026-12-10
+### Fixed
+- **The Plugin store showed a red "The catalog could not be fetched (HTTP 404)" before the first plugin was published.** A store that answers 404 for its catalog has nothing signed yet; the page now says "No plugin has been published to the store yet" in a neutral box. Other failures are still reported as errors.
+- **Plugin signer: with no approved plugin the page stopped with "Cannot read properties of null".** It now says the key and the site are fine and that no plugin is approved yet.
+
 ## [2.46.0] - 2026-12-10
 ### Added
 - **NimVor plugin signer** (`tools/plugin-signer`, built with `make signer`): a small program for the maintainer's own computer that replaces the command line for signing the plugin catalog. It opens a page on `127.0.0.1` (guarded by a one-time code, a strict content policy and a check of the host name and origin), loads what the reviewers approved from nimvor.com, downloads every archive and checks size, SHA-256 and the `plugin.json` inside, shows each plugin with its files and what is new, and signs after a typed `yes`. The secret key is read from a file on that computer and never leaves it; the token is kept in memory only. Its signatures verify with the PHP tool and in panels.

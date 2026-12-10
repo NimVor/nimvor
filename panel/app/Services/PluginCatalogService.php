@@ -95,6 +95,10 @@ final class PluginCatalogService
         }
         [$code, $body] = ($this->fetch)($this->url, self::MAX_CATALOG);
         [$scode, $sig] = ($this->fetch)($this->url . '.sig', 4096);
+        if ($code === 404) {
+            // The store answers, but nothing has been signed and published yet.
+            return ['state' => 'empty', 'plugins' => [], 'message' => 'No plugin has been published to the store yet. Plugins appear here once the project has reviewed and signed them; check again later.'];
+        }
         if ($code !== 200 || $body === null || $scode !== 200 || $sig === null) {
             return ['state' => 'unreachable', 'plugins' => [], 'message' => 'The catalog could not be fetched (' . ($code !== 200 ? 'HTTP ' . $code : 'HTTP ' . $scode) . ').'];
         }

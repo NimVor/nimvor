@@ -11,7 +11,7 @@
 <?php $this->start(); ?><a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('plugins.store')) ?>?refresh=1"><i class="bi bi-arrow-repeat me-1"></i>Refresh</a> <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('plugins')) ?>">Installed plugins</a><?php $this->end('actions'); ?>
 <div class="alert alert-warning small"><i class="bi bi-shield-exclamation me-1"></i>A plugin is PHP code that runs inside the panel with the same power as an administrator. Every plugin here comes from a catalog signed by one of <?= (int) $keys ?> publisher key<?= $keys === 1 ? '' : 's' ?> this server trusts, and its file is checked against the catalog's checksum before and after download. An installed plugin stays <strong>off</strong> until you enable it on the Plugins page: read what it does and who made it first.</div>
 <?php if ($catalog['state'] !== 'ok'): ?>
-    <div class="alert alert-<?= $catalog['state'] === 'closed' ? 'secondary' : 'danger' ?>"><?= e($catalog['message']) ?></div>
+    <div class="alert alert-<?= in_array($catalog['state'], ['closed', 'empty'], true) ? 'secondary' : 'danger' ?>"><?= e($catalog['message']) ?></div>
 <?php elseif ($catalog['plugins'] === []): ?>
     <div class="card"><div class="card-body text-body-secondary">The catalog has no plugins yet.</div></div>
 <?php else: ?>

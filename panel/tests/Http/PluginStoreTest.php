@@ -114,6 +114,16 @@ final class PluginStoreTest extends HttpTestCase
         self::assertSame('unreachable', $this->service()->catalog(true)['state']);
     }
 
+    public function testAStoreWithNothingPublishedYetSaysSoInsteadOfAnError(): void
+    {
+        $this->trust();
+        $this->web['catalog.json'] = [404, null];
+        $c = $this->service()->catalog(true);
+        self::assertSame('empty', $c['state']);
+        self::assertStringContainsString('No plugin has been published', $c['message']);
+        self::assertStringNotContainsString('HTTP 404', $c['message']);
+    }
+
     public function testEntriesThatAreNotAsRequiredAreLeftOut(): void
     {
         $this->trust();
