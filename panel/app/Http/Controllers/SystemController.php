@@ -114,7 +114,10 @@ final class SystemController extends Controller
 
     public function refresh(Request $request): Response
     {
-        return $this->act('/packages', fn (): array => ['Refreshing the package index…', $this->job($request, 'packages.refresh', [], 'Refresh package index')]);
+        return $this->act('/packages', function () use ($request): string {
+            $added = $this->enqueue($request, 'Refresh package index', 'packages.refresh', []);
+            return $added['duplicate'] ? 'Refreshing the package index is already in the installation queue.' : 'Refresh package index was added to the installation queue.';
+        });
     }
 
     public function upgrade(Request $request): Response
@@ -132,10 +135,11 @@ final class SystemController extends Controller
     public function repair(Request $request): Response
     {
         $dups = $request->input('remove_duplicates') === '1';
-        return $this->act('/packages', fn (): array => [
-            $dups ? 'Removing duplicate packages and repairing…' : 'Repairing packages…',
-            $this->job($request, 'packages.repair', ['remove_duplicates' => $dups], $dups ? 'Remove duplicate packages' : 'Repair packages'),
-        ]);
+        return $this->act('/packages', function () use ($request, $dups): string {
+            $label = $dups ? 'Remove duplicate packages' : 'Repair packages';
+            $added = $this->enqueue($request, $label, 'packages.repair', ['remove_duplicates' => $dups]);
+            return $added['duplicate'] ? $label . ' is already in the installation queue.' : $label . ' was added to the installation queue.';
+        });
     }
 
     public function hostname(Request $request): Response

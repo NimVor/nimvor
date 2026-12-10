@@ -328,12 +328,17 @@ final class SecurityAndSystemTest extends HttpTestCase
         $this->agent->succeed('packages.repair', ['job_id' => '3333333333333333']);
         $this->post('/packages/repair');
         self::assertSame(['remove_duplicates' => false], $this->lastCall('packages.repair'));
-        self::assertSame('3333333333333333', $this->flash('job'));
+        self::assertStringContainsString('added to the installation queue', (string) $this->flash('success'));
+        // The first repair has finished; the next task starts, and later ones wait for it.
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
         $this->post('/packages/repair', ['remove_duplicates' => '1']);
+        $this->agent->fail('jobs.get', 500, 'internal', 'still running');
         self::assertSame(['remove_duplicates' => true], $this->lastCall('packages.repair'));
 
         $this->agent->succeed('packages.install', ['job_id' => '1111111111111111']);
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
         $this->post('/packages/install', ['name' => 'fail2ban']);
+        $this->agent->fail('jobs.get', 500, 'internal', 'still running');
         self::assertStringContainsString('added to the installation queue', (string) $this->flash('success'));
         self::assertSame(['name' => 'fail2ban'], $this->lastCall('packages.install'));
 
