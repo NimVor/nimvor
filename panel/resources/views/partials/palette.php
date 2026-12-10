@@ -21,6 +21,13 @@ foreach ([
 }
 $groups = ['Quick actions' => $quick] + Navigation::visible($this);
 $more = Navigation::searchPages($this);
+// The pages enabled plugins add to the sidebar are found by the search too.
+$pluginPages = [];
+if (isset($plugin_nav) && is_callable($plugin_nav)) {
+    foreach (array_filter($plugin_nav(), fn (array $i): bool => $this->can($i['permission'])) as $i) {
+        $pluginPages[] = ['label' => (string) $i['label'], 'icon' => (string) $i['icon'], 'url' => (string) $i['url']];
+    }
+}
 ?>
 <div class="modal fade" id="nim-palette" tabindex="-1" aria-label="Search tools" aria-hidden="true" data-nim-palette>
     <div class="modal-dialog modal-dialog-scrollable nim-palette-dialog">
@@ -46,6 +53,15 @@ $more = Navigation::searchPages($this);
                         </a>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
+                <?php if ($pluginPages !== []): ?>
+                    <div class="nim-palette-group" data-nim-palette-group>Plugins</div>
+                    <?php foreach ($pluginPages as $m): ?>
+                        <a class="nim-palette-item" href="<?= e($m['url']) ?>" data-nim-palette-item data-search="<?= e(mb_strtolower($m['label'] . ' plugin')) ?>">
+                            <span class="nim-palette-icon"><i class="bi bi-<?= e($m['icon']) ?>" aria-hidden="true"></i></span>
+                            <span class="min-w-0"><span class="d-block fw-medium"><?= e($m['label']) ?></span><span class="d-block small text-body-secondary text-truncate">Plugin</span></span>
+                        </a>
+                    <?php endforeach; ?>
+                <?php endif; ?>
                 <?php if ($more !== []): ?>
                     <div class="nim-palette-group" data-nim-palette-group>More pages</div>
                     <?php foreach ($more as $m): ?>

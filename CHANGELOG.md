@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.46.3] - 2026-12-10
+### Fixed
+- **Pages added by an installed plugin were in the sidebar but not found by the search (Ctrl+K).** The search listed only the panel's own pages. An enabled plugin's pages now appear in it under **Plugins** (only for people allowed to open them), and searching the page's name or "plugin" finds them.
+
 ## [2.46.2] - 2026-12-10
 ### Fixed
 - **"Update now" in the update window stopped with "this checkout is pinned to a release (detached HEAD), so there is no branch to pull".** A server installed or updated from a release tag has no branch, and `installer/update.sh` (what the button runs) gave up; only `sudo nimvor update` handled it. `update.sh` now hands such a checkout to `nimvor update`, which fetches the newest release tag, backs up, checks it out and reinstalls. If the `nimvor` command is missing it says how to reinstall. A server that still has the older script must update once with `sudo nimvor update`; the button works from then on.
