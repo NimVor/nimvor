@@ -14,6 +14,7 @@
 #    mode and the panel's ports (public HTTPS included) are kept, so no
 #    options are needed.
 #
+# A checkout pinned to a release (detached HEAD, as 'curl … | sudo bash' leaves it) is updated by 'nimvor update'.
 # Release archives (no .git) are updated with the new release's
 # installer/upgrade.sh instead.
 
@@ -67,7 +68,15 @@ main() {
         as_owner git -C "$src" status --short --untracked-files=no >&2
         die "the checkout has local changes (above); commit or undo them (git -C $src stash), then run this again"
     fi
-    as_owner git -C "$src" symbolic-ref -q HEAD >/dev/null || die "this checkout is pinned to a release (detached HEAD), so there is no branch to pull. To change release, run the install command again: curl -fsSL https://nimvor.com/install | sudo bash -s -- [--version X]"
+    if ! as_owner git -C "$src" symbolic-ref -q HEAD >/dev/null; then
+        # Installed from a release (detached HEAD): there is no branch to pull. Hand over to "nimvor update", which fetches the newest
+        # release tag, checks it out, makes the backup and runs the reinstall (it is what "sudo nimvor update" does on the command line).
+        local cli
+        cli=$(command -v nimvor || true)
+        [[ -x $cli ]] || die "this checkout is pinned to a release and the nimvor command was not found. Run: curl -fsSL https://nimvor.com/install | sudo bash"
+        log "This checkout is pinned to a release; updating to the newest release with: nimvor update"
+        exec "$cli" update
+    fi
     switch_if_branch_gone
     before=$(as_owner git -C "$src" rev-parse --short HEAD)
     # A backup of what is installed now (panel, agent, configuration, database), so the update can be undone with
