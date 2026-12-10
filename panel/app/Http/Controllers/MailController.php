@@ -35,6 +35,7 @@ final class MailController extends Controller
         private readonly ServerContext $server,
         private readonly SiteOverview $overview,
         private readonly \NimVor\Services\MailNamesAuto $namesAuto,
+        private readonly \NimVor\Services\MailReputationService $reputation,
         private readonly \NimVor\Services\InstallQueueService $queue,
     ) {
         parent::__construct($view, $session);
@@ -47,6 +48,21 @@ final class MailController extends Controller
             'status' => $this->mail->status(), 'domains' => $this->mail->domains($user),
             'websites' => $this->sites->all($this->server->id(), $user), 'admin' => Scope::isAll($user),
             'preselect' => (int) $request->query('website', 0),
+        ]);
+    }
+
+    /** Can this server's mail be delivered: reverse name, forward name and blocklists of its address (administrators). */
+    public function reputation(Request $request): Response
+    {
+        if (!Scope::isAll($this->user($request))) {
+            return $this->redirectWithError('/mail', 'The sending reputation of the server is for server administrators.');
+        }
+        $status = $this->mail->status();
+        $ip = $this->overview->serverIp();
+        $host = (string) ($status['hostname'] ?? '');
+        return $this->render('mail/reputation', [
+            'status' => $status, 'ip' => $ip, 'host' => $host,
+            'result' => $ip !== null && $host !== '' ? $this->reputation->check($ip, $host) : null,
         ]);
     }
 

@@ -369,6 +369,7 @@ return static function (Router $r): void {
     $r->get('/sites/{id}/databases', [DatabasesController::class, 'site'], ['name' => 'sites.databases', 'permission' => P::DATABASES_VIEW]);
     $r->get('/redis', [RedisController::class, 'index'], ['name' => 'redis', 'permission' => P::REDIS_MANAGE]);
     $r->get('/mail', [MailController::class, 'index'], ['name' => 'mail', 'permission' => P::MAIL_MANAGE]);
+    $r->get('/mail/reputation', [MailController::class, 'reputation'], ['name' => 'mail.reputation', 'permission' => P::MAIL_MANAGE]);
     $r->post('/mail/install', [MailController::class, 'install'], ['name' => 'mail.install', 'permission' => P::PACKAGES_MANAGE]);
     $r->post('/mail/setup', [MailController::class, 'setup'], ['name' => 'mail.setup', 'permission' => P::SERVER_MANAGE]);
     $r->post('/mail/spam/install', [MailController::class, 'installSpam'], ['name' => 'mail.spam.install', 'permission' => P::PACKAGES_MANAGE]);

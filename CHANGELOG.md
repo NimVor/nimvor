@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.42.0] - 2026-12-10
+### Added
+- **Sending reputation** (Email → Sending reputation, administrators). Beyond the DNS records of each domain it checks the server itself: whether its IPv4 address has a reverse name that is the mail host name, whether that name points back at the address, and whether the address is on the Spamhaus, Barracuda, SpamCop or SORBS blocklists, with the reason and where to ask for removal. A blocklist that refuses the lookup is shown as Unknown, never as clean.
+
 ## [2.41.0] - 2026-12-10
 ### Added
 - **One action for several websites.** The websites list (table view) has a checkbox on every row and a bar above it: choose websites, then **Back up now (files and databases)** or **Renew the HTTPS certificate** for all of them. Each website is checked as for a single action (one you cannot reach is "not found"), and one that cannot take it, such as a renewal where HTTPS is off, is skipped with the reason while the others go on. Backups are limited to 100 websites per request, renewals to 25.
