@@ -11,6 +11,7 @@ $onboarding ??= null;
 $canCreate = $this->can(P::WEBSITES_MANAGE);
 $showOwner = $this->can(P::USERS_VIEW);
 $we = $this->webEngine();
+$bulk = !$this->simpleLayout() && ($this->can(P::BACKUPS_MANAGE) || $this->can(P::SSL_MANAGE));
 ?>
 <?php $this->start(); ?>Websites<?php $this->end('title'); ?>
 <?php $this->start(); ?><?= $this->simpleLayout() ? count($managed) . ' website' . (count($managed) === 1 ? '' : 's') : count($managed) . ' managed by NimVor' ?><?= $discoveredAt !== null ? ' · ' . (int) $total . ' other website(s) found on this server' : '' ?><?php $this->end('subtitle'); ?>
@@ -139,9 +140,21 @@ $we = $this->webEngine();
             </div>
         </div>
     </div>
+    <?php if ($bulk): ?>
+    <form id="nim-bulk" class="d-flex flex-wrap align-items-center gap-2 mb-2 small" method="post" action="<?= e($this->url('websites.bulk')) ?>" data-nim-noajax data-nim-bulk-form>
+        <?= $this->csrfField() ?>
+        <span class="nim-muted">With the selected websites:</span>
+        <select class="form-select form-select-sm w-auto" name="action" aria-label="Action for the selected websites">
+            <?php if ($this->can(P::BACKUPS_MANAGE)): ?><option value="backup">Back up now (files and databases)</option><?php endif; ?>
+            <?php if ($this->can(P::SSL_MANAGE)): ?><option value="ssl_renew">Renew the HTTPS certificate</option><?php endif; ?>
+        </select>
+        <button class="btn btn-sm btn-outline-primary" data-nim-confirm-submit="Do this for every selected website?">Apply</button>
+    </form>
+    <?php endif; ?>
     <div class="nim-dtable table-responsive">
         <table class="table align-middle" id="nim-sites">
             <thead><tr>
+                <?php if ($bulk): ?><th class="nim-col-check"><input class="form-check-input" type="checkbox" data-nim-check-all="[data-nim-bulk-id]" aria-label="Select every website"></th><?php endif; ?>
                 <th>Site name</th><th class="text-center">Status</th><th>Backup</th><th>Quick action</th><th>SSL</th>
                 <?php if ($showOwner): ?><th class="d-none d-lg-table-cell">Owner</th><?php endif; ?>
                 <th class="text-end">Operate</th>
@@ -158,6 +171,7 @@ $we = $this->webEngine();
                 }
                 ?>
                 <tr data-nim-row data-dt-status="<?= e(implode(' ', $tags)) ?>" data-search="<?= e(strtolower($m['domain'] . ' ' . implode(' ', $m['aliases']) . ' ' . $m['system_user'] . ' ' . ($m['owner_name'] ?? ''))) ?>">
+                    <?php if ($bulk): ?><td><input class="form-check-input" type="checkbox" name="ids[]" value="<?= $id ?>" form="nim-bulk" data-nim-bulk-id aria-label="Select <?= e($m['domain']) ?>"></td><?php endif; ?>
                     <td>
                         <a class="fw-semibold" href="<?= e($this->url('sites.show', ['id' => $id])) ?>"><?= e($m['domain']) ?></a>
                         <?php if ($m['enabled']): ?><a class="ms-1 small" href="<?= e($scheme . $m['domain']) ?>/" target="_blank" rel="noopener noreferrer" title="Open the website" aria-label="Open <?= e($m['domain']) ?>"><i class="bi bi-box-arrow-up-right"></i></a><?php endif; ?>
@@ -224,7 +238,7 @@ $we = $this->webEngine();
                     </td>
                 </tr>
             <?php endforeach; ?>
-            <tr class="<?= $managed === [] ? '' : 'd-none' ?>" data-nim-dt-empty><td colspan="<?= $showOwner ? 7 : 6 ?>" class="text-center py-4 nim-muted"><?= $managed === [] ? ($canCreate ? 'No websites yet. Use “Add site” to create one.' : 'No websites yet.') : 'No website matches.' ?></td></tr>
+            <tr class="<?= $managed === [] ? '' : 'd-none' ?>" data-nim-dt-empty><td colspan="<?= ($showOwner ? 7 : 6) + ($bulk ? 1 : 0) ?>" class="text-center py-4 nim-muted"><?= $managed === [] ? ($canCreate ? 'No websites yet. Use “Add site” to create one.' : 'No websites yet.') : 'No website matches.' ?></td></tr>
             </tbody>
         </table>
     </div>

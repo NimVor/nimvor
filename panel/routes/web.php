@@ -130,6 +130,7 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/convert', [\NimVor\Http\Controllers\AddonConversionController::class, 'convert'], ['name' => 'sites.convert', 'permission' => P::USERS_MANAGE]);
     $r->post('/sites/{id}/settings', [SitesController::class, 'update'], ['name' => 'sites.update', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/modal/{kind}', [SitesController::class, 'modal'], ['name' => 'sites.modal', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/websites/bulk', [\NimVor\Http\Controllers\BulkSitesController::class, 'run'], ['name' => 'websites.bulk', 'permission' => P::WEBSITES_VIEW]);
     $r->get('/sites/{id}/php', [SitesController::class, 'php'], ['name' => 'sites.php', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/env', [SiteEnvController::class, 'show'], ['name' => 'sites.env', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/env/window', [SiteEnvController::class, 'modal'], ['name' => 'sites.env.window', 'permission' => P::WEBSITES_MANAGE]);

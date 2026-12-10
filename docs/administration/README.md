@@ -840,6 +840,21 @@ first. Turn it on only when your websites are
 proxied through Cloudflare. Firewall and Brute Force Protection work on the
 connection and keep seeing Cloudflare's addresses, as they should.
 
+## Doing one thing for several websites
+
+On *Websites* (table view), tick the websites, pick an action in the bar above the table and press
+**Apply** (after a confirmation):
+
+- **Back up now (files and databases)** starts an encrypted backup of each chosen website, kept on this
+  server, like the *Back up now* button of one website. Each backup is a job you can follow in its
+  website's *Backups* tab. At most 100 websites at a time.
+- **Renew the HTTPS certificate** renews the certificate of each chosen website. Websites without HTTPS
+  are skipped. At most 25 at a time, because each renewal takes a few seconds.
+
+The result names how many websites were done and which were skipped and why. Each website is checked
+with your own access, so a website you cannot reach is reported as not found. The select-all box in the
+table header ticks every row.
+
 ## Converting an addon domain into an account
 
 On a website's *Subdomains & addons* page, administrators and resellers
