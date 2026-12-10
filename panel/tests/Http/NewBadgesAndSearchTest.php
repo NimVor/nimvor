@@ -15,6 +15,8 @@ final class NewBadgesAndSearchTest extends HttpTestCase
 
     protected function setUp(): void
     {
+        // The running version is fixed, so the test does not change with each release.
+        $this->config = ['app' => ['version' => '2.43.0']];
         parent::setUp();
         $this->seedUser('admin', 'admin');
         $this->login('admin');
