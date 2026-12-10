@@ -24,6 +24,11 @@
                     throw new Error('Session ended');
                 }
                 return res.json().then(function (body) {
+                    // The password must be confirmed again (updates, SSH keys, accounts): go to the confirm page, which returns here.
+                    if (res.status === 403 && typeof body.redirect === 'string' && body.redirect.indexOf('/confirm-password') === 0) {
+                        window.location.href = body.redirect;
+                        throw Object.assign(new Error('Confirm your password to continue.'), { status: 403, details: {} });
+                    }
                     if (!res.ok || body.success === false) {
                         var err = new Error((body.error && body.error.message) || 'Request failed');
                         err.details = body.error || {};

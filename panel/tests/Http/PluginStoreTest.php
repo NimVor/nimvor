@@ -198,7 +198,7 @@ final class PluginStoreTest extends HttpTestCase
             self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $k);
         }
         // With the built-in key and no file, the store is open (it trusts the project), without any setup on the server.
-        $svc = new PluginCatalogService($this->app->container->get(AgentClient::class), $this->app->container->get(PluginManager::class), $this->app->container->get(AuditLogger::class), $this->state, $this->state . '/none', '2.44.1');
+        $svc = new PluginCatalogService($this->app->container->get(AgentClient::class), $this->app->container->get(PluginManager::class), $this->app->container->get(AuditLogger::class), $this->state, $this->state . '/none', '2.45.0');
         self::assertSame(PluginCatalogService::PROJECT_KEYS, $svc->trustedKeys());
     }
 }

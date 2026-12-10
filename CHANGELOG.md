@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.45.1] - 2026-12-10
+### Fixed
+- **"Update now" (and "Undo last update") said "The last update stopped: Confirm your password to continue".** An update always asks for the password to be confirmed again, and the panel answered correctly, but the browser script ignored the answer's redirect and showed it as a failed update. Every request the panel makes from the page now sends you to the password confirmation when it is needed, which returns you to the page you were on; click Update now again afterwards.
+
 ## [2.45.0] - 2026-12-10
 ### Added
 - **Plugin store at nimvor.com.** The panel now reads the signed catalog from `https://nimvor.com/plugins/catalog.json` and accepts downloads from `nimvor.com` (besides GitHub). Developers submit plugins on the site, maintainers review and approve them, and `scripts/plugin-catalog.php sync` (new) pulls the approved archives, shows each one, signs after a typed `yes` with the offline secret key and uploads the catalog. The secret key never touches the website.
