@@ -6,6 +6,13 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.42.2] - 2026-12-10
+### Fixed
+- **Every reinstall left a full copy of the panel behind.** `sudo nimvor update` and `reinstall` move the running panel to `/opt/nimvor/panel.old.<time>` and nothing removed it, so a server updated often kept one copy per update (nine on one server). The installer now keeps only the newest and removes the older ones, touching only folders of exactly that name.
+
+### Removed
+- `docs/release/site-updates-2.35-2.42.md`: the texts it held are now on nimvor.com.
+
 ## [2.42.1] - 2026-12-10
 ### Fixed
 - **"The newest version could not be looked up" on an installation updated with `sudo nimvor update`.** That command leaves the source checkout on the release's tag (no branch), and the update check only knew how to follow a branch. It now compares such an installation with the newest published release (as versions, so v2.9.0 is not newer than v2.42.0): up to date, or an update is available, with the version numbers shown. A development build that is not at a release is not told to "update" backwards.
