@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.40.0] - 2026-12-10
+### Added
+- **Installation queue history.** The queue window has a **History (30 days)** tab with every finished install and update (up to 200), including the end of its output, which is kept with the task, so a failure can still be read after the agent has forgotten the job. A **Copy output** button copies what is shown.
+
 ## [2.39.0] - 2026-12-10
 ### Added
 - **The backup copy off the server is checked, not just the one on it.** A website backup stored in remote storage (S3, SFTP, FTPS, Google Drive, mounted disk) now has **Check off-server copy**: the agent downloads the stored copy, ignores the one still on the server, verifies checksums, decrypts and reads every archive and dump to its end, and removes the download (agent action `backup.drill` with `remote_only`). Before, a check used the local copy whenever it was still there, so a missing or damaged copy off the server went unnoticed until a restore. About once a week the scheduler checks the newest remote backup of every website that has one and sends a notification when a copy fails. The result is shown beside the local check on the backup list.

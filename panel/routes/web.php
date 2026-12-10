@@ -288,6 +288,7 @@ return static function (Router $r): void {
     $r->get('/logs/tail', [LogsController::class, 'tail'], ['name' => 'logs.tail', 'permission' => P::LOGS_VIEW]);
     $r->get('/logs/download', [LogsController::class, 'download'], ['name' => 'logs.download', 'permission' => P::LOGS_VIEW]);
     $r->get('/install-queue', [\NimVor\Http\Controllers\InstallQueueController::class, 'status'], ['name' => 'install_queue', 'permission' => P::SERVER_VIEW]);
+    $r->get('/install-queue/{id}/log', [\NimVor\Http\Controllers\InstallQueueController::class, 'log'], ['name' => 'install_queue.log', 'permission' => P::SERVER_VIEW]);
     $r->post('/install-queue/clear', [\NimVor\Http\Controllers\InstallQueueController::class, 'clear'], ['name' => 'install_queue.clear', 'permission' => P::SERVER_VIEW]);
     $r->post('/install-queue/{id}/retry', [\NimVor\Http\Controllers\InstallQueueController::class, 'retry'], ['name' => 'install_queue.retry', 'permission' => P::SERVER_VIEW]);
     $r->post('/install-queue/{id}/cancel', [\NimVor\Http\Controllers\InstallQueueController::class, 'cancel'], ['name' => 'install_queue.cancel', 'permission' => P::SERVER_VIEW]);

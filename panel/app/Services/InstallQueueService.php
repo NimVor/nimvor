@@ -18,7 +18,8 @@ final class InstallQueueService
 {
     /** The agent actions a task may run (everything else is refused). */
     public const ACTIONS = ['packages.install', 'packages.upgrade', 'packages.refresh', 'packages.repair', 'php.update', 'php.install', 'php.extension_install', 'php.extension_remove', 'php.ioncube_install', 'php.ioncube_remove'];
-    public const KEEP_FINISHED_HOURS = 24;
+    public const KEEP_FINISHED_DAYS = 30;
+    public const LOG_TAIL_BYTES = 8000;
 
     public function __construct(
         private readonly Connection $db,
@@ -108,7 +109,17 @@ final class InstallQueueService
 
     private function finish(int $id, string $status, string $error): void
     {
-        $this->db->run('UPDATE install_queue SET status = ?, error = ?, finished_at = ? WHERE id = ?', [$status, $error, gmdate('c'), $id]);
+        $tail = '';
+        $job = (string) $this->db->scalar('SELECT job_id FROM install_queue WHERE id = ?', [$id]);
+        if ($job !== '') {
+            try {
+                $tail = (string) ((array) $this->agent->call('jobs.log', ['id' => $job, 'offset' => 0]))['log'];
+                $tail = strlen($tail) > self::LOG_TAIL_BYTES ? '…' . substr($tail, -self::LOG_TAIL_BYTES) : $tail;
+            } catch (\Throwable) {
+                // The history keeps the error even when the output is gone.
+            }
+        }
+        $this->db->run('UPDATE install_queue SET status = ?, error = ?, finished_at = ?, log_tail = ? WHERE id = ?', [$status, $error, gmdate('c'), $tail, $id]);
         $t = $this->db->fetch('SELECT label, user_id FROM install_queue WHERE id = ?', [$id]);
         $this->audit->record('install_queue.' . $status, 'server', (string) $this->server->id(), $status === 'succeeded' ? AuditLogger::SUCCESS : AuditLogger::FAILURE, ['label' => (string) ($t['label'] ?? ''), 'error' => $error], $t !== null && $t['user_id'] !== null ? (int) $t['user_id'] : null);
     }
@@ -118,13 +129,13 @@ final class InstallQueueService
      *
      * @return array{count: int, tasks: list<array<string, mixed>>}
      */
-    public function snapshot(): array
+    public function snapshot(bool $history = false): array
     {
         $this->advance();
         $sid = $this->server->id();
         $rows = array_merge(
             $this->db->fetchAll("SELECT * FROM install_queue WHERE server_id = ? AND status IN ('queued', 'starting', 'running') ORDER BY id", [$sid]),
-            $this->db->fetchAll("SELECT * FROM install_queue WHERE server_id = ? AND status IN ('succeeded', 'failed') AND finished_at >= ? ORDER BY id DESC LIMIT 20", [$sid, gmdate('c', time() - self::KEEP_FINISHED_HOURS * 3600)]),
+            $this->db->fetchAll("SELECT * FROM install_queue WHERE server_id = ? AND status IN ('succeeded', 'failed') AND finished_at >= ? ORDER BY id DESC LIMIT " . ($history ? 200 : 20), [$sid, gmdate('c', time() - self::KEEP_FINISHED_DAYS * 86400)]),
         );
         $count = 0;
         $tasks = [];
@@ -138,6 +149,17 @@ final class InstallQueueService
             ];
         }
         return ['count' => $count, 'tasks' => $tasks];
+    }
+
+    /**
+     * The stored output of a finished task (what the history shows once the agent has forgotten the job).
+     *
+     * @return array{label: string, status: string, error: string, log: string}|null
+     */
+    public function log(int $id): ?array
+    {
+        $r = $this->db->fetch('SELECT label, status, error, log_tail FROM install_queue WHERE id = ? AND server_id = ?', [$id, $this->server->id()]);
+        return $r === null ? null : ['label' => (string) $r['label'], 'status' => (string) $r['status'], 'error' => (string) $r['error'], 'log' => (string) $r['log_tail']];
     }
 
     /** Puts a failed task back at the end of the queue. */

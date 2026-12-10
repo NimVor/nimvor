@@ -109,4 +109,31 @@ final class InstallQueueTest extends HttpTestCase
         self::assertSame(['Install the mail server', 'Install the spam filter', 'Install memcached', 'Install pure-ftpd', 'Install BIND', 'Install Icecast', 'Install PHP 8.4'], $labels);
         self::assertSame(1, $this->calls('packages.install'), 'only the first runs; the rest wait');
     }
+
+    public function testFinishedTasksKeepTheirOutputInTheHistory(): void
+    {
+        $this->agent->succeed('packages.install', ['job_id' => 'aaaaaaaaaaaaaaaa']);
+        $this->post('/packages/install', ['name' => 'fail2ban']);
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $this->agent->succeed('jobs.log', ['log' => "Reading package lists\nSetting up fail2ban\n", 'offset' => 40, 'done' => true]);
+        $snap = $this->svc()->snapshot(true);
+        self::assertSame(0, $snap['count']);
+        $id = $snap['tasks'][0]['id'];
+        $res = $this->request('GET', '/install-queue/' . $id . '/log', [], ['accept' => 'application/json']);
+        self::assertSame(200, $res->status());
+        $log = json_decode($res->body(), true)['data'];
+        self::assertSame('succeeded', $log['status']);
+        self::assertStringContainsString('Setting up fail2ban', $log['log']);
+        self::assertSame(404, $this->request('GET', '/install-queue/9999/log', [], ['accept' => 'application/json'])->status());
+        self::assertStringContainsString('data-nim-queue-view="history"', $this->request('GET', '/packages')->body());
+
+        // Old tasks stay listed for 30 days, then leave the history.
+        $this->db()->run("UPDATE install_queue SET finished_at = ? WHERE id = ?", [gmdate('c', time() - 31 * 86400), $id]);
+        self::assertSame([], $this->svc()->snapshot(true)['tasks']);
+    }
+
+    private function db(): \NimVor\Database\Connection
+    {
+        return $this->app->container->get(\NimVor\Database\Connection::class);
+    }
 }
