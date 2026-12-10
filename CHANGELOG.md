@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.46.2] - 2026-12-10
+### Fixed
+- **"Update now" in the update window stopped with "this checkout is pinned to a release (detached HEAD), so there is no branch to pull".** A server installed or updated from a release tag has no branch, and `installer/update.sh` (what the button runs) gave up; only `sudo nimvor update` handled it. `update.sh` now hands such a checkout to `nimvor update`, which fetches the newest release tag, backs up, checks it out and reinstalls. If the `nimvor` command is missing it says how to reinstall. A server that still has the older script must update once with `sudo nimvor update`; the button works from then on.
+
 ## [2.46.1] - 2026-12-10
 ### Fixed
 - **The Plugin store showed a red "The catalog could not be fetched (HTTP 404)" before the first plugin was published.** A store that answers 404 for its catalog has nothing signed yet; the page now says "No plugin has been published to the store yet" in a neutral box. Other failures are still reported as errors.
