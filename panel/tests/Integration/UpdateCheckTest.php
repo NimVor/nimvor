@@ -90,4 +90,58 @@ final class UpdateCheckTest extends TestCase
         self::assertSame('unknown', $res['state']);
         self::assertStringContainsString('private', $res['reason']);
     }
+
+    /** @return array{0: int, 1: string} */
+    private static function tags(): array
+    {
+        return [200, (string) json_encode([
+            ['name' => 'v2.42.0', 'commit' => ['sha' => str_repeat('c', 40)]],
+            ['name' => 'v2.9.0', 'commit' => ['sha' => str_repeat('9', 40)]],
+            ['name' => 'v2.41.0', 'commit' => ['sha' => str_repeat('b', 40)]],
+            ['name' => 'nightly', 'commit' => ['sha' => str_repeat('f', 40)]],
+        ])];
+    }
+
+    private function pinned(string $sha): UpdateCheckService
+    {
+        $this->transport->succeed('nimvor.update_status', ['git' => true, 'commit' => $sha, 'branch' => '', 'remote' => 'https://github.com/acme/nimvor.git', 'updatable' => true]);
+        return $this->service(function (string $url): array {
+            self::assertSame('https://api.github.com/repos/acme/nimvor/tags?per_page=100', $url);
+            return self::tags();
+        });
+    }
+
+    public function testACheckoutPinnedToTheNewestReleaseIsUpToDate(): void
+    {
+        $res = $this->pinned(str_repeat('c', 40))->check();
+        self::assertSame('current', $res['state']);
+        self::assertFalse($res['available']);
+        self::assertSame('2.42.0', $res['latest_version']);
+        self::assertSame('2.42.0', $res['current_version']);
+    }
+
+    public function testACheckoutPinnedToAnOlderReleaseHasAnUpdate(): void
+    {
+        $res = $this->pinned(str_repeat('b', 40))->check();
+        self::assertSame('available', $res['state']);
+        self::assertTrue($res['available']);
+        self::assertSame('2.41.0', $res['current_version']);
+        self::assertSame(str_repeat('c', 40), $res['latest']);
+    }
+
+    public function testAnOldReleaseWithAHigherNumberedLookingNameIsNotMistakenForNewest(): void
+    {
+        // v2.9.0 sorts after v2.42.0 as text; as versions it is older.
+        $res = $this->pinned(str_repeat('9', 40))->check();
+        self::assertSame('available', $res['state']);
+        self::assertSame('2.42.0', $res['latest_version']);
+    }
+
+    public function testADevelopmentBuildIsNotToldToGoBackwards(): void
+    {
+        $res = $this->pinned(str_repeat('d', 40))->check();
+        self::assertSame('current', $res['state']);
+        self::assertFalse($res['available']);
+        self::assertStringContainsString('development build', $res['reason']);
+    }
 }

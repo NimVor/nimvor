@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.42.1] - 2026-12-10
+### Fixed
+- **"The newest version could not be looked up" on an installation updated with `sudo nimvor update`.** That command leaves the source checkout on the release's tag (no branch), and the update check only knew how to follow a branch. It now compares such an installation with the newest published release (as versions, so v2.9.0 is not newer than v2.42.0): up to date, or an update is available, with the version numbers shown. A development build that is not at a release is not told to "update" backwards.
+
 ## [2.42.0] - 2026-12-10
 ### Added
 - **Sending reputation** (Email → Sending reputation, administrators). Beyond the DNS records of each domain it checks the server itself: whether its IPv4 address has a reverse name that is the mail host name, whether that name points back at the address, and whether the address is on the Spamhaus, Barracuda, SpamCop or SORBS blocklists, with the reason and where to ask for removal. A blocklist that refuses the lookup is shown as Unknown, never as clean.
