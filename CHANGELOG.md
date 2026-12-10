@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.43.0] - 2026-12-10
+### Added
+- **Plugin store** (Administration → Plugins → Plugin store). Lists the plugins of a catalog and installs, updates or removes them. Because a plugin is PHP that runs inside the panel with an administrator's power, the store is closed until a publisher key is trusted and installs nothing a trusted key has not signed: the catalog has an Ed25519 signature, each plugin's SHA-256 and size are checked by the panel and again by the agent, which unpacks only plain files and folders and installs them as root's own. An installed plugin stays off until enabled; plugins put there by hand are never replaced or removed. New agent actions `plugins.install` and `plugins.remove`. `scripts/plugin-catalog.php` makes keys, adds plugins to a catalog and signs it. The project has not published a catalog key yet, so on a standard install the store says it is closed; to use your own catalog put its public key in `/etc/nimvor/plugin-keys`.
+
 ## [2.42.2] - 2026-12-10
 ### Fixed
 - **Every reinstall left a full copy of the panel behind.** `sudo nimvor update` and `reinstall` move the running panel to `/opt/nimvor/panel.old.<time>` and nothing removed it, so a server updated often kept one copy per update (nine on one server). The installer now keeps only the newest and removes the older ones, touching only folders of exactly that name.

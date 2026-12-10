@@ -446,6 +446,8 @@ paths:
               - php.set_enabled
               - php.update
               - php.updates
+              - plugins.install
+              - plugins.remove
               - processes.kill_user
               - processes.list
               - processes.signal
@@ -1107,6 +1109,8 @@ x-nimvor-actions:
   php.set_enabled: { mutating: true, description: "Start and enable, or stop and disable, the FPM service of a PHP version." }
   php.update: { mutating: true, description: "Update an installed PHP version's own packages (PHP, PHP-FPM and its extensions) to the repositories' newest release (job); PHP-FPM is tested and reloaded." }
   php.updates: { mutating: false, description: "Pending updates of each installed PHP version's own packages (from the last package index refresh)." }
+  plugins.install: { mutating: true, description: "Install a plugin from the plugin store: unpack the archive the panel left in the staging folder (checksum checked again, only files and folders, no hidden files, no links) as /opt/nimvor/plugins/<name>, owned by root. A plugin installed by hand is never replaced." }
+  plugins.remove: { mutating: true, description: "Remove a plugin that the plugin store installed (one put there by hand is never touched)." }
   processes.kill_user: { mutating: true, description: "Send a signal (TERM or KILL) to every process of one account (never root or NimVor's own account)." }
   processes.list: { mutating: false, description: "Every process: owner, priority, CPU and memory use, command line, executable and listening ports, and why a process looks suspicious (miners, deleted or temporary programs, fake kernel threads, shells listening on a port)." }
   processes.signal: { mutating: true, description: "Send a signal (TERM, KILL, HUP, STOP, CONT) to one process; start (from processes.list) makes sure it is still the same process." }

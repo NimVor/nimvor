@@ -839,6 +839,9 @@ return static function (Router $r): void {
     $r->post('/plans', [PlansController::class, 'store'], ['name' => 'plans.store', 'permission' => P::PLANS_MANAGE]);
     $r->post('/plans/{id}/delete', [PlansController::class, 'destroy'], ['name' => 'plans.delete', 'permission' => P::PLANS_MANAGE]);
     $r->get('/admin/plugins', [PluginsController::class, 'index'], ['name' => 'plugins', 'permission' => P::PLUGINS_MANAGE]);
+    $r->get('/admin/plugins/store', [PluginsController::class, 'store'], ['name' => 'plugins.store', 'permission' => P::PLUGINS_MANAGE]);
+    $r->post('/admin/plugins/store/{name}/install', [PluginsController::class, 'storeInstall'], ['name' => 'plugins.store.install', 'permission' => P::PLUGINS_MANAGE]);
+    $r->post('/admin/plugins/{name}/remove', [PluginsController::class, 'storeRemove'], ['name' => 'plugins.store.remove', 'permission' => P::PLUGINS_MANAGE]);
     $r->post('/admin/plugins/{name}/toggle', [PluginsController::class, 'toggle'], ['name' => 'plugins.toggle', 'permission' => P::PLUGINS_MANAGE]);
     $r->get('/roles', [RolesController::class, 'index'], ['name' => 'roles', 'permission' => P::USERS_VIEW]);
     $r->get('/roles/new', [RolesController::class, 'create'], ['name' => 'roles.create', 'permission' => P::ROLES_MANAGE]);

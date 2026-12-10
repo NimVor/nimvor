@@ -154,6 +154,10 @@ final class Application
             $cfg->string('session.path'),
             $cfg->bool('session.secure_cookie', true),
         ));
+        $c->set(\NimVor\Services\PluginCatalogService::class, static fn (Container $c) => new \NimVor\Services\PluginCatalogService(
+            $c->get(\NimVor\Agent\AgentClient::class), $c->get(\NimVor\Plugins\PluginManager::class), $c->get(\NimVor\Services\AuditLogger::class),
+            dirname($cfg->string('database.path')), dirname($cfg->string('security.key_file')) . '/plugin-keys', $cfg->string('app.version'),
+        ));
         $c->set(\NimVor\Plugins\PluginManager::class, static fn (Container $c) => new \NimVor\Plugins\PluginManager(
             $cfg->string('plugins.path', self::basePath('../plugins')),
             $c->get(\NimVor\Repositories\SettingRepository::class),

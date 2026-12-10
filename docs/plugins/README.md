@@ -3,9 +3,10 @@
 A plugin adds pages, sidebar entries and event listeners to the panel. It
 is PHP code that runs **inside the panel process**, so:
 
-- plugins are installed on disk by an administrator (as root), in
-  `/opt/nimvor/plugins/<name>/` — they cannot be uploaded through the web
-  interface;
+- plugins are installed on disk in `/opt/nimvor/plugins/<name>/`, either by
+  an administrator as root, or from the [plugin store](#the-plugin-store),
+  which only installs plugins from a catalog signed by a publisher the
+  server trusts — they cannot be uploaded through the web interface;
 - they run only after an administrator enables them under
   **Administration → Plugins**;
 - files that are group- or world-writable, and symbolic links, are refused.
@@ -82,3 +83,37 @@ that request and the error is shown on the Plugins page; the panel keeps
 working.
 
 See `plugins/example-status` in the source tree for a complete example.
+
+## The plugin store
+
+**Administration → Plugins → Plugin store** lists plugins from a catalog and installs or updates one in
+a click. Because a plugin is PHP that runs inside the panel with an administrator's power, the store
+installs nothing that a trusted publisher has not signed:
+
+1. The catalog is `catalog.json` with a detached Ed25519 signature `catalog.json.sig` (base64). The panel
+   reads both from the catalog URL (default
+   `https://raw.githubusercontent.com/NimVor/nimvor-plugins/main/catalog.json`) and ignores the catalog unless the signature
+   verifies with a **trusted key**: the project's key built into the panel, or a key (64 hex characters, one per line,
+   `#` for comments) that root has put in `/etc/nimvor/plugin-keys`. **With no trusted key the store is closed**; the page says so.
+2. Each catalog entry names the plugin, its version, the GitHub address of its `.tar.gz`, its size and its SHA-256. An entry
+   that is not HTTPS on `github.com` or `*.githubusercontent.com`, or is malformed, is dropped.
+3. The panel downloads the file, checks size and SHA-256, leaves it in a staging folder only it can write, and asks the
+   agent (`plugins.install`, a write action) to install it. The agent checks the checksum again, unpacks only plain files and
+   folders (no links, no hidden files, no `..` or absolute names, limits on size and number), checks that `plugin.json` names the
+   plugin and has a version and that `plugin.php` exists, and moves it into place owned by root, so the panel account cannot
+   change an installed plugin. A plugin put there by hand is never replaced or removed.
+4. An installed plugin stays **off** until an administrator enables it, as for any plugin.
+
+### Publishing a catalog
+
+```bash
+php scripts/plugin-catalog.php keygen mycatalog                    # mycatalog.secret (keep private) and the public key
+php scripts/plugin-catalog.php add catalog.json my-plugin-1.0.0.tar.gz \
+    https://github.com/me/plugins/releases/download/my-plugin-1.0.0/my-plugin-1.0.0.tar.gz --min-nimvor=2.43.0
+php scripts/plugin-catalog.php sign catalog.json mycatalog.secret   # writes catalog.json.sig
+php scripts/plugin-catalog.php verify catalog.json <public key>
+```
+
+Publish `catalog.json` and `catalog.json.sig` next to each other, and add the public key to `/etc/nimvor/plugin-keys` on every
+server that should trust the catalog. Anyone who holds the secret key can publish code that those servers will accept: guard it
+like a root password.

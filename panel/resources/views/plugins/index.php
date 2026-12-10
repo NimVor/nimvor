@@ -1,10 +1,13 @@
 <?php
 /** @var \NimVor\View\View $this */
 /** @var array<string, array<string, mixed>> $plugins */
+/** @var array<string, bool> $fromStore */
+$fromStore ??= [];
 ?>
 <?php $this->start(); ?>Plugins<?php $this->end('title'); ?>
 <?php $this->start(); ?>Extend the panel<?php $this->end('subtitle'); ?>
-<div class="alert alert-info small"><i class="bi bi-shield-exclamation me-1"></i>Plugins are PHP code that runs inside the panel with full access to it. Install only plugins you trust by copying them (as root) to <code><?= e($dir) ?>/&lt;name&gt;/</code>; they cannot be uploaded here. Files must not be writable by group or others.</div>
+<?php $this->start(); ?><a class="btn btn-sm btn-primary" href="<?= e($this->url('plugins.store')) ?>"><i class="bi bi-bag me-1"></i>Plugin store</a><?php $this->end('actions'); ?>
+<div class="alert alert-info small"><i class="bi bi-shield-exclamation me-1"></i>Plugins are PHP code that runs inside the panel with full access to it. Install only plugins you trust: from the <a href="<?= e($this->url('plugins.store')) ?>">plugin store</a> (signed by a publisher this server trusts) or by copying them (as root) to <code><?= e($dir) ?>/&lt;name&gt;/</code>. Plugins cannot be uploaded here. Files must not be writable by group or others.</div>
 <div class="card">
     <?php if ($plugins === []): ?>
         <div class="card-body text-body-secondary">No plugins found in <code><?= e($dir) ?></code>.</div>
@@ -25,6 +28,11 @@
                         <?= $this->csrfField() ?><input type="hidden" name="enabled" value="<?= $p['enabled'] ? '0' : '1' ?>">
                         <button class="btn btn-sm <?= $p['enabled'] ? 'btn-outline-secondary' : 'btn-primary' ?>"<?= !$p['enabled'] && $p['problems'] !== [] ? ' disabled' : '' ?>><?= $p['enabled'] ? 'Disable' : 'Enable' ?></button>
                     </form>
+                    <?php if (!empty($fromStore[$p['name']]) && !$p['enabled']): ?>
+                        <form method="post" action="<?= e($this->url('plugins.store.remove', ['name' => $p['name']])) ?>" data-nim-confirm="Remove <?= e($m['title'] ?? $p['name']) ?>? Its files are deleted from this server.">
+                            <?= $this->csrfField() ?><button class="btn btn-sm btn-outline-danger">Remove</button>
+                        </form>
+                    <?php endif; ?>
                 </li>
             <?php endforeach; ?>
         </ul>
