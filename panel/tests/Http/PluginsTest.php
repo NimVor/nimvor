@@ -66,7 +66,11 @@ final class PluginsTest extends HttpTestCase
         $res = $this->request('GET', '/plugins/example-status');
         self::assertSame(200, $res->status(), $res->body());
         self::assertStringContainsString('Status note', $res->body());
-        self::assertStringContainsString('href="/plugins/example-status"', $this->request('GET', '/')->body(), 'sidebar entry');
+        $home = $this->request('GET', '/')->body();
+        self::assertStringContainsString('href="/plugins/example-status"', $home, 'sidebar entry');
+        // The search (Ctrl+K) finds the plugin's page too.
+        self::assertMatchesRegularExpression('#data-nim-palette-item data-search="status note plugin"#', $home);
+        self::assertStringContainsString('<div class="nim-palette-group" data-nim-palette-group>Plugins</div>', $home);
         self::assertSame(419, $this->request('POST', '/plugins/example-status/note', ['note' => 'x'])->status(), 'plugin routes are CSRF-protected');
         $this->post('/plugins/example-status/note', ['note' => 'Maintenance on Friday']);
         self::assertStringContainsString('Maintenance on Friday', $this->request('GET', '/plugins/example-status')->body());
