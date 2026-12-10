@@ -195,6 +195,14 @@ function sync(array $argv): void
         echo sprintf("  %-24s %-8s %s\n", $p['name'], $p['version'], $p['listed'] ? '(already published)' : 'NEW');
         echo "      title:   {$p['title']}\n      licence: {$p['license']}   size: {$p['size']} bytes   files: " . count($files) . "\n      sha256:  {$p['sha256']}\n";
         echo '      files:   ' . implode(', ', array_slice($files, 0, 12)) . (count($files) > 12 ? ', …' : '') . "\n\n";
+        if (isset($p['entry']) && is_array($p['entry'])) {
+            // The exact entry the site wants (store fields included): copied as it is, so a field the site adds later needs no change here.
+            if (($p['entry']['name'] ?? '') !== $p['name'] || ($p['entry']['version'] ?? '') !== $p['version'] || ($p['entry']['sha256'] ?? '') !== $p['sha256']) {
+                fail("{$p['name']} {$p['version']}: the entry the site gave does not match the plugin it describes. Nothing was signed.");
+            }
+            $entries[] = $p['entry'];
+            continue;
+        }
         $entries[] = ['name' => $p['name'], 'title' => $p['title'], 'version' => $p['version'], 'description' => $p['description'], 'author' => $p['author'], 'license' => $p['license'],
             'homepage' => $p['homepage'], 'min_nimvor' => $p['min_nimvor'], 'download' => $p['download'], 'sha256' => $p['sha256'], 'size' => (int) $p['size']];
     }

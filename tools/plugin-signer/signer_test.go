@@ -207,3 +207,37 @@ func TestNoApprovedPluginsGivesAnEmptyListNotNull(t *testing.T) {
 		t.Fatalf("encoded as %s", b)
 	}
 }
+
+func TestTheSitesEntryIsCopiedIntoTheCatalogAsItIs(t *testing.T) {
+	p, _ := plugin(t, "hello", "1.0.0")
+	p.Entry = json.RawMessage(`{"name":"hello","version":"1.0.0","sha256":"` + p.SHA256 + `","price_usd":19.5,"category":"security","auth_fields":[{"name":"license_key","label":"Licence key","type":"password","required":true,"help":""}],"future_field":["x"]}`)
+	cat, err := BuildCatalog([]Checked{{Plugin: p}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var d struct {
+		Plugins []map[string]any `json:"plugins"`
+	}
+	if err := json.Unmarshal(cat, &d); err != nil || len(d.Plugins) != 1 {
+		t.Fatalf("catalog: %s %v", cat, err)
+	}
+	e := d.Plugins[0]
+	if e["price_usd"].(float64) != 19.5 || e["category"] != "security" || e["future_field"] == nil || e["auth_fields"] == nil {
+		t.Fatalf("the entry was not copied whole: %v", e)
+	}
+	// A whole-number price stays a whole number (the site compares numbers, but the bytes should be the site's).
+	p.Entry = json.RawMessage(`{"name":"hello","version":"1.0.0","sha256":"` + p.SHA256 + `","price_usd":19}`)
+	cat, _ = BuildCatalog([]Checked{{Plugin: p}})
+	if !strings.Contains(string(cat), `"price_usd": 19`) || strings.Contains(string(cat), "19.0") {
+		t.Fatalf("number changed: %s", cat)
+	}
+	// An entry that is not for this plugin is refused, so nothing is signed that the signer did not look at.
+	p.Entry = json.RawMessage(`{"name":"other","version":"1.0.0","sha256":"` + p.SHA256 + `"}`)
+	if _, err := BuildCatalog([]Checked{{Plugin: p}}); err == nil {
+		t.Error("an entry for another plugin was accepted")
+	}
+	p.Entry = json.RawMessage(`{"name":"hello","version":"1.0.0","sha256":"` + strings.Repeat("0", 64) + `"}`)
+	if _, err := BuildCatalog([]Checked{{Plugin: p}}); err == nil {
+		t.Error("an entry with another checksum was accepted")
+	}
+}

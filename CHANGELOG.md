@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.47.0] - 2026-12-10
+### Added
+- **A new Plugin store page.** Search at the top; filters for category, free or paid, and status (installed, update available, not installed); sorting by recently updated, name or price. Each plugin is a card with its icon (or a coloured initial), a green **Installed** ribbon, its price in US dollars or **Free**, an **Update** marker, and **View details** in the middle of the card on hover. The details window has a slider of screenshots that advances by itself (and stops for people who asked their system for less motion), the description, what is new, category, tags, licence, size, the NimVor version it needs, the checksum, and **Install**, **Update** or **Uninstall** at the bottom. It works on a phone too.
+- **Paid and licensed plugins.** `plugin.json` can declare `price_usd` and an `auth` form (`fields`: name, label, type, required, help); the archive then carries an `auth.php` returning `function (array $values): bool|string`. The panel builds the form from the declared inputs, passes only those values to the plugin's own function, and lets the plugin be enabled only after it returns `true`. The values are not kept; wrong attempts are limited; the authentication is forgotten when the plugin is removed. The Plugins list shows "needs authentication" with an **Authenticate** button. `plugins/example-licensed` is a complete example.
+- **Store fields in the signed catalog:** `category`, `tags`, `price_usd`, `auth_fields`, `icon`, `screenshots` (served from nimvor.com), `changelog` and `updated`. The signed catalog is still checked entry by entry on the site against what a reviewer approved, and the plugin signer copies the entry the site gives it as it is.
+### Changed
+- The store page may load pictures from `https://nimvor.com` (its content policy lists that origin on this page only); the panel accepts picture addresses only under `https://nimvor.com/plugins/media/`.
+
 ## [2.46.3] - 2026-12-10
 ### Fixed
 - **Pages added by an installed plugin were in the sidebar but not found by the search (Ctrl+K).** The search listed only the panel's own pages. An enabled plugin's pages now appear in it under **Plugins** (only for people allowed to open them), and searching the page's name or "plugin" finds them.

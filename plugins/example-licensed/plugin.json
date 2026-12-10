@@ -1,0 +1,20 @@
+{
+  "name": "example-licensed",
+  "title": "Example: licensed plugin",
+  "version": "1.0.0",
+  "description": "Shows how a paid or licensed plugin asks for a licence key before it can be enabled. The demo key is NIMVOR-DEMO.",
+  "author": "NimVor contributors",
+  "license": "Apache-2.0",
+  "category": "developer",
+  "tags": ["example", "licence"],
+  "price_usd": 0,
+  "auth": {
+    "fields": [
+      {"name": "license_key", "label": "Licence key", "type": "password", "required": true, "help": "The demo key is NIMVOR-DEMO."},
+      {"name": "email", "label": "Account email", "type": "email", "required": false, "help": "Optional: the email the licence was bought with."}
+    ]
+  },
+  "permissions": {
+    "plugin.example-licensed.view": "View the example licensed page"
+  }
+}
