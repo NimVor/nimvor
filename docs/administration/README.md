@@ -1436,6 +1436,17 @@ one on the right. The same window opens from the **Installation queue** button o
   **Copy output** copies what is shown.
 - Turning a PHP extension on or off is immediate and does not use the queue.
 
+## Plugins and the plugin store
+
+*Administration → Plugins* lists the plugins on the server and switches them on or off. A plugin is PHP code
+that runs inside the panel with an administrator's power, so install only plugins you trust. The **Plugin
+store** button opens a catalog of plugins: **Install** (or **Update**) downloads one, checks it against the
+catalog's checksum and has the agent put it in place as root's own. Nothing is installed from a catalog that
+a publisher this server trusts has not signed; with no trusted key the store is closed. An installed plugin
+stays off until you enable it. **Remove** deletes a plugin the store installed (plugins put there by hand are
+never removed from here). How the signing and the trusted keys work, and how to publish a catalog of your
+own: `docs/plugins/README.md`.
+
 ## PHP Manager
 
 **Server → PHP Manager** (also a button on the PHP page; needs *Install and

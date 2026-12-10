@@ -31,6 +31,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/nginxmgr"
 	"github.com/NimVor/nimvor/agent/internal/pgmgr"
 	"github.com/NimVor/nimvor/agent/internal/phpmgr"
+	"github.com/NimVor/nimvor/agent/internal/pluginmgr"
 	"github.com/NimVor/nimvor/agent/internal/probemgr"
 	"github.com/NimVor/nimvor/agent/internal/procmgr"
 	"github.com/NimVor/nimvor/agent/internal/quota"
@@ -101,6 +102,7 @@ func All() []Module {
 		usage.Register,
 		sitemetrics.Register,
 		diskmgr.Register,
+		pluginmgr.Register,
 		shotmgr.Register,
 		probemgr.Register,
 		apps.Register,
