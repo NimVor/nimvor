@@ -203,8 +203,7 @@ function sync(array $argv): void
             $entries[] = $p['entry'];
             continue;
         }
-        $entries[] = ['name' => $p['name'], 'title' => $p['title'], 'version' => $p['version'], 'description' => $p['description'], 'author' => $p['author'], 'license' => $p['license'],
-            'homepage' => $p['homepage'], 'min_nimvor' => $p['min_nimvor'], 'download' => $p['download'], 'sha256' => $p['sha256'], 'size' => (int) $p['size']];
+        fail("{$p['name']} {$p['version']}: the site did not give a catalog entry for it. Deploy the site's latest version (it builds the entries), then run this again. Nothing was signed.");
     }
     $catalog = json_encode(['version' => 1, 'plugins' => $entries], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
     echo "Signing this catalog makes every NimVor panel that trusts your key offer these plugins. A reviewer approved them on the site;\n"

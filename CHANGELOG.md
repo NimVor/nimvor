@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.47.1] - 2026-12-10
+### Fixed
+- **Plugin signer: it could sign a catalog without the icon, screenshots, price and category.** When the site did not give the signer a catalog entry (a site not yet updated), the signer built an older, shorter entry from the bare list, and the panel's store then showed no pictures. The signer (and `scripts/plugin-catalog.php sync`) now refuses and says to deploy the site's latest version first. Nothing is signed from a bare list any more.
+
 ## [2.47.0] - 2026-12-10
 ### Added
 - **A new Plugin store page.** Search at the top; filters for category, free or paid, and status (installed, update available, not installed); sorting by recently updated, name or price. Each plugin is a card with its icon (or a coloured initial), a green **Installed** ribbon, its price in US dollars or **Free**, an **Update** marker, and **View details** in the middle of the card on hover. The details window has a slider of screenshots that advances by itself (and stops for people who asked their system for less motion), the description, what is new, category, tags, licence, size, the NimVor version it needs, the checksum, and **Install**, **Update** or **Uninstall** at the bottom. It works on a phone too.
