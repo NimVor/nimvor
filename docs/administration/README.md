@@ -2263,6 +2263,22 @@ How commands run:
   change and sign-in link is recorded in the audit log (without the
   link).
 
+## Sending reputation
+
+*Email → Sending reputation* (server administrators, once email is set up) answers "will other mail servers
+accept our mail?" for the server itself. It looks up, with DNS from this server:
+
+- **Reverse name** of the server's public IPv4 address. It should be the mail host name; without one, or
+  with a different one, many receivers reject or junk the mail. Only the provider of the address can set
+  it, so the page says what to ask for.
+- **Mail host name points here:** the host name's A record must be the server's address.
+- **Blocklists:** Spamhaus ZEN, Barracuda, SpamCop and SORBS. A listing shows the answer and a link to the
+  list's own lookup and removal page. Some lists refuse lookups that come through a public resolver; that
+  is shown as *Unknown* (look the address up on the list's site), never as clean.
+
+The server's address is the *default IPv4 address for DNS* in Settings, or the first public address of
+the server. The SPF, DKIM and DMARC records of each domain are checked on that domain's email page.
+
 ## Email filters, autoresponders and routing
 
 - **Filters and autoresponder** (Email → domain → the funnel button of a
