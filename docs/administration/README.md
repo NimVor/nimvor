@@ -1453,7 +1453,8 @@ have come from 2.41.0, so recent pages are marked at first.
 that runs inside the panel with an administrator's power, so install only plugins you trust. The **Plugin
 store** button opens a catalog of plugins: **Install** (or **Update**) downloads one, checks it against the
 catalog's checksum and has the agent put it in place as root's own. Nothing is installed from a catalog that
-a publisher this server trusts has not signed; with no trusted key the store is closed. An installed plugin
+a publisher this server trusts has not signed (the project's key is built in; other publishers' keys go in
+`/etc/nimvor/plugin-keys`); with no trusted key the store is closed. An installed plugin
 stays off until you enable it. **Remove** deletes a plugin the store installed (plugins put there by hand are
 never removed from here). How the signing and the trusted keys work, and how to publish a catalog of your
 own: `docs/plugins/README.md`.

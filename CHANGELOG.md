@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.44.1] - 2026-12-10
+### Changed
+- **The project's plugin-catalog public key is built into the panel** (`PluginCatalogService::PROJECT_KEYS`, an Ed25519 key; the secret key stays offline with the maintainer). The Plugin store therefore trusts the project's signed catalog on every install without any setup; it still shows the catalog only when its signature verifies, and a server can add keys of other publishers in `/etc/nimvor/plugin-keys`.
+
 ## [2.44.0] - 2026-12-10
 ### Added
 - **A "New" badge** in the menu and the search on the pages that came with the last two updates applied to this panel. The panel now records the versions it has run (`version_history`); a page is New when it was added after the version that was installed before the second-last update. Pages are listed with their version in `NewFeatures::SINCE`.

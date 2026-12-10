@@ -93,8 +93,8 @@ installs nothing that a trusted publisher has not signed:
 1. The catalog is `catalog.json` with a detached Ed25519 signature `catalog.json.sig` (base64). The panel
    reads both from the catalog URL (default
    `https://raw.githubusercontent.com/NimVor/nimvor-plugins/main/catalog.json`) and ignores the catalog unless the signature
-   verifies with a **trusted key**: the project's key built into the panel, or a key (64 hex characters, one per line,
-   `#` for comments) that root has put in `/etc/nimvor/plugin-keys`. **With no trusted key the store is closed**; the page says so.
+   verifies with a **trusted key**: the project's key built into the panel (from 2.44.1, so the project's own catalog works on every install without setup), or a key (64 hex characters, one per line,
+   `#` for comments) that root has put in `/etc/nimvor/plugin-keys`. **With no trusted key the store is closed**; the page says so (only when the built-in key has been removed and no other key is listed).
 2. Each catalog entry names the plugin, its version, the GitHub address of its `.tar.gz`, its size and its SHA-256. An entry
    that is not HTTPS on `github.com` or `*.githubusercontent.com`, or is malformed, is dropped.
 3. The panel downloads the file, checks size and SHA-256, leaves it in a staging folder only it can write, and asks the

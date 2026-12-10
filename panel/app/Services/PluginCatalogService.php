@@ -24,8 +24,8 @@ use NimVor\Support\UserFacingException;
 final class PluginCatalogService
 {
     public const DEFAULT_URL = 'https://raw.githubusercontent.com/NimVor/nimvor-plugins/main/catalog.json';
-    /** The project's catalog-signing public keys, hex. Empty until the project publishes a catalog; see docs/plugins/README.md. */
-    public const PROJECT_KEYS = [];
+    /** The project's catalog-signing public keys (Ed25519, hex). Only public keys belong here; the secret key stays offline with the maintainer. */
+    public const PROJECT_KEYS = ['ea2d93701977b888df3782b5b9fd725b84c3d58dcaf7d8fe8701fcd51371bcbb'];
     public const MAX_AGE = 3600;
     public const MAX_CATALOG = 512 * 1024;
     public const MAX_ARCHIVE = 8 * 1024 * 1024;
@@ -44,6 +44,8 @@ final class PluginCatalogService
         private readonly string $currentVersion,
         private readonly string $url = self::DEFAULT_URL,
         ?Closure $fetch = null,
+        /** @var list<string> the project's keys; replaced only by tests */
+        private readonly array $projectKeys = self::PROJECT_KEYS,
     ) {
         $this->fetch = $fetch ?? static function (string $u, int $limit): array {
             $ch = curl_init($u);
@@ -64,7 +66,7 @@ final class PluginCatalogService
     /** @return list<string> trusted public keys (hex) */
     public function trustedKeys(): array
     {
-        $keys = self::PROJECT_KEYS;
+        $keys = $this->projectKeys;
         foreach (@file($this->keyFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
             $line = strtolower(trim(explode('#', $line)[0]));
             if (preg_match('/^[0-9a-f]{64}$/', $line)) {
@@ -82,7 +84,7 @@ final class PluginCatalogService
     public function catalog(bool $refresh = false): array
     {
         if ($this->trustedKeys() === []) {
-            return ['state' => 'closed', 'plugins' => [], 'message' => 'No publisher key is trusted on this server, so the store is closed. The project has not published a catalog key yet; to use your own catalog, put its public key (64 hex characters) in ' . $this->keyFile . '.'];
+            return ['state' => 'closed', 'plugins' => [], 'message' => 'No publisher key is trusted on this server, so the store is closed. To trust a catalog, put its public key (64 hex characters) in ' . $this->keyFile . '.'];
         }
         $cache = $this->stateDir . '/cache/plugin-catalog.json';
         if (!$refresh && is_file($cache) && filemtime($cache) > time() - self::MAX_AGE) {
