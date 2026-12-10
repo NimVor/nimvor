@@ -820,6 +820,13 @@ if [[ $AGENT_ONLY -eq 0 ]]; then
     run chmod 0750 "$PREFIX/panel.new/bin/nimvor"
     if [[ -d $PREFIX/panel ]]; then run mv "$PREFIX/panel" "$PREFIX/panel.old.$(date +%s)"; fi
     run mv "$PREFIX/panel.new" "$PREFIX/panel"
+    # Keep the one just set aside (to go back to by hand); the older copies of earlier reinstalls are no use.
+    if [[ $DRY_RUN -eq 0 ]]; then
+        # shellcheck source=lib/prune.sh
+        source "$SRC_DIR/installer/lib/prune.sh"
+        pruned=$(nv_prune_old_panels "$PREFIX" 1 | wc -l)
+        [[ $pruned -eq 0 ]] || ok "removed $pruned older copy(ies) of the panel from $PREFIX"
+    fi
 fi
 ok "panel in $PREFIX/panel, agent in $BIN"
 if [[ $AGENT_ONLY -eq 0 ]]; then
