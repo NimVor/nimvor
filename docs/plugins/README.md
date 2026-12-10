@@ -104,19 +104,47 @@ installs nothing that a trusted publisher has not signed:
    change an installed plugin. A plugin put there by hand is never replaced or removed.
 4. An installed plugin stays **off** until an administrator enables it, as for any plugin.
 
-### The plugin store at nimvor.com
+### Publishing a plugin in the store (for developers)
 
-Developers submit a plugin (a `.tar.gz`) at nimvor.com under **My plugins**. The site checks the archive (size, names, no
-links, a valid `plugin.json`) and lists the risky code patterns it finds; a maintainer reads the code and approves or rejects it.
-Approval alone publishes nothing: the catalog only changes when the maintainer runs the offline signer on their own computer:
+1. Pack the plugin's folder: `tar czf my-plugin-1.0.0.tar.gz my-plugin` (see [Layout](#layout); `plugin.json` needs `name`,
+   `title`, `version`, `license`, `description` and `author`; the archive is at most 5 MB, 20 MB unpacked, 500 files).
+2. Sign in at nimvor.com, open **Account → My plugins → Submit a plugin** and upload it. You can add:
+   - an **icon** (square PNG, JPEG or WebP, 64 to 512 pixels, at most 150 KB),
+   - up to four **screenshots** (400x250 to 3000x3000 pixels, at most 1 MB each) of the plugin in a real panel,
+   - a **what is new** text (at most 2000 characters; required whenever you submit a newer version of a plugin),
+   - a link to the code (https) and the lowest NimVor version it needs.
+3. The site checks the archive with the same rules the agent applies when it installs (plain files and folders only, no links, hidden
+   or `..` names, size limits, a valid `plugin.json` and `plugin.php`) and lists risky code patterns for the reviewer (running
+   commands, `eval`, network access, writes outside its own folder, calls to the agent).
+4. A reviewer reads the code and approves or rejects it with a note. You see the result under **My plugins**. A plugin name belongs
+   to the developer who first submitted it; each new version must be higher than the last one submitted.
+5. Approval alone publishes nothing. The maintainer then signs the catalog (below), and from then on the plugin, its icon, its
+   screenshots and its text are public on nimvor.com/plugins and the plugin is offered in every panel's **Plugin store**.
+
+### Signing the catalog (for the maintainer)
+
+The secret signing key stays on the maintainer's own computer. The **NimVor plugin signer** is a small program for that computer
+(Linux, macOS, Windows; it needs nothing installed). It opens a page **on your own computer** (`127.0.0.1`, protected by a one-time
+code printed in the terminal), where you enter:
+
+- the site (`https://nimvor.com`),
+- the signer token (`PLUGIN_SIGNER_TOKEN` of the site: at least 32 random characters; it is kept in memory only),
+- the path of the secret key file (remembered for next time; the key itself is read when you sign and never leaves the computer).
+
+**Load approved plugins** downloads every approved archive and checks its size, its SHA-256 and the `plugin.json` inside against
+what the reviewers approved; if anything differs, nothing can be signed. Each plugin is shown with its title, version, licence,
+author, checksum, file list and what is new; **Save this archive to read its code** gives you the verified file. When you type
+`yes` and press **Sign and publish**, the catalog is signed on your computer and only the signature goes to the site, which
+accepts it only if the signature verifies with the project's public key and every entry is exactly an approved archive.
+
+Build it with `make signer` (files appear in `dist/signer/`), or run it from source with `cd tools/plugin-signer && go run .`.
+Use `-no-browser` to only print the address.
+
+The same can be done on the command line (needs PHP with sodium):
 
 ```bash
 PLUGIN_SIGNER_TOKEN=<token set on the site> php scripts/plugin-catalog.php sync "/path/to/nimvor-plugins.secret"
 ```
-
-`sync` downloads the approved list and each archive, checks size and SHA-256, shows every plugin (title, licence, file list)
-and signs only after you type `yes`. The secret key never reaches the website, which stores only the signed result and
-refuses a catalog whose signature or entries do not match an approved submission.
 
 ### Publishing a catalog by hand
 

@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NimVor plugin signer</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top"><h1>NimVor plugin signer</h1><p>Runs on this computer only. Your secret key is read from a file here and never sent anywhere; only the finished signature goes to the site.</p></header>
+<main>
+  <section class="card" id="connect">
+    <h2>1. Connect</h2>
+    <label for="site">Plugin store site</label>
+    <input id="site" type="text" autocomplete="off" spellcheck="false">
+    <label for="token">Signer token <span class="muted" id="tokenHint">(PLUGIN_SIGNER_TOKEN of the site; not saved)</span></label>
+    <input id="token" type="password" autocomplete="off" spellcheck="false">
+    <label for="keyPath">Secret key file on this computer</label>
+    <input id="keyPath" type="text" autocomplete="off" spellcheck="false" placeholder="/path/to/nimvor-plugins.secret">
+    <p><button id="load" type="button" class="primary">Load approved plugins</button></p>
+    <p id="loadMsg" class="msg" role="status"></p>
+  </section>
+
+  <section class="card hidden" id="review">
+    <h2>2. Check what you are about to sign</h2>
+    <p class="muted">A reviewer approved these on the site; you are the second check. Download an archive to read its code before you sign.</p>
+    <p id="keyLine" class="keyline"></p>
+    <div id="plugins"></div>
+  </section>
+
+  <section class="card hidden" id="signing">
+    <h2>3. Sign and publish</h2>
+    <p>Signing makes every NimVor panel that trusts your key offer these plugins. Type <strong>yes</strong> to confirm.</p>
+    <input id="confirm" type="text" autocomplete="off" spellcheck="false" aria-label="Type yes to confirm" placeholder="yes">
+    <p><button id="sign" type="button" class="danger">Sign and publish</button></p>
+    <p id="signMsg" class="msg" role="status"></p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

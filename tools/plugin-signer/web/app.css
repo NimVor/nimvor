@@ -1,0 +1,30 @@
+:root { --bg: #f5f6f8; --card: #fff; --text: #1d2330; --muted: #5d6679; --line: #d9deea; --brand: #0f766e; --danger: #b42318; --ok: #067647; }
+@media (prefers-color-scheme: dark) { :root { --bg: #11151c; --card: #1a202b; --text: #e8ecf4; --muted: #9aa5ba; --line: #2b3444; --brand: #2dd4bf; --danger: #f97066; --ok: #47cd89; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
+.top { padding: 20px 24px 8px; max-width: 880px; margin: 0 auto; }
+.top h1 { margin: 0 0 4px; font-size: 22px; }
+.top p, .muted { color: var(--muted); margin: 0; }
+main { max-width: 880px; margin: 0 auto; padding: 8px 24px 40px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; margin: 16px 0; }
+.card h2 { margin: 0 0 10px; font-size: 17px; }
+label { display: block; margin: 12px 0 4px; font-weight: 600; }
+input[type=text], input[type=password] { width: 100%; padding: 9px 11px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); color: var(--text); font: inherit; }
+button { font: inherit; padding: 9px 16px; border-radius: 7px; border: 1px solid var(--line); background: var(--card); color: var(--text); cursor: pointer; }
+button.primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+button:disabled { opacity: .5; cursor: default; }
+.hidden { display: none; }
+.msg { min-height: 1.4em; }
+.msg.error { color: var(--danger); }
+.msg.ok { color: var(--ok); }
+.keyline { font-family: ui-monospace, monospace; word-break: break-all; background: var(--bg); padding: 8px 10px; border-radius: 7px; }
+.plugin { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+.plugin h3 { margin: 0 0 4px; font-size: 16px; }
+.badge { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; margin-left: 6px; border: 1px solid var(--line); vertical-align: middle; }
+.badge.new { color: var(--ok); border-color: var(--ok); }
+.plugin dl { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 8px 0; }
+.plugin dt { color: var(--muted); }
+.plugin dd { margin: 0; word-break: break-all; }
+.plugin pre { white-space: pre-wrap; margin: 6px 0; background: var(--bg); padding: 8px 10px; border-radius: 7px; max-height: 180px; overflow: auto; }
+.plugin a { color: var(--brand); }

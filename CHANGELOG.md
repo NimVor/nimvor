@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.46.0] - 2026-12-10
+### Added
+- **NimVor plugin signer** (`tools/plugin-signer`, built with `make signer`): a small program for the maintainer's own computer that replaces the command line for signing the plugin catalog. It opens a page on `127.0.0.1` (guarded by a one-time code, a strict content policy and a check of the host name and origin), loads what the reviewers approved from nimvor.com, downloads every archive and checks size, SHA-256 and the `plugin.json` inside, shows each plugin with its files and what is new, and signs after a typed `yes`. The secret key is read from a file on that computer and never leaves it; the token is kept in memory only. Its signatures verify with the PHP tool and in panels.
+- The plugin store documentation describes how developers submit a plugin (icon, screenshots, what is new) and how the maintainer signs.
+
 ## [2.45.1] - 2026-12-10
 ### Fixed
 - **"Update now" (and "Undo last update") said "The last update stopped: Confirm your password to continue".** An update always asks for the password to be confirmed again, and the panel answered correctly, but the browser script ignored the answer's redirect and showed it as a failed update. Every request the panel makes from the page now sends you to the password confirmation when it is needed, which returns you to the page you were on; click Update now again afterwards.
