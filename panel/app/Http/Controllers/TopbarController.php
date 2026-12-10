@@ -112,7 +112,7 @@ final class TopbarController extends Controller
         return Response::json(['success' => true, 'data' => [
             'version' => (string) ($this->view->shared('app_version') ?? ''),
             'state' => (string) ($check['state'] ?? 'unknown'), 'available' => !empty($check['available']),
-            'current' => (string) ($check['current'] ?? ''), 'latest' => (string) ($check['latest'] ?? ''), 'branch' => (string) ($check['branch'] ?? ''),
+            'current' => (string) ($check['current'] ?? ''), 'latest' => (string) ($check['latest'] ?? ''), 'current_version' => (string) ($check['current_version'] ?? ''), 'latest_version' => (string) ($check['latest_version'] ?? ''), 'branch' => (string) ($check['branch'] ?? ''),
             'checked_at' => (int) ($check['checked_at'] ?? 0), 'reason' => (string) ($check['reason'] ?? ''),
             'updatable' => !empty($st['updatable'] ?? $check['updatable'] ?? false), 'command' => (string) ($check['command'] ?? ($st['command'] ?? '')),
             'running' => !empty($st['running']), 'log' => (string) ($st['log'] ?? ''), 'result' => (string) ($st['last_result'] ?? ''),

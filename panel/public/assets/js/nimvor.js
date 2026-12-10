@@ -943,11 +943,11 @@
             if (d.running) { return follow(d); }
             if (d.available) {
                 view('up', 'A new version is available', ver);
-                el.from.textContent = short(d.current); el.to.textContent = short(d.latest); show(el.versions, true);
+                el.from.textContent = d.current_version || short(d.current); el.to.textContent = d.latest_version || short(d.latest); show(el.versions, true);
                 if (canUpdate && d.updatable) { show(el.start, true); }
                 else if (canUpdate) { el.hint.textContent = (d.reason ? d.reason + ' ' : '') + (d.command ? 'Update over SSH: ' + d.command : ''); show(el.hint, true); }
             } else if (d.state === 'current') {
-                view('ok', 'NimVor is up to date', ver + ' · checked ' + when(d.checked_at));
+                view('ok', 'NimVor is up to date', ver + ' · checked ' + when(d.checked_at) + (d.reason ? ' · ' + d.reason : ''));
             } else {
                 view('warn', 'The newest version could not be looked up', d.reason || 'Try again in a moment.');
                 if (d.command) { el.hint.textContent = 'Update over SSH: ' + d.command; show(el.hint, true); }
