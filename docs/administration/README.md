@@ -1436,6 +1436,17 @@ one on the right. The same window opens from the **Installation queue** button o
   **Copy output** copies what is shown.
 - Turning a PHP extension on or off is immediate and does not use the queue.
 
+## Search and the "New" badge
+
+**Ctrl+K** (or the search box above the menu) finds every page you may open, including pages that are not in the
+menu and are reached from another page (the Redis key browser, the PostgreSQL SQL window, name servers, live resource
+usage, the Feature Manager, the certificate signing request page and more); they are listed under *More pages*.
+
+A **New** badge marks, in the menu and in the search, the pages that came with the last two updates applied to this
+panel. The panel remembers the versions it has run: if it went 2.41 → 2.42 → 2.43, pages added in 2.42 and 2.43
+are New; after the next update, only the pages of the last two updates are. A panel with no recorded history is taken to
+have come from 2.41.0, so recent pages are marked at first.
+
 ## Plugins and the plugin store
 
 *Administration → Plugins* lists the plugins on the server and switches them on or off. A plugin is PHP code

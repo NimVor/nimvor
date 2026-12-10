@@ -1606,3 +1606,9 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-queue-badge.has-tasks i { animation: nim-queue-spin 2.4s linear infinite; }
 @keyframes nim-queue-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .nim-queue-badge.has-tasks i { animation: none; } }
+
+/* "New" badge: pages that came with the last two updates applied to this panel. */
+.nim-new {
+    display: inline-block; margin-left: .45rem; padding: .05rem .4rem; border-radius: 999px;
+    background: #f59e0b; color: #1f1300; font-size: .62rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.4; vertical-align: middle;
+}

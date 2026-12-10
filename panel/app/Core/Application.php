@@ -154,6 +154,7 @@ final class Application
             $cfg->string('session.path'),
             $cfg->bool('session.secure_cookie', true),
         ));
+        $c->set(\NimVor\Services\NewFeatures::class, static fn (Container $c) => new \NimVor\Services\NewFeatures($c->get(\NimVor\Database\Connection::class), $cfg->string('app.version')));
         $c->set(\NimVor\Services\PluginCatalogService::class, static fn (Container $c) => new \NimVor\Services\PluginCatalogService(
             $c->get(\NimVor\Agent\AgentClient::class), $c->get(\NimVor\Plugins\PluginManager::class), $c->get(\NimVor\Services\AuditLogger::class),
             dirname($cfg->string('database.path')), dirname($cfg->string('security.key_file')) . '/plugin-keys', $cfg->string('app.version'),
@@ -297,6 +298,7 @@ final class Application
             });
             $view->share('theme_account', fn (array $u): array => $this->container->get(\NimVor\Services\ThemeService::class)->account($u));
             $view->share('web_engine', fn (): array => $this->container->get(\NimVor\Services\WebEngineService::class)->active());
+            $view->share('new_routes', fn (): array => $this->container->get(\NimVor\Services\NewFeatures::class)->routes());
             $view->share('plugin_nav', fn (): array => $this->container->get(\NimVor\Plugins\PluginManager::class)->nav());
             try {
                 $view->share('panel_name', $this->container->get(SettingsService::class)->string('panel_name'));

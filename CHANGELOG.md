@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.44.0] - 2026-12-10
+### Added
+- **A "New" badge** in the menu and the search on the pages that came with the last two updates applied to this panel. The panel now records the versions it has run (`version_history`); a page is New when it was added after the version that was installed before the second-last update. Pages are listed with their version in `NewFeatures::SINCE`.
+- **The search (Ctrl+K) finds pages that were in no menu**: the Redis key browser, MongoDB browser, database browser, PostgreSQL SQL window, browser, backups and monitor, name servers, IP address ranges and moving websites between addresses, live/accounts/faults/settings of resource usage, telemetry, themes, Feature Manager, new migration, new role, certificate signing request and appearance, under *More pages*.
+
+### Changed
+- **Sending reputation** is now in the Email menu, and **Plugin store** in the Plugins menu (they were only reachable from a button).
+
 ## [2.43.0] - 2026-12-10
 ### Added
 - **Plugin store** (Administration → Plugins → Plugin store). Lists the plugins of a catalog and installs, updates or removes them. Because a plugin is PHP that runs inside the panel with an administrator's power, the store is closed until a publisher key is trusted and installs nothing a trusted key has not signed: the catalog has an Ed25519 signature, each plugin's SHA-256 and size are checked by the panel and again by the agent, which unpacks only plain files and folders and installs them as root's own. An installed plugin stays off until enabled; plugins put there by hand are never replaced or removed. New agent actions `plugins.install` and `plugins.remove`. `scripts/plugin-catalog.php` makes keys, adds plugins to a catalog and signs it. The project has not published a catalog key yet, so on a standard install the store says it is closed; to use your own catalog put its public key in `/etc/nimvor/plugin-keys`.

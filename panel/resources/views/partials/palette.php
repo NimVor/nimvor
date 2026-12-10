@@ -20,6 +20,7 @@ foreach ([
     }
 }
 $groups = ['Quick actions' => $quick] + Navigation::visible($this);
+$more = Navigation::searchPages($this);
 ?>
 <div class="modal fade" id="nim-palette" tabindex="-1" aria-label="Search tools" aria-hidden="true" data-nim-palette>
     <div class="modal-dialog modal-dialog-scrollable nim-palette-dialog">
@@ -36,15 +37,24 @@ $groups = ['Quick actions' => $quick] + Navigation::visible($this);
                         <?php foreach ($i['children'] ?? [] as $ch): ?>
                             <a class="nim-palette-item" href="<?= e($ch['url']) ?>" data-nim-palette-item data-search="<?= e(mb_strtolower($i['label'] . ' ' . $ch['label'])) ?>">
                                 <span class="nim-palette-icon"><i class="bi bi-<?= e($i['icon']) ?>" aria-hidden="true"></i></span>
-                                <span class="min-w-0"><span class="d-block fw-medium"><?= e($ch['label']) ?></span><span class="d-block small text-body-secondary text-truncate"><?= e($i['label']) ?></span></span>
+                                <span class="min-w-0"><span class="d-block fw-medium"><?= e($ch['label']) ?><?php if (!empty($ch['new'])): ?> <span class="nim-new">New</span><?php endif; ?></span><span class="d-block small text-body-secondary text-truncate"><?= e($i['label']) ?></span></span>
                             </a>
                         <?php endforeach; ?>
                         <a class="nim-palette-item" href="<?= e($i['url']) ?>" data-nim-palette-item data-search="<?= e(mb_strtolower($i['label'] . ' ' . $i['description'] . ' ' . $group)) ?>">
                             <span class="nim-palette-icon"><i class="bi bi-<?= e($i['icon']) ?>" aria-hidden="true"></i></span>
-                            <span class="min-w-0"><span class="d-block fw-medium"><?= e($i['label']) ?></span><span class="d-block small text-body-secondary text-truncate"><?= e($i['description']) ?></span></span>
+                            <span class="min-w-0"><span class="d-block fw-medium"><?= e($i['label']) ?><?php if (!empty($i['new'])): ?> <span class="nim-new">New</span><?php endif; ?></span><span class="d-block small text-body-secondary text-truncate"><?= e($i['description']) ?></span></span>
                         </a>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
+                <?php if ($more !== []): ?>
+                    <div class="nim-palette-group" data-nim-palette-group>More pages</div>
+                    <?php foreach ($more as $m): ?>
+                        <a class="nim-palette-item" href="<?= e($m['url']) ?>" data-nim-palette-item data-search="<?= e(mb_strtolower($m['label'] . ' ' . $m['description'] . ' ' . $m['in'] . ' ' . $m['words'])) ?>">
+                            <span class="nim-palette-icon"><i class="bi bi-<?= e($m['icon']) ?>" aria-hidden="true"></i></span>
+                            <span class="min-w-0"><span class="d-block fw-medium"><?= e($m['label']) ?><?php if ($m['new']): ?> <span class="nim-new">New</span><?php endif; ?></span><span class="d-block small text-body-secondary text-truncate"><?= e($m['in']) ?> · <?= e($m['description']) ?></span></span>
+                        </a>
+                    <?php endforeach; ?>
+                <?php endif; ?>
                 <div class="text-center text-body-secondary small py-4 d-none" data-nim-palette-empty>Nothing matches.</div>
             </div>
         </div>
