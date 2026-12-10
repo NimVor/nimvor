@@ -39,7 +39,9 @@ func plugin(t *testing.T, name, version string) (Plugin, []byte) {
 	t.Helper()
 	data := tgz(t, map[string]string{name + "/plugin.json": fmt.Sprintf(`{"name":%q,"version":%q}`, name, version), name + "/plugin.php": "<?php"})
 	sum := sha256.Sum256(data)
-	return Plugin{ID: 1, Name: name, Version: version, Title: "Hello", Description: "Says hello.", License: "Apache-2.0", Download: "https://nimvor.com/plugins/download/" + name + "-" + version + ".tar.gz", SHA256: hex.EncodeToString(sum[:]), Size: len(data)}, data
+	p := Plugin{ID: 1, Name: name, Version: version, Title: "Hello", Description: "Says hello.", License: "Apache-2.0", Download: "https://nimvor.com/plugins/download/" + name + "-" + version + ".tar.gz", SHA256: hex.EncodeToString(sum[:]), Size: len(data)}
+	p.Entry = json.RawMessage(fmt.Sprintf(`{"name":%q,"title":"Hello","version":%q,"description":"Says hello.","license":"Apache-2.0","download":%q,"sha256":%q,"size":%d}`, name, version, p.Download, p.SHA256, p.Size))
+	return p, data
 }
 
 func TestKeyFileFormat(t *testing.T) {
@@ -239,5 +241,13 @@ func TestTheSitesEntryIsCopiedIntoTheCatalogAsItIs(t *testing.T) {
 	p.Entry = json.RawMessage(`{"name":"hello","version":"1.0.0","sha256":"` + strings.Repeat("0", 64) + `"}`)
 	if _, err := BuildCatalog([]Checked{{Plugin: p}}); err == nil {
 		t.Error("an entry with another checksum was accepted")
+	}
+}
+
+func TestWithoutTheSitesEntryNothingIsSigned(t *testing.T) {
+	p, _ := plugin(t, "hello", "1.0.0")
+	p.Entry = nil
+	if _, err := BuildCatalog([]Checked{{Plugin: p}}); err == nil || !strings.Contains(err.Error(), "Deploy the site") {
+		t.Fatalf("a catalog without the site's entry must not be made: %v", err)
 	}
 }

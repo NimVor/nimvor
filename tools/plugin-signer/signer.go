@@ -60,21 +60,6 @@ type Plugin struct {
 	Entry json.RawMessage `json:"entry,omitempty"`
 }
 
-// Entry is a plugin as it is written in the signed catalog (the field names panels read).
-type Entry struct {
-	Name        string `json:"name"`
-	Title       string `json:"title"`
-	Version     string `json:"version"`
-	Description string `json:"description"`
-	Author      string `json:"author"`
-	License     string `json:"license"`
-	Homepage    string `json:"homepage"`
-	MinNimvor   string `json:"min_nimvor"`
-	Download    string `json:"download"`
-	SHA256      string `json:"sha256"`
-	Size        int    `json:"size"`
-}
-
 // Checked is a plugin whose archive was downloaded and compared with what the reviewers approved.
 type Checked struct {
 	Plugin
@@ -285,7 +270,8 @@ func CompareVersions(a, b string) int {
 	return 0
 }
 
-// BuildCatalog makes the catalog document for the checked plugins (the same shape the command-line tool writes).
+// BuildCatalog makes the catalog document for the checked plugins from the entries the site gave. Without an entry nothing is signed: a catalog
+// made from the bare list would leave out the icon, screenshots, price and the rest.
 func BuildCatalog(list []Checked) ([]byte, error) {
 	entries := make([]any, 0, len(list))
 	for _, c := range list {
@@ -299,8 +285,7 @@ func BuildCatalog(list []Checked) ([]byte, error) {
 			entries = append(entries, e)
 			continue
 		}
-		entries = append(entries, Entry{Name: c.Name, Title: c.Title, Version: c.Version, Description: c.Description, Author: c.Author, License: c.License,
-			Homepage: c.Homepage, MinNimvor: c.MinNimvor, Download: c.Download, SHA256: c.SHA256, Size: c.Size})
+		return nil, fmt.Errorf("%s %s: the site did not give a catalog entry for it. Deploy the site's latest version (it builds the entries), then load again. Nothing was signed", c.Name, c.Version)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
