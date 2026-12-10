@@ -92,11 +92,11 @@ installs nothing that a trusted publisher has not signed:
 
 1. The catalog is `catalog.json` with a detached Ed25519 signature `catalog.json.sig` (base64). The panel
    reads both from the catalog URL (default
-   `https://raw.githubusercontent.com/NimVor/nimvor-plugins/main/catalog.json`) and ignores the catalog unless the signature
-   verifies with a **trusted key**: the project's key built into the panel, or a key (64 hex characters, one per line,
-   `#` for comments) that root has put in `/etc/nimvor/plugin-keys`. **With no trusted key the store is closed**; the page says so.
+   `https://nimvor.com/plugins/catalog.json`) and ignores the catalog unless the signature
+   verifies with a **trusted key**: the project's key built into the panel (from 2.44.1, so the project's own catalog works on every install without setup), or a key (64 hex characters, one per line,
+   `#` for comments) that root has put in `/etc/nimvor/plugin-keys`. **With no trusted key the store is closed**; the page says so (only when the built-in key has been removed and no other key is listed).
 2. Each catalog entry names the plugin, its version, the GitHub address of its `.tar.gz`, its size and its SHA-256. An entry
-   that is not HTTPS on `github.com` or `*.githubusercontent.com`, or is malformed, is dropped.
+   that is not HTTPS on `nimvor.com`, `github.com` or `*.githubusercontent.com`, or is malformed, is dropped.
 3. The panel downloads the file, checks size and SHA-256, leaves it in a staging folder only it can write, and asks the
    agent (`plugins.install`, a write action) to install it. The agent checks the checksum again, unpacks only plain files and
    folders (no links, no hidden files, no `..` or absolute names, limits on size and number), checks that `plugin.json` names the
@@ -104,7 +104,21 @@ installs nothing that a trusted publisher has not signed:
    change an installed plugin. A plugin put there by hand is never replaced or removed.
 4. An installed plugin stays **off** until an administrator enables it, as for any plugin.
 
-### Publishing a catalog
+### The plugin store at nimvor.com
+
+Developers submit a plugin (a `.tar.gz`) at nimvor.com under **My plugins**. The site checks the archive (size, names, no
+links, a valid `plugin.json`) and lists the risky code patterns it finds; a maintainer reads the code and approves or rejects it.
+Approval alone publishes nothing: the catalog only changes when the maintainer runs the offline signer on their own computer:
+
+```bash
+PLUGIN_SIGNER_TOKEN=<token set on the site> php scripts/plugin-catalog.php sync "/path/to/nimvor-plugins.secret"
+```
+
+`sync` downloads the approved list and each archive, checks size and SHA-256, shows every plugin (title, licence, file list)
+and signs only after you type `yes`. The secret key never reaches the website, which stores only the signed result and
+refuses a catalog whose signature or entries do not match an approved submission.
+
+### Publishing a catalog by hand
 
 ```bash
 php scripts/plugin-catalog.php keygen mycatalog                    # mycatalog.secret (keep private) and the public key

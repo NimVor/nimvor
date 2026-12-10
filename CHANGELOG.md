@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.45.0] - 2026-12-10
+### Added
+- **Plugin store at nimvor.com.** The panel now reads the signed catalog from `https://nimvor.com/plugins/catalog.json` and accepts downloads from `nimvor.com` (besides GitHub). Developers submit plugins on the site, maintainers review and approve them, and `scripts/plugin-catalog.php sync` (new) pulls the approved archives, shows each one, signs after a typed `yes` with the offline secret key and uploads the catalog. The secret key never touches the website.
+
+## [2.44.1] - 2026-12-10
+### Changed
+- **The project's plugin-catalog public key is built into the panel** (`PluginCatalogService::PROJECT_KEYS`, an Ed25519 key; the secret key stays offline with the maintainer). The Plugin store therefore trusts the project's signed catalog on every install without any setup; it still shows the catalog only when its signature verifies, and a server can add keys of other publishers in `/etc/nimvor/plugin-keys`.
+
 ## [2.44.0] - 2026-12-10
 ### Added
 - **A "New" badge** in the menu and the search on the pages that came with the last two updates applied to this panel. The panel now records the versions it has run (`version_history`); a page is New when it was added after the version that was installed before the second-last update. Pages are listed with their version in `NewFeatures::SINCE`.

@@ -70,7 +70,7 @@ final class PluginStoreTest extends HttpTestCase
             }
             return [200, $this->archive];
         };
-        $svc = new PluginCatalogService($this->app->container->get(AgentClient::class), $this->app->container->get(PluginManager::class), $this->app->container->get(AuditLogger::class), $this->state, $this->keyFile, $version, 'https://example.test/catalog.json', \Closure::fromCallable($fetch));
+        $svc = new PluginCatalogService($this->app->container->get(AgentClient::class), $this->app->container->get(PluginManager::class), $this->app->container->get(AuditLogger::class), $this->state, $this->keyFile, $version, 'https://example.test/catalog.json', \Closure::fromCallable($fetch), []);
         $this->app->container->instance(PluginCatalogService::class, $svc);
         return $svc;
     }
@@ -120,15 +120,18 @@ final class PluginStoreTest extends HttpTestCase
         $bad = [
             array_merge($this->entry('plain-http'), ['download' => 'http://github.com/x.tar.gz']),
             array_merge($this->entry('elsewhere'), ['download' => 'https://evil.example/x.tar.gz']),
+            array_merge($this->entry('lookalike2'), ['download' => 'https://nimvor.com.evil.example/x.tar.gz']),
+            array_merge($this->entry('plainsite'), ['download' => 'http://nimvor.com/plugins/download/x.tar.gz']),
             array_merge($this->entry('lookalike'), ['download' => 'https://github.com.evil.example/x.tar.gz']),
             array_merge($this->entry('no-sum'), ['sha256' => 'abc']),
             array_merge($this->entry('huge'), ['size' => 99999999]),
             array_merge($this->entry('Bad_Name'), []),
             $this->entry('good'),
+            array_merge($this->entry('from-site'), ['download' => 'https://nimvor.com/plugins/download/from-site-1.2.0.tar.gz']),
         ];
         $this->publish($bad);
         $names = array_column($this->service()->catalog(true)['plugins'], 'name');
-        self::assertSame(['good'], $names);
+        self::assertSame(['from-site', 'good'], $names);
     }
 
     public function testInstallChecksTheFileAndHandsItToTheAgentWhichInstallsItOff(): void
@@ -186,5 +189,16 @@ final class PluginStoreTest extends HttpTestCase
         $this->post('/admin/plugins/store/hello/install');
         self::assertSame($before, $this->calls('plugins.install'));
         self::assertStringNotContainsString('Plugin store', $this->request('GET', '/admin/plugins/store')->body());
+    }
+
+    public function testTheProjectKeyIsBuiltInAndWellFormed(): void
+    {
+        self::assertSame(['ea2d93701977b888df3782b5b9fd725b84c3d58dcaf7d8fe8701fcd51371bcbb'], PluginCatalogService::PROJECT_KEYS);
+        foreach (PluginCatalogService::PROJECT_KEYS as $k) {
+            self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', $k);
+        }
+        // With the built-in key and no file, the store is open (it trusts the project), without any setup on the server.
+        $svc = new PluginCatalogService($this->app->container->get(AgentClient::class), $this->app->container->get(PluginManager::class), $this->app->container->get(AuditLogger::class), $this->state, $this->state . '/none', '2.44.1');
+        self::assertSame(PluginCatalogService::PROJECT_KEYS, $svc->trustedKeys());
     }
 }
