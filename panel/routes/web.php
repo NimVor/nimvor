@@ -842,6 +842,7 @@ return static function (Router $r): void {
     $r->get('/admin/plugins/store', [PluginsController::class, 'store'], ['name' => 'plugins.store', 'permission' => P::PLUGINS_MANAGE]);
     $r->post('/admin/plugins/store/{name}/install', [PluginsController::class, 'storeInstall'], ['name' => 'plugins.store.install', 'permission' => P::PLUGINS_MANAGE]);
     $r->post('/admin/plugins/{name}/remove', [PluginsController::class, 'storeRemove'], ['name' => 'plugins.store.remove', 'permission' => P::PLUGINS_MANAGE]);
+    $r->post('/admin/plugins/{name}/authenticate', [PluginsController::class, 'authenticate'], ['name' => 'plugins.authenticate', 'permission' => P::PLUGINS_MANAGE]);
     $r->post('/admin/plugins/{name}/toggle', [PluginsController::class, 'toggle'], ['name' => 'plugins.toggle', 'permission' => P::PLUGINS_MANAGE]);
     $r->get('/roles', [RolesController::class, 'index'], ['name' => 'roles', 'permission' => P::USERS_VIEW]);
     $r->get('/roles/new', [RolesController::class, 'create'], ['name' => 'roles.create', 'permission' => P::ROLES_MANAGE]);

@@ -55,6 +55,9 @@ type Plugin struct {
 	Size        int    `json:"size"`
 	Listed      bool   `json:"listed"`
 	Changelog   string `json:"changelog,omitempty"`
+	// Entry is the exact catalog entry the site wants for this plugin (the store fields included). It is copied into the catalog as it is, so a
+	// field the site adds later needs no change here; the site refuses a catalog whose entry differs from the approved one.
+	Entry json.RawMessage `json:"entry,omitempty"`
 }
 
 // Entry is a plugin as it is written in the signed catalog (the field names panels read).
@@ -284,8 +287,18 @@ func CompareVersions(a, b string) int {
 
 // BuildCatalog makes the catalog document for the checked plugins (the same shape the command-line tool writes).
 func BuildCatalog(list []Checked) ([]byte, error) {
-	entries := make([]Entry, 0, len(list))
+	entries := make([]any, 0, len(list))
 	for _, c := range list {
+		if len(c.Entry) > 0 {
+			var e map[string]any
+			dec := json.NewDecoder(bytes.NewReader(c.Entry))
+			dec.UseNumber() // numbers (the price) are written back exactly as the site wrote them
+			if err := dec.Decode(&e); err != nil || e["sha256"] != c.SHA256 || e["name"] != c.Name || e["version"] != c.Version {
+				return nil, fmt.Errorf("%s %s: the entry the site gave does not match the plugin it describes. Nothing was signed", c.Name, c.Version)
+			}
+			entries = append(entries, e)
+			continue
+		}
 		entries = append(entries, Entry{Name: c.Name, Title: c.Title, Version: c.Version, Description: c.Description, Author: c.Author, License: c.License,
 			Homepage: c.Homepage, MinNimvor: c.MinNimvor, Download: c.Download, SHA256: c.SHA256, Size: c.Size})
 	}

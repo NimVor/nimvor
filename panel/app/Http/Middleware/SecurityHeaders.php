@@ -13,11 +13,17 @@ use NimVor\Http\Response;
  */
 final class SecurityHeaders implements Middleware
 {
+    /** The content policy of every page; $imgHosts are extra origins pictures may load from (the plugin store page lists its pictures from the store site). */
+    public static function policy(string $imgHosts = ''): string
+    {
+        return "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:" . ($imgHosts !== '' ? ' ' . $imgHosts : '') . "; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'";
+    }
+
     public function process(Request $request, callable $next): Response
     {
         $response = $next($request);
         $headers = [
-            'Content-Security-Policy' => "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'",
+            'Content-Security-Policy' => self::policy(),
             'X-Content-Type-Options' => 'nosniff',
             'X-Frame-Options' => 'DENY',
             'Referrer-Policy' => 'same-origin',

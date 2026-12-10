@@ -84,10 +84,52 @@ working.
 
 See `plugins/example-status` in the source tree for a complete example.
 
+## Store details, prices and authentication
+
+A plugin tells the store more about itself in `plugin.json`. All of these are optional:
+
+```json
+{
+  "category": "monitoring",
+  "tags": ["uptime", "alerts"],
+  "price_usd": 29,
+  "auth": {
+    "fields": [
+      {"name": "license_key", "label": "Licence key", "type": "password", "required": true, "help": "From your purchase email."},
+      {"name": "email", "label": "Account email", "type": "email", "required": false}
+    ]
+  }
+}
+```
+
+- `category` is one of `monitoring`, `security`, `backup`, `performance`, `integration`, `developer`, `utility`, `other`. `tags`: at most five words of 2 to 20 lowercase letters, digits or dashes.
+- `price_usd` is shown on the plugin's card and in its details in US dollars. It is `0` (free) or a price from 0.50 to 999.99 with at most two decimals. NimVor does not take payments: the developer sells the licence on their own site, and the plugin checks it (below).
+- `auth` declares the inputs of an **authentication form** (at most six; `type` is `text`, `password`, `email` or `number`). A paid plugin must have one. A free plugin may have one too, for a licence from the developer's own site.
+
+When a plugin has an `auth` form, the archive must contain **`auth.php`**, which returns the function that checks it:
+
+```php
+<?php
+return static function (array $values): bool|string {
+    // $values holds exactly the declared inputs, e.g. ['license_key' => '…', 'email' => '…'].
+    $ok = my_licence_server_accepts($values['license_key']);   // curl to your own server, for example
+    return $ok ? true : 'That licence key is not valid.';
+};
+```
+
+Return `true` to accept, or a short message (shown to the administrator) to refuse. Give any network call a short timeout (a few seconds): the administrator waits for the answer. NimVor builds the form from the declared inputs, checks type and length, passes **only** the declared values to the function and does not keep them. A paid or licensed plugin **cannot be enabled** until its function has accepted the form; after that the plugin stays authenticated until it is removed, so updating does not ask again. Wrong attempts are limited (eight per ten minutes). `plugins/example-licensed` is a complete example (its demo key is `NIMVOR-DEMO`).
+
+`auth.php` runs inside the panel with the administrator's rights, like `plugin.php`, when the administrator presses **Authenticate**, so a reviewer reads it as carefully as the rest of the code.
+
 ## The plugin store
 
 **Administration → Plugins → Plugin store** lists plugins from a catalog and installs or updates one in
-a click. Because a plugin is PHP that runs inside the panel with an administrator's power, the store
+a click. Search is at the top, with filters (category, free or paid, installed, update available) and sorting (recently updated, name,
+price). Every plugin is a card with its icon, a green **Installed** ribbon when it is on this server, its price in US dollars and an
+**Update** marker when the catalog has a newer version. Hovering a card shows **View details**: a window with the plugin's screenshots (a
+slider that moves by itself), description, what is new, category, tags, licence, size, the NimVor version it needs and its checksum, and at
+the bottom **Install** (or **Update**, and **Uninstall** for a plugin the store installed). A paid plugin is installed switched off; its
+window then shows the authentication form (see above). Screenshots and icons are loaded from nimvor.com by your browser on this page only. Because a plugin is PHP that runs inside the panel with an administrator's power, the store
 installs nothing that a trusted publisher has not signed:
 
 1. The catalog is `catalog.json` with a detached Ed25519 signature `catalog.json.sig` (base64). The panel

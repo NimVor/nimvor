@@ -23,6 +23,11 @@ use NimVor\Support\UserFacingException;
  */
 final class PluginCatalogService
 {
+    /** Categories a plugin may name (plugin.json "category"); the same list the plugin store site checks. */
+    public const CATEGORIES = ['monitoring' => 'Monitoring', 'security' => 'Security', 'backup' => 'Backup', 'performance' => 'Performance', 'integration' => 'Integrations', 'developer' => 'Developer tools', 'utility' => 'Utilities', 'other' => 'Other'];
+    public const AUTH_TYPES = ['text', 'password', 'email', 'number'];
+    /** Pictures of a store plugin live on the plugin store site only (the panel's content policy lets the store page load them from there). */
+    public const MEDIA_PREFIX = 'https://nimvor.com/plugins/media/';
     public const DEFAULT_URL = 'https://nimvor.com/plugins/catalog.json';
     /** The project's catalog-signing public keys (Ed25519, hex). Only public keys belong here; the secret key stays offline with the maintainer. */
     public const PROJECT_KEYS = ['ea2d93701977b888df3782b5b9fd725b84c3d58dcaf7d8fe8701fcd51371bcbb'];
@@ -162,12 +167,63 @@ final class PluginCatalogService
             return null;
         }
         $min = (string) ($p['min_nimvor'] ?? '');
+        $category = (string) ($p['category'] ?? '');
+        $tags = [];
+        foreach (array_slice(is_array($p['tags'] ?? null) ? $p['tags'] : [], 0, 5) as $t) {
+            if (is_string($t) && preg_match('/^[a-z0-9-]{2,20}$/', $t)) {
+                $tags[] = $t;
+            }
+        }
+        $price = is_int($p['price_usd'] ?? null) || is_float($p['price_usd'] ?? null) ? round((float) $p['price_usd'], 2) : 0.0;
+        $price = $price >= 0.5 && $price <= 999.99 ? $price : 0.0;
+        $shots = [];
+        foreach (array_slice(is_array($p['screenshots'] ?? null) ? $p['screenshots'] : [], 0, 4) as $u) {
+            if (self::media($u)) {
+                $shots[] = $u;
+            }
+        }
+        $updated = (string) ($p['updated'] ?? '');
         return [
             'name' => $name, 'version' => $ver, 'title' => mb_substr((string) ($p['title'] ?? $name), 0, 80), 'description' => mb_substr((string) ($p['description'] ?? ''), 0, 400),
             'author' => mb_substr((string) ($p['author'] ?? ''), 0, 80), 'license' => mb_substr((string) ($p['license'] ?? ''), 0, 40),
             'homepage' => str_starts_with((string) ($p['homepage'] ?? ''), 'https://') ? (string) $p['homepage'] : '',
             'min_nimvor' => preg_match('/^\d+\.\d+\.\d+$/', $min) ? $min : '', 'download' => $url, 'sha256' => $sha, 'size' => $size,
+            'category' => isset(self::CATEGORIES[$category]) ? $category : '', 'tags' => $tags, 'price_usd' => $price,
+            'auth_fields' => self::authFields($p['auth_fields'] ?? []),
+            'icon' => self::media($p['icon'] ?? null) ? (string) $p['icon'] : '', 'screenshots' => $shots,
+            'changelog' => mb_substr(trim((string) ($p['changelog'] ?? '')), 0, 2000),
+            'updated' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $updated) ? $updated : '',
         ];
+    }
+
+    private static function media(mixed $u): bool
+    {
+        return is_string($u) && preg_match('#^' . preg_quote(self::MEDIA_PREFIX, '#') . '[a-f0-9]{32}\.(png|jpg|webp)$#', $u) === 1;
+    }
+
+    /**
+     * The inputs a paid plugin asks for before it may be enabled (plugin.json "auth"). Anything not as required is left out.
+     *
+     * @return list<array{name: string, label: string, type: string, required: bool, help: string}>
+     */
+    public static function authFields(mixed $fields): array
+    {
+        $out = [];
+        $seen = [];
+        foreach (array_slice(is_array($fields) ? $fields : [], 0, 6) as $f) {
+            if (!is_array($f)) {
+                continue;
+            }
+            $name = (string) ($f['name'] ?? '');
+            $type = (string) ($f['type'] ?? 'text');
+            if (!preg_match('/^[a-z][a-z0-9_]{1,30}$/', $name) || isset($seen[$name]) || !in_array($type, self::AUTH_TYPES, true)) {
+                continue;
+            }
+            $seen[$name] = true;
+            $out[] = ['name' => $name, 'label' => mb_substr(trim((string) ($f['label'] ?? $name)), 0, 40), 'type' => $type, 'required' => ($f['required'] ?? true) !== false,
+                'help' => mb_substr(trim((string) ($f['help'] ?? '')), 0, 200)];
+        }
+        return $out;
     }
 
     /**
@@ -231,6 +287,7 @@ final class PluginCatalogService
             // Not installed as far as the panel can see; the agent decides.
         }
         $this->agent->call('plugins.remove', ['name' => $name], 30);
+        $this->plugins->forgetAuth($name, $userId);
         $this->audit->record('plugin.store_remove', 'plugin', $name, AuditLogger::SUCCESS, [], $userId);
     }
 

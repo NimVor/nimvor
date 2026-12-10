@@ -26,6 +26,9 @@ final class PluginManager
 {
     public const NAME = '/^[a-z][a-z0-9-]{1,39}$/';
     private const ENABLED_KEY = '_plugins_enabled';
+    private const AUTH_KEY = '_plugins_auth';
+    private const AUTH_TRIES = 8;
+    private const AUTH_WINDOW = 600;
 
     /** @var array<string, \Closure> route name => handler */
     private array $handlers = [];
@@ -125,6 +128,9 @@ final class PluginManager
         if ($enabled && $p['problems'] !== []) {
             throw new \InvalidArgumentException('The plugin cannot be enabled: ' . implode(' ', $p['problems']));
         }
+        if ($enabled && $this->needsAuth($name, $p)) {
+            throw new \InvalidArgumentException('This plugin must be authenticated before it can be enabled: open it in the Plugin store and press Authenticate.');
+        }
         $names = array_values(array_diff($this->enabledNames(), [$name]));
         if ($enabled) {
             $names[] = $name;
@@ -134,6 +140,105 @@ final class PluginManager
         }
         sort($names);
         $this->settings->set(self::ENABLED_KEY, (string) json_encode($names), $userId);
+    }
+
+    /**
+     * The inputs a plugin asks for before it may be enabled (plugin.json "auth": {"fields": [...]}), as the form is built from them.
+     *
+     * @return list<array{name: string, label: string, type: string, required: bool, help: string}>
+     */
+    public function authFields(string $name): array
+    {
+        $p = $this->discover()[$name] ?? null;
+        return $p === null ? [] : \NimVor\Services\PluginCatalogService::authFields($p['manifest']['auth']['fields'] ?? []);
+    }
+
+    public function isAuthenticated(string $name): bool
+    {
+        $a = json_decode((string) ($this->settings->all()[self::AUTH_KEY] ?? '{}'), true);
+        return is_array($a) && isset($a[$name]);
+    }
+
+    /** @param array<string, mixed>|null $p the discovered plugin, when the caller has it */
+    public function needsAuth(string $name, ?array $p = null): bool
+    {
+        $fields = $p !== null ? \NimVor\Services\PluginCatalogService::authFields($p['manifest']['auth']['fields'] ?? []) : $this->authFields($name);
+        return $fields !== [] && !$this->isAuthenticated($name);
+    }
+
+    /**
+     * Runs the plugin's own authentication function (auth.php returns function (array $values): bool|string) with the values of the
+     * inputs the plugin declared, and nothing else. The function is the plugin's code, run with the panel's rights like the plugin itself,
+     * so the administrator pressed Authenticate on purpose; a few attempts per ten minutes are allowed. Success is remembered until the
+     * plugin is removed, so an update does not ask again.
+     *
+     * @param array<string, mixed> $input
+     * @return string|null null when it succeeded, else a message for the administrator
+     */
+    public function authenticate(string $name, array $input, ?int $userId): ?string
+    {
+        $p = $this->discover()[$name] ?? null;
+        if ($p === null || $p['problems'] !== []) {
+            return 'That plugin is not installed, or it has problems that must be fixed first.';
+        }
+        $fields = \NimVor\Services\PluginCatalogService::authFields($p['manifest']['auth']['fields'] ?? []);
+        if ($fields === []) {
+            return 'This plugin does not ask for authentication.';
+        }
+        $values = [];
+        foreach ($fields as $f) {
+            $v = $input[$f['name']] ?? '';
+            $v = is_string($v) ? trim($v) : '';
+            if ($v === '' && $f['required']) {
+                return $f['label'] . ' is required.';
+            }
+            if (mb_strlen($v) > 500) {
+                return $f['label'] . ' is too long.';
+            }
+            if ($v !== '' && (($f['type'] === 'email' && filter_var($v, FILTER_VALIDATE_EMAIL) === false) || ($f['type'] === 'number' && !is_numeric($v)))) {
+                return $f['label'] . ' is not valid.';
+            }
+            $values[$f['name']] = $v;
+        }
+        $file = $p['path'] . '/auth.php';
+        if (!is_file($file) || is_link($file)) {
+            return 'This plugin asks for authentication but has no auth.php.';
+        }
+        $now = time();
+        $tries = json_decode((string) ($this->settings->all()['_plugins_auth_tries'] ?? '{}'), true);
+        $tries = is_array($tries) ? $tries : [];
+        $recent = array_values(array_filter((array) ($tries[$name] ?? []), static fn (mixed $t): bool => is_int($t) && $t > $now - self::AUTH_WINDOW));
+        if (count($recent) >= self::AUTH_TRIES) {
+            return 'Too many attempts. Wait a few minutes and try again.';
+        }
+        $recent[] = $now;
+        $tries[$name] = $recent;
+        $this->settings->set('_plugins_auth_tries', (string) json_encode($tries), $userId);
+        try {
+            $fn = (static fn (string $f): mixed => require $f)($file);
+            $res = is_callable($fn) ? $fn($values) : 'auth.php must return a function.';
+        } catch (Throwable $e) {
+            $this->log->error('plugin authentication failed to run', ['plugin' => $name, 'error' => $e->getMessage()]);
+            return 'The plugin\'s authentication could not run (see the panel log).';
+        }
+        if ($res !== true) {
+            return is_string($res) && $res !== '' ? mb_substr($res, 0, 300) : 'Authentication failed.';
+        }
+        $a = json_decode((string) ($this->settings->all()[self::AUTH_KEY] ?? '{}'), true);
+        $a = is_array($a) ? $a : [];
+        $a[$name] = ['at' => gmdate('c'), 'version' => (string) ($p['manifest']['version'] ?? '')];
+        $this->settings->set(self::AUTH_KEY, (string) json_encode($a), $userId);
+        return null;
+    }
+
+    /** Forgets the authentication of a plugin that was removed (installing it again asks again). */
+    public function forgetAuth(string $name, ?int $userId): void
+    {
+        $a = json_decode((string) ($this->settings->all()[self::AUTH_KEY] ?? '{}'), true);
+        if (is_array($a) && isset($a[$name])) {
+            unset($a[$name]);
+            $this->settings->set(self::AUTH_KEY, (string) json_encode($a), $userId);
+        }
     }
 
     /**

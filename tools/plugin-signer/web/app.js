@@ -30,6 +30,12 @@
             row(dl, 'Name', p.name); row(dl, 'Author', p.author || '-'); row(dl, 'Licence', p.license);
             row(dl, 'Size', p.size + ' bytes'); row(dl, 'SHA-256', p.sha256);
             if (p.min_nimvor) { row(dl, 'Needs NimVor', p.min_nimvor + ' or newer'); }
+            var en = p.entry || {};
+            if (en.category) { row(dl, 'Category', en.category); }
+            row(dl, 'Price', en.price_usd > 0 ? '$' + Number(en.price_usd).toFixed(2) + ' USD (paid)' : 'Free');
+            if (en.auth_fields && en.auth_fields.length) { row(dl, 'Authentication form', en.auth_fields.map(function (f) { return f.label + ' (' + f.name + ', ' + f.type + (f.required ? '' : ', optional') + ')'; }).join('; ')); }
+            if (en.icon) { row(dl, 'Icon', 'yes'); }
+            if (en.screenshots && en.screenshots.length) { row(dl, 'Screenshots', String(en.screenshots.length)); }
             if (p.homepage) { row(dl, 'Code', p.homepage); }
             row(dl, 'Download address', p.download);
             c.appendChild(dl);
