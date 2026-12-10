@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.41.0] - 2026-12-10
+### Added
+- **One action for several websites.** The websites list (table view) has a checkbox on every row and a bar above it: choose websites, then **Back up now (files and databases)** or **Renew the HTTPS certificate** for all of them. Each website is checked as for a single action (one you cannot reach is "not found"), and one that cannot take it, such as a renewal where HTTPS is off, is skipped with the reason while the others go on. Backups are limited to 100 websites per request, renewals to 25.
+
 ## [2.40.0] - 2026-12-10
 ### Added
 - **Installation queue history.** The queue window has a **History (30 days)** tab with every finished install and update (up to 200), including the end of its output, which is kept with the task, so a failure can still be read after the agent has forgotten the job. A **Copy output** button copies what is shown.
