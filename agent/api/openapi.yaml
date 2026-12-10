@@ -373,6 +373,7 @@ paths:
               - nginx.test
               - nginx.tuning_apply
               - nimvor.restart
+              - nimvor.rollback
               - nimvor.services
               - nimvor.update
               - nimvor.update_status
@@ -1033,6 +1034,7 @@ x-nimvor-actions:
   nginx.test: { mutating: false, description: "Validate the Nginx configuration (nginx -t)." }
   nginx.tuning_apply: { mutating: true, description: "Apply NimVor's server-wide Nginx tuning (a managed conf.d drop-in), validated with nginx -t and rolled back if invalid." }
   nimvor.restart: { mutating: true, description: "Restart one of NimVor's services (key: agent, panel, scheduler, greylist, dkim, ftpd). The agent and the panel restart two seconds after answering." }
+  nimvor.rollback: { mutating: true, description: "Undo the last update: runs installer/upgrade.sh --rollback --yes of the root-owned source checkout in the update unit (output in /var/log/nimvor-update.log). It restores the version, configuration and panel database from the backup made before the update; the agent and the panel restart during it." }
   nimvor.services: { mutating: false, description: "State of NimVor's own services (agent, panel, scheduler, greylisting, DKIM, FTP)." }
   nimvor.update: { mutating: true, description: "Update NimVor: runs installer/update.sh of the root-owned source checkout in its own unit (output in /var/log/nimvor-update.log). The agent and the panel restart during it." }
   nimvor.update_status: { mutating: false, description: "NimVor's source checkout (commit, branch, remote), whether the panel may update it, and the last update's output." }

@@ -918,7 +918,8 @@
         if (!m) { return; }
         function q(n) { return m.querySelector('[data-nim-updm-' + n + ']'); }
         var el = { icon: q('icon'), title: q('title'), sub: q('sub'), versions: q('versions'), from: q('from'), to: q('to'), warn: q('warn'), log: q('log'), hint: q('hint'),
-            recheck: q('recheck'), start: q('start'), confirm: q('confirm'), reload: q('reload') };
+            recheck: q('recheck'), start: q('start'), confirm: q('confirm'), reload: q('reload'),
+            undo: q('undo'), undoConfirm: q('undo-confirm'), undoWarn: q('undo-warn'), undoWhat: q('undo-what') };
         var timer = null, canUpdate = m.getAttribute('data-can-update') === '1', last = null;
         function show(node, on) { if (node) { node.classList.toggle('d-none', !on); } }
         function short(s) { return s ? String(s).slice(0, 7) : '—'; }
@@ -933,6 +934,7 @@
         function when(ts) { return ts ? new Date(ts * 1000).toLocaleString() : ''; }
         function reset() {
             show(el.versions, false); show(el.warn, false); show(el.log, false); show(el.hint, false); show(el.start, false); show(el.confirm, false); show(el.reload, false);
+            show(el.undo, false); show(el.undoConfirm, false); show(el.undoWarn, false);
             el.recheck.disabled = false;
         }
         function render(d) {
@@ -950,6 +952,10 @@
                 view('warn', 'The newest version could not be looked up', d.reason || 'Try again in a moment.');
                 if (d.command) { el.hint.textContent = 'Update over SSH: ' + d.command; show(el.hint, true); }
             }
+            if (el.undo && d.can_undo && d.snapshot && d.snapshot.version) {
+                el.undoWhat.textContent = 'NimVor ' + d.snapshot.version + ', backed up ' + new Date(d.snapshot.time).toLocaleString();
+                show(el.undo, true);
+            }
             if (d.result && d.result !== 'success' && d.result !== '') { el.hint.textContent = 'The last update stopped: ' + d.result; show(el.hint, true); }
         }
         function load(refresh) {
@@ -959,8 +965,9 @@
                 .catch(function (e) { reset(); view('warn', 'The check failed', e.message || 'The panel could not be reached.'); });
         }
         function stop() { if (timer) { clearInterval(timer); timer = null; } }
+        var doing = 'update';
         function follow(d) {
-            view('run', 'Updating NimVor…', 'Keep this window open; the panel restarts during the update.');
+            view('run', doing === 'undo' ? 'Going back to the previous version…' : 'Updating NimVor…', 'Keep this window open; the panel restarts during it.');
             el.recheck.disabled = true; show(el.log, true);
             if (d && d.log) { el.log.textContent = d.log; el.log.scrollTop = el.log.scrollHeight; }
             stop();
@@ -971,7 +978,7 @@
                     if (!x.running) {
                         stop();
                         var ok = x.result === 'success';
-                        view(ok ? 'ok' : 'warn', ok ? 'NimVor was updated' : 'The update stopped', ok ? 'Reload the page to use the new version.' : (x.result || 'See the output below.'));
+                        view(ok ? 'ok' : 'warn', ok ? (doing === 'undo' ? 'The previous version was restored' : 'NimVor was updated') : (doing === 'undo' ? 'The rollback stopped' : 'The update stopped'), ok ? 'Reload the page to continue.' : (x.result || 'See the output below.'));
                         show(el.reload, ok); el.recheck.disabled = false;
                     }
                 }).catch(function () { /* the panel is restarting: try again */ });
@@ -986,6 +993,15 @@
                 show(el.confirm, false); show(el.warn, false); el.confirm.disabled = true;
                 NimVor.fetchJson(m.getAttribute('data-start-url'), { method: 'POST', body: '{}' }).then(function () { follow({ log: '' }); })
                     .catch(function (e) { render(Object.assign({}, last, { result: e.message })); }).then(function () { el.confirm.disabled = false; });
+            });
+        }
+        if (el.undo) {
+            el.undo.addEventListener('click', function () { show(el.undo, false); show(el.undoWarn, true); show(el.undoConfirm, true); });
+            el.undoConfirm.addEventListener('click', function () {
+                show(el.undoConfirm, false); show(el.undoWarn, false); el.undoConfirm.disabled = true;
+                doing = 'undo';
+                NimVor.fetchJson(m.getAttribute('data-undo-url'), { method: 'POST', body: '{}' }).then(function () { follow({ log: '' }); })
+                    .catch(function (e) { doing = 'update'; render(Object.assign({}, last, { result: e.message })); }).then(function () { el.undoConfirm.disabled = false; });
             });
         }
         if (el.reload) { el.reload.addEventListener('click', function () { window.location.reload(); }); }

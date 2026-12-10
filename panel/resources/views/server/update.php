@@ -38,6 +38,13 @@ $running = !empty($status['running']);
                         </form>
                     <?php endif; ?>
                 </div>
+                <?php $snap = (array) (((array) ($status['snapshots'] ?? []))[0] ?? []); ?>
+                <?php if (!empty($status['can_undo']) && ($snap['version'] ?? '') !== ''): ?>
+                    <form method="post" action="<?= e($this->url('nimvor.update.undo')) ?>" class="mt-3" data-nim-noajax data-nim-confirm="Go back to NimVor <?= e((string) $snap['version']) ?>? Its files, settings and the panel's database are put back as they were before the last update. Changes made in the panel since then are lost from the panel (what was already done on the server stays). The panel restarts.">
+                        <?= $this->csrfField() ?><button class="btn btn-sm btn-outline-danger"<?= $running ? ' disabled' : '' ?>><i class="bi bi-arrow-counterclockwise me-1"></i>Undo last update</button>
+                        <span class="small nim-muted ms-1">back to <?= e((string) $snap['version']) ?>, backed up <?= e(date('Y-m-d H:i', (int) strtotime((string) ($snap['time'] ?? '')))) ?> UTC</span>
+                    </form>
+                <?php endif; ?>
                 <?php if ($status !== null && empty($status['updatable'])): ?>
                     <p class="small nim-muted mt-3 mb-1"><?= e((string) ($status['reason'] ?? '')) ?></p>
                     <p class="small mb-0">Update over SSH: <code><?= e((string) ($status['command'] ?? '')) ?></code></p>

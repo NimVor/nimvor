@@ -7,6 +7,8 @@
 #   sudo nimvor url                     the panel's address on this computer (its local IP)
 #   sudo nimvor update                  update to the newest release (with its database migrations)
 #   sudo nimvor update --check          say whether a newer release exists, change nothing
+#   sudo nimvor rollback [--yes]       undo the last update: the version, configuration and database as they were before it
+#   sudo nimvor snapshots              the backups an update made (the last three are kept)
 #   sudo nimvor reinstall [options]     run the installer again with other options (for example --public-https), keeping the configuration
 #   sudo nimvor uninstall [--purge]     remove NimVor (--purge also removes its configuration and data)
 #   sudo nimvor help                    every command
@@ -135,6 +137,17 @@ update_main() {
         return 1
     fi
 
+    # A backup of what is installed now, so this update can be undone (sudo nimvor rollback). The checkout is still the
+    # installed version here; one from before this existed has no --snapshot and the first update after it is made without.
+    if [[ -z ${NIMVOR_NO_SNAPSHOT:-} ]]; then
+        if grep -q -- '--snapshot' "$src/installer/upgrade.sh" 2>/dev/null; then
+            echo "$say Backing up the installed version first"
+            "$src/installer/upgrade.sh" --snapshot || { echo "The backup could not be made, so nothing was changed. Fix what is reported above, or skip the backup with NIMVOR_NO_SNAPSHOT=1." >&2; return 1; }
+            echo "  backup made; undo this update with: sudo nimvor rollback"
+        else
+            echo "  (this version cannot back itself up before updating; the next update can)"
+        fi
+    fi
     echo "$say Fetching $ref"
     if [[ $kind == tag ]]; then
         as_owner git -C "$src" fetch --quiet --depth 50 --no-recurse-submodules origin "+refs/tags/$ref:refs/tags/$ref" || { echo "Could not fetch $ref (network problem, or no such release). Nothing was changed." >&2; return 1; }
@@ -210,6 +223,8 @@ installer_main() {
 case $cmd in
     reinstall) installer_main install.sh "$@" ;;
     uninstall) installer_main uninstall.sh "$@" ;;
+    rollback) installer_main upgrade.sh --rollback "$@" ;;
+    snapshots) installer_main upgrade.sh --list ;;
 esac
 
 run=("$php" "$PREFIX/panel/bin/nimvor" "$cmd" "$@")

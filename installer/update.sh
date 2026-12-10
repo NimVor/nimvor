@@ -6,7 +6,7 @@
 #
 # 1. Gives the checkout back to its owner where root left files in it (for
 #    example after "sudo git pull"), so updating works again.
-# 2. Pulls the latest version as that owner (fast-forward only: local
+# 2. Backs up the installed version (so the update can be undone), then pulls the latest version as that owner (fast-forward only: local
 #    changes are never overwritten; it stops and names them instead).
 # 3. Runs install.sh --reinstall --yes from the new version: dependencies,
 #    agent build, panel files and its dependencies, database migrations,
@@ -70,6 +70,13 @@ main() {
     as_owner git -C "$src" symbolic-ref -q HEAD >/dev/null || die "this checkout is pinned to a release (detached HEAD), so there is no branch to pull. To change release, run the install command again: curl -fsSL https://nimvor.com/install | sudo bash -s -- [--version X]"
     switch_if_branch_gone
     before=$(as_owner git -C "$src" rev-parse --short HEAD)
+    # A backup of what is installed now (panel, agent, configuration, database), so the update can be undone with
+    # "sudo nimvor rollback" or the Undo button in the update window. The last three are kept.
+    if [[ -z ${NIMVOR_NO_SNAPSHOT:-} ]] && grep -q -- '--snapshot' "$src/installer/upgrade.sh"; then
+        log "Backing up the installed version first"
+        "$src/installer/upgrade.sh" --snapshot || die "the backup could not be made, so nothing was changed. Fix what is reported above, or skip the backup with NIMVOR_NO_SNAPSHOT=1"
+        ok "backup made; undo this update with: sudo nimvor rollback"
+    fi
     as_owner git -C "$src" pull --ff-only --quiet || die "git pull failed (see above); nothing was changed"
     after=$(as_owner git -C "$src" rev-parse --short HEAD)
     if [[ $before == "$after" ]]; then

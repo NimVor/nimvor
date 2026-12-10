@@ -5,6 +5,7 @@
 #   sudo ./installer/upgrade.sh [--yes] [--allow-downgrade] [--wait=30m]   upgrade to this source tree
 #   sudo ./installer/upgrade.sh --rollback [--yes]            restore the version before the last upgrade
 #   sudo ./installer/upgrade.sh --list                        list upgrade backups
+#   sudo ./installer/upgrade.sh --snapshot                    only back up what is installed now (update.sh does this before it pulls)
 #
 # An upgrade:
 #   1. checks that the new agent accepts the existing /etc/nimvor/agent.json,
@@ -37,6 +38,7 @@ UNITS=(nimvor-agent.service nimvor-panel.service nimvor-scheduler.service nimvor
 ASSUME_YES=0
 ROLLBACK=0
 LIST=0
+SNAPSHOT=0
 ALLOW_DOWNGRADE=0
 JOB_WAIT=30m
 
@@ -65,6 +67,7 @@ for arg in "$@"; do
         --yes|-y) ASSUME_YES=1 ;;
         --rollback) ROLLBACK=1 ;;
         --list) LIST=1 ;;
+        --snapshot) SNAPSHOT=1 ;;
         --allow-downgrade) ALLOW_DOWNGRADE=1 ;;
         --wait=*) JOB_WAIT=${arg#--wait=} ;;
         -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
@@ -199,6 +202,68 @@ restore() {
     health && ok "restored and healthy" || warn "restored, but health checks still fail: journalctl -u nimvor-agent -u nimvor-panel"
 }
 
+# --------------------------------------------------------------- backup ----
+# take_backup: back up the installed panel, agent, units, configuration and
+# database into $BACKUP_ROOT/<time>-<version> ($B), verified by checksums. The
+# panel is stopped while the database is copied; callers start it again.
+take_backup() {
+    TS=$(date -u +%Y%m%dT%H%M%SZ)
+    B="$BACKUP_ROOT/$TS-$OLD"
+    log "Backing up to $B"
+    install -d -m 0700 "$BACKUP_ROOT" "$B"
+    echo "$OLD" > "$B/version"
+    cp -a "$PREFIX/panel" "$B/panel"
+    cp -a "$BIN" "$B/nimvor-agent"
+    install -d -m 0700 "$B/units" "$B/etc"
+    for u in "${UNITS[@]}"; do [[ -f $UNIT_DIR/$u ]] && cp -a "$UNIT_DIR/$u" "$B/units/"; done
+    [[ -d $UNIT_DIR/nimvor-agent.service.d ]] && cp -a "$UNIT_DIR/nimvor-agent.service.d" "$B/units/"
+    cp -a "$CONF_DIR/." "$B/etc/"
+    DB=$(db_path)
+    echo "$DB" > "$B/db-path"
+    stop_services
+    # A job may have started between the check and stopping the panel.
+    if ! wait_jobs "$AGENT_SRC"; then
+        systemctl start nimvor-panel.service nimvor-scheduler.timer 2>/dev/null || true
+        die "jobs are still running; nothing was changed. Try again later or pass --wait=<longer>"
+    fi
+    # backup_failed: nothing was changed yet; bring the panel back and stop.
+    backup_failed() {
+        systemctl start nimvor-panel.service nimvor-scheduler.timer 2>/dev/null || true
+        die "$1; nothing was changed. The incomplete backup is in $B"
+    }
+    if [[ -f $DB ]]; then
+        # Consistent copy: the panel and scheduler are stopped; fold the WAL into
+        # the database file. The checkpoint must complete (busy = 0), otherwise
+        # the copy could miss the latest changes.
+        for i in 1 2 3 4 5 6 7 8 9 10; do
+            busy=$("$PHP_BIN" -r '$p = new PDO("sqlite:" . $argv[1], null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); echo $p->query("PRAGMA wal_checkpoint(TRUNCATE)")->fetch(PDO::FETCH_NUM)[0];' "$DB" 2>/dev/null || echo error)
+            [[ $busy == 0 ]] && break
+            sleep 1
+        done
+        [[ $busy == 0 ]] || backup_failed "the panel database could not be checkpointed (still in use?)"
+        cp -a "$DB" "$B/db.sqlite"
+        db_ok "$B/db.sqlite" || backup_failed "the copy of the panel database fails SQLite's integrity check (run: nimvor doctor)"
+    fi
+    write_sums "$B" || backup_failed "could not write the backup's checksums"
+    verify_backup "$B" || backup_failed "the backup could not be verified"
+    ok "backup complete and verified"
+}
+
+# --snapshot: only the backup, so a later --rollback can undo whatever
+# happens next (installer/update.sh calls this before it pulls).
+if [[ $SNAPSHOT -eq 1 ]]; then
+    [[ -d $PREFIX/panel && -x $BIN && -f $CONF_DIR/panel.php ]] || die "NimVor is not installed here; there is nothing to back up"
+    OLD=$(installed_version)
+    AGENT_SRC=$BIN
+    log "Waiting for running jobs"
+    wait_jobs "$AGENT_SRC" || die "jobs are still running; nothing was changed. Try again later or pass --wait=<longer>"
+    take_backup
+    systemctl start nimvor-panel.service nimvor-scheduler.timer 2>/dev/null || true
+    ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | head -n -$KEEP | xargs -r rm -rf
+    echo "$B" > "$BACKUP_ROOT/.last-snapshot"
+    exit 0
+fi
+
 if [[ $ROLLBACK -eq 1 ]]; then
     latest=$(ls -1d "$BACKUP_ROOT"/*/ 2>/dev/null | sort | tail -1)
     [[ -n $latest ]] || die "no upgrade backup found in $BACKUP_ROOT"
@@ -269,46 +334,8 @@ wait_jobs "$AGENT_SRC" || die "jobs are still running; nothing was changed. Try 
 ok "no job is running"
 
 # --------------------------------------------------------------- backup ----
-TS=$(date -u +%Y%m%dT%H%M%SZ)
-B="$BACKUP_ROOT/$TS-$OLD"
-log "Backing up to $B"
-install -d -m 0700 "$BACKUP_ROOT" "$B"
-echo "$OLD" > "$B/version"
-cp -a "$PREFIX/panel" "$B/panel"
-cp -a "$BIN" "$B/nimvor-agent"
-install -d -m 0700 "$B/units" "$B/etc"
-for u in "${UNITS[@]}"; do [[ -f $UNIT_DIR/$u ]] && cp -a "$UNIT_DIR/$u" "$B/units/"; done
-[[ -d $UNIT_DIR/nimvor-agent.service.d ]] && cp -a "$UNIT_DIR/nimvor-agent.service.d" "$B/units/"
-cp -a "$CONF_DIR/." "$B/etc/"
-DB=$(db_path)
-echo "$DB" > "$B/db-path"
-stop_services
-# A job may have started between the check and stopping the panel.
-if ! wait_jobs "$AGENT_SRC"; then
-    systemctl start nimvor-panel.service nimvor-scheduler.timer 2>/dev/null || true
-    die "jobs are still running; nothing was changed. Try again later or pass --wait=<longer>"
-fi
-# backup_failed: nothing was changed yet; bring the panel back and stop.
-backup_failed() {
-    systemctl start nimvor-panel.service nimvor-scheduler.timer 2>/dev/null || true
-    die "$1; nothing was changed. The incomplete backup is in $B"
-}
-if [[ -f $DB ]]; then
-    # Consistent copy: the panel and scheduler are stopped; fold the WAL into
-    # the database file. The checkpoint must complete (busy = 0), otherwise
-    # the copy could miss the latest changes.
-    for i in 1 2 3 4 5 6 7 8 9 10; do
-        busy=$("$PHP_BIN" -r '$p = new PDO("sqlite:" . $argv[1], null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]); echo $p->query("PRAGMA wal_checkpoint(TRUNCATE)")->fetch(PDO::FETCH_NUM)[0];' "$DB" 2>/dev/null || echo error)
-        [[ $busy == 0 ]] && break
-        sleep 1
-    done
-    [[ $busy == 0 ]] || backup_failed "the panel database could not be checkpointed (still in use?)"
-    cp -a "$DB" "$B/db.sqlite"
-    db_ok "$B/db.sqlite" || backup_failed "the copy of the panel database fails SQLite's integrity check (run: nimvor doctor)"
-fi
-write_sums "$B" || backup_failed "could not write the backup's checksums"
-verify_backup "$B" || backup_failed "the backup could not be verified"
-ok "backup complete and verified"
+take_backup
+
 
 rollback_and_die() {
     trap - ERR

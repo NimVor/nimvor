@@ -32,7 +32,9 @@ git clone -q remote.git work 2>/dev/null
 cd work
 mkdir -p installer
 printf '#!/bin/sh\necho "$@" > "%s/install-args"; cat "$(dirname "$0")/../VERSION" > "%s/install-version"\n' "$T" "$T" > installer/install.sh
-chmod +x installer/install.sh
+# Knows --snapshot, as the real one does: update backs up first, rollback and snapshots call it.
+printf '#!/bin/sh\n# --snapshot --rollback --list\necho "$@" >> "%s/upgrade-args"\n' "$T" > installer/upgrade.sh
+chmod +x installer/install.sh installer/upgrade.sh
 echo 1.8.1 > VERSION; git add -A; git commit -qm one;  git tag v1.8.1
 echo 1.9.0 > VERSION; git add -A; git commit -qm two;  git tag v1.9.0
 git push -q origin HEAD:refs/heads/main --tags 2>/dev/null
@@ -50,7 +52,9 @@ grep -q 'newer release is available' <<<"$out" || fail "--check does not announc
 [[ ! -e $T/install-args ]] || fail "--check installed something"
 [[ $(git -C src describe --tags) == v1.8.1 ]] || fail "--check moved the checkout"
 
+rm -f "$T/upgrade-args"
 upd >/dev/null || fail "update from 1.8.1 failed"
+[[ $(cat "$T/upgrade-args") == "--snapshot" ]] || fail "the update did not back up first: $(cat "$T/upgrade-args" 2>/dev/null)"
 [[ $(cat "$T/install-args") == "--reinstall --yes" ]] || fail "installer arguments: $(cat "$T/install-args")"
 [[ $(cat "$T/install-version") == 1.9.0 ]] || fail "installer did not run from the newest release: $(cat "$T/install-version")"
 
@@ -71,4 +75,10 @@ git -C "$T/up/src" checkout -q -- VERSION
 
 upd --branch main >/dev/null || fail "following a branch failed"
 [[ $(git -C "$T/up/src" rev-parse --abbrev-ref HEAD) == main ]] || fail "branch not checked out"
+rm -f "$T/upgrade-args"
+NIMVOR_SRC="$T/up/src" run rollback --yes >/dev/null || fail "rollback failed"
+[[ $(cat "$T/upgrade-args") == "--rollback --yes" ]] || fail "rollback arguments: $(cat "$T/upgrade-args")"
+rm -f "$T/upgrade-args"
+NIMVOR_SRC="$T/up/src" run snapshots >/dev/null || fail "snapshots failed"
+[[ $(cat "$T/upgrade-args") == "--list" ]] || fail "snapshots arguments: $(cat "$T/upgrade-args")"
 echo "cli wrapper: ok"

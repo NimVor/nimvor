@@ -150,4 +150,21 @@ grep -q "lost from the panel" "$T/log" && grep -q "backup verified" "$T/log" || 
 [[ $(cat "$T/opt/nimvor/panel/VERSION") == "$OLDV" ]] || fail "rollback did not restore $OLDV"
 [[ $(tables) == "$OLD_TABLES" ]] || fail "rollback did not restore the database"
 pass "--rollback restored the previous version"
+
+# 4. --snapshot (what update.sh runs before it pulls): backs up what is installed
+# now, and --rollback then undoes whatever happened after it.
+"$T/new/installer/upgrade.sh" --snapshot >"$T/log" 2>&1 || { cat "$T/log"; fail "--snapshot failed"; }
+grep -q "backup complete and verified" "$T/log" || { cat "$T/log"; fail "the snapshot was not verified"; }
+SNAP=$(ls -1d "$T/backups"/*/ | sort | tail -1)
+[[ -s $SNAP/SHA256SUMS && -f $SNAP/db.sqlite ]] || fail "the snapshot has no checksums or database"
+[[ $(cat "$SNAP/version") == "$OLDV" ]] || fail "the snapshot records $(cat "$SNAP/version"), not $OLDV"
+for _ in 1 2 3 4 5 6 7 8 9 10; do curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null 2>&1 && break; sleep 0.5; done
+curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null || fail "panel not running after a snapshot"
+echo "late-password-xyz-9876" | cli user:create later later@example.test >/dev/null
+echo "9.9.9" > "$T/opt/nimvor/panel/VERSION"
+[[ $(cli users:count) == $((USERS + 1)) ]] || fail "test setup: the extra user was not created"
+"$T/new/installer/upgrade.sh" --rollback --yes >"$T/log" 2>&1 || { cat "$T/log"; fail "rollback after a snapshot failed"; }
+[[ $(cat "$T/opt/nimvor/panel/VERSION") == "$OLDV" ]] || fail "the snapshot rollback did not restore $OLDV"
+[[ $(cli users:count) == "$USERS" ]] || fail "the snapshot rollback did not restore the database"
+pass "--snapshot, then --rollback, put files and database back as they were"
 echo "Upgrade test passed."

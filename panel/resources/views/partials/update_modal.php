@@ -7,9 +7,10 @@
  * @var string $statusUrl
  * @var string $startUrl
  * @var bool $canUpdate
+ * @var string $undoUrl
  */
 ?>
-<div class="modal fade" id="nim-update" tabindex="-1" aria-labelledby="nim-update-title" aria-hidden="true" data-nim-updm-modal data-status-url="<?= e($statusUrl) ?>" data-start-url="<?= e($startUrl) ?>" data-can-update="<?= $canUpdate ? '1' : '0' ?>">
+<div class="modal fade" id="nim-update" tabindex="-1" aria-labelledby="nim-update-title" aria-hidden="true" data-nim-updm-modal data-status-url="<?= e($statusUrl) ?>" data-start-url="<?= e($startUrl) ?>" data-undo-url="<?= e($undoUrl ?? '') ?>" data-can-update="<?= $canUpdate ? '1' : '0' ?>">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content">
             <div class="modal-header">
@@ -26,6 +27,7 @@
                     <div><span class="small text-body-secondary d-block">Newest</span><code data-nim-updm-to></code></div>
                 </div>
                 <div class="alert alert-warning small text-start d-none mt-3" data-nim-updm-warn>The panel restarts during the update; websites keep running. The window follows its progress. Start the update?</div>
+                <div class="alert alert-danger small text-start d-none mt-3" data-nim-updm-undo-warn>This puts back NimVor as it was before the last update (<span data-nim-updm-undo-what></span>): its files, settings and the panel's database. <strong>Changes made in the panel since then are lost from the panel</strong> (what was already done on the server stays). The panel restarts. Go back?</div>
                 <pre class="nim-db-create small text-start nim-update-log d-none mt-3 mb-0" data-nim-updm-log aria-live="polite"></pre>
                 <p class="small text-body-secondary mt-3 mb-0 d-none" data-nim-updm-hint></p>
                 <div class="d-flex flex-wrap justify-content-center gap-2 mt-3">
@@ -33,6 +35,8 @@
                     <?php if ($canUpdate): ?>
                         <button type="button" class="btn btn-primary btn-sm d-none" data-nim-updm-start><i class="bi bi-cloud-arrow-down me-1" aria-hidden="true"></i>Update now</button>
                         <button type="button" class="btn btn-warning btn-sm d-none" data-nim-updm-confirm><i class="bi bi-check2 me-1" aria-hidden="true"></i>Yes, update now</button>
+                        <button type="button" class="btn btn-outline-danger btn-sm d-none" data-nim-updm-undo><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Undo last update</button>
+                        <button type="button" class="btn btn-danger btn-sm d-none" data-nim-updm-undo-confirm><i class="bi bi-check2 me-1" aria-hidden="true"></i>Yes, go back</button>
                     <?php endif; ?>
                     <button type="button" class="btn btn-success btn-sm d-none" data-nim-updm-reload><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Reload the page</button>
                 </div>
