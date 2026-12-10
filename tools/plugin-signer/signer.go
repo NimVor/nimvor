@@ -175,7 +175,7 @@ func (c *Client) Approved() ([]Checked, error) {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	var out []Checked
+	out := []Checked{}
 	for _, n := range names {
 		p := latest[n]
 		code, data, err := c.do("GET", fmt.Sprintf("/api/v1/plugins/archive/%d", p.ID), nil, maxArchive)

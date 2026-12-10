@@ -48,7 +48,11 @@
     $('load').addEventListener('click', function () {
         var b = $('load'); b.disabled = true; say($('loadMsg'), 'Downloading and checking every approved archive…');
         post('/api/load', { site: $('site').value, token: $('token').value, keyPath: $('keyPath').value })
-            .then(function (d) { say($('loadMsg'), d.plugins.length + ' approved plugin(s) loaded and checked.', 'ok'); render(d); })
+            .then(function (d) {
+                d.plugins = d.plugins || [];
+                say($('loadMsg'), d.plugins.length === 0 ? 'The key and the site are fine, but no plugin is approved yet.' : d.plugins.length + ' approved plugin(s) loaded and checked.', 'ok');
+                render(d);
+            })
             .catch(function (e) { say($('loadMsg'), e.message, 'error'); $('review').classList.add('hidden'); $('signing').classList.add('hidden'); })
             .then(function () { b.disabled = false; });
     });

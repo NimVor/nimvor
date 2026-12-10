@@ -194,3 +194,16 @@ func mustB64(t *testing.T, s string) []byte {
 	}
 	return b
 }
+
+func TestNoApprovedPluginsGivesAnEmptyListNotNull(t *testing.T) {
+	pub, _, _ := ed25519.GenerateKey(nil)
+	site := newFakeSite(t, pub, nil, nil)
+	list, err := (&Client{Site: site.URL, Token: strings.Repeat("t", 40)}).Approved()
+	if err != nil || list == nil || len(list) != 0 {
+		t.Fatalf("want an empty, non-nil list: %v %v", list, err)
+	}
+	b, _ := json.Marshal(map[string]any{"plugins": list})
+	if string(b) != `{"plugins":[]}` {
+		t.Fatalf("encoded as %s", b)
+	}
+}
