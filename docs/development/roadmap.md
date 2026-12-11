@@ -20,23 +20,43 @@ proven on real servers.
 | v0.5.0 | 22–24 | REST API + OpenAPI; plugins; WordPress and Laravel installers | ✅ done |
 | v0.5.0 | 25–27 | Production installer, upgrades with rollback, import of existing websites | ✅ done |
 | v0.5.0 | 28 | Hardening: two-factor sign-in, `doctor` self-checks, API contract tests | ✅ done |
-| v1.0.0 | — | Field validation (below) | next |
+| v1.0.0 | — | General availability (2026-10-28) | ✅ done |
 
-## Before v1.0.0
+## Since 1.0.0
 
-- Install on development servers that host real sites (including ones
-  managed by another panel) in read-only mode; compare discovery with
-  reality and turn every discrepancy into a fixture case.
-- Exercise write mode end to end on fresh Ubuntu 22.04, 24.04 and 26.04
-  VMs: create, import, back up, restore, upgrade and roll back.
-- Independent security review of the agent action catalogue
-  (`agent/api/openapi.yaml`, `x-nimvor-actions`) and the panel's
+Each line is a release series; the [changelog](../../CHANGELOG.md) has every
+release.
+
+| Series | Date | What arrived |
+|--------|------|--------------|
+| 1.1–1.5 | Oct–Nov 2026 | PHP management; PostgreSQL manager; page cache and Brotli; database browsers for PostgreSQL, MySQL/MariaDB and MongoDB; website migration from another server (experimental) |
+| 1.6–1.10 | Nov 2026 | Customer panel themes; website protection (traffic limits, IP/browser/URL lists, country rules); dashboard widgets; per-website `php.ini`; tickets; captcha on public forms; opt-in telemetry |
+| 2.0–2.5 | Nov 2026 | The public REST API, documented and covering the panel (about 150 endpoints), with API tokens that carry chosen permissions |
+| 2.6–2.14 | Nov–Dec 2026 | Richer dashboard, swap management, one-click applications, phpMyAdmin and Adminer sign-in, the website wizard, internet radio hosting |
+| 2.15 | Dec 2026 | Multi web server: Apache instead of Nginx with a verified switch and automatic return, Tomcat for Java applications |
+| 2.16–2.34 | Dec 2026 | Desktop-machine guards in the installer, wildcard certificates, HTTP/3, resellers and customer features, the application installer, malware scan, uptime checks, login alerts, security score |
+| 2.35–2.42 | Dec 2026 | Apache 2.0 licence; the global installation queue; a backup before every update with one-click undo; off-server backups with restore check; bulk website actions; sending reputation |
+| 2.43–2.47 | Dec 2026 | Plugins: the store inside the panel, the signed catalog at nimvor.com, the plugin signer, paid-plugin authentication, `.zip`/`.tar` uploads, hand-installed plugin handling |
+| Guide | Dec 2026 | [Plugin developer guide](../plugins/development/README.md) with four complete example plugins |
+
+## Next
+
+Not yet proven on real servers, so not claimed as done:
+
+- `sudo nimvor rollback` after a real update, on each supported OS.
+- HTTP/3 with the firewall open to UDP 443, from a real browser.
+- `certbot renew --dry-run` with the hooks NimVor installs.
+- Real off-server backups to S3 and SFTP, including the restore check.
+- The nimvor.com plugin store end to end: a developer submits, the maintainer
+  signs the catalog, a panel installs and updates from it.
+- Restore drill on a new VM, and an independent review of the agent action
+  catalogue (`agent/api/openapi.yaml`, `x-nimvor-actions`) and of the panel's
   authorization (`Permissions.php`, owner scoping).
-- Restore drill on a new VM (the component restore itself is covered by a
-  real-host test in CI).
-- Tag the first release (archives, checksums and provenance are built by
-  the Release workflow).
 
 ## Later
 
 - More application installers and backup providers.
+- Plugin features that do not exist yet and are listed as limits in the
+  [plugin guide](../plugins/development/reference.md): a schedule hook,
+  migrations and install/uninstall hooks, static assets, a permission check
+  for use inside plugin code.
