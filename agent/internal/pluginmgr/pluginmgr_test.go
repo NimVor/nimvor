@@ -170,11 +170,11 @@ func TestAHandInstalledPluginIsNeverReplacedOrRemoved(t *testing.T) {
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(`{"name":"hello","version":"0.1.0"}`), 0o644)
 	sum := stage(t, h, "hello", archive(t, good("1.0.0")))
-	if _, err := call(t, h, "plugins.install", map[string]string{"name": "hello", "sha256": sum}); err == nil || !strings.Contains(err.Error(), "by hand") {
-		t.Fatalf("replaced a hand-installed plugin: %v", err)
+	if _, err := call(t, h, "plugins.install", map[string]string{"name": "hello", "sha256": sum}); err == nil || !strings.Contains(err.Error(), "by hand") || !strings.Contains(err.Error(), "sudo rm -rf "+dir) {
+		t.Fatalf("replaced a hand-installed plugin, or did not say what to do: %v", err)
 	}
-	if _, err := call(t, h, "plugins.remove", map[string]string{"name": "hello"}); err == nil {
-		t.Fatal("removed a hand-installed plugin")
+	if _, err := call(t, h, "plugins.remove", map[string]string{"name": "hello"}); err == nil || !strings.Contains(err.Error(), "sudo rm -rf "+dir) {
+		t.Fatalf("removed a hand-installed plugin, or did not say how: %v", err)
 	}
 	b, _ := os.ReadFile(filepath.Join(dir, "plugin.json"))
 	if !strings.Contains(string(b), "0.1.0") {

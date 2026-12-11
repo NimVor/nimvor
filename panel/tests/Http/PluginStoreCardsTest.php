@@ -196,6 +196,7 @@ final class PluginStoreCardsTest extends HttpTestCase
     {
         $this->catalog([$this->entry('paid-demo', ['price_usd' => 19])]);
         $this->agent->succeed('plugins.install', ['name' => 'paid-demo', 'version' => '1.0.0']);
+        file_put_contents($this->pluginDir . '/paid-demo/.nimvor-store', '{}'); // what the agent leaves in a plugin it installed
         $res = $this->post('/admin/plugins/store/paid-demo/install');
         self::assertSame('/admin/plugins/store?open=paid-demo', $res->header('Location'));
         self::assertStringContainsString('needs authentication', (string) $this->flash('success'));
@@ -203,6 +204,26 @@ final class PluginStoreCardsTest extends HttpTestCase
         $list = $this->request('GET', '/admin/plugins')->body();
         self::assertStringContainsString('needs authentication', $list);
         self::assertStringContainsString('?open=paid-demo', $list);
+    }
+
+    public function testAPluginInstalledByHandIsNotReplacedAndTheAdministratorIsToldWhatToDo(): void
+    {
+        $this->catalog([$this->entry('example-status', ['version' => '1.1.0'])]);
+        $this->agent->succeed('plugins.install', ['name' => 'example-status', 'version' => '1.1.0']);
+        $res = $this->post('/admin/plugins/store/example-status/install');
+        self::assertSame('/admin/plugins/store', $res->header('Location'));
+        $msg = (string) $this->flash('error');
+        self::assertStringContainsString('installed by hand', $msg);
+        self::assertStringContainsString('sudo rm -rf ' . $this->pluginDir . '/example-status', $msg);
+        self::assertSame(0, $this->calls('plugins.install'), 'nothing was downloaded or handed to the agent');
+        preg_match('/data-plugins="([^"]*)"/', $this->request('GET', '/admin/plugins/store')->body(), $m);
+        $by = array_column(json_decode(html_entity_decode($m[1], ENT_QUOTES), true), null, 'name');
+        self::assertSame($this->pluginDir . '/example-status', $by['example-status']['dir']);
+        self::assertFalse($by['example-status']['from_store']);
+        // A plugin the store installed (it has the marker) is replaced as before.
+        file_put_contents($this->pluginDir . '/example-status/.nimvor-store', '{}');
+        $this->post('/admin/plugins/store/example-status/install');
+        self::assertSame(1, $this->calls('plugins.install'));
     }
 
     public function testTheShippedLicensedExampleWorksEndToEnd(): void

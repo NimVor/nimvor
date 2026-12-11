@@ -249,6 +249,10 @@ final class PluginCatalogService
         if ($entry['min_nimvor'] !== '' && version_compare($this->currentVersion, $entry['min_nimvor'], '<')) {
             throw new UserFacingException($entry['title'] . ' needs NimVor ' . $entry['min_nimvor'] . ' or newer; this is ' . $this->currentVersion . '.');
         }
+        if (isset($this->plugins->discover()[$name]) && !$this->isFromStore($name)) {
+            $dir = $this->plugins->directory() . '/' . $name;
+            throw new UserFacingException($entry['title'] . ' was installed by hand in ' . $dir . ', and the store does not replace what it did not install. To use the store\'s copy: disable the plugin, remove that folder as root (sudo rm -rf ' . $dir . ') and install it from the store.');
+        }
         [$code, $body] = ($this->fetch)($entry['download'], self::MAX_ARCHIVE);
         if ($code !== 200 || $body === null) {
             throw new UserFacingException('The plugin could not be downloaded (HTTP ' . $code . ').');

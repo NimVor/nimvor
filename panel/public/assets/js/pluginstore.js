@@ -162,17 +162,24 @@
         var actions = m('actions'); clear(actions);
         if (p.installed !== null && p.auth_fields.length > 0 && !p.authenticated) { auth.appendChild(authForm(p)); }
         var close = el('button', 'Close', 'btn btn-outline-secondary me-auto'); close.type = 'button'; close.setAttribute('data-bs-dismiss', 'modal'); actions.appendChild(close);
-        if (p.installed !== null && !p.from_store) {
-            actions.appendChild(el('span', 'Installed by hand: it is removed from the server, not from here.', 'small text-body-secondary'));
+        var byHand = p.installed !== null && !p.from_store;
+        if (byHand) {
+            // The store never replaces or removes a plugin it did not install: say how to hand it over.
+            var note = el('div', null, 'alert alert-secondary small mt-3 mb-0');
+            note.appendChild(el('strong', 'Installed by hand. '));
+            note.appendChild(document.createTextNode('The store does not replace or remove a plugin it did not install' + (p.update ? ', so it cannot update this one' : '') + '. To use the store\'s copy: disable the plugin on the Plugins page, remove its folder on the server as root, then install it from here (its saved settings stay):'));
+            var pre = el('pre', 'sudo rm -rf ' + p.dir, 'mb-0 mt-2 user-select-all');
+            note.appendChild(pre);
+            auth.appendChild(note);
         }
         if (p.installed !== null && p.from_store) {
             actions.appendChild(postForm(p.urls.remove, 'Uninstall ' + p.title + '? It is switched off and its files are removed.', 'Uninstall', 'btn btn-outline-danger'));
         }
-        if (p.installed === null || p.update) {
+        if (!byHand && (p.installed === null || p.update)) {
             var label = p.update ? 'Update to ' + p.version : (p.price_usd > 0 ? 'Install · ' + money(p.price_usd) : 'Install');
             var note = p.update ? 'Update ' : 'Install ';
             actions.appendChild(postForm(p.urls.install, note + p.title + ' ' + p.version + '? It is PHP code that will run inside the panel once you enable it.' + (p.paid && p.installed === null ? ' It asks for authentication before it can be enabled.' : ''), label, 'btn btn-primary'));
-        } else if (p.auth_fields.length === 0 || p.authenticated) {
+        } else if (p.installed !== null && (p.auth_fields.length === 0 || p.authenticated)) {
             var a = el('a', p.enabled ? 'Manage' : 'Enable it', 'btn btn-success'); a.href = p.urls.plugins; actions.appendChild(a);
         }
         if (!modal) { modal = bootstrap.Modal.getOrCreateInstance(modalEl); }
