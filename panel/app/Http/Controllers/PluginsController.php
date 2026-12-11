@@ -60,7 +60,7 @@ final class PluginsController extends Controller
             $fields = $have !== null ? $this->plugins->authFields($name) : $p['auth_fields'];
             $cards[] = array_merge($p, [
                 'installed' => $have, 'update' => $have !== null && version_compare($p['version'], $have, '>'), 'from_store' => $have !== null && $this->store->isFromStore($name),
-                'enabled' => $have !== null && $discovered[$name]['enabled'], 'hue' => crc32($name) % 12, 'paid' => $p['price_usd'] > 0 || $p['auth_fields'] !== [],
+                'enabled' => $have !== null && $discovered[$name]['enabled'], 'hue' => crc32($name) % 12, 'dir' => $this->plugins->directory() . '/' . $name, 'paid' => $p['price_usd'] > 0 || $p['auth_fields'] !== [],
                 'auth_fields' => $fields, 'authenticated' => $have !== null && $this->plugins->isAuthenticated($name),
                 'category_label' => \NimVor\Services\PluginCatalogService::CATEGORIES[$p['category']] ?? '',
                 'urls' => ['install' => $this->view->url('plugins.store.install', ['name' => $name]), 'remove' => $this->view->url('plugins.store.remove', ['name' => $name]),

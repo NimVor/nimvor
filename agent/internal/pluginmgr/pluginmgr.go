@@ -265,7 +265,7 @@ func Install(env *host.Env, name, sha string) (*Manifest, error) {
 	var old string
 	if _, err := os.Lstat(target); err == nil {
 		if _, err := os.Lstat(filepath.Join(target, Marker)); err != nil {
-			return nil, errors.New("a plugin of this name was installed by hand; the store does not replace it")
+			return nil, fmt.Errorf("the plugin %q was installed by hand in %s, and the store does not replace what it did not install. To use the store's copy, disable the plugin, remove that folder as root (sudo rm -rf %s) and install it from the store", name, target, target)
 		}
 		old = filepath.Join(root, ".old-"+name+"-"+rnd())
 		if err := os.Rename(target, old); err != nil {
@@ -299,7 +299,7 @@ func Remove(env *host.Env, name string) error {
 		return errors.New("that plugin is not installed")
 	}
 	if _, err := os.Lstat(filepath.Join(target, Marker)); err != nil {
-		return errors.New("that plugin was installed by hand; remove its folder yourself")
+		return fmt.Errorf("that plugin was installed by hand, so the store does not remove it. Remove its folder as root if you want it gone (sudo rm -rf %s)", target)
 	}
 	return os.RemoveAll(target)
 }
