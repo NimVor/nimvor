@@ -1,0 +1,14 @@
+{
+  "name": "example-backup-notifier",
+  "title": "Example: backup notifications",
+  "version": "1.0.0",
+  "description": "Keeps a history of completed and failed backups and can post a message to a webhook when a backup fails.",
+  "author": "NimVor contributors",
+  "license": "Apache-2.0",
+  "category": "backup",
+  "tags": ["backup", "alerts"],
+  "permissions": {
+    "plugin.example-backup-notifier.view": "View the backup history",
+    "plugin.example-backup-notifier.edit": "Change the webhook and clear the history"
+  }
+}

@@ -240,7 +240,7 @@ final class PluginStoreCardsTest extends HttpTestCase
         self::assertContains('example-licensed', $m->enabledNames());
         $this->app = $this->makeApp();
         $this->login('admin');
-        self::assertStringContainsString('only reachable because the plugin was authenticated', $this->request('GET', '/plugins/example-licensed')->body());
+        self::assertStringContainsString('Licensed server report', $this->request('GET', '/plugins/example-licensed')->body());
     }
 
     public function testAnEmptyOrFreePluginIsNotAskedForAuthentication(): void
