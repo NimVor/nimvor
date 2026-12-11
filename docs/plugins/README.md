@@ -1,5 +1,7 @@
 # Writing NimVor plugins
 
+> The complete developer guide, with every API, the events, four full examples and the known limits, is in [Plugin development](development/README.md). This page is the short version.
+
 A plugin adds pages, sidebar entries and event listeners to the panel. It
 is PHP code that runs **inside the panel process**, so:
 
@@ -61,8 +63,8 @@ return function (NimVor\Plugins\PluginContext $ctx): void {
     // Sidebar entry under "Plugins".
     $ctx->nav('My plugin', 'puzzle', '/', 'plugin.my-plugin.view');
 
-    // Events: website.created, website.updated, website.deleting,
-    // website.deleted, backup.completed, backup.failed.
+    // Events: website.created, website.updated, website.moved,
+    // website.deleting, website.deleted, backup.completed, backup.failed.
     $ctx->on('website.created', function (array $payload) use ($ctx): void { /* … */ });
 };
 ```

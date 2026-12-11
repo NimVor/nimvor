@@ -1,0 +1,13 @@
+{
+  "name": "example-activity-log",
+  "title": "Example: website activity log",
+  "version": "1.0.0",
+  "description": "Records when websites are created, changed, moved and deleted, and shows the history.",
+  "author": "NimVor contributors",
+  "license": "Apache-2.0",
+  "category": "utility",
+  "tags": ["websites", "history"],
+  "permissions": {
+    "plugin.example-activity-log.view": "View the website activity log"
+  }
+}
