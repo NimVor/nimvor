@@ -6,6 +6,8 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- Plugin store (nimvor.com): a plugin may be uploaded as `.tar.gz`, `.zip` or a plain `.tar`; it is converted to the one `.tar.gz` that is reviewed, signed and served. `.tar.xz` is not accepted. Documented in `docs/plugins`.
+
 ## [2.47.1] - 2026-12-10
 ### Fixed
 - **Plugin signer: it could sign a catalog without the icon, screenshots, price and category.** When the site did not give the signer a catalog entry (a site not yet updated), the signer built an older, shorter entry from the bare list, and the panel's store then showed no pictures. The signer (and `scripts/plugin-catalog.php sync`) now refuses and says to deploy the site's latest version first. Nothing is signed from a bare list any more.

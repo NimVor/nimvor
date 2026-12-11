@@ -148,7 +148,7 @@ installs nothing that a trusted publisher has not signed:
 
 ### Publishing a plugin in the store (for developers)
 
-1. Pack the plugin's folder: `tar czf my-plugin-1.0.0.tar.gz my-plugin` (see [Layout](#layout); `plugin.json` needs `name`,
+1. Pack the plugin's folder: `tar czf my-plugin-1.0.0.tar.gz my-plugin`, or `zip -r my-plugin-1.0.0.zip my-plugin` (a plain `.tar` also works; `.tar.xz` is not accepted: the store cannot unpack it. A zip is converted to a `.tar.gz` and checked entry by entry: no links, devices, encryption, `..` or absolute paths, and it must unpack to the sizes it declares) (see [Layout](#layout); `plugin.json` needs `name`,
    `title`, `version`, `license`, `description` and `author`; the archive is at most 5 MB, 20 MB unpacked, 500 files).
 2. Sign in at nimvor.com, open **Account → My plugins → Submit a plugin** and upload it. You can add:
    - an **icon** (square PNG, JPEG or WebP, 64 to 512 pixels, at most 150 KB),
