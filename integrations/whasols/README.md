@@ -17,8 +17,10 @@ integrations/whasols/
 ## Set up
 
 1. **On the NimVor panel** (an administrator, or a reseller to sell only that reseller's plans): *Profile → API
-   tokens → Create*. Ability **Read and write**. Permissions: tick **Everything**, or at least *Hosting*
-   (users, websites, databases, email, FTP, SSL, backups) and *Administration* (users). The token is shown once.
+   tokens → Create*. Ability **Read and write**. Permissions: tick **Everything**, or at least `users.view`,
+   `users.manage`, `websites.view`, `websites.manage`, `databases.view`, `databases.manage`, `mail.manage`,
+   `ftp.manage`, `ssl.manage`, `backups.view`, `backups.manage` and `server.view` (the permissions of the endpoints
+   the module calls). The token is shown once.
 2. **In the platform**: add a server of type *NimVor*. Address and port of the panel (default `8443`), secure
    (`https://`), and the token in the **access hash** field. *Test connection* checks the token, that it may make
    changes, and that it belongs to an administrator or reseller.
