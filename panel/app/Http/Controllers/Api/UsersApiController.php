@@ -16,6 +16,7 @@ use NimVor\Services\SuspensionService;
 use NimVor\Services\TerminationService;
 use NimVor\Services\UserService;
 use NimVor\Support\UserFacingException;
+use NimVor\Support\ValidationException;
 
 /**
  * REST API v1: panel users, hosting accounts and plans. Every endpoint calls the same services
@@ -35,6 +36,8 @@ final class UsersApiController
         private readonly SuspensionService $suspension,
         private readonly TerminationService $termination,
         private readonly ResourceLimitService $limits,
+        private readonly \NimVor\Services\LoginLinkService $loginLinks,
+        private readonly \NimVor\Services\SettingsService $settings,
     ) {
     }
 
@@ -191,6 +194,34 @@ final class UsersApiController
                 ? $this->suspension->suspend((int) $id, (string) (self::body($r)['reason'] ?? ''), $this->user($r))
                 : $this->suspension->unsuspend((int) $id, $this->user($r));
             return self::ok(['user' => self::userOut($this->fresh((int) $id)), 'warnings' => $warnings]);
+        });
+    }
+
+    /** The address customers use for the panel: the setting, else the one this request came to. */
+    private function panelUrl(Request $r): string
+    {
+        $set = rtrim($this->settings->string('panel_url'), '/');
+        return $set !== '' ? $set : ($r->isSecure() ? 'https://' : 'http://') . $r->header('host');
+    }
+
+    /** A one-time address that signs the account's owner in to the panel (for a billing system's "open control panel" button). */
+    public function loginLink(Request $r, string $id): Response
+    {
+        if ($this->managed($r, $id) === null) {
+            return self::notFound();
+        }
+        return $this->guard(function () use ($r, $id): Response {
+            $redirect = (string) (self::body($r)['redirect'] ?? '/');
+            if ($redirect !== '' && $redirect[0] !== '/') {
+                throw new ValidationException(['redirect' => 'A path inside the panel, starting with /.']);
+            }
+            $link = $this->loginLinks->create($this->user($r), (int) $id, $redirect === '' ? '/' : $redirect);
+            return self::ok([
+                'url' => $this->panelUrl($r) . '/sso/' . $link['token'],
+                'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $link['expires_at']),
+                'expires_in' => \NimVor\Services\LoginLinkService::TTL,
+                'redirect' => $link['redirect'],
+            ], 201);
         });
     }
 

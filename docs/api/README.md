@@ -50,6 +50,12 @@ curl -s -H "Authorization: Bearer nimvor_…" https://panel.example.com/api/v1/w
 The session-authenticated JSON endpoints used by the UI (for example `/dashboard/live`) are internal
 and not part of the public API.
 
+### Selling hosting from a billing platform
+
+`integrations/whasols/` holds a ready server module that provisions, suspends, upgrades and terminates accounts, gives
+customers a client area and a one-click sign-in (`POST /users/{id}/login-link`: a one-time address, valid once for one
+minute, never made for administrators; see its description in the API reference), using only this API. See its [README](../../integrations/whasols/README.md).
+
 ### Changing the API
 
 The description is written in PHP under `panel/resources/api/spec/` (one file per area) and built into

@@ -155,6 +155,22 @@ final class AuthService
         }
     }
 
+    /**
+     * Signs in with a one-time link made through the API (LoginLinkService has already checked it). The account's own second factor and
+     * address check are not asked: the billing system that made the link vouched for the person. The audit says how they came in and who made it.
+     *
+     * @param array<string, mixed> $user
+     */
+    public function signInByLink(array $user, string $ip, int $createdBy): void
+    {
+        $hash = $this->users->passwordHash((int) $user['id']);
+        if ($hash === null) {
+            throw new \RuntimeException('That account cannot sign in.');
+        }
+        $this->session->remove(self::IMPERSONATOR_KEY); // never carry a "signed in as" state into a different sign-in
+        $this->finishLogin($user, $hash, (string) $user['username'], $ip, ['method' => 'login_link', 'created_by' => $createdBy]);
+    }
+
     /** Whether a sign-in is waiting for the emailed code of a new IP address. */
     public function pendingIpVerification(): bool
     {

@@ -74,6 +74,7 @@ use NimVor\Security\Permissions as P;
 return static function (Router $r): void {
     // Public
     $r->get('/login', [AuthController::class, 'show'], ['name' => 'login', 'auth' => false]);
+    $r->get('/sso/{token}', [\NimVor\Http\Controllers\LoginLinkController::class, 'redeem'], ['name' => 'login.link', 'auth' => false]);
     $r->post('/login', [AuthController::class, 'login'], ['name' => 'login.submit', 'auth' => false]);
     $r->get('/login/two-factor', [AuthController::class, 'twoFactor'], ['name' => 'login.two_factor', 'auth' => false]);
     $r->post('/login/two-factor', [AuthController::class, 'verifyTwoFactor'], ['name' => 'login.two_factor.submit', 'auth' => false]);
@@ -1026,6 +1027,7 @@ return static function (Router $r): void {
     $r->post('/api/v1/users/{id}/suspend', [UsersApiController::class, 'suspend'], ['name' => 'api.users.suspend', 'permission' => P::USERS_MANAGE]);
     $r->post('/api/v1/users/{id}/unsuspend', [UsersApiController::class, 'unsuspend'], ['name' => 'api.users.unsuspend', 'permission' => P::USERS_MANAGE]);
     $r->add('PUT', '/api/v1/users/{id}/plan', [UsersApiController::class, 'changePlan'], ['name' => 'api.users.plan', 'permission' => P::USERS_MANAGE]);
+    $r->post('/api/v1/users/{id}/login-link', [UsersApiController::class, 'loginLink'], ['name' => 'api.users.login_link', 'permission' => P::USERS_MANAGE]);
     $r->post('/api/v1/users/{id}/terminate', [UsersApiController::class, 'terminate'], ['name' => 'api.users.terminate', 'permission' => P::USERS_MANAGE]);
     $r->get('/api/v1/plans', [UsersApiController::class, 'listPlans'], ['name' => 'api.plans', 'permission' => P::USERS_VIEW]);
     $r->post('/api/v1/accounts', [UsersApiController::class, 'createAccount'], ['name' => 'api.accounts.create', 'permission' => P::USERS_MANAGE]);

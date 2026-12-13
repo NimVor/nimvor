@@ -182,6 +182,16 @@ return [
             'requestBody' => O::body(['type' => 'object', 'properties' => ['reason' => ['type' => 'string', 'maxLength' => 250, 'description' => 'A note kept with the account.']]], ['reason' => 'Unpaid invoice'], false),
             'responses' => ['200' => O::res('The account, suspended. `warnings` lists services that could not be turned off yet.', ['type' => 'object', 'properties' => ['user' => $userRef, 'warnings' => ['type' => 'array', 'items' => ['type' => 'string']]]], ['user' => ['suspended' => true, 'suspend_reason' => 'Unpaid invoice'] + $user, 'warnings' => []]), '404' => O::err('NotFound'), '409' => O::err('Conflict'), '403' => O::err('Forbidden')],
         ]],
+        '/users/{id}/login-link' => ['post' => [
+            'operationId' => 'createLoginLink',
+            'tags' => ['Accounts'],
+            'summary' => 'Make a one-time sign-in link for an account',
+            'description' => 'For a billing system\'s "open control panel" button: send the customer\'s browser to `url` and they are signed in to the panel as that account, without typing a password. The link works **once** and for **one minute**; make it when the customer clicks, never store it. It is a normal session of that account: the account\'s own two-factor and new-address checks are not asked again (the billing system vouched for the person), so keep the API token secret. Not made for administrators, for suspended or turned-off accounts, or by a reseller for anyone but their own customers. Making and using a link are both audited. `redirect` may name a page inside the panel (for example `/mail`).',
+            'x-permission' => 'users.manage',
+            'parameters' => [$id],
+            'requestBody' => O::body(['type' => 'object', 'properties' => ['redirect' => ['type' => 'string', 'description' => 'A path inside the panel, starting with `/`. Default `/`.', 'examples' => ['/mail']]]], ['redirect' => '/'], false),
+            'responses' => ['201' => O::res('The link.', ['type' => 'object', 'properties' => ['url' => ['type' => 'string', 'format' => 'uri'], 'expires_at' => ['type' => 'string', 'format' => 'date-time'], 'expires_in' => ['type' => 'integer', 'description' => 'Seconds.'], 'redirect' => ['type' => 'string']]], ['url' => 'https://panel.example.com:8443/sso/nvl_0f3c\u2026', 'expires_at' => '2026-12-14T10:01:00Z', 'expires_in' => 60, 'redirect' => '/']), '403' => O::err('Forbidden'), '404' => O::err('NotFound'), '422' => O::err('ValidationFailed'), '429' => O::err('RateLimited')],
+        ]],
         '/users/{id}/unsuspend' => ['post' => [
             'operationId' => 'unsuspendAccount',
             'tags' => ['Accounts'],
