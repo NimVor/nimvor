@@ -325,14 +325,46 @@ function nimvor_ChangePackage($arg)
 
 // ---- signing in -------------------------------------------------------------------------------------------------------
 
+/** The panel page that matches the platform's "app" names (the cPanel ones the client area used to pass); anything else opens the dashboard. */
+function _nimvor_page(string $app): string
+{
+    return [
+        'Email_Accounts' => '/mail', 'Email_Forwarders' => '/mail', 'Email_AutoResponders' => '/mail',
+        'Domains_SubDomains' => '/websites', 'Domains_AddonDomains' => '/websites', 'FileManager_Home' => '/websites',
+        'Database_MySQL' => '/databases', 'Database_phpMyAdmin' => '/databases',
+        'Backups_Home' => '/backups', 'Cron_Home' => '/cron',
+    ][$app] ?? '/';
+}
+
 /**
- * NimVor's API has no one-time sign-in link, so the customer is sent to the panel's sign-in page and uses the username and password of the
- * service. (README: "Single sign-on".)
+ * Single sign-on: asks the panel for a one-time address (valid once, for a minute) that signs the customer in as their account, and returns it.
+ * A panel that does not have the endpoint yet (2.47.2 or older) gets the plain sign-in page instead, where the customer uses the service's
+ * username and password.
  */
 function nimvor_ServiceSingleSignOn($arg)
 {
     try {
-        return ['status' => 'success', 'message' => 'Sign in with the username of your service.', 'url' => _nimvor_panel_url($arg, _nimvor_api($arg))];
+        $api = _nimvor_api($arg);
+        $user = (string) ($arg['product']['username'] ?? '');
+        if ($user === '') {
+            return ['status' => 'success', 'message' => 'Sign in with your username.', 'url' => _nimvor_panel_url($arg, $api)];
+        }
+        $u = $api->requireUser($user);
+        try {
+            $link = $api->loginLink((int) $u['id'], _nimvor_page((string) ($arg['app'] ?? '')));
+        } catch (NimVorApiException $e) {
+            if (in_array($e->httpStatus, [404, 405], true)) {
+                return ['status' => 'success', 'message' => 'Sign in with the username of your service.', 'url' => _nimvor_panel_url($arg, $api)];
+            }
+            throw $e;
+        }
+        // The panel builds the address from its own "panel address" setting; a customer-facing address set here replaces only the start of it.
+        $url = (string) $link['url'];
+        $public = trim((string) _nimvor_opt($arg, 'PanelUrl', ''));
+        if (preg_match('#^https?://[^\s]+$#i', $public) === 1 && ($pos = strpos($url, '/sso/')) !== false) {
+            $url = rtrim($public, '/') . substr($url, $pos);
+        }
+        return ['status' => 'success', 'message' => 'Login session created.', 'url' => $url];
     } catch (Throwable $e) {
         return _nimvor_error($arg, __FUNCTION__, $e);
     }

@@ -32,7 +32,7 @@ integrations/whasols/
 | Verify the panel certificate | On. Off only for a self-signed certificate you cannot pin. |
 | Certificate pin | `sha256//…` of the panel certificate's public key; makes a self-signed certificate safe. |
 | NimVor server id | Only when one panel manages several servers. |
-| Panel address for customers | What customers open to sign in (default: the server's address). |
+| Panel address for customers | What customers open to sign in (default: the server's address; also replaces the start of the single sign-on address). |
 | Webmail address | Shown as a button. |
 | PHP version | For the first website. |
 | Publish SPF, DKIM, DMARC · Filter mail for spam | Hosting options of new accounts. |
@@ -54,6 +54,7 @@ How the platform hands module options over differs between versions: the module 
 | Terminate | optional `POST /websites/{id}/backups` and wait, then `POST /users/{id}/terminate` with `confirm: TERMINATE` |
 | Usage update | `GET /plans`, `/users`, `/websites`, `/databases`, `/mail/domains` → websites, databases, email accounts and the plan's limits |
 | Client area | the same reads, per account |
+| Single sign-on | `POST /users/{id}/login-link` → a one-time address (once, one minute); the *app* the platform asks for picks the page |
 | Client actions | email account, database, subdomain, FTP account, HTTPS certificate, backup now |
 | Admin buttons | *Update usage figures*, *Re-apply website settings* (`POST /websites/{id}/reapply`) |
 
@@ -73,9 +74,10 @@ How the platform hands module options over differs between versions: the module 
 
 ## Limits (not hidden)
 
-- **No single sign-on.** NimVor's API has no one-time sign-in link, so "Open the control panel" goes to the panel's
-  sign-in page and the customer uses the username and password of the service. (A `login-link` endpoint would be a
-  panel feature; say so if you want it.)
+- **Single sign-on needs a newer panel.** The one-time sign-in link was added after NimVor 2.47.2; on 2.47.2 or older the
+  module sends the customer to the plain sign-in page and they use the service's username and password. The link
+  bypasses the customer's own two-factor and new-address checks (the billing system vouched for them), is never made
+  for administrators, and is valid once for one minute: protect the API token like a master key.
 - **No disk or bandwidth figures per account** in the API, so the usage update fills counts (websites, databases,
   email accounts) and limits, and leaves disk and bandwidth columns as they are.
 - **Written against the platform's cPanel module contract** (`nimvor_config`, `nimvor_CreateAccount`, …,

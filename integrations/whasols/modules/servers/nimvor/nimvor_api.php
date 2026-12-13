@@ -261,6 +261,16 @@ class NimVorApi
         return (array) $this->request('POST', '/users/' . $userId . '/terminate', ['confirm' => 'TERMINATE']);
     }
 
+    /**
+     * A one-time sign-in address for the account (valid once, for a minute). Needs a panel newer than 2.47.2 (the endpoint was added after it).
+     *
+     * @return array{url: string, expires_in: int}
+     */
+    public function loginLink(int $userId, string $redirect = '/'): array
+    {
+        return (array) $this->request('POST', '/users/' . $userId . '/login-link', ['redirect' => $redirect]);
+    }
+
     /** @return array<string, mixed> */
     public function setPassword(int $userId, string $password): array
     {

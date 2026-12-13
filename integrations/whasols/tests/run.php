@@ -33,6 +33,7 @@ final class FakePanel
     public string $ability = 'write';
     public int $rate = 0;
     public bool $backupFails = false;
+    public bool $oldPanel = false;
     public string $token = 'nimvor_0123456789abcdef0123456789abcdef';
 
     public function __invoke(string $method, string $url, array $headers, ?string $body): array
@@ -65,6 +66,9 @@ final class FakePanel
                 if (($b['confirm'] ?? '') !== 'TERMINATE') { return $this->err(422, 'validation_failed', 'confirm'); }
                 unset($this->users[(int) $m[1]]);
                 return $this->ok(['terminated' => (int) $m[1], 'message' => 'Terminated: 1 website(s).']);
+            case preg_match('#^/users/(\d+)/login-link$#', $path, $m):
+                if ($this->oldPanel) { return $this->err(404, 'not_found', 'no such API address'); }
+                return $this->ok(['url' => 'http://panel.internal:8443/sso/nvl_' . str_repeat('a', 48) . '?r=' . urlencode($b['redirect'] ?? '/'), 'expires_in' => 60, 'redirect' => $b['redirect'] ?? '/'], 201);
             case preg_match('#^/users/(\d+)/plan$#', $path, $m): $this->users[(int) $m[1]]['plan_id'] = $b['plan_id']; return $this->ok(['user' => $this->users[(int) $m[1]], 'warnings' => []]);
             case preg_match('#^/users/(\d+)$#', $path, $m) && $method === 'PATCH': return $this->ok($this->users[(int) $m[1]]);
             case $path === '/websites' && $method === 'GET': return $this->ok(array_values($this->sites));
@@ -214,9 +218,19 @@ same(nimvor_reapplySites(args($a))['status'], 'success', 'admin: re-apply');
 
 // ---- sign in and secrets ----
 $s = nimvor_ServiceSingleSignOn(args($a));
-same($s['url'], 'https://203.0.113.9:8443', 'sign-in goes to the panel');
+ok($s['status'] === 'success' && str_starts_with($s['url'], 'http://panel.internal:8443/sso/nvl_'), 'single sign-on gives the panel\'s one-time address');
+$last = array_values(array_filter($a->calls, static fn ($c) => str_ends_with($c[1], '/login-link')));
+same(end($last)[2], ['redirect' => '/'], 'the dashboard is the default page');
+$s = nimvor_ServiceSingleSignOn(args($a, ['app' => 'Email_Accounts']));
+ok(str_contains($s['url'], 'r=%2Fmail'), 'an app name opens the matching panel page');
 $s = nimvor_ServiceSingleSignOn(args($a, ['configs' => ['PanelUrl' => 'https://panel.example.com:8443/']]));
-same($s['url'], 'https://panel.example.com:8443', 'the customer-facing address can be set');
+ok(str_starts_with($s['url'], 'https://panel.example.com:8443/sso/nvl_'), 'the customer-facing address replaces the start of the link');
+$a->oldPanel = true;
+$s = nimvor_ServiceSingleSignOn(args($a));
+same($s['url'], 'https://203.0.113.9:8443', 'a panel without the endpoint gets the plain sign-in page');
+$a->oldPanel = false;
+$s = nimvor_AdminSingleSignOn(args($a));
+same($s['status'], 'success', 'admin sign-in');
 nimvor_CreateAccount(args(new FakePanel(), ['product' => ['package' => 'Nope']]));
 $all = implode("\n", $GLOBALS['logs']);
 ok($all !== '' && !str_contains($all, 'nimvor_0123456789abcdef') && !str_contains($all, 'Str0ng-Pass-9'), 'the log has neither the API token nor a password');
