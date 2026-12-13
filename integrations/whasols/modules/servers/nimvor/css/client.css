@@ -1,0 +1,12 @@
+.nv-row { margin-bottom: 18px; }
+.nv-plan { margin: 6px 0 10px; }
+.nv-signin { margin: 14px 0; overflow: hidden; }
+.nv-signin .btn { margin-bottom: 6px; }
+.nv-meter { margin-bottom: 14px; }
+.nv-meter-head { display: flex; justify-content: space-between; }
+.nv-bar { width: 100%; height: 14px; }
+.nv-hot { accent-color: #c0392b; }
+.nv-form { margin-bottom: 16px; }
+.nv-form .form-control { margin-bottom: 6px; }
+.nv-result { margin-bottom: 14px; }
+.nv-list { margin: 0; padding-left: 18px; }
