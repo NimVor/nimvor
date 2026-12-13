@@ -262,7 +262,7 @@ class NimVorApi
     }
 
     /**
-     * A one-time sign-in address for the account (valid once, for a minute). Needs a panel newer than 2.47.2 (the endpoint was added after it).
+     * A one-time sign-in address for the account (valid once, for a minute). Needs NimVor 2.48.0 or later.
      *
      * @return array{url: string, expires_in: int}
      */

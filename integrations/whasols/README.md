@@ -74,7 +74,7 @@ How the platform hands module options over differs between versions: the module 
 
 ## Limits (not hidden)
 
-- **Single sign-on needs a newer panel.** The one-time sign-in link was added after NimVor 2.47.2; on 2.47.2 or older the
+- **Single sign-on needs a newer panel.** The one-time sign-in link arrived in NimVor 2.48.0; on older panels the
   module sends the customer to the plain sign-in page and they use the service's username and password. The link
   bypasses the customer's own two-factor and new-address checks (the billing system vouched for them), is never made
   for administrators, and is valid once for one minute: protect the API token like a master key.

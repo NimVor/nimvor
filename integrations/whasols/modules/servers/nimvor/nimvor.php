@@ -338,7 +338,7 @@ function _nimvor_page(string $app): string
 
 /**
  * Single sign-on: asks the panel for a one-time address (valid once, for a minute) that signs the customer in as their account, and returns it.
- * A panel that does not have the endpoint yet (2.47.2 or older) gets the plain sign-in page instead, where the customer uses the service's
+ * A panel that does not have the endpoint yet (older than 2.48.0) gets the plain sign-in page instead, where the customer uses the service's
  * username and password.
  */
 function nimvor_ServiceSingleSignOn($arg)
