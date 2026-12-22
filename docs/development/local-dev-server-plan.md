@@ -5,8 +5,7 @@ phase is **done** only when it is implemented and tested.
 
 Target distributions: Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL, on
 x86_64 and aarch64. CI's real-host matrix today covers Ubuntu 22.04, 24.04,
-26.04 and AlmaLinux and Rocky Linux 9 and 10. **Debian is not in the matrix
-yet and RHEL itself is not tested (only its rebuilds).**
+26.04 and AlmaLinux and Rocky Linux 9 and 10. **Debian 12 and 13 were added to the matrix (unverified: Debian is not a supported platform, the installer refuses it without `--force-unsupported`). RHEL itself is not in the VM matrix (only its rebuilds); the real-host test was also run on Red Hat UBI images.**
 
 ## Phase 0 — distribution adapter (done, unit-tested; not run on a real host)
 
@@ -17,7 +16,7 @@ update command and arguments, bundles to verify, package) and
 arguments. Still to add in later phases: resolver, mDNS, firewall backend and
 service-name detection in the same adapters.
 
-## Phase 1 — local CA (done in the agent and the panel; real-host test pending)
+## Phase 1 — local CA (done; validated on real distribution userlands, see local-ca-validation.md; the CI VM runs are still to come)
 
 See `docs/administration/local-ca.md`. Tests: CA generation and key mode,
 SAN validation and verification against the CA, name-constraint refusals,
@@ -26,7 +25,7 @@ trust detection and install/remove on Debian and RHEL layouts, refusal to
 claim trust when the bundle lacks the CA, rotation with reissue and archive,
 revocation and CRL signature, import validation, destroy, key never returned
 by any action, write policy, argument allowlist, log redaction, and the panel
-pages and permissions. Not yet run: the real-host VM matrix for these actions.
+pages and permissions. Real-host validation (real trust tools, openssl, curl, TLS server; Chromium) is in `local-ca-validation.md`. Not yet run: the CI VM matrix (full virtual machines).
 
 ## Phase 2 — networking modes (not started)
 ## Phase 3 — local domains and name resolution (not started)

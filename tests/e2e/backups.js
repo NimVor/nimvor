@@ -58,7 +58,7 @@ const DEV_ROOT = process.env.E2E_DEV_ROOT || path.join(__dirname, '../../.dev/ro
 
     await page.goto(BASE + '/backups');
     const tabs = await page.$$eval('.nim-subtabs [role=tab]', b => b.map(x => x.textContent.replace(/\s+[\d/]+\s*$/, '').trim()));
-    if (JSON.stringify(tabs) !== JSON.stringify(['Website backups', 'Server configuration', 'Remote storage', 'Account backups'])) { throw new Error('tabs: ' + JSON.stringify(tabs)); }
+    if (JSON.stringify(tabs) !== JSON.stringify(['Website backups', 'Server configuration', 'Remote storage', 'Account backups', 'Remote fetched files'])) { throw new Error('tabs: ' + JSON.stringify(tabs)); }
     step('tabs in order');
 
     // Server configuration: back up in a window; the key appears.
