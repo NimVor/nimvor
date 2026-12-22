@@ -58,8 +58,8 @@ return function (PluginContext $ctx): void {
         return static function (array $payload) use ($outcome, $ctx, $ensureTable, $notify, $table): void {
             $ensureTable();
             $id = (int) ($payload['backup']['id'] ?? 0);
-            // The event carries the backup as it was read before its result was saved, so the error message
-            // and the final size are not in it: read the row again.
+            // From NimVor 2.49.0 the event carries the saved row; before that it carried the row from before the result
+            // was saved (no error message, no final size). Reading the row again works on every version.
             $row = $ctx->db()->fetch('SELECT domain, kind, error, size FROM backups WHERE id = ?', [$id]) ?? [];
             $domain = (string) ($row['domain'] ?? $payload['backup']['domain'] ?? '');
             $detail = $outcome === 'failed' ? (string) ($row['error'] ?? '') : (int) ($row['size'] ?? 0) . ' bytes';

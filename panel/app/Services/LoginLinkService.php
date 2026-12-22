@@ -13,8 +13,8 @@ use NimVor\Support\UserFacingException;
 /**
  * One-time sign-in links, for a billing system that has already signed its customer in and sends them on to the panel without asking for
  * the password again. The link is made through the API by an administrator (for any customer or reseller) or by a reseller (for their own
- * customers), works once, for one minute, and signs the person in as a normal session of that account: the account's own two-factor and
- * address checks are not asked again (the billing system vouched for them), which is why administrators' accounts never get one.
+ * customers), works once, for one minute, and takes the place of the password only: an account with a second factor is still asked for it,
+ * and a new address is still verified. Administrators' accounts never get a link.
  * Only a hash of the token is stored. Making and using a link are audited.
  */
 final class LoginLinkService
@@ -94,8 +94,17 @@ final class LoginLinkService
             $this->audit->record('auth.login', 'user', $user === null ? '0' : (string) $user['id'], AuditLogger::DENIED, ['reason' => 'login_link_invalid', 'ip' => $ip]);
             return null;
         }
-        $this->auth->signInByLink($user, $ip, (int) $creator['id']);
-        return self::safeRedirect((string) $link['redirect']);
+        try {
+            $next = $this->auth->signInByLink($user, $ip, (int) $creator['id']);
+        } catch (\RuntimeException) {
+            return null; // for example the address could not be verified by email
+        }
+        // The link replaced the password only: a second factor or an address check comes next, as after a password.
+        return match ($next) {
+            'two_factor' => '/login/two-factor',
+            'verify_ip' => '/login/verify-ip',
+            default => self::safeRedirect((string) $link['redirect']),
+        };
     }
 
     /** Only a path inside the panel: it must start with one slash and have no scheme, host or odd characters. */

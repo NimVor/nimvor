@@ -16,7 +16,7 @@ function nimvor_config()
     return [
         'name' => 'NimVor',
         'description' => 'NimVor hosting control panel (REST API)',
-        'version' => '1.0',
+        'version' => '1.1',
         'author' => 'contributed by Hostarina',
         'author_url' => '',
         'RequiresServer' => true,
@@ -377,56 +377,51 @@ function nimvor_AdminSingleSignOn($arg)
 
 // ---- usage ------------------------------------------------------------------------------------------------------------
 
+/** The panel's usage for every account, or null when the panel is older than 2.49.0 and has no such answer. */
+function _nimvor_usage_rows(NimVorApi $api): ?array
+{
+    try {
+        return $api->accountUsage();
+    } catch (NimVorApiException $e) {
+        if (in_array($e->httpStatus, [404, 405], true)) {
+            return null;
+        }
+        throw $e;
+    }
+}
+
 /**
- * What each account uses against its plan: websites, databases, email accounts and the plan's limits.
- * (The API gives no disk or bandwidth figures per account, so those columns are left as they are.)
+ * What each account uses against its plan: disk space and this month's bandwidth (MB), websites, databases, email accounts, with the
+ * plan's limits. From NimVor 2.49.0 the panel reports all of it itself; an older panel gives only the counts and limits, which the
+ * module works out from the lists, and the disk and bandwidth columns stay as they are.
  */
 function nimvor_UsageUpdate($arg)
 {
     $server = (array) ($arg['server'] ?? []);
     try {
         $api = _nimvor_api($arg);
-        $plans = [];
-        foreach ($api->plans() as $p) {
-            $plans[(int) $p['id']] = (array) ($p['limits'] ?? []);
-        }
-        $sites = $api->websites();
-        $siteOwner = [];
-        $perOwner = [];
-        foreach ($sites as $w) {
-            $siteOwner[(int) $w['id']] = (int) ($w['owner_id'] ?? 0);
-            $perOwner[(int) ($w['owner_id'] ?? 0)]['websites'] = ($perOwner[(int) ($w['owner_id'] ?? 0)]['websites'] ?? 0) + 1;
-        }
-        foreach ($api->databases() as $d) {
-            $o = $siteOwner[(int) ($d['website_id'] ?? 0)] ?? 0;
-            $perOwner[$o]['databases'] = ($perOwner[$o]['databases'] ?? 0) + 1;
-        }
-        foreach ($api->mailDomains() as $m) {
-            $o = (int) ($m['owner_id'] ?? 0);
-            $perOwner[$o]['mailboxes'] = ($perOwner[$o]['mailboxes'] ?? 0) + (int) ($m['mailboxes'] ?? 0);
-        }
         $count = 0;
-        foreach ($api->request('GET', '/users') as $u) {
-            if (($u['role']['name'] ?? '') === 'admin') {
-                continue; // administrators are not hosting accounts
+        $rows = _nimvor_usage_rows($api);
+        if ($rows !== null) {
+            foreach ($rows as $r) {
+                $u = (array) $r['usage'];
+                $v = static fn (string $k, string $f): int => (int) ($u[$k][$f] ?? 0);
+                $row = [
+                    'disk_usage' => $v('disk', 'used'), 'disk_limit' => $v('disk', 'limit'),
+                    'bandwidth_usage' => $v('bandwidth', 'used'), 'bandwidth_limit' => $v('bandwidth', 'limit'),
+                    'domains_usage' => $v('websites', 'used'), 'domains_limit' => $v('websites', 'limit'),
+                    'databases_usage' => $v('databases', 'used'), 'databases_limit' => $v('databases', 'limit'),
+                    'email_accounts_usage' => $v('email_accounts', 'used'), 'email_accounts_limit' => $v('email_accounts', 'limit'),
+                    'sub_domains_usage' => $v('subdomains', 'used'), 'sub_domains_limit' => $v('subdomains', 'limit'),
+                    'parked_domains_usage' => $v('parked_domains', 'used'), 'parked_domains_limit' => $v('parked_domains', 'limit'),
+                    'last_update' => date('Y-m-d H:i:s'),
+                ];
+                if (function_exists('update_query') && update_query('hosting', $row, ['server_id' => $server['id'] ?? 0, 'user_name' => $r['username']])) {
+                    $count++;
+                }
             }
-            $lim = $plans[(int) ($u['plan_id'] ?? 0)] ?? [];
-            $use = $perOwner[(int) $u['id']] ?? [];
-            $row = [
-                'disk_limit' => (int) ($lim['disk_quota_mb'] ?? 0),
-                'domains_limit' => (int) ($lim['max_websites'] ?? 0),
-                'databases_limit' => (int) ($lim['max_databases'] ?? 0),
-                'email_accounts_limit' => (int) ($lim['max_email_accounts'] ?? 0),
-                'sub_domains_limit' => (int) ($lim['max_subdomains'] ?? 0),
-                'parked_domains_limit' => (int) ($lim['max_parked_domains'] ?? 0),
-                'domains_usage' => (int) ($use['websites'] ?? 0),
-                'databases_usage' => (int) ($use['databases'] ?? 0),
-                'email_accounts_usage' => (int) ($use['mailboxes'] ?? 0),
-                'last_update' => date('Y-m-d H:i:s'),
-            ];
-            if (function_exists('update_query') && update_query('hosting', $row, ['server_id' => $server['id'] ?? 0, 'user_name' => $u['username']])) {
-                $count++;
-            }
+        } else {
+            $count = _nimvor_usage_from_lists($api, $server);
         }
         if (function_exists('update_query') && (int) ($server['id'] ?? 0) > 0) {
             update_query('hosting_servers', ['remote_acct_usage' => $count, 'up_status' => 'Up', 'last_check_date' => date('Y-m-d H:i:s')], ['id' => $server['id']]);
@@ -438,6 +433,53 @@ function nimvor_UsageUpdate($arg)
         }
         return _nimvor_error($arg, __FUNCTION__, $e);
     }
+}
+
+/** The older way (a panel before 2.49.0): counts and limits from the lists; no disk or bandwidth figure. */
+function _nimvor_usage_from_lists(NimVorApi $api, array $server): int
+{
+    $plans = [];
+    foreach ($api->plans() as $p) {
+        $plans[(int) $p['id']] = (array) ($p['limits'] ?? []);
+    }
+    $siteOwner = [];
+    $perOwner = [];
+    foreach ($api->websites() as $w) {
+        $siteOwner[(int) $w['id']] = (int) ($w['owner_id'] ?? 0);
+        $perOwner[(int) ($w['owner_id'] ?? 0)]['websites'] = ($perOwner[(int) ($w['owner_id'] ?? 0)]['websites'] ?? 0) + 1;
+    }
+    foreach ($api->databases() as $d) {
+        $o = $siteOwner[(int) ($d['website_id'] ?? 0)] ?? 0;
+        $perOwner[$o]['databases'] = ($perOwner[$o]['databases'] ?? 0) + 1;
+    }
+    foreach ($api->mailDomains() as $m) {
+        $o = (int) ($m['owner_id'] ?? 0);
+        $perOwner[$o]['mailboxes'] = ($perOwner[$o]['mailboxes'] ?? 0) + (int) ($m['mailboxes'] ?? 0);
+    }
+    $count = 0;
+    foreach ($api->request('GET', '/users') as $u) {
+        if (($u['role']['name'] ?? '') === 'admin') {
+            continue; // administrators are not hosting accounts
+        }
+        $lim = $plans[(int) ($u['plan_id'] ?? 0)] ?? [];
+        $use = $perOwner[(int) $u['id']] ?? [];
+        $row = [
+            'disk_limit' => (int) ($lim['disk_quota_mb'] ?? 0),
+            'domains_limit' => (int) ($lim['max_websites'] ?? 0),
+            'databases_limit' => (int) ($lim['max_databases'] ?? 0),
+            'email_accounts_limit' => (int) ($lim['max_email_accounts'] ?? 0),
+            'sub_domains_limit' => (int) ($lim['max_subdomains'] ?? 0),
+            'parked_domains_limit' => (int) ($lim['max_parked_domains'] ?? 0),
+            'domains_usage' => (int) ($use['websites'] ?? 0),
+            'databases_usage' => (int) ($use['databases'] ?? 0),
+            'email_accounts_usage' => (int) ($use['mailboxes'] ?? 0),
+            'last_update' => date('Y-m-d H:i:s'),
+        ];
+        if (function_exists('update_query') && update_query('hosting', $row, ['server_id' => $server['id'] ?? 0, 'user_name' => $u['username']])) {
+            $count++;
+        }
+    }
+    return $count;
 }
 
 // ---- the client area --------------------------------------------------------------------------------------------------
@@ -468,6 +510,17 @@ function nimvor_ClientArea($arg)
                 $backups[] = ['domain' => $w['domain'], 'label' => (string) ($b['label'] ?? ''), 'status' => (string) $b['status'], 'size' => (int) ($b['size'] ?? 0), 'created_at' => (string) $b['created_at']];
             }
         }
+        $disk = [];
+        try {
+            $mine = $api->accountUsage((int) $u['id'])[0]['usage'] ?? [];
+            foreach (['disk' => 'Disk space (MB)', 'bandwidth' => 'Bandwidth this month (MB)'] as $k => $label) {
+                if (isset($mine[$k])) {
+                    $disk[] = $meter($label, (int) $mine[$k]['used'], (int) $mine[$k]['limit']);
+                }
+            }
+        } catch (NimVorApiException $e) {
+            // A panel before 2.49.0 has no usage answer: the page shows the counts only.
+        }
         $vars['nimvor'] = [
             'ok' => true,
             'error' => '',
@@ -481,11 +534,11 @@ function nimvor_ClientArea($arg)
             'websites' => array_map(static fn ($w): array => ['id' => (int) $w['id'], 'domain' => $w['domain'], 'https' => !empty($w['https']), 'enabled' => !empty($w['enabled']), 'php_version' => (string) ($w['php_version'] ?? ''), 'kind' => (string) ($w['kind'] ?? '')], $sites),
             'mail_domains' => array_map(static fn ($m): array => ['id' => (int) $m['id'], 'domain' => $m['domain'], 'mailboxes' => (int) ($m['mailboxes'] ?? 0)], $mail),
             'databases' => array_map(static fn ($d): array => ['name' => $d['name']], $dbs),
-            'meters' => [
+            'meters' => array_merge($disk, [
                 $meter('Websites', count($sites), (int) ($lim['max_websites'] ?? 0)),
                 $meter('Databases', count($dbs), (int) ($lim['max_databases'] ?? 0)),
                 $meter('Email accounts', $mailboxes, (int) ($lim['max_email_accounts'] ?? 0)),
-            ],
+            ]),
             'backups' => $backups,
         ];
     } catch (Throwable $e) {

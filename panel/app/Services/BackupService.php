@@ -578,7 +578,7 @@ final class BackupService
             $status = (string) ($job['status'] ?? '');
             if ($status === 'failed') {
                 $this->db->run("UPDATE backups SET status = 'failed', error = ?, finished_at = ? WHERE id = ?", [mb_substr((string) ($job['error'] ?? ''), 0, 500), gmdate('c'), (int) $b['id']]);
-                $this->events->dispatch('backup.failed', ['backup' => $b]);
+                $this->events->dispatch('backup.failed', ['backup' => $this->db->fetch('SELECT * FROM backups WHERE id = ?', [(int) $b['id']]) ?? $b]);
             } elseif ($status === 'succeeded') {
                 $m = (array) ($job['result'] ?? []);
                 unset($m['meta']);
@@ -586,7 +586,7 @@ final class BackupService
                     "UPDATE backups SET status = 'completed', backup_id = ?, manifest = ?, size = ?, encrypted = ?, local = ?, finished_at = ? WHERE id = ?",
                     [(string) ($m['id'] ?? ''), json_encode($m, JSON_UNESCAPED_SLASHES), (int) ($m['size'] ?? 0), !empty($m['encrypted']) ? 1 : 0, !empty($m['local']) ? 1 : 0, gmdate('c'), (int) $b['id']]
                 );
-                $this->events->dispatch('backup.completed', ['backup' => $b]);
+                $this->events->dispatch('backup.completed', ['backup' => $this->db->fetch('SELECT * FROM backups WHERE id = ?', [(int) $b['id']]) ?? $b]);
             }
         }
     }

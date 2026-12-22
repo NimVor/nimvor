@@ -1021,6 +1021,7 @@ return static function (Router $r): void {
     // Users, hosting accounts and plans
     $r->get('/api/v1/users', [UsersApiController::class, 'listUsers'], ['name' => 'api.users', 'permission' => P::USERS_VIEW]);
     $r->post('/api/v1/users', [UsersApiController::class, 'createUser'], ['name' => 'api.users.create', 'permission' => P::USERS_MANAGE]);
+    $r->get('/api/v1/usage/accounts', [UsersApiController::class, 'accountUsage'], ['name' => 'api.usage.accounts', 'permission' => P::USERS_VIEW]);
     $r->get('/api/v1/users/{id}', [UsersApiController::class, 'showUser'], ['name' => 'api.users.show', 'permission' => P::USERS_VIEW]);
     $r->add('PATCH', '/api/v1/users/{id}', [UsersApiController::class, 'updateUser'], ['name' => 'api.users.update', 'permission' => P::USERS_MANAGE]);
     $r->add('DELETE', '/api/v1/users/{id}', [UsersApiController::class, 'deleteUser'], ['name' => 'api.users.delete', 'permission' => P::USERS_MANAGE]);

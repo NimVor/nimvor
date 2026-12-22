@@ -34,7 +34,7 @@ The files must not be writable by group or others and must not be symbolic links
 4. When a request matches one of the plugin's routes, the panel has already checked the login, the CSRF token (for `POST`) and the route's permission, and then calls your handler.
 5. If `plugin.php` throws, or does not return a function, the plugin's routes and menu entries are removed for that request, the error is shown on the Plugins page and logged, and the panel keeps working.
 
-Plugins are loaded when the web router is built. **Background work that runs without a web request (for example the scheduler `nimvor schedule:run`) does not load plugins**, so events that are raised there are not delivered to plugin listeners. See [Events](events.md) for what this means for backup events.
+Plugins are loaded when the web router is built, and **from NimVor 2.49.0 also at the start of every scheduler pass** (`nimvor schedule:run`), so listeners hear the events the scheduler raises, such as `backup.completed` and `backup.failed`. In the scheduler there is no web page: the routes and menu entries a plugin adds go to a router nobody uses, and `plugin.php` runs once per pass. Other command-line jobs do not load plugins. On NimVor 2.48.x and older the scheduler did not load plugins at all. See [Events](events.md).
 
 ## The plugin lifecycle
 

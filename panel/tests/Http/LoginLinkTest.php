@@ -9,6 +9,7 @@ use NimVor\Http\Request;
 use NimVor\Http\Response;
 use NimVor\Http\Session\ArraySession;
 use NimVor\Services\ApiTokenService;
+use NimVor\Security\TwoFactor;
 use NimVor\Services\LoginLinkService;
 use NimVor\Tests\Support\HttpTestCase;
 
@@ -78,6 +79,47 @@ final class LoginLinkTest extends HttpTestCase
         $text = json_encode($audit);
         self::assertStringContainsString('login_link', (string) $text);
         self::assertStringNotContainsString(substr($url, strrpos($url, '/') + 1), (string) $text, 'the token is never in the audit log');
+    }
+
+    public function testTheLinkReplacesThePasswordOnlyAnAccountWithTwoFactorStillGivesItsCode(): void
+    {
+        $fixed = static fn (): int => 1_800_000_000;
+        $use = function () use ($fixed): void {
+            $c = $this->app->container;
+            $c->instance(TwoFactor::class, new TwoFactor($c->get(Connection::class), $c->get(\NimVor\Security\Crypto::class), $fixed));
+        };
+        // The customer turns two-factor on in the panel.
+        $use();
+        $this->login('other');
+        $this->post('/profile/two-factor/setup');
+        preg_match('/secret=([A-Z2-7]{32})/', $this->request('GET', '/profile')->body(), $m);
+        $secret = $m[1];
+        $code = TwoFactor::code($secret, intdiv(1_800_000_000, TwoFactor::PERIOD));
+        $this->post('/profile/two-factor/enable', ['code' => $code, 'current_password' => 'a-long-test-password']);
+        self::assertTrue($this->app->container->get(TwoFactor::class)->enabled($this->other));
+
+        $url = $this->link($this->other, $this->token($this->admin));
+        $this->session = new ArraySession();
+        $this->app = $this->makeApp();
+        $use();
+        $res = $this->request('GET', (string) parse_url($url, PHP_URL_PATH));
+        self::assertSame('/login/two-factor', $res->header('Location'), 'the code is asked next');
+        self::assertNotSame(200, $this->request('GET', '/websites')->status(), 'not signed in yet');
+        $bad = $this->post('/login/two-factor', ['code' => '000000']);
+        self::assertNotSame('/', $bad->header('Location'));
+        self::assertNotSame(200, $this->request('GET', '/websites')->status(), 'a wrong code does not sign in');
+
+        // The same link again is dead, and a new one with the right code signs in.
+        $url = $this->link($this->other, $this->token($this->admin));
+        $this->session = new ArraySession();
+        $this->app = $this->makeApp();
+        $use();
+        $this->request('GET', (string) parse_url($url, PHP_URL_PATH));
+        $good = $this->post('/login/two-factor', ['code' => TwoFactor::code($secret, intdiv(1_800_000_000, TwoFactor::PERIOD) + 1)]);
+        self::assertSame('/', $good->header('Location'));
+        self::assertSame(200, $this->request('GET', '/websites')->status(), 'signed in after the code');
+        $audit = (string) json_encode($this->db->fetchAll("SELECT details FROM audit_logs WHERE action = 'auth.login'"));
+        self::assertStringContainsString('login_link', $audit);
     }
 
     public function testALinkExpiresAfterAMinute(): void

@@ -382,26 +382,49 @@ function nimvor_AdminSingleSignOn(array $params)
 // ---- usage ------------------------------------------------------------------------------------------------------------
 
 /**
- * Writes the plan's disk and bandwidth limits into the services of this server. NimVor's API gives no disk or bandwidth *usage*
- * per account, so those columns keep what they have.
+ * Writes what each account uses (disk space and this month's bandwidth, in MB) and the plan's limits into the services of this server.
+ * From NimVor 2.49.0 the panel reports the usage itself; an older panel gives no usage figure, so only the limits are written and the
+ * usage columns keep what they have.
  */
 function nimvor_UsageUpdate(array $params)
 {
     try {
         $api = _nimvor_api($params);
-        $limits = [];
-        foreach ($api->plans() as $p) {
-            $limits[(int) $p['id']] = (array) ($p['limits'] ?? []);
+        $rows = null;
+        try {
+            $rows = $api->accountUsage();
+        } catch (NimVorApiException $e) {
+            if (!in_array($e->httpStatus, [404, 405], true)) {
+                throw $e;
+            }
         }
         $n = 0;
-        foreach ($api->request('GET', '/users') as $u) {
-            if (($u['role']['name'] ?? '') === 'admin') {
-                continue;
+        $now = date('Y-m-d H:i:s');
+        if ($rows !== null) {
+            foreach ($rows as $r) {
+                $u = (array) $r['usage'];
+                $row = [
+                    'diskusage' => (int) ($u['disk']['used'] ?? 0), 'disklimit' => (int) ($u['disk']['limit'] ?? 0),
+                    'bwusage' => (int) ($u['bandwidth']['used'] ?? 0), 'bwlimit' => (int) ($u['bandwidth']['limit'] ?? 0),
+                    'lastupdate' => $now,
+                ];
+                if (_nimvor_db_update((int) ($params['serverid'] ?? 0), (string) $r['username'], $row)) {
+                    $n++;
+                }
             }
-            $lim = $limits[(int) ($u['plan_id'] ?? 0)] ?? [];
-            $row = ['disklimit' => (int) ($lim['disk_quota_mb'] ?? 0), 'bwlimit' => (int) ($lim['bandwidth_mb'] ?? 0), 'lastupdate' => date('Y-m-d H:i:s')];
-            if (_nimvor_db_update((int) ($params['serverid'] ?? 0), (string) $u['username'], $row)) {
-                $n++;
+        } else {
+            $limits = [];
+            foreach ($api->plans() as $p) {
+                $limits[(int) $p['id']] = (array) ($p['limits'] ?? []);
+            }
+            foreach ($api->request('GET', '/users') as $u) {
+                if (($u['role']['name'] ?? '') === 'admin') {
+                    continue;
+                }
+                $lim = $limits[(int) ($u['plan_id'] ?? 0)] ?? [];
+                if (_nimvor_db_update((int) ($params['serverid'] ?? 0), (string) $u['username'], ['disklimit' => (int) ($lim['disk_quota_mb'] ?? 0), 'bwlimit' => (int) ($lim['bandwidth_mb'] ?? 0), 'lastupdate' => $now])) {
+                    $n++;
+                }
             }
         }
         return $n . ' account(s) updated.';
@@ -500,6 +523,17 @@ function nimvor_ClientArea(array $params)
                 $backups[] = ['domain' => $w['domain'], 'status' => (string) $b['status'], 'created_at' => (string) $b['created_at']];
             }
         }
+        $disk = [];
+        try {
+            $mine = $api->accountUsage((int) $u['id'])[0]['usage'] ?? [];
+            foreach (['disk' => 'Disk space (MB)', 'bandwidth' => 'Bandwidth this month (MB)'] as $k => $label) {
+                if (isset($mine[$k])) {
+                    $disk[] = $meter($label, (int) $mine[$k]['used'], (int) $mine[$k]['limit']);
+                }
+            }
+        } catch (NimVorApiException $e) {
+            // A panel before 2.49.0 has no usage answer: the page shows the counts only.
+        }
         $vars['nimvor'] = [
             'ok' => true, 'error' => '',
             'username' => $u['username'],
@@ -510,7 +544,7 @@ function nimvor_ClientArea(array $params)
             'websites' => array_map(static fn ($w): array => ['id' => (int) $w['id'], 'domain' => $w['domain'], 'https' => !empty($w['https']), 'enabled' => !empty($w['enabled'])], $sites),
             'mail_domains' => array_map(static fn ($m): array => ['id' => (int) $m['id'], 'domain' => $m['domain']], $mail),
             'databases' => array_map(static fn ($d): array => ['name' => $d['name']], $dbs),
-            'meters' => [$meter('Websites', count($sites), (int) ($lim['max_websites'] ?? 0)), $meter('Databases', count($dbs), (int) ($lim['max_databases'] ?? 0)), $meter('Email accounts', $boxes, (int) ($lim['max_email_accounts'] ?? 0))],
+            'meters' => array_merge($disk, [$meter('Websites', count($sites), (int) ($lim['max_websites'] ?? 0)), $meter('Databases', count($dbs), (int) ($lim['max_databases'] ?? 0)), $meter('Email accounts', $boxes, (int) ($lim['max_email_accounts'] ?? 0))]),
             'backups' => $backups,
         ];
     } catch (Throwable $e) {

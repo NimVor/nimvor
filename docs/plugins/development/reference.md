@@ -49,8 +49,8 @@ Errors: `NimVor\Agent\AgentException` (`getMessage()`, `errorCode()`, `details()
 | `website.moved` | `['website' => array]` | |
 | `website.deleting` (before) | `['website' => array]` | |
 | `website.deleted` | `['website' => array]` (as it was) | |
-| `backup.completed` | `['backup' => array]` (before the result was saved) | |
-| `backup.failed` | `['backup' => array]` (before the result was saved) | |
+| `backup.completed` | `['backup' => array]` (after the result was saved; before it on 2.48.x and older) | |
+| `backup.failed` | `['backup' => array]` (after the result was saved; before it on 2.48.x and older) | |
 
 ## `plugin.json` fields
 
@@ -66,8 +66,8 @@ These are not implemented in NimVor today. The guide never describes them as ava
 
 **Loading and events**
 
-- Plugins are loaded only when the panel handles a web request. **Background processes (the scheduler, `nimvor` command-line jobs) do not load plugins**, so events raised there reach no plugin listener. In particular `backup.completed` and `backup.failed` are delivered only when the result is first noticed during a web or API request.
-- The `backup.*` payload is the row from before the result was saved (no error text, no final size): read the row again.
+- Plugins are loaded when the panel handles a web request and, from NimVor 2.49.0, at the start of every scheduler pass, so `backup.completed` and `backup.failed` reach listeners whichever process notices the result. **Other command-line jobs do not load plugins.** On 2.48.x and older the scheduler loaded none.
+- The `backup.*` payload is the row after the result was saved from NimVor 2.49.0 (error text and final size included). On 2.48.x and older it was the row from before: read the row again if you support those versions.
 - `database.created` and `deploy.completed` are named in a comment in the panel's source, but nothing raises them.
 - No events for logins, users, SSL, DNS, email, cron, packages or plugin installation, and no way for a plugin to raise events for other plugins.
 - Listeners cannot cancel or alter what raised the event.

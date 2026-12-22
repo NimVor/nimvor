@@ -134,13 +134,18 @@ namespace {
     same(nimvor_TerminateAccount(params(new FakePanel())), 'success', 'terminating what is already gone succeeds');
 
     // ---- usage, import, counts ----
-    $u = new FakePanel(); nimvor_CreateAccount(params($u));
-    $r = nimvor_UsageUpdate(params($u));
-    same($r, '1 account(s) updated.', 'usage update');
-    [$where, $row] = \WHMCS\Database\Capsule::$updates[0];
-    same([$where['server'], $where['username'], $row['disklimit']], [4, 'bluebird', 10240], 'the plan\'s disk limit goes to the right services');
-    ok(!array_key_exists('diskusage', $row), 'no usage figure is invented');
-    $l = nimvor_ListAccounts(params($u));
+$u = new FakePanel(); nimvor_CreateAccount(params($u));
+\WHMCS\Database\Capsule::$updates = [];
+same(nimvor_UsageUpdate(params($u)), '1 account(s) updated.', 'usage update');
+[$where, $row] = \WHMCS\Database\Capsule::$updates[0];
+same([$where['server'], $where['username'], $row['diskusage'], $row['disklimit'], $row['bwusage'], $row['bwlimit']], [4, 'bluebird', 52, 10240, 300, 0], 'disk and bandwidth usage and the plan\'s limits go to the right services');
+// A panel before 2.49.0 has no usage answer: only the limits are written.
+$old = new FakePanel(); nimvor_CreateAccount(params($old)); $old->noUsage = true;
+\WHMCS\Database\Capsule::$updates = [];
+same(nimvor_UsageUpdate(params($old)), '1 account(s) updated.', 'usage update on an older panel');
+[, $row] = \WHMCS\Database\Capsule::$updates[0];
+ok($row['disklimit'] === 10240 && !array_key_exists('diskusage', $row) && !array_key_exists('bwusage', $row), 'the older way writes limits and invents no usage');
+$l = nimvor_ListAccounts(params($u));
     same([$l['success'], $l['accounts'][0]['username'], $l['accounts'][0]['domain'], $l['accounts'][0]['status']], [true, 'bluebird', 'bluebird-cafe.example', 'Active'], 'accounts to import');
     same(nimvor_GetUserCount(params($u)), ['success' => true, 'totalAccounts' => 1, 'ownedAccounts' => 1], 'user count');
 
@@ -150,7 +155,8 @@ namespace {
     $ca = nimvor_ClientArea(params($c));
     same($ca['templatefile'], 'templates/overview', 'the template');
     $v = $ca['vars']['nimvor'];
-    same([$v['ok'], $v['username'], $v['plan'], count($v['websites']), $v['meters'][2]['used'], $ca['vars']['serviceid']], [true, 'bluebird', 'Starter', 1, 3, 77], 'only this account\'s data');
+    same([$v['ok'], $v['username'], $v['plan'], count($v['websites']), array_column($v['meters'], 'used', 'label')['Email accounts'], $ca['vars']['serviceid']], [true, 'bluebird', 'Starter', 1, 3, 77], 'only this account\'s data');
+    same(array_column($v['meters'], 'used', 'label')['Disk space (MB)'], 52, 'the client area shows the disk usage the panel reports');
     $d = params($c); $d['_transport'] = static fn () => ['status' => 0, 'headers' => [], 'body' => ''];
     $v = nimvor_ClientArea($d)['vars']['nimvor'];
     ok($v['ok'] === false && $v['error'] !== '', 'a panel that is down gives a notice');

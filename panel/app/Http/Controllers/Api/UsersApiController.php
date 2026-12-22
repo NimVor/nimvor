@@ -38,6 +38,7 @@ final class UsersApiController
         private readonly ResourceLimitService $limits,
         private readonly \NimVor\Services\LoginLinkService $loginLinks,
         private readonly \NimVor\Services\SettingsService $settings,
+        private readonly \NimVor\Services\PlanLimits $planLimits,
     ) {
     }
 
@@ -100,6 +101,28 @@ final class UsersApiController
     public function listUsers(Request $r): Response
     {
         return self::ok(array_map([self::class, 'userOut'], $this->users->manageableBy($this->user($r))));
+    }
+
+    /**
+     * What each hosting account uses against its plan (disk space and this month's bandwidth in MB, websites, databases, email accounts, ...),
+     * for a billing system's usage figures. One call for every account the token may see, or one account with ?user_id=.
+     */
+    public function accountUsage(Request $r): Response
+    {
+        $only = (int) ($r->query('user_id') ?? 0);
+        $rows = [];
+        foreach ($this->users->manageableBy($this->user($r)) as $u) {
+            if (($u['role_name'] ?? '') === 'admin' || ($only > 0 && (int) $u['id'] !== $only)) {
+                continue;
+            }
+            $usage = [];
+            foreach ($this->planLimits->usage((int) $u['id']) as $row) {
+                $usage[$row['key']] = ['used' => (int) $row['used'], 'limit' => (int) $row['limit']];
+            }
+            $plan = ($u['plan_id'] ?? null) === null ? null : $this->plans->find(['id' => 0, 'role_scope' => 'all'], (int) $u['plan_id']);
+            $rows[] = ['user_id' => (int) $u['id'], 'username' => $u['username'], 'plan_id' => ($u['plan_id'] ?? null) === null ? null : (int) $u['plan_id'], 'plan_name' => $plan['name'] ?? null, 'suspended' => !empty($u['suspended']), 'usage' => $usage];
+        }
+        return $only > 0 && $rows === [] ? self::notFound() : self::ok($rows);
     }
 
     public function showUser(Request $r, string $id): Response
