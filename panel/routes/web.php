@@ -261,6 +261,9 @@ return static function (Router $r): void {
     $r->post('/migrations/{id}/delete', [\NimVor\Http\Controllers\MigrationsController::class, 'delete'], ['name' => 'migrations.delete', 'permission' => P::SERVER_MANAGE]);
     $r->get('/migrations/{id}/report/print', [\NimVor\Http\Controllers\MigrationsController::class, 'printReport'], ['name' => 'migrations.report_print', 'permission' => P::SERVER_MANAGE]);
     $r->get('/migrations/{id}/report', [\NimVor\Http\Controllers\MigrationsController::class, 'report'], ['name' => 'migrations.report', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/backups/fetched/probe', [\NimVor\Http\Controllers\FetchedFilesController::class, 'probe'], ['name' => 'backups.fetched.probe', 'permission' => P::BACKUPS_MANAGE]);
+    $r->post('/backups/fetched', [\NimVor\Http\Controllers\FetchedFilesController::class, 'fetch'], ['name' => 'backups.fetched.fetch', 'permission' => P::BACKUPS_MANAGE]);
+    $r->post('/backups/fetched/delete', [\NimVor\Http\Controllers\FetchedFilesController::class, 'delete'], ['name' => 'backups.fetched.delete', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/backups/key/download', [BackupsController::class, 'downloadKey'], ['name' => 'backups.key.download', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/backups/key/import', [BackupsController::class, 'importKey'], ['name' => 'backups.key.import', 'permission' => P::BACKUPS_MANAGE]);
     $r->post('/backups/accounts', [\NimVor\Http\Controllers\AccountBackupsController::class, 'create'], ['name' => 'backups.accounts.create', 'permission' => P::BACKUPS_MANAGE]);
