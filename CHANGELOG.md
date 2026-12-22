@@ -6,6 +6,8 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.48.1] - 2026-12-22
+### Added
 - **WHMCS server module** (`integrations/whmcs`): create, suspend, resume, upgrade, change the password of and terminate hosting accounts from WHMCS through the REST API, a client area (plan, usage, quick actions: email, database, subdomain, FTP, HTTPS, backup), one-click sign-in (NimVor 2.48.0 or later), an admin services tab with live account data, import of existing accounts, and the same safeguards as the WHASOLS module (safe to repeat, never touches another customer's website, backup before terminating, secrets kept out of the module log). Written against the public WHMCS module interface; tested against a fake and a real NimVor panel, not yet inside WHMCS. The API client is now shared with the WHASOLS module.
 ## [2.48.0] - 2026-12-13
 ### Added
