@@ -6,6 +6,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- **WHMCS server module** (`integrations/whmcs`): create, suspend, resume, upgrade, change the password of and terminate hosting accounts from WHMCS through the REST API, a client area (plan, usage, quick actions: email, database, subdomain, FTP, HTTPS, backup), one-click sign-in (NimVor 2.48.0 or later), an admin services tab with live account data, import of existing accounts, and the same safeguards as the WHASOLS module (safe to repeat, never touches another customer's website, backup before terminating, secrets kept out of the module log). Written against the public WHMCS module interface; tested against a fake and a real NimVor panel, not yet inside WHMCS. The API client is now shared with the WHASOLS module.
 ## [2.48.0] - 2026-12-13
 ### Added
 - **One-time sign-in links through the API** (`POST /users/{id}/login-link`), for a billing system's "open control panel" button. The link signs the customer in as a normal session of their account, works once and for one minute, is stored only as a hash, is never made for administrators or for suspended or turned-off accounts, and a reseller can make one only for their own customers. Making and using a link are audited; wrong tries from one address are slowed down. It does not ask the customer's own two-factor code again (the billing system vouched for them). New migration `0111_login_links`. The billing-platform module uses it for single sign-on.

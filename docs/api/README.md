@@ -52,9 +52,11 @@ and not part of the public API.
 
 ### Selling hosting from a billing platform
 
-`integrations/whasols/` holds a ready server module that provisions, suspends, upgrades and terminates accounts, gives
-customers a client area and a one-click sign-in (`POST /users/{id}/login-link`: a one-time address, valid once for one
-minute, never made for administrators; see its description in the API reference), using only this API. See its [README](../../integrations/whasols/README.md).
+`integrations/whasols/` and `integrations/whmcs/` hold ready server modules for WHASOLS and for WHMCS. Each provisions,
+suspends, upgrades and terminates accounts, gives customers a client area and a one-click sign-in
+(`POST /users/{id}/login-link`: a one-time address, valid once for one minute, never made for administrators; see its
+description in the API reference), using only this API. See the READMEs of
+[WHASOLS](../../integrations/whasols/README.md) and [WHMCS](../../integrations/whmcs/README.md).
 
 ### Changing the API
 

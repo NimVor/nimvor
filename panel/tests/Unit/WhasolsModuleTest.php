@@ -18,9 +18,18 @@ final class WhasolsModuleTest extends TestCase
         self::assertStringContainsString('OK:', implode("\n", $out));
     }
 
+    public function testTheWhmcsModuleTestsPass(): void
+    {
+        $run = dirname(__DIR__, 3) . '/integrations/whmcs/tests/run.php';
+        self::assertFileExists($run);
+        exec('php ' . escapeshellarg($run) . ' 2>&1', $out, $code);
+        self::assertSame(0, $code, implode("\n", $out));
+        self::assertStringContainsString('OK:', implode("\n", $out));
+    }
+
     public function testEveryFileOfTheModuleIsValidPhp(): void
     {
-        foreach (glob(dirname(__DIR__, 3) . '/integrations/whasols/modules/servers/nimvor/*.php') ?: [] as $f) {
+        foreach (array_merge(glob(dirname(__DIR__, 3) . '/integrations/whasols/modules/servers/nimvor/*.php') ?: [], glob(dirname(__DIR__, 3) . '/integrations/whmcs/modules/servers/nimvor/*.php') ?: []) as $f) {
             exec('php -l ' . escapeshellarg($f) . ' 2>&1', $out, $code);
             self::assertSame(0, $code, $f);
         }
