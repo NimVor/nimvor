@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **553 actions**: 219 read-only and 334 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **556 actions**: 220 read-only and 336 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -72,6 +72,9 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `backup.delete` | write | Delete a backup (and its remote copy when remote is given). |
 | `backup.download` | read | Read a chunk of a stored backup file (base64). |
 | `backup.drill` | write | Restore drill: prove a website backup can be restored by reading every part end to end (checksum, decryption, decompression, archive and dump structure) without writing to the website or its databases (job). |
+| `backup.fetch_probe` | read | Ask an SFTP server for its SSH host key, or an FTPS server for its certificate key, so the user can confirm it before a file is fetched. Sends no credentials. |
+| `backup.fetch_remote` | write | Download one file from a remote SFTP or FTPS server into the folder of fetched files (job). The credentials are used for this transfer only and are not stored; the server's key must be pinned. |
+| `backup.fetched_delete` | write | Delete fetched files by name (several at once). A file already gone counts as deleted. |
 | `backup.inspect` | read | The manifest of one backup. |
 | `backup.key_export` | write | The backup key encrypted with a passphrase (a key file to keep safe; the key itself never leaves the agent unencrypted). |
 | `backup.key_import` | write | Install a backup key from a key file and its passphrase, when this server has no backup key yet (to restore backups made on another server). |
