@@ -37,7 +37,7 @@ release.
 | 2.16–2.34 | Dec 2026 | Desktop-machine guards in the installer, wildcard certificates, HTTP/3, resellers and customer features, the application installer, malware scan, uptime checks, login alerts, security score |
 | 2.35–2.42 | Dec 2026 | Apache 2.0 licence; the global installation queue; a backup before every update with one-click undo; off-server backups with restore check; bulk website actions; sending reputation |
 | 2.43–2.47 | Dec 2026 | Plugins: the store inside the panel, the signed catalog at nimvor.com, the plugin signer, paid-plugin authentication, `.zip`/`.tar` uploads, hand-installed plugin handling |
-| 2.48 | Dec 2026 | Billing-platform server modules (WHASOLS in 2.48.0, WHMCS in 2.48.1) and one-time sign-in links through the API |
+| 2.48–2.49 | Dec 2026 | Billing-platform server modules (WHASOLS in 2.48.0, WHMCS in 2.48.1), one-time sign-in links through the API, per-account disk and bandwidth usage in the API (2.49.0); plugins now hear the scheduler's backup events |
 | Guide | Dec 2026 | [Plugin developer guide](../plugins/development/README.md) with four complete example plugins |
 
 ## Next

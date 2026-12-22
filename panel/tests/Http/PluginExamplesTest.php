@@ -60,17 +60,32 @@ final class PluginExamplesTest extends HttpTestCase
         return (int) $this->db()->scalar('SELECT COUNT(*) FROM audit_logs WHERE action = ?', [$action]);
     }
 
-    public function testPluginsAreNotLoadedOutsideAWebRequestSoTheSchedulersBackupEventsNeverReachThem(): void
+    public function testTheSchedulerLoadsPluginsSoTheirListenersHearTheBackupEventsItRaises(): void
     {
         $this->enable('example-backup-notifier');
-        $this->events()->dispatch('backup.failed', ['backup' => ['id' => 1, 'domain' => 'a.example']]);
+        $this->request('GET', '/plugins/example-backup-notifier'); // the plugin creates its table when it first runs
         $before = (int) $this->db()->scalar('SELECT COUNT(*) FROM plugin_example_backup_notifier_events');
-        self::assertSame(1, $before, 'in a web request the plugin hears the event');
 
-        // The scheduler (bin/nimvor schedule:run) builds the application without a request: no plugin is booted.
+        // A process with no web request (like bin/nimvor schedule:run) hears nothing until it boots the plugins, which that command now does.
         $cli = $this->makeApp();
         $cli->container->get(Events::class)->dispatch('backup.failed', ['backup' => ['id' => 2, 'domain' => 'b.example']]);
-        self::assertSame($before, (int) $this->db()->scalar('SELECT COUNT(*) FROM plugin_example_backup_notifier_events'));
+        self::assertSame($before, (int) $this->db()->scalar('SELECT COUNT(*) FROM plugin_example_backup_notifier_events'), 'not booted: nothing is heard');
+
+        $cli->container->get(\NimVor\Plugins\PluginManager::class)->boot(new \NimVor\Http\Router());
+        $cli->container->get(Events::class)->dispatch('backup.failed', ['backup' => ['id' => 3, 'domain' => 'c.example']]);
+        self::assertSame($before + 1, (int) $this->db()->scalar('SELECT COUNT(*) FROM plugin_example_backup_notifier_events'), 'booted the way the scheduler does it: the plugin hears it');
+        // The routes and menu entries a plugin adds in that process go to a router nobody uses: the web router is untouched.
+        self::assertSame(200, $this->request('GET', '/plugins/example-backup-notifier')->status());
+    }
+
+    public function testTheSchedulerCommandBootsThePlugins(): void
+    {
+        $src = (string) file_get_contents(dirname(__DIR__, 2) . '/bin/nimvor');
+        $at = strpos($src, "case 'schedule:run':");
+        self::assertNotFalse($at);
+        $block = substr($src, $at, 2500);
+        self::assertStringContainsString('PluginManager::class)->boot(new \\NimVor\\Http\\Router())', $block);
+        self::assertLessThan((int) strpos($block, 'ServerService::class)->all()'), (int) strpos($block, 'PluginManager'), 'before the pass starts');
     }
 
     public function testEveryExampleIsAValidPlugin(): void

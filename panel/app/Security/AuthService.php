@@ -156,19 +156,34 @@ final class AuthService
     }
 
     /**
-     * Signs in with a one-time link made through the API (LoginLinkService has already checked it). The account's own second factor and
-     * address check are not asked: the billing system that made the link vouched for the person. The audit says how they came in and who made it.
+     * Signs in with a one-time link made through the API (LoginLinkService has already checked it). The link takes the place of the
+     * password and nothing else: an account with a second factor is still asked for it, and a new address is still verified, exactly as
+     * after a correct password. The audit says how they came in and who made the link.
      *
      * @param array<string, mixed> $user
+     * @return string "done" (signed in), "two_factor" (the code is asked next) or "verify_ip" (an emailed code is asked next)
      */
-    public function signInByLink(array $user, string $ip, int $createdBy): void
+    public function signInByLink(array $user, string $ip, int $createdBy): string
     {
-        $hash = $this->users->passwordHash((int) $user['id']);
+        $id = (int) $user['id'];
+        $hash = $this->users->passwordHash($id);
         if ($hash === null) {
             throw new \RuntimeException('That account cannot sign in.');
         }
         $this->session->remove(self::IMPERSONATOR_KEY); // never carry a "signed in as" state into a different sign-in
-        $this->finishLogin($user, $hash, (string) $user['username'], $ip, ['method' => 'login_link', 'created_by' => $createdBy]);
+        $details = ['method' => 'login_link', 'created_by' => $createdBy];
+        $username = (string) $user['username'];
+        if ($this->hasSecondFactor($id)) {
+            $this->session->regenerate();
+            $this->session->set(self::PENDING_KEY, ['id' => $id, 'username' => $username, 'fp' => $this->fingerprint($hash, $id), 'at' => ($this->clock)(), 'tries' => 0]);
+            $this->audit->record('auth.login', 'user', (string) $id, AuditLogger::SUCCESS, ['step' => 'login_link', 'two_factor' => 'required'] + $details, $id, $username);
+            return 'two_factor';
+        }
+        $error = $this->finishOrVerifyIp($user, $hash, $username, $ip, $details);
+        if ($error !== null) {
+            throw new \RuntimeException($error);
+        }
+        return $this->pendingIpVerification() ? 'verify_ip' : 'done';
     }
 
     /** Whether a sign-in is waiting for the emailed code of a new IP address. */

@@ -16,11 +16,13 @@ final class FakePanel
     public int $rate = 0;
     public bool $backupFails = false;
     public bool $oldPanel = false;
+    public bool $noUsage = false;
     public string $token = 'nimvor_0123456789abcdef0123456789abcdef';
 
     public function __invoke(string $method, string $url, array $headers, ?string $body): array
     {
         $path = (string) parse_url($url, PHP_URL_PATH);
+        parse_str((string) parse_url($url, PHP_URL_QUERY), $query);
         $path = preg_replace('#^/api/v1#', '', $path);
         $b = $body === null ? [] : (array) json_decode($body, true);
         $this->calls[] = [$method, $path, $b, $headers];
@@ -33,6 +35,23 @@ final class FakePanel
             case $path === '/me': return $this->ok(['id' => 1, 'username' => 'admin', 'role' => $this->role, 'scope' => 'all', 'token' => ['name' => 't', 'ability' => $this->ability]]);
             case $path === '/server': return $this->ok(['info' => ['agent_version' => '2.47.2', 'os' => ['name' => 'Ubuntu', 'version' => '24.04']]]);
             case $path === '/plans': return $this->ok($this->plans);
+            case $path === '/usage/accounts':
+                if ($this->noUsage) { return $this->err(404, 'not_found', 'no such API address'); }
+                $rows = [];
+                foreach ($this->users as $u) {
+                    if (isset($query['user_id']) && (int) $query['user_id'] !== $u['id']) { continue; }
+                    $lim = [];
+                    foreach ($this->plans as $pl) { if ($pl['id'] === ($u['plan_id'] ?? null)) { $lim = $pl['limits']; } }
+                    $mine = array_filter($this->sites, static fn ($w) => $w['owner_id'] === $u['id']);
+                    $rows[] = ['user_id' => $u['id'], 'username' => $u['username'], 'plan_id' => $u['plan_id'] ?? null, 'plan_name' => null, 'suspended' => !empty($u['suspended']), 'usage' => [
+                        'disk' => ['used' => 52, 'limit' => (int) ($lim['disk_quota_mb'] ?? 0)],
+                        'bandwidth' => ['used' => 300, 'limit' => (int) ($lim['bandwidth_mb'] ?? 0)],
+                        'websites' => ['used' => count($mine), 'limit' => (int) ($lim['max_websites'] ?? 0)],
+                        'databases' => ['used' => count(array_filter($this->dbs, static fn ($d) => isset($mine[$d['website_id']]))), 'limit' => (int) ($lim['max_databases'] ?? 0)],
+                        'email_accounts' => ['used' => array_sum(array_map(static fn ($m) => $m['owner_id'] === $u['id'] ? $m['mailboxes'] : 0, $this->mail)), 'limit' => (int) ($lim['max_email_accounts'] ?? 0)],
+                    ]];
+                }
+                return $this->ok($rows);
             case $path === '/users' && $method === 'GET': return $this->ok(array_values($this->users));
             case $path === '/accounts':
                 if (isset($b['password']) && strlen($b['password']) < 8) { return $this->err(422, 'validation_failed', 'The password is too short.', ['password' => 'at least 8 characters']); }

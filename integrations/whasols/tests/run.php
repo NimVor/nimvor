@@ -106,15 +106,22 @@ $updates = [];
 $r = nimvor_UsageUpdate(args($u));
 same($r['status'], 'success', 'usage update');
 $row = $updates[0][1];
-same([$row['domains_usage'], $row['databases_usage'], $row['email_accounts_usage'], $row['domains_limit'], $row['disk_limit']], [1, 1, 3, 5, 10240], 'usage and limits come from the panel');
+same([$row['disk_usage'], $row['disk_limit'], $row['bandwidth_usage'], $row['domains_usage'], $row['databases_usage'], $row['email_accounts_usage'], $row['domains_limit']], [52, 10240, 300, 1, 1, 3, 5], 'disk and bandwidth usage come from the panel, with the plan\'s limits');
 same($updates[0][2], ['server_id' => 4, 'user_name' => 'bluebird'], 'rows are found by server and username');
+// A panel before 2.49.0 has no usage answer: the module counts what it can see and leaves disk and bandwidth alone.
+$old = new FakePanel(); nimvor_CreateAccount(args($old)); $old->noUsage = true; $old->dbs[] = ['id' => 1, 'name' => 'd', 'website_id' => 100]; $old->mail[] = ['id' => 5, 'domain' => 'x', 'owner_id' => 10, 'mailboxes' => 3];
+$updates = [];
+same(nimvor_UsageUpdate(args($old))['status'], 'success', 'usage update on an older panel');
+$row = $updates[0][1];
+same([$row['domains_usage'], $row['databases_usage'], $row['email_accounts_usage'], $row['disk_limit'], array_key_exists('disk_usage', $row)], [1, 1, 3, 10240, false], 'the older way: counts and limits, no invented disk figure');
 
 // ---- the client area ----
 $c = new FakePanel(); nimvor_CreateAccount(args($c)); $c->mail[] = ['id' => 5, 'domain' => 'bluebird-cafe.example', 'owner_id' => 10, 'mailboxes' => 3];
 nimvor_CreateAccount(args($c, ['client' => ['email' => 'b@example.com'], 'product' => ['username' => 'bob', 'domain' => 'bobs.example']]));
 $v = nimvor_ClientArea(args($c))['vars']['nimvor'];
 same([$v['ok'], $v['username'], $v['plan'], count($v['websites'])], [true, 'bluebird', 'Starter', 1], 'the client area shows only this account\'s websites');
-same($v['meters'][2]['used'], 3, 'meters');
+$byLabel = array_column($v['meters'], null, 'label');
+same([$byLabel['Email accounts']['used'], $byLabel['Disk space (MB)']['used'], $byLabel['Bandwidth this month (MB)']['used']], [3, 52, 300], 'the meters include disk and bandwidth from the panel');
 same(count($v['mail_domains']), 1, 'only this account\'s mail domains');
 $d = args($c); $d['_transport'] = static fn () => ['status' => 0, 'headers' => [], 'body' => ''];
 $v = nimvor_ClientArea($d)['vars']['nimvor'];

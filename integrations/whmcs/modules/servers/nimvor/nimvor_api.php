@@ -243,6 +243,17 @@ class NimVorApi
         return (array) $this->request('POST', '/accounts', $fields);
     }
 
+    /**
+     * What each account uses against its plan (disk and this month's bandwidth in MB, websites, databases, email accounts, ...).
+     * Needs NimVor 2.49.0 or later; an older panel answers 404 (the caller falls back to counting what it can see).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function accountUsage(?int $userId = null): array
+    {
+        return array_values((array) $this->request('GET', '/usage/accounts', null, $userId === null ? [] : ['user_id' => $userId]));
+    }
+
     /** @return array<string, mixed> */
     public function suspend(int $userId, string $reason): array
     {

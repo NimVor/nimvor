@@ -54,7 +54,7 @@ How the platform hands module options over differs between versions: the module 
 | Change package | `PUT /users/{id}/plan` |
 | Change password | `PATCH /users/{id}` (the customer is signed out of other sessions) |
 | Terminate | optional `POST /websites/{id}/backups` and wait, then `POST /users/{id}/terminate` with `confirm: TERMINATE` |
-| Usage update | `GET /plans`, `/users`, `/websites`, `/databases`, `/mail/domains` → websites, databases, email accounts and the plan's limits |
+| Usage update | `GET /usage/accounts` (NimVor 2.49.0): disk, bandwidth this month, websites, databases, email accounts, subdomains, parked domains, each with the plan's limit. A panel before 2.49.0: `GET /plans`, `/users`, `/websites`, `/databases`, `/mail/domains` and no disk or bandwidth figure |
 | Client area | the same reads, per account |
 | Single sign-on | `POST /users/{id}/login-link` → a one-time address (once, one minute); the *app* the platform asks for picks the page |
 | Client actions | email account, database, subdomain, FTP account, HTTPS certificate, backup now |
@@ -74,14 +74,22 @@ How the platform hands module options over differs between versions: the module 
 - **Rate limit**: the panel allows 120 requests a minute per token; one `429` is waited out and retried.
 - **Errors** are the panel's own messages (with the refused fields, e.g. the password policy), not "failed".
 
+## Versions
+
+| Module | With NimVor | Change |
+|---|---|---|
+| 1.1 | 2.49.0 | Real disk and bandwidth usage; single sign-on keeps the customer's two-factor step |
+| 1.0 | 2.48.0 | First version |
+
 ## Limits (not hidden)
 
 - **Single sign-on needs a newer panel.** The one-time sign-in link arrived in NimVor 2.48.0; on older panels the
-  module sends the customer to the plain sign-in page and they use the service's username and password. The link
-  bypasses the customer's own two-factor and new-address checks (the billing system vouched for them), is never made
-  for administrators, and is valid once for one minute: protect the API token like a master key.
-- **No disk or bandwidth figures per account** in the API, so the usage update fills counts (websites, databases,
-  email accounts) and limits, and leaves disk and bandwidth columns as they are.
+  module sends the customer to the plain sign-in page and they use the service's username and password. The link takes
+  the place of the password only (an account with two-factor sign-in is still asked for its code, and a new address is
+  still verified; before 2.49.0 the link skipped the code: update the panel), is never made for administrators, and is
+  valid once for one minute. Protect the API token anyway: whoever holds it can make links for every customer.
+- **Disk and bandwidth figures need NimVor 2.49.0.** From 2.49.0 the usage update and the client area show what each
+  account really uses; on an older panel the module fills counts and limits only and leaves those columns as they are.
 - **Written against the platform's cPanel module contract** (`nimvor_config`, `nimvor_CreateAccount`, …,
   `$arg['server'|'client'|'product'|'custom']`, `logModule`, `update_query`, template variables `$myservice`).
   It could only be tested against a fake of the platform and against a real NimVor panel with a simulated server,

@@ -57,7 +57,7 @@ integrations/whmcs/
 | Change password | `PATCH /users/{id}` |
 | Terminate | optional `POST /websites/{id}/backups` and wait, then `POST /users/{id}/terminate` |
 | Single sign-on | `POST /users/{id}/login-link` (once, one minute; NimVor 2.48.0 or later) |
-| Usage update | `GET /plans`, `/users`: writes the plan's disk and bandwidth **limits** into the services |
+| Usage update | `GET /usage/accounts` (NimVor 2.49.0): disk and this month's bandwidth, used and limit (MB), into the services. A panel before 2.49.0: `GET /plans`, `/users` and only the limits |
 | Import accounts / user count | `GET /users`, `/websites`, `/plans` |
 | Client area and its actions | email account, database, subdomain, FTP account, HTTPS, backup now |
 | Admin services tab | the account, plan, websites and last sign-in, read live |
@@ -75,14 +75,24 @@ integrations/whmcs/
 - **Rate limit**: 120 requests a minute per token; one `429` is waited out and retried.
 - **Errors** are the panel's own messages, with the refused fields (for example the password policy).
 
+## Versions
+
+| Module | With NimVor | Change |
+|---|---|---|
+| 1.1 | 2.49.0 | Real disk and bandwidth usage; single sign-on keeps the client's two-factor step |
+| 1.0 | 2.48.1 | First version |
+
 ## Limits (not hidden)
 
 - **Not run inside WHMCS.** It was tested against a stateful fake of the NimVor API (95 checks) and its calls against a
   real NimVor panel. The WHMCS side (Smarty template, hook points, `$params` keys) follows the public documentation and
   is untested in a real installation: try it on a test WHMCS first.
-- **No disk or bandwidth usage.** NimVor's API has none per account, so the usage update writes the plan's limits and
-  leaves the usage columns alone.
-- **Single sign-on needs NimVor 2.48.0.** On an older panel the client lands on the panel's sign-in page and uses the
-  service's username and password. The link skips the customer's own two-factor code (WHMCS vouched for them): protect
-  the API token like a master key. The administrator's "Login" opens the sign-in page; panel administrators have their own login.
+- **Disk and bandwidth usage need NimVor 2.49.0.** From 2.49.0 the usage update writes what each account really uses
+  (disk space, bandwidth this month) and the plan's limits, and the client area shows both. On an older panel it writes
+  the limits only and leaves the usage columns alone.
+- **Single sign-on needs NimVor 2.48.0** (the version with the link). On an older panel the client lands on the panel's
+  sign-in page and uses the service's username and password. The link takes the place of the password only: an
+  account with two-factor sign-in is still asked for its code, and a new address is still verified (before 2.49.0 the link
+  skipped the code: update the panel). Protect the API token anyway: whoever holds it can make links for every customer.
+  The administrator's "Login" opens the sign-in page; panel administrators have their own login.
 - **No automatic "login" sidebar entries or hooks** beyond what WHMCS adds for a module with sign-on labels.

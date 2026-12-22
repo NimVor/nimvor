@@ -72,9 +72,9 @@ The `backups` table row.
 | `job_id` | string | The agent job. |
 | `created_at` | string | |
 
-> **Warning: the backup payload is the row as it was *before* the result was saved.** When the event is raised its `status` is still `running`, `error` is empty, and `size` and `finished_at` are not filled in. To read the error message of a failed backup or the size of a finished one, **read the row again** with `$ctx->db()->fetch('SELECT error, size FROM backups WHERE id = ?', [$payload['backup']['id']])`. The `example-backup-notifier` plugin does this.
+> **Note: how fresh the backup payload is depends on the NimVor version.** From **NimVor 2.49.0** the payload is the row *after* the result was saved: `status` is `failed` or `completed`, `error` holds the error text of a failed backup, and `size` and `finished_at` are filled in. On **2.48.x and older** it was the row from *before* the result was saved (`status` still `running`, `error` empty). A plugin that must work on both reads the row again with `$ctx->db()->fetch('SELECT error, size FROM backups WHERE id = ?', [$payload['backup']['id']])`, which is harmless on a newer panel. The `example-backup-notifier` plugin does this.
 
-> **Warning: backup events are only delivered when a web request notices the result.** The panel looks at a running backup's agent job when somebody opens the Backups page, calls the REST API, or when the background scheduler (`nimvor schedule:run`) runs. **Plugins are not loaded in the scheduler**, so if the scheduler is the first to notice that a backup finished or failed, no plugin listener is called. Do not build an alert that must never miss a failure on `backup.failed` alone.
+> **Note: who notices a finished backup.** The panel looks at a running backup's agent job when somebody opens the Backups page, calls the REST API, or when the background scheduler (`nimvor schedule:run`) runs. From **NimVor 2.49.0** plugins are loaded in the scheduler too, so a listener is called whichever of these notices first. On **2.48.x and older** plugins were not loaded in the scheduler, so a listener could miss an event the scheduler noticed first; do not build an alert that must never miss a failure on `backup.failed` alone if you support those versions.
 
 ## Listeners that cannot change anything
 

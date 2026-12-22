@@ -429,6 +429,15 @@ switch ($command) {
             out('Another scheduler pass is running.');
             break;
         }
+        // Enabled plugins are loaded here too, so their listeners hear what the pass raises (backup.completed, backup.failed). There is no
+        // web page in this process: the routes and menu entries a plugin adds go to a router nobody uses.
+        if ($app->config->bool('plugins.enabled', true)) {
+            try {
+                $c->get(\NimVor\Plugins\PluginManager::class)->boot(new \NimVor\Http\Router());
+            } catch (\Throwable $e) {
+                out('plugins: not loaded: ' . $e->getMessage());
+            }
+        }
         // One pass per server; each server's agent is reached through the
         // routing transport selected by the forced server context.
         $context = $c->get(\NimVor\Services\ServerContext::class);
