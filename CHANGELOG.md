@@ -6,6 +6,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.49.0] - 2026-12-22
 ### Added
 - **What each account uses, through the API** (`GET /usage/accounts`, optionally `?user_id=`): disk space and this month's bandwidth in MB, and the counted resources (websites, databases, email accounts, subdomains, ...), each with the plan's limit. They are the figures the panel itself shows and enforces. Both billing modules (WHASOLS, WHMCS) now write real disk and bandwidth usage into the billing system and show it in the client area; against an older panel they keep the old way (counts and limits only).
 
@@ -15,6 +16,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ### Fixed
 - **`backup.completed` and `backup.failed` carried the backup as it was before the result was saved** (status still `running`, no error text, no size). They now carry the saved row. Plugins that read the row again keep working.
+
 ## [2.48.1] - 2026-12-22
 ### Added
 - **WHMCS server module** (`integrations/whmcs`): create, suspend, resume, upgrade, change the password of and terminate hosting accounts from WHMCS through the REST API, a client area (plan, usage, quick actions: email, database, subdomain, FTP, HTTPS, backup), one-click sign-in (NimVor 2.48.0 or later), an admin services tab with live account data, import of existing accounts, and the same safeguards as the WHASOLS module (safe to repeat, never touches another customer's website, backup before terminating, secrets kept out of the module log). Written against the public WHMCS module interface; tested against a fake and a real NimVor panel, not yet inside WHMCS. The API client is now shared with the WHASOLS module.
