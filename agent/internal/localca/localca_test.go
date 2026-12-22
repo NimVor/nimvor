@@ -531,3 +531,43 @@ func TestWritePolicyAllowsOnlyTheAnchorFile(t *testing.T) {
 		}
 	}
 }
+
+// A file NimVor did not put in the trust store is never overwritten or
+// removed, even at NimVor's own path.
+func TestForeignAnchorFileIsLeftAlone(t *testing.T) {
+	for _, family := range []string{"debian", "rhel"} {
+		f := setup(t, family)
+		f.must("localca.create", `{}`)
+		anchor := filepath.Join(f.h.Base, f.h.Env.M.Trust.AnchorFile)
+		foreign, _, _, err := NewRoot(f.h.Env.Now(), CAParams{Unrestricted: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		os.WriteFile(anchor, foreign, 0o644)
+		if _, err := f.call("localca.trust_install", `{"confirm":true}`); err == nil {
+			t.Fatalf("%s: install must refuse to overwrite a foreign certificate", family)
+		}
+		if _, err := f.call("localca.trust_remove", ``); err == nil {
+			t.Fatalf("%s: remove must refuse to delete a foreign certificate", family)
+		}
+		if b, _ := os.ReadFile(anchor); string(b) != string(foreign) {
+			t.Fatalf("%s: the foreign file was changed", family)
+		}
+		if len(f.runs) != 0 {
+			t.Fatalf("%s: the trust tool must not run: %v", family, f.runs)
+		}
+	}
+}
+
+// The CA NimVor installed earlier is replaced by a new one, but only because
+// NimVor recorded having installed it.
+func TestOwnedAnchorSurvivesMetadataOfRotation(t *testing.T) {
+	f := setup(t, "debian")
+	f.must("localca.create", `{}`)
+	f.must("localca.trust_install", `{"confirm":true}`)
+	f.must("localca.rotate", `{}`)
+	f.must("localca.rotate", `{}`)
+	if st := f.must("localca.status", "")["trust"].(map[string]any); st["state"] != "trusted" {
+		t.Fatalf("after two rotations: %v", st)
+	}
+}

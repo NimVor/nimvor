@@ -181,6 +181,10 @@ jobs:
           - { os: ubuntu, version: '22.04', setup: tests/ubuntu/setup.sh }
           - { os: ubuntu, version: '24.04', setup: tests/ubuntu/setup.sh }
           - { os: ubuntu, version: '26.04', setup: tests/ubuntu/setup.sh }
+          # Debian is not a supported NimVor platform yet: the installer refuses it without --force-unsupported.
+          # These runs show what works and what does not.
+          - { os: debian, version: '12', setup: tests/debian/setup.sh, force: '--force-unsupported' }
+          - { os: debian, version: '13', setup: tests/debian/setup.sh, force: '--force-unsupported' }
     env:
       VM_WORK: ${{ github.workspace }}/.vm
     steps:
@@ -228,12 +232,12 @@ jobs:
       - name: Installer and post-install end-to-end
         if: always()
         run: |
-          tests/vm.sh ssh 'cd /root/nimvor && NIMVOR_TESTING=1 installer/install.sh --install-deps --yes --enable-writes --profile=none --admin-user=admin --admin-email=admin@nimvor.test'
+          tests/vm.sh ssh 'cd /root/nimvor && NIMVOR_TESTING=1 installer/install.sh ${{ matrix.force }} --install-deps --yes --enable-writes --profile=none --admin-user=admin --admin-email=admin@nimvor.test'
           tests/vm.sh ssh 'curl -fsS http://127.0.0.1:8090/healthz && runuser -u nimvor -- env NIMVOR_CONFIG=/etc/nimvor/panel.php php /opt/nimvor/panel/bin/nimvor agent:check'
           tests/vm.sh ssh 'cd /root/nimvor && tests/integration/postinstall.sh'
           tests/vm.sh ssh 'cd /root/nimvor && tests/integration/public-https.sh'
       - name: SELinux denials
-        if: always() && matrix.os != 'ubuntu'
+        if: always() && matrix.os != 'ubuntu' && matrix.os != 'debian'
         run: tests/vm.sh ssh 'getenforce; systemctl is-active auditd; grep -c denied /var/log/audit/audit.log; grep denied /var/log/audit/audit.log | grep -v "noatsecure\|rlimitinh\|siginh" | tail -80 || true'
       - name: Service logs
         if: always()

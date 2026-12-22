@@ -59,6 +59,33 @@ on Linux do not read it, and phones and other computers have their own. The
 page shows the steps for Firefox, Chrome/Chromium/Edge on Linux, Windows,
 macOS, Android and iPhone/iPad; download the CA certificate there.
 
+## Limits of revocation
+
+Revoking a certificate records its serial number in the CA's revocation list
+(`localca.crl`, downloadable from the page) and deletes the certificate's
+private key from this server. That is all it can do:
+
+- **Browsers and operating systems do not fetch a local CA's list.** There is
+  no public URL in the certificate for them to ask (NimVor adds no CRL or OCSP
+  address), so a revoked certificate is still accepted by anything that holds a
+  copy of its key and certificate, until it expires.
+- Revocation therefore protects against *this server* redeploying the
+  certificate, not against a copy that already left it.
+- To make every certificate stop working at once, **replace the CA** and trust
+  the new one; certificates from the old CA are then rejected everywhere the
+  old CA is no longer trusted.
+- Use short validity (the default is 365 days, the maximum 825) for
+  certificates that leave the server.
+
+## Existing trust-store entries
+
+NimVor writes exactly one file to the system anchors folder
+(`nimvor-local-ca.crt`) and never touches any other certificate there or in
+the bundle. If a file it did not install is already at that path, NimVor
+refuses to overwrite or delete it. It remembers the fingerprints of the CA
+certificates it installed; only those are replaced (when the CA is rotated) or
+removed. Removing NimVor's CA does not remove other entries from the bundle.
+
 ## Security notes
 
 - The CA key is written directly (not through a configuration change set), so

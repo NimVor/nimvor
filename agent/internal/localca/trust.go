@@ -115,6 +115,9 @@ func (s store) trustInstall(ctx context.Context) (TrustState, error) {
 	if err != nil {
 		return s.trustState(), actions.Failed("The trust store could not be read.", err.Error())
 	}
+	if prior.Exists && !s.ownsAnchor(prior.Data, ca) {
+		return s.trustState(), actions.Conflict("A certificate that NimVor did not install is already at " + t.AnchorFile + ". NimVor will not replace it; move or remove that file first.")
+	}
 	rollback := func() {
 		s.env.Writer.Restore(t.AnchorFile, prior)
 		if prior.Exists {
@@ -140,7 +143,42 @@ func (s store) trustInstall(ctx context.Context) (TrustState, error) {
 		rollback()
 		return s.trustState(), actions.Failed("The CA was added, but the system bundle does not contain it, so it is not trusted. Nothing was changed.", "The trust store tool finished without error but the certificate is missing from the bundle it builds.")
 	}
+	s.rememberInstalled(ca)
 	return s.trustState(), nil
+}
+
+// ownsAnchor reports whether the anchor file's certificate is one NimVor
+// installed (or is the current CA).
+func (s store) ownsAnchor(data []byte, ca *x509.Certificate) bool {
+	c, err := ParseCertPEM(data)
+	if err != nil {
+		return false
+	}
+	if bytes.Equal(c.Raw, ca.Raw) {
+		return true
+	}
+	f := Fingerprint(c)
+	for _, i := range s.caMeta().Installed {
+		if i == f {
+			return true
+		}
+	}
+	return false
+}
+
+func (s store) rememberInstalled(ca *x509.Certificate) {
+	m := s.caMeta()
+	f := Fingerprint(ca)
+	for _, i := range m.Installed {
+		if i == f {
+			return
+		}
+	}
+	m.Installed = append(m.Installed, f)
+	if len(m.Installed) > 20 {
+		m.Installed = m.Installed[len(m.Installed)-20:]
+	}
+	s.saveCAMeta(m)
 }
 
 // trustRemove takes NimVor's CA out of the system trust store.
@@ -153,6 +191,9 @@ func (s store) trustRemove(ctx context.Context) (TrustState, error) {
 		return s.trustState(), actions.Failed(fmt.Sprintf("%s is not installed on this server.", t.UpdateCommand), "")
 	}
 	prior, _ := s.env.Writer.Snapshot(t.AnchorFile)
+	if ca, _, _, err := s.loadCA(); err == nil && !s.ownsAnchor(prior.Data, ca) {
+		return s.trustState(), actions.Conflict("The certificate at " + t.AnchorFile + " is not one NimVor installed, so NimVor leaves it alone.")
+	}
 	if _, err := s.env.Writer.Remove(t.AnchorFile); err != nil {
 		return s.trustState(), actions.Failed("The CA file could not be removed from the trust store.", err.Error())
 	}

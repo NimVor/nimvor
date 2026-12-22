@@ -4,6 +4,7 @@
 #   tests/vm.sh boot alma 9|10          AlmaLinux (SELinux stays enforcing)
 #   tests/vm.sh boot rocky 9|10         Rocky Linux (SELinux stays enforcing)
 #   tests/vm.sh boot ubuntu 22.04|24.04|26.04 Ubuntu LTS
+#   tests/vm.sh boot debian 12|13       Debian (NimVor does not support it yet: the installer needs --force-unsupported)
 #   tests/vm.sh ssh CMD...              run a command in the VM (as root)
 #   tests/vm.sh put SRC DST             copy a file or directory into the VM
 # The images are the distributions' own cloud images, as on a real server.
@@ -22,6 +23,9 @@ boot)
     case $os in
     alma) url="https://repo.almalinux.org/almalinux/${version}/cloud/x86_64/images/AlmaLinux-${version}-GenericCloud-latest.x86_64.qcow2" ;;
     ubuntu) url="https://cloud-images.ubuntu.com/releases/${version}/release/ubuntu-${version}-server-cloudimg-amd64.img" ;;
+    debian)
+        case $version in 12) codename=bookworm ;; 13) codename=trixie ;; *) echo "unknown Debian $version" >&2; exit 2 ;; esac
+        url="https://cloud.debian.org/images/cloud/${codename}/latest/debian-${version}-genericcloud-amd64.qcow2" ;;
     rocky) url="https://dl.rockylinux.org/pub/rocky/${version}/images/x86_64/Rocky-${version}-GenericCloud-Base.latest.x86_64.qcow2" ;;
     *) echo "unknown OS $os" >&2; exit 2 ;;
     esac

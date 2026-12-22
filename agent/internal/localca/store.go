@@ -28,6 +28,10 @@ type CAMeta struct {
 	Unrestricted bool      `json:"unrestricted"`
 	CRLNumber    int64     `json:"crl_number"`
 	Imported     bool      `json:"imported"`
+	// Installed lists the fingerprints of the CA certificates NimVor put in
+	// the system trust store. Only a file holding one of them is treated as
+	// NimVor's: anything else at the same path is left alone.
+	Installed []string `json:"installed,omitempty"`
 }
 
 // CertMeta is kept for each issued certificate; the validity dates and names
@@ -372,6 +376,7 @@ func (s store) installCA(certPEM, keyPEM []byte, cert *x509.Certificate, meta CA
 		return nil, nil, err
 	}
 	meta.CRLNumber = 0
+	meta.Installed = s.caMeta().Installed
 	if err := s.saveCAMeta(meta); err != nil {
 		return nil, nil, err
 	}
