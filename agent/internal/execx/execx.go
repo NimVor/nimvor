@@ -207,15 +207,18 @@ var defaultCandidates = map[string][]string{
 	"mongodump":        {"/usr/bin/mongodump", "/usr/local/bin/mongodump"},
 	"mongorestore":     {"/usr/bin/mongorestore", "/usr/local/bin/mongorestore"},
 	// Valkey (RHEL 10) replaces Redis with the same protocol and options.
-	"redis-server":           {"/usr/bin/redis-server", "/usr/sbin/redis-server", "/usr/bin/valkey-server"},
-	"redis-cli":              {"/usr/bin/redis-cli", "/usr/bin/valkey-cli"},
-	"mysqladmin":             {"/usr/bin/mysqladmin", "/usr/bin/mariadb-admin"},
-	"useradd":                {"/usr/sbin/useradd"},
-	"userdel":                {"/usr/sbin/userdel"},
-	"usermod":                {"/usr/sbin/usermod"},
-	"groupadd":               {"/usr/sbin/groupadd"},
-	"gpasswd":                {"/usr/bin/gpasswd"},
-	"certbot":                {"/usr/bin/certbot", "/snap/bin/certbot"},
+	"redis-server": {"/usr/bin/redis-server", "/usr/sbin/redis-server", "/usr/bin/valkey-server"},
+	"redis-cli":    {"/usr/bin/redis-cli", "/usr/bin/valkey-cli"},
+	"mysqladmin":   {"/usr/bin/mysqladmin", "/usr/bin/mariadb-admin"},
+	"useradd":      {"/usr/sbin/useradd"},
+	"userdel":      {"/usr/sbin/userdel"},
+	"usermod":      {"/usr/sbin/usermod"},
+	"groupadd":     {"/usr/sbin/groupadd"},
+	"gpasswd":      {"/usr/bin/gpasswd"},
+	"certbot":      {"/usr/bin/certbot", "/snap/bin/certbot"},
+	// The system certificate trust store (localca): Debian/Ubuntu and RHEL-family tools, fixed arguments only.
+	"update-ca-certificates": {"/usr/sbin/update-ca-certificates", "/usr/bin/update-ca-certificates"},
+	"update-ca-trust":        {"/usr/bin/update-ca-trust", "/usr/sbin/update-ca-trust"},
 	"git":                    {"/usr/bin/git"},
 	"ssh-keygen":             {"/usr/bin/ssh-keygen"},
 	"ssh-keyscan":            {"/usr/bin/ssh-keyscan"},
@@ -987,6 +990,12 @@ func checkArgs(id string, o Opts, args []string) error {
 	}
 	if id == "chrome" && !chromeAllowed(args) {
 		return fmt.Errorf("%w: chrome %s", ErrNotAllowed, strings.Join(args, " "))
+	}
+	if id == "update-ca-certificates" && !(len(args) == 0 || (len(args) == 1 && args[0] == "--fresh")) {
+		return fmt.Errorf("%w: update-ca-certificates %s", ErrNotAllowed, strings.Join(args, " "))
+	}
+	if id == "update-ca-trust" && strings.Join(args, " ") != "extract" {
+		return fmt.Errorf("%w: update-ca-trust %s", ErrNotAllowed, strings.Join(args, " "))
 	}
 	if id == "augenrules" && strings.Join(args, " ") != "--load" {
 		return fmt.Errorf("%w: augenrules %s", ErrNotAllowed, strings.Join(args, " "))

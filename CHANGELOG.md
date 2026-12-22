@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Local certificate authority (SSL/TLS → Local CA).** A private CA for development names: create or import one, issue certificates for `localhost`, `127.0.0.1`, `::1`, private addresses and names such as `project.test` or `*.shop.test`, renew, revoke (CRL) and replace the CA (the old one is archived and every certificate is reissued). By default the CA can sign only local names (critical name constraints), so a leaked key cannot impersonate a public site. "Trust on this server" adds the CA to the system trust store with the distribution's own tool (`update-ca-certificates` on Ubuntu and Debian, `update-ca-trust` on AlmaLinux, Rocky Linux and RHEL) and reports it trusted only after the system bundle is read and contains it; otherwise the change is undone. Steps for Firefox, Chromium-family browsers, Windows, macOS, Android and iOS are shown on the page. The CA key never leaves the server, is kept out of configuration backups, and PEM keys are redacted from agent logs. Administrators only. Agent actions `localca.*`; the platform adapters gained a trust-store description and the CPU architecture. See `docs/administration/local-ca.md` and `docs/development/local-dev-server-plan.md`.
+
 ## [2.50.0] - 2026-12-22
 
 ### Added

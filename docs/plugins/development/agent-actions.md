@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **556 actions**: 220 read-only and 336 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **571 actions**: 225 read-only and 346 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -313,6 +313,26 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 |---|---|---|
 | `limits.set` | write | Set a hosting account's resource limits (CPU %, memory, processes, disk read/write MB/s; 0 = no limit) for its slice nimvor-acct<ID>.slice and its system users' logins; all zero removes them. Applied at once and at every boot. Websites, workers and cron jobs follow when they are applied again. |
 | `limits.status` | read | Resource use of hosting accounts' slices (memory, CPU time and throttling, processes, memory pressure and out-of-memory kills) and their limits. |
+
+## localca
+
+| Action | Type | What it does |
+|---|---|---|
+| `localca.cert` | read | One issued certificate with its PEM and the chain (certificate and CA). Never the private key. |
+| `localca.cert_delete` | write | Delete an issued certificate and its private key. Anything still configured to use it must be pointed at another certificate first. |
+| `localca.certs` | read | Certificates issued by the local CA with their names, validity and status (valid, expiring, expired, revoked, stale). |
+| `localca.create` | write | Create the NimVor local CA: a private root certificate authority for development names. The key is created and kept on the server (root-only) and is never returned. By default it may sign only local names (.test, .localhost, .local, .lan, .internal, home.arpa) and loopback and private addresses; unrestricted removes that limit. |
+| `localca.crl` | read | The CA's certificate revocation list (PEM). |
+| `localca.destroy` | write | Delete the local CA with every certificate it issued and its archive. It is first removed from the system trust store. confirm must be "delete". |
+| `localca.export` | read | The CA's public certificate (PEM) for installing in a browser or on another device, and its fingerprint. Never the private key. |
+| `localca.import` | write | Use an existing CA instead of generating one: its certificate and unencrypted private key (PEM). The pair is checked (a CA certificate, not expired, key matches). With replace, an existing local CA is archived and certificates are reissued under the imported one. |
+| `localca.issue` | write | Issue a server certificate from the local CA for localhost, 127.0.0.1, ::1, private addresses and local names such as project.test (wildcards like *.project.test allowed). Returns the certificate details; the private key stays on the server. |
+| `localca.renew` | write | Issue a fresh certificate (new key and validity) for the same names under the same id; whatever uses the certificate files keeps working after its next reload. |
+| `localca.revoke` | write | Revoke a certificate: it is added to the CA's revocation list (localca.crl) and its private key is deleted so it can no longer be deployed. Browsers do not fetch a local CA's list, so to stop a copy of the key being used elsewhere, rotate the CA. |
+| `localca.rotate` | write | Replace the local CA with a new one (regeneration). The old CA is archived on the server, every certificate is reissued under the new CA, and when the old CA was in the system trust store it is replaced by the new one. Browsers and devices must trust the new CA again. |
+| `localca.status` | read | The local certificate authority: whether it exists, its fingerprint and validity, the names it may sign, whether the operating system trusts it (verified by reading the system certificate bundle), the distribution's trust store mechanism and the steps to trust it in browsers and on other devices. Never returns a private key. |
+| `localca.trust_install` | write | Add the CA certificate to the operating system's trust store with the distribution's own tool (update-ca-certificates on Debian and Ubuntu, update-ca-trust on AlmaLinux, Rocky Linux and RHEL), then verify that the system bundle contains it. confirm must be true: this changes what the whole server trusts. If verification fails the change is undone. Browsers with their own lists still need the manual steps. |
+| `localca.trust_remove` | write | Remove the CA from the operating system's trust store (the file NimVor added) and rebuild the bundle. |
 
 ## logs
 

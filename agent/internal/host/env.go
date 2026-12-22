@@ -134,6 +134,8 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		m.NSDConf + ".pre-nimvor",
 		m.PDNSConf,
 		m.PDNSStateDir,
+		// The one file NimVor adds to the system certificate trust store (localca): its local CA's public certificate.
+		m.Trust.AnchorFile,
 		m.PDNSStateDir + "/nimvor-dnssec.db*",
 		m.MailDir + "/**",
 		m.VmailDir + "/**",

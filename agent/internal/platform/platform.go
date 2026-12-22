@@ -9,6 +9,7 @@ import (
 	"bufio"
 	"bytes"
 	"fmt"
+	"runtime"
 	"strings"
 
 	"github.com/NimVor/nimvor/agent/internal/filesystem"
@@ -23,7 +24,10 @@ type OSInfo struct {
 	VersionID  string   `json:"version_id"`
 	Codename   string   `json:"codename"`
 	Family     string   `json:"family"`
-	Supported  bool     `json:"supported"`
+	// Arch is the CPU architecture in the distribution's own spelling
+	// ("x86_64" or "aarch64"); other values are reported as they are.
+	Arch      string `json:"arch,omitempty"`
+	Supported bool   `json:"supported"`
 	// Preview: supported and tested, but not yet recommended for
 	// production (newest releases).
 	Preview bool `json:"preview"`
@@ -80,6 +84,29 @@ func (m Managed) FPMUnit(v string) string { return fmt.Sprintf(m.PHPFPMUnit, PHP
 // LiveDir is where certbot keeps current certificates.
 func (m Managed) LiveDir() string { return "/etc/letsencrypt/live" }
 
+// TrustStore describes how a distribution keeps the certificate authorities
+// the whole system trusts. NimVor adds one file (its local CA's public
+// certificate) and asks the distribution's own tool to rebuild the bundle;
+// it never edits the bundle itself.
+type TrustStore struct {
+	// Name is the mechanism, for messages ("ca-certificates", "p11-kit").
+	Name string `json:"name"`
+	// AnchorFile is the one file NimVor owns in the anchors folder.
+	AnchorFile string `json:"anchor_file"`
+	// UpdateCommand is the command ID (execx) that rebuilds the bundle,
+	// with UpdateArgs for adding or replacing and RemoveArgs after the
+	// anchor file was removed.
+	UpdateCommand string   `json:"update_command"`
+	UpdateArgs    []string `json:"update_args"`
+	RemoveArgs    []string `json:"remove_args"`
+	// Bundles are the PEM bundles the system's programs read, in order of
+	// preference; verification looks for the certificate in the first one
+	// that exists.
+	Bundles []string `json:"bundles"`
+	// Package installs the tool when it is missing.
+	Package string `json:"package"`
+}
+
 // Platform is implemented per distribution family.
 type Platform interface {
 	Info() OSInfo
@@ -125,17 +152,19 @@ type Managed struct {
 	PHPFPMBinary string `json:"php_fpm_binary"`
 	// PHPCompact writes versions without the dot in PHPPoolDir and
 	// PHPFPMUnit (Remi's "php83" on RHEL; "8.3" on Debian).
-	PHPCompact   bool     `json:"php_compact"`
-	WebUser      string   `json:"web_user"`
-	NginxUnit    string   `json:"nginx_unit"`
-	CronDir      string   `json:"cron_dir"`
-	UnitDir      string   `json:"unit_dir"`
-	ACMERoot     string   `json:"acme_root"`
-	SSHDropIn    string   `json:"ssh_drop_in"`
-	Fail2banJail string   `json:"fail2ban_jail"`
-	MySQLUnit    []string `json:"mysql_units"`
-	RedisUnit    string   `json:"redis_unit"`
-	RedisConfig  string   `json:"redis_config"`
+	PHPCompact bool   `json:"php_compact"`
+	WebUser    string `json:"web_user"`
+	NginxUnit  string `json:"nginx_unit"`
+	// Trust is the system certificate trust store (see TrustStore).
+	Trust        TrustStore `json:"trust"`
+	CronDir      string     `json:"cron_dir"`
+	UnitDir      string     `json:"unit_dir"`
+	ACMERoot     string     `json:"acme_root"`
+	SSHDropIn    string     `json:"ssh_drop_in"`
+	Fail2banJail string     `json:"fail2ban_jail"`
+	MySQLUnit    []string   `json:"mysql_units"`
+	RedisUnit    string     `json:"redis_unit"`
+	RedisConfig  string     `json:"redis_config"`
 	// Memcached: Debian's option file (-m 64 …) or RHEL's sysconfig file.
 	MemcachedConfig string `json:"memcached_config"`
 	MemcachedUnit   string `json:"memcached_unit"`
@@ -223,7 +252,20 @@ func ReadOSInfo(root filesystem.Root) OSInfo {
 			break
 		}
 	}
-	return ParseOSRelease(data)
+	info := ParseOSRelease(data)
+	info.Arch = goArch(runtime.GOARCH)
+	return info
+}
+
+// goArch spells a Go architecture the way the distributions do.
+func goArch(a string) string {
+	switch a {
+	case "amd64":
+		return "x86_64"
+	case "arm64":
+		return "aarch64"
+	}
+	return a
 }
 
 // ParseOSRelease parses os-release content.
