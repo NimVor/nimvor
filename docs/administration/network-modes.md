@@ -89,6 +89,7 @@ If Avahi (mDNS) is missing, the page says so; NimVor never installs it.
 - Ports below 1024 are refused.
 - Tested on a real host with real Nginx on Ubuntu 24.04 x86_64
   (`go test -tags realhost ./internal/netmode`), and in the project's CI on
-  Ubuntu 22.04, 24.04 and 26.04 (real UFW), AlmaLinux 9 and 10 and Rocky Linux 9
-  and 10 (real firewalld and SELinux) virtual machines. Debian is not a
+  Ubuntu 22.04, 24.04 and 26.04, AlmaLinux 9 and 10 and Rocky Linux 9 and 10
+  virtual machines (the firewall rule is checked where the machine has an active
+  UFW or firewalld). Debian is not a
   supported system. aarch64 is untested.
