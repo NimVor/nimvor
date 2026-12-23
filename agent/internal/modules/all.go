@@ -29,6 +29,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/mongomgr"
 	"github.com/NimVor/nimvor/agent/internal/netmgr"
+	"github.com/NimVor/nimvor/agent/internal/netmode"
 	"github.com/NimVor/nimvor/agent/internal/nginxmgr"
 	"github.com/NimVor/nimvor/agent/internal/pgmgr"
 	"github.com/NimVor/nimvor/agent/internal/phpmgr"
@@ -70,6 +71,7 @@ func All() []Module {
 		dbmgr.Register,
 		sslmgr.Register,
 		localca.Register,
+		netmode.Register,
 		modsec.Register,
 		webprotect.Register,
 		realip.Register,

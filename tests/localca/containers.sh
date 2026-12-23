@@ -39,6 +39,7 @@ fi
 for arch in amd64 arm64; do
     [[ -z $ONLY_ARCH || $ONLY_ARCH == "$arch" ]] || continue
     (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/localca.$arch.test" ./internal/localca) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/netmode.$arch.test" ./internal/netmode) || exit 2
 done
 
 fail=0
@@ -48,19 +49,29 @@ for img in "${IMAGES[@]}"; do
         [[ -z $ONLY_ARCH || $ONLY_ARCH == "$arch" ]] || continue
         log="$OUT/$(echo "$img" | tr '/:' '__').$arch.log"
         # shellcheck disable=SC2016
-        docker run --rm --platform "linux/$arch" "${PROXY_ENV[@]}" -v "$OUT/localca.$arch.test:/t/localca.test:ro" "$img" sh -c '
+        docker run --rm --platform "linux/$arch" "${PROXY_ENV[@]}" -v "$OUT/localca.$arch.test:/t/localca.test:ro" -v "$OUT/netmode.$arch.test:/t/netmode.test:ro" "$img" sh -c '
             run() { /t/localca.test -test.run RealHostLocalCA -test.count=1 -test.v 2>&1 | grep -v "TLS handshake error"; }
+            A="-o Acquire::https::CaInfo=/ca-bundle.crt -o Acquire::Retries=3"
             echo "### $(. /etc/os-release; echo "$PRETTY_NAME") $(uname -m)"
             if ! command -v update-ca-certificates >/dev/null && ! command -v update-ca-trust >/dev/null; then
                 echo "### without the distribution trust tool"; run
                 if command -v apt-get >/dev/null; then
                     for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do [ -f "$f" ] && sed -i "s#http://#https://#" "$f"; done
-                    A="-o Acquire::https::CaInfo=/ca-bundle.crt -o Acquire::Retries=3"
                     (apt-get $A update -qq && apt-get $A install -y -qq ca-certificates openssl curl) >/tmp/apt.log 2>&1 || { echo "### package install not possible here"; tail -3 /tmp/apt.log; }
                 fi
             fi
             if command -v update-ca-certificates >/dev/null || command -v update-ca-trust >/dev/null; then
                 echo "### with the trust tool"; run
+            fi
+            # The network modes of the panel need a real Nginx (and ip, ss): installed from the distribution if the network allows.
+            echo "### network modes"
+            if command -v apt-get >/dev/null; then
+                apt-get $A install -y -qq nginx iproute2 procps >/tmp/apt2.log 2>&1 || echo "### nginx not installable here"
+            elif command -v dnf >/dev/null; then
+                dnf install -y -q nginx iproute procps-ng >/tmp/dnf.log 2>&1 || echo "### nginx not installable here"
+            fi
+            if command -v nginx >/dev/null && command -v ip >/dev/null; then
+                /t/netmode.test -test.run RealHostNetworkModes -test.count=1 -test.v 2>&1 | grep -v "TLS handshake error"
             fi
             ' > "$log" 2>&1
         if grep -q -- '--- FAIL\|^FAIL\|panic' "$log"; then st=FAIL; fail=1; elif grep -q -- '--- SKIP' "$log"; then st=SKIP; elif grep -q -- '--- PASS' "$log"; then st=PASS; else st=NORUN; fi

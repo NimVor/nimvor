@@ -82,6 +82,7 @@ var nginxBound = map[string]string{
 	"http3conf":  "HTTP/3 is Nginx-only by design: the actions refuse while Apache runs and the capability matrix says Apache has none",
 	"mailmgr":    "writes the webmail and mail host-name Nginx vhosts",
 	"modsec":     "ModSecurity for Nginx",
+	"netmode":    "rewrites the panel's Nginx listen lines; refuses while Apache is the active engine",
 	"nginxmgr":   "Nginx tuning",
 	"realip":     "Nginx real-IP settings",
 	"services":   "starts, stops and restarts the Nginx unit by name",

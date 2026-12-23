@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **571 actions**: 225 read-only and 346 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **575 actions**: 227 read-only and 348 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -499,6 +499,15 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 |---|---|---|
 | `net.addresses` | read | The server's IP addresses (per interface), default gateways and the routed IPv6 ranges NimVor makes local. |
 | `net.ipv6_ranges` | write | Set the routed IPv6 ranges (exactly these) whose addresses websites may use: each becomes a local route on lo, kept at boot by nimvor-ipv6-ranges.service. Ranges overlapping an interface's on-link prefix or containing a gateway are refused. |
+
+## netmode
+
+| Action | Type | What it does |
+|---|---|---|
+| `netmode.apply` | write | Switch the panel to localhost mode (Nginx listens on loopback only), LAN mode (loopback and one private address of a chosen interface, with a firewall rule for that network only) or public mode (every address, as installed). Detect, back up, validate (nginx -t), apply, then verify from this server that the panel answers where it should and refuses everywhere else; if anything fails, the previous configuration, firewall rules and certificate choice are restored. LAN and public need acknowledge_exposure. The panel's own PHP server always stays on 127.0.0.1. |
+| `netmode.plan` | read | What switching the panel to localhost, LAN or public mode would do, worked out without changing anything: the Nginx listen lines, firewall rule, certificate, the addresses to use afterwards, warnings and anything that blocks the change. |
+| `netmode.reconcile` | write | In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address. |
+| `netmode.status` | read | How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing. |
 
 ## nginx
 

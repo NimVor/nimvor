@@ -27,7 +27,12 @@ revocation and CRL signature, import validation, destroy, key never returned
 by any action, write policy, argument allowlist, log redaction, and the panel
 pages and permissions. Real-host validation (real trust tools, openssl, curl, TLS server; Chromium) is in `local-ca-validation.md`. Not yet run: the CI VM matrix (full virtual machines).
 
-## Phase 2 — networking modes (not started)
+## Phase 2 — networking modes (done on Ubuntu 24.04 x86_64 with real Nginx; other distributions unit-tested only)
+
+See `docs/administration/network-modes.md`. Unit tests cover legacy installs,
+every mode, rollback, DHCP follow and the Nginx reload quirk. The real-host
+test (`-tags realhost`) ran real Nginx on Ubuntu 24.04. Not yet run: RHEL
+family, Debian, aarch64, ufw/firewalld real rules, the CI VM matrix.
 ## Phase 3 — local domains and name resolution (not started)
 ## Phase 4 — local email capture (not started)
 ## Phase 5 — developer tooling gaps: Python venv/pip, Git status and branches (not started)

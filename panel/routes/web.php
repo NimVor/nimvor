@@ -529,6 +529,8 @@ return static function (Router $r): void {
     $r->post('/ssl/services/mail-tls', [\NimVor\Http\Controllers\SslCenterController::class, 'mailTls'], ['name' => 'ssl.services.mail_tls', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/hostname', [\NimVor\Http\Controllers\SslCenterController::class, 'hostnameIssue'], ['name' => 'ssl.services.hostname', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/account', [\NimVor\Http\Controllers\SslCenterController::class, 'accountRegister'], ['name' => 'ssl.services.account', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/server/network', [\NimVor\Http\Controllers\NetworkModeController::class, 'show'], ['name' => 'server.network', 'permission' => P::SERVER_VIEW]);
+    $r->post('/server/network/apply', [\NimVor\Http\Controllers\NetworkModeController::class, 'apply'], ['name' => 'server.network.apply', 'permission' => P::SERVER_MANAGE]);
     $r->get('/ssl/local', [\NimVor\Http\Controllers\LocalCaController::class, 'show'], ['name' => 'ssl.local', 'permission' => P::SSL_VIEW]);
     $r->get('/ssl/local/download', [\NimVor\Http\Controllers\LocalCaController::class, 'download'], ['name' => 'ssl.local.download', 'permission' => P::SSL_VIEW]);
     $r->post('/ssl/local/create', [\NimVor\Http\Controllers\LocalCaController::class, 'create'], ['name' => 'ssl.local.create', 'permission' => P::SERVER_MANAGE]);

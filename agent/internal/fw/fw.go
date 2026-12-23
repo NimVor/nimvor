@@ -8,6 +8,7 @@ package fw
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"regexp"
 	"strings"
 
@@ -112,4 +113,106 @@ func describe(ports []Port) string {
 		return strings.Join(s[:len(s)-1], ", ") + " and " + s[len(s)-1]
 	}
 	return fmt.Sprint(strings.Join(s, ""))
+}
+
+// Allowance describes how a TCP port is allowed in the active firewall.
+type Allowance struct {
+	Backend  string   `json:"backend"`  // "ufw", "firewalld" or "" (no active firewall)
+	Anywhere bool     `json:"anywhere"` // allowed from every address
+	From     []string `json:"from"`     // networks it is allowed from
+}
+
+// PortAllowance reads how a TCP port is allowed. It changes nothing.
+func PortAllowance(ctx context.Context, env *host.Env, port int) Allowance {
+	a := Allowance{Backend: Backend(ctx, env), From: []string{}}
+	spec := fmt.Sprintf("%d/tcp", port)
+	switch a.Backend {
+	case "ufw":
+		out, err := env.Runner.Run(ctx, "ufw", "status")
+		if err != nil {
+			return a
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			f := strings.Fields(line)
+			if len(f) < 3 || f[0] != spec && f[0] != fmt.Sprint(port) {
+				continue
+			}
+			if f[1] != "ALLOW" {
+				continue
+			}
+			if f[2] == "Anywhere" {
+				a.Anywhere = true
+			} else if strings.Contains(f[2], "/") || strings.Contains(f[2], ".") {
+				a.From = append(a.From, f[2])
+			}
+		}
+	case "firewalld":
+		if out, err := env.Runner.Run(ctx, "firewall-cmd", "--list-ports"); err == nil {
+			for _, p := range strings.Fields(string(out)) {
+				if p == spec {
+					a.Anywhere = true
+				}
+			}
+		}
+		if out, err := env.Runner.Run(ctx, "firewall-cmd", "--list-rich-rules"); err == nil {
+			for _, line := range strings.Split(string(out), "\n") {
+				if !strings.Contains(line, fmt.Sprintf(`port="%d"`, port)) || !strings.Contains(line, "accept") {
+					continue
+				}
+				if m := richSourceRe.FindStringSubmatch(line); m != nil {
+					a.From = append(a.From, m[1])
+				}
+			}
+		}
+	}
+	return a
+}
+
+var richSourceRe = regexp.MustCompile(`source address="([^"]+)"`)
+
+func richRule(cidr string, port int) string {
+	return fmt.Sprintf(`rule family="ipv4" source address="%s" port port="%d" protocol="tcp" accept`, cidr, port)
+}
+
+func validSource(cidr string) bool {
+	p, err := netip.ParsePrefix(cidr)
+	return err == nil && p.Addr().Is4() && p.Masked() == p
+}
+
+// OpenFrom allows a TCP port from one IPv4 network only (a LAN), never from anywhere. cidr must be a masked
+// IPv4 network such as "192.168.1.0/24". It adds one rule of its own and changes nothing else; the note says what happened.
+func OpenFrom(ctx context.Context, env *host.Env, purpose, cidr string, port int) (note string, err error) {
+	if !validSource(cidr) || port < 1 || port > 65535 {
+		return "", fmt.Errorf("invalid network or port")
+	}
+	switch Backend(ctx, env) {
+	case "ufw":
+		if out, e := env.Runner.Run(ctx, "ufw", "allow", "from", cidr, "to", "any", "port", fmt.Sprint(port), "proto", "tcp", "comment", "nimvor: "+purpose); e != nil {
+			return "", fmt.Errorf("ufw: %s", host.Output(out))
+		}
+	case "firewalld":
+		for _, perm := range []bool{false, true} {
+			if out, e := env.Runner.Run(ctx, "firewall-cmd", firewalldArgs(perm, "--add-rich-rule="+richRule(cidr, port))...); e != nil {
+				return "", fmt.Errorf("firewalld: %s", host.Output(out))
+			}
+		}
+	default:
+		return fmt.Sprintf("No firewall is active: nothing was opened. If you start one, allow %d/tcp from %s only.", port, cidr), nil
+	}
+	return fmt.Sprintf("Firewall: %d/tcp allowed from %s only.", port, cidr), nil
+}
+
+// CloseFrom removes a rule added by OpenFrom (errors are ignored: it may be gone already).
+func CloseFrom(ctx context.Context, env *host.Env, cidr string, port int) {
+	if !validSource(cidr) {
+		return
+	}
+	switch Backend(ctx, env) {
+	case "ufw":
+		env.Runner.Run(ctx, "ufw", "delete", "allow", "from", cidr, "to", "any", "port", fmt.Sprint(port), "proto", "tcp")
+	case "firewalld":
+		for _, perm := range []bool{false, true} {
+			env.Runner.Run(ctx, "firewall-cmd", firewalldArgs(perm, "--remove-rich-rule="+richRule(cidr, port))...)
+		}
+	}
 }

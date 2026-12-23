@@ -386,6 +386,10 @@ paths:
               - mongo.view_create
               - net.addresses
               - net.ipv6_ranges
+              - netmode.apply
+              - netmode.plan
+              - netmode.reconcile
+              - netmode.status
               - nginx.reload
               - nginx.status
               - nginx.test
@@ -1067,6 +1071,10 @@ x-nimvor-actions:
   mongo.view_create: { mutating: true, description: "Create a read-only view over a collection from an aggregation pipeline (EJSON array of stages)." }
   net.addresses: { mutating: false, description: "The server's IP addresses (per interface), default gateways and the routed IPv6 ranges NimVor makes local." }
   net.ipv6_ranges: { mutating: true, description: "Set the routed IPv6 ranges (exactly these) whose addresses websites may use: each becomes a local route on lo, kept at boot by nimvor-ipv6-ranges.service. Ranges overlapping an interface's on-link prefix or containing a gateway are refused." }
+  netmode.apply: { mutating: true, description: "Switch the panel to localhost mode (Nginx listens on loopback only), LAN mode (loopback and one private address of a chosen interface, with a firewall rule for that network only) or public mode (every address, as installed). Detect, back up, validate (nginx -t), apply, then verify from this server that the panel answers where it should and refuses everywhere else; if anything fails, the previous configuration, firewall rules and certificate choice are restored. LAN and public need acknowledge_exposure. The panel's own PHP server always stays on 127.0.0.1." }
+  netmode.plan: { mutating: false, description: "What switching the panel to localhost, LAN or public mode would do, worked out without changing anything: the Nginx listen lines, firewall rule, certificate, the addresses to use afterwards, warnings and anything that blocks the change." }
+  netmode.reconcile: { mutating: true, description: "In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address." }
+  netmode.status: { mutating: false, description: "How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing." }
   nginx.reload: { mutating: true, description: "Reload Nginx (after validating the configuration)." }
   nginx.status: { mutating: false, description: "Nginx: installed, running and whether the current configuration is valid." }
   nginx.test: { mutating: false, description: "Validate the Nginx configuration (nginx -t)." }
