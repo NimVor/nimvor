@@ -171,7 +171,7 @@ if install_with journey --install-profile=desktop-dev; then
     r=$(act netmode.apply "{\"mode\":\"localhost\",\"certificate\":\"local_ca\",\"create_ca\":true}")
     [[ $(jget verified <<<"$r") == true ]] && ok "local SSL: the panel was given a certificate from the local CA and verified" || bad "local SSL: netmode.apply: $(head -c 400 <<<"$r")"
     r=$(act localca.trust_install '{"confirm":true}')
-    [[ $(act localca.status | jget trusted) == true ]] && ok "local SSL: the system trusts the CA" || bad "local SSL: the CA is not trusted: $(head -c 300 <<<"$r")"
+    [[ $(act localca.status | jget trust.trusted) == true ]] && ok "local SSL: the system trusts the CA" || bad "local SSL: the CA is not trusted: $(head -c 300 <<<"$r")"
     # A client that verifies the certificate against the SYSTEM store (no -k, no --cacert).
     out=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 5 --resolve "localhost:$port:127.0.0.1" "https://localhost:$port/healthz" 2>&1) || true
     expect "local SSL: curl verifies the certificate with the system trust store" "$out" 200
@@ -218,8 +218,16 @@ if install_with journey --install-profile=desktop-dev; then
     [[ ! -d /opt/nimvor ]] && ok "uninstall: program files removed" || bad "uninstall: /opt/nimvor remains"
     [[ -d /etc/nimvor ]] && ok "uninstall: configuration kept without --purge" || bad "uninstall: configuration removed without --purge"
     expect "uninstall: the panel port is closed" "$(code "$OWN_IP" "$port")" refused
-    # Reinstalling over the kept configuration works.
-    if install_with after-uninstall --install-profile=desktop-dev; then ok "reinstall after uninstall: completed"; waitfor 40 healthy && ok "reinstall after uninstall: the panel answers" || bad "reinstall after uninstall: the panel does not answer"; else bad "reinstall after uninstall: failed"; fi
+    # What an uninstall keeps, a resume restores: this computer only, as chosen (and never more).
+    if install_with after-uninstall --resume; then
+        ok "resume after uninstall: completed"
+        waitfor 40 healthy && ok "resume after uninstall: the panel answers" || bad "resume after uninstall: the panel does not answer"
+        port2=$(site_port)
+        [[ -n $port2 ]] && ok "resume after uninstall: the HTTPS site is back (port $port2)" || bad "resume after uninstall: no HTTPS site"
+        expect "resume after uninstall: it listens on this computer only, as before" "$(nv_site_bind "$(site_file)")" localhost
+        expect "resume after uninstall: the network address is refused" "$(code "$OWN_IP" "${port2:-1}")" refused
+        expect "resume after uninstall: 127.0.0.1 answers" "$(code 127.0.0.1 "${port2:-1}")" 200
+    else bad "resume after uninstall: failed"; fi
 else bad "journey: the installer failed"; fi
 
 fresh

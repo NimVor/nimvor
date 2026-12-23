@@ -17,7 +17,7 @@ fail() { echo "FAIL: $*" >&2; tail -20 "$T/log" 2>/dev/null >&2 || true; exit 1;
 pass() { echo "  ok  $*"; }
 
 export NIMVOR_TEST=1 NIMVOR_PREFIX="$T/opt/nimvor" NIMVOR_CONF_DIR="$T/etc/nimvor" NIMVOR_BIN="$T/bin/nimvor-agent" \
-    NIMVOR_UNIT_DIR="$T/units" NIMVOR_BACKUP_ROOT="$T/backups" NIMVOR_AGENT_SOCKET="$T/run/agent.sock" \
+    NIMVOR_UNIT_DIR="$T/units" NIMVOR_LIB_DIR="$T/lib" NIMVOR_BACKUP_ROOT="$T/backups" NIMVOR_AGENT_SOCKET="$T/run/agent.sock" \
     NIMVOR_PANEL_USER="$(id -un)" NIMVOR_REBUILD=0
 mkdir -p "$T"/{opt/nimvor,etc/nimvor,bin,units,backups,run,var,shims}
 

@@ -596,6 +596,25 @@ if [[ $REINSTALL -eq 1 ]]; then
             ok "keeping the panel's public HTTPS port ${PUBLIC_HTTPS}"
         fi
     fi
+    # After an uninstall that kept /etc/nimvor, the site is gone but the recorded installation profile is not: bring back what
+    # the administrator chose, never more. This- and LAN-only access is restored (the LAN network only if it is still one of
+    # this computer's); a record of "every address" is not turned back on by itself (use --public-https).
+    if [[ -z $PUBLIC_HTTPS && $AGENT_ONLY -eq 0 && ! -e $PANEL_SITE && -r $CONF_DIR/install-profile ]]; then
+        rec_bind=$(sed -n 's/^bind=//p' "$CONF_DIR/install-profile" | head -1)
+        rec_port=$(sed -n 's/^port=//p' "$CONF_DIR/install-profile" | head -1)
+        rec_subnet=$(sed -n 's/^subnet=//p' "$CONF_DIR/install-profile" | head -1)
+        if [[ $rec_bind == localhost || $rec_bind == lan ]] && [[ $rec_port =~ ^[0-9]+$ ]] && (( rec_port >= 1024 && rec_port <= 65535 && rec_port != PORT )); then
+            if command -v ss >/dev/null && [[ -n $(ss -ltnH "sport = :${rec_port}" 2>/dev/null) ]]; then
+                rec_port=$(free_https_port) || rec_port=""
+            fi
+            BIND=$rec_bind
+            if [[ $rec_bind == lan ]]; then
+                if [[ -n $rec_subnet && $(nv_lan_subnet) == "$rec_subnet" ]]; then LAN_SUBNET=$rec_subnet
+                else BIND=localhost; warn "the local network $rec_subnet is not this computer's any more: the panel is restored for this computer only (Server → Network access changes that)"; fi
+            fi
+            if [[ -n $rec_port ]]; then PUBLIC_HTTPS=$rec_port; ok "restoring how the panel was reached (${BIND}${LAN_SUBNET:+, $LAN_SUBNET}) from /etc/nimvor/install-profile, on port ${PUBLIC_HTTPS}"; else BIND=all; fi
+        fi
+    fi
     # ... and who can reach it: the existing site's listen lines (and LAN guard) are kept as they are.
     if [[ -n $PUBLIC_HTTPS && $AGENT_ONLY -eq 0 && -f $PANEL_SITE ]]; then
         read -r BIND LAN_SUBNET <<<"$(nv_site_bind "$PANEL_SITE")"
@@ -1302,7 +1321,7 @@ EOF
 fi
 # What was chosen is kept in a small file, so the panel can show the installation mode.
 if [[ -n $INSTALL_PROFILE && $DRY_RUN -eq 0 && -d $CONF_DIR ]]; then
-    printf 'profile=%s\nbind=%s\nsubnet=%s\ninstalled=%s\n' "$INSTALL_PROFILE" "$BIND" "$LAN_SUBNET" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CONF_DIR/install-profile"
+    printf 'profile=%s\nbind=%s\nsubnet=%s\nport=%s\ninstalled=%s\n' "$INSTALL_PROFILE" "$BIND" "$LAN_SUBNET" "${PUBLIC_HTTPS:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CONF_DIR/install-profile"
     chmod 0644 "$CONF_DIR/install-profile"
 fi
 if [[ $BIND == localhost && -n $PUBLIC_HTTPS ]]; then
