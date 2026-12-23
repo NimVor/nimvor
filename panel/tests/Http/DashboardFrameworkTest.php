@@ -64,13 +64,13 @@ final class DashboardFrameworkTest extends HttpTestCase
     public function testTheRegistryListsEveryWidgetWithItsCategoryAndPermission(): void
     {
         $reg = new WidgetRegistry();
-        self::assertSame(['tile_cpu', 'tile_memory', 'tile_disk', 'tile_load', 'software', 'alert_center', 'performance_history', 'disk', 'website_overview', 'security_overview', 'services_overview', 'database_overview', 'capacity_forecast', 'traffic_overview', 'backup_health', 'system_updates', 'deployments', 'request_trends', 'wordpress'], array_keys($reg->all()));
+        self::assertSame(['tile_cpu', 'tile_memory', 'tile_disk', 'tile_load', 'software', 'alert_center', 'performance_history', 'disk', 'website_overview', 'local_environment', 'security_overview', 'services_overview', 'database_overview', 'capacity_forecast', 'traffic_overview', 'backup_health', 'system_updates', 'deployments', 'request_trends', 'wordpress'], array_keys($reg->all()));
         foreach ($reg->all() as $w) {
             self::assertContains($w->category, WidgetRegistry::CATEGORIES, $w->id);
             self::assertArrayHasKey($w->size, Widget::SIZES, $w->id);
             self::assertNotSame('', $w->permission, $w->id);
         }
-        self::assertSame(['software', 'disk'], array_keys($reg->visibleTo(static fn (string $p): bool => $p === P::SERVER_VIEW)));
+        self::assertSame(['software', 'disk', 'local_environment'], array_keys($reg->visibleTo(static fn (string $p): bool => $p === P::SERVER_VIEW)));
     }
 
     public function testCheapWidgetsAreDrawnWithThePageAndTheOthersAreLoadedAfterIt(): void

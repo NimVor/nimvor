@@ -537,6 +537,9 @@ return static function (Router $r): void {
     $r->post('/ssl/services/mail-tls', [\NimVor\Http\Controllers\SslCenterController::class, 'mailTls'], ['name' => 'ssl.services.mail_tls', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/hostname', [\NimVor\Http\Controllers\SslCenterController::class, 'hostnameIssue'], ['name' => 'ssl.services.hostname', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/account', [\NimVor\Http\Controllers\SslCenterController::class, 'accountRegister'], ['name' => 'ssl.services.account', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/server/recovery', [\NimVor\Http\Controllers\RecoveryController::class, 'show'], ['name' => 'server.recovery', 'permission' => P::SERVER_VIEW]);
+    $r->post('/server/recovery/settings', [\NimVor\Http\Controllers\RecoveryController::class, 'settings'], ['name' => 'server.recovery.settings', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/recovery/run', [\NimVor\Http\Controllers\RecoveryController::class, 'run'], ['name' => 'server.recovery.run', 'permission' => P::SERVER_MANAGE]);
     $r->get('/server/mail-inbox', [\NimVor\Http\Controllers\MailInboxController::class, 'index'], ['name' => 'server.mailinbox', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/mail-inbox/settings', [\NimVor\Http\Controllers\MailInboxController::class, 'settings'], ['name' => 'server.mailinbox.settings', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/mail-inbox/delete', [\NimVor\Http\Controllers\MailInboxController::class, 'delete'], ['name' => 'server.mailinbox.delete', 'permission' => P::SERVER_MANAGE]);

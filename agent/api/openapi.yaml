@@ -510,6 +510,9 @@ paths:
               - quota.status
               - realip.set
               - realip.status
+              - recovery.configure
+              - recovery.run
+              - recovery.status
               - redis.acl_del
               - redis.acl_set
               - redis.configure
@@ -1217,6 +1220,9 @@ x-nimvor-actions:
   quota.status: { mutating: false, description: "Whether disk quotas are on for the file system holding the websites (ext4 or XFS), with its mount point, device and type." }
   realip.set: { mutating: true, description: "Switch on or off the restoring of the visitor's address behind Cloudflare, optionally replacing the trusted networks (Cloudflare's published list). Checked with nginx -t, rolled back on failure." }
   realip.status: { mutating: false, description: "Whether Nginx restores the visitor's address behind Cloudflare (from the CF-Connecting-IP header, trusted only from Cloudflare's networks) and the networks it trusts." }
+  recovery.configure: { mutating: true, description: "Turn automatic recovery on or off. On, NimVor restarts only managed services in the failed state that are enabled at boot (web server, PHP-FPM, databases, caches), at most three times an hour each, and follows the panel's address after waking from sleep. Off by default." }
+  recovery.run: { mutating: true, description: "Look at the managed services now and restart the failed ones that qualify (same rules as automatic recovery), even when automatic recovery is off." }
+  recovery.status: { mutating: false, description: "Whether automatic recovery is on, how often the computer woke up from sleep (noticed by the clock), the managed services that are failed right now and whether recovery would restart them, and what recovery did. Changes nothing." }
   redis.acl_del: { mutating: true, description: "Remove a Redis ACL user." }
   redis.acl_set: { mutating: true, description: "Create or update a Redis user limited to a key prefix (per-website isolation)." }
   redis.configure: { mutating: true, description: "Set maxmemory and eviction policy (persisted with CONFIG REWRITE)." }

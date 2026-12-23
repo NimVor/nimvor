@@ -41,6 +41,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/pyenv"
 	"github.com/NimVor/nimvor/agent/internal/quota"
 	"github.com/NimVor/nimvor/agent/internal/realip"
+	"github.com/NimVor/nimvor/agent/internal/recovery"
 	"github.com/NimVor/nimvor/agent/internal/redismgr"
 	"github.com/NimVor/nimvor/agent/internal/runtimemgr"
 	"github.com/NimVor/nimvor/agent/internal/security"
@@ -78,6 +79,7 @@ func All() []Module {
 		mailcatch.Register,
 		netmode.Register,
 		pyenv.Register,
+		recovery.Register,
 		modsec.Register,
 		webprotect.Register,
 		realip.Register,

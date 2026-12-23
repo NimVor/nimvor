@@ -40,6 +40,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/monitoring"
 	"github.com/NimVor/nimvor/agent/internal/platform"
 	"github.com/NimVor/nimvor/agent/internal/procmgr"
+	"github.com/NimVor/nimvor/agent/internal/recovery"
 	"github.com/NimVor/nimvor/agent/internal/sendmail"
 	"github.com/NimVor/nimvor/agent/internal/server"
 	"github.com/NimVor/nimvor/agent/internal/sites"
@@ -202,6 +203,8 @@ func run() int {
 		if err := mailcatch.Start(ctx, env); err != nil {
 			log.Warn("mail inbox: " + err.Error())
 		}
+		// Notices the computer waking from sleep and, only if the administrator turned it on, restarts managed services that crashed.
+		go recovery.For(env).Run(ctx)
 		go (&sites.Manager{Env: env}).WatchPHPConfig(ctx)
 		go (&sites.Manager{Env: env}).WatchApachePageCaches(ctx)
 		// An installation the agent stopped in the middle of was never

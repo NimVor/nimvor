@@ -28,6 +28,26 @@ final class DashboardWidgetsTest extends HttpTestCase
         self::assertStringContainsString('Scan the disk on the Disk usage page', $page);
     }
 
+    public function testTheLocalEnvironmentWidgetSaysHowThePanelIsReachedAndWhatRunsForDevelopment(): void
+    {
+        $this->agent->succeed('netmode.status', [
+            'supported' => true, 'detected' => ['kind' => 'lan'], 'port' => 8443, 'configured' => ['mode' => 'lan'], 'urls' => ['https://192.168.1.10:8443', 'https://localhost:8443'],
+            'certificate' => ['names' => ['192.168.1.10'], 'days_left' => 360, 'local_ca' => true, 'self_signed' => false], 'local_ca' => ['exists' => true, 'trusted' => true],
+            'interfaces' => [['name' => 'eth0', 'default' => true, 'addresses' => [['address' => '192.168.1.10', 'class' => 'private']]], ['name' => 'wan0', 'default' => false, 'addresses' => [['address' => '203.0.113.5', 'class' => 'public']]]],
+            'listeners' => [['address' => '0.0.0.0', 'port' => 8443, 'process' => 'nginx'], ['address' => '127.0.0.1', 'port' => 8443, 'process' => 'node']],
+        ]);
+        $this->agent->succeed('localdns.status', ['entries' => [['name' => 'a.test', 'resolves' => true], ['name' => 'b.test', 'resolves' => false]]]);
+        $this->agent->succeed('mailcatch.status', ['running' => true, 'port' => 1025, 'messages' => 3]);
+        $this->agent->succeed('recovery.status', ['enabled' => true, 'resumes' => 2, 'failed' => [['unit' => 'mariadb.service']]]);
+        $res = $this->request('GET', '/dashboard/widgets/local_environment', [], ['accept' => 'application/json', 'x-requested-with' => 'XMLHttpRequest']);
+        self::assertSame(200, $res->status(), $res->body());
+        $html = (string) (json_decode($res->body(), true)['html'] ?? $res->body());
+        foreach (['Local network', 'chosen: lan', 'https://192.168.1.10:8443', 'local CA', 'trusted here', '192.168.1.10', '1 resolving', 'on, port 1025', '3 messages', 'woke 2', '1 failed service', 'also used by', 'node'] as $want) {
+            self::assertStringContainsString($want, $html, $want);
+        }
+        self::assertStringNotContainsString('203.0.113.5', $html, 'a public address on a non-default interface is not listed');
+    }
+
     public function testTheSeparateBackupsWidgetIsGone(): void
     {
         $page = $this->request('GET', '/')->body();

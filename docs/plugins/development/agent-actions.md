@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **597 actions**: 236 read-only and 361 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **600 actions**: 237 read-only and 363 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -698,6 +698,14 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 |---|---|---|
 | `realip.set` | write | Switch on or off the restoring of the visitor's address behind Cloudflare, optionally replacing the trusted networks (Cloudflare's published list). Checked with nginx -t, rolled back on failure. |
 | `realip.status` | read | Whether Nginx restores the visitor's address behind Cloudflare (from the CF-Connecting-IP header, trusted only from Cloudflare's networks) and the networks it trusts. |
+
+## recovery
+
+| Action | Type | What it does |
+|---|---|---|
+| `recovery.configure` | write | Turn automatic recovery on or off. On, NimVor restarts only managed services in the failed state that are enabled at boot (web server, PHP-FPM, databases, caches), at most three times an hour each, and follows the panel's address after waking from sleep. Off by default. |
+| `recovery.run` | write | Look at the managed services now and restart the failed ones that qualify (same rules as automatic recovery), even when automatic recovery is off. |
+| `recovery.status` | read | Whether automatic recovery is on, how often the computer woke up from sleep (noticed by the clock), the managed services that are failed right now and whether recovery would restart them, and what recovery did. Changes nothing. |
 
 ## redis
 

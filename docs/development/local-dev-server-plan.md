@@ -60,5 +60,12 @@ rollback) and workers already existed; missing were Python virtual
 environments/pip and Git status/branches. Added `pyenv.*` and `git.*` actions
 and the two panel cards. Not covered: a successful fetch/pull against a real
 remote, per-project npm management, other distributions, aarch64.
-## Phase 6 — dashboard, resource monitoring, sleep/resume recovery (not started)
+## Phase 6 — dashboard, resource monitoring, sleep/resume recovery (done on Ubuntu 24.04 x86_64; real laptop suspend untested)
+
+See `docs/administration/sleep-and-recovery.md`. Audit: CPU/RAM/disk/network
+tiles, history, alerts and the Server → Health page already existed. Added: a
+resume detector (wall vs monotonic clock), opt-in narrow recovery of failed
+managed services, the Sleep and recovery page and a "Local environment"
+dashboard widget (hidden by default). Not covered: a real suspend/resume of a
+laptop, non-systemd hosts, other distributions.
 ## Phase 7 — installation profiles, Debian in CI, release documentation (not started)
