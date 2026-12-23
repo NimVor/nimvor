@@ -106,6 +106,16 @@ grep -q "NimVor $OLDV was restored" "$T/log" || fail "no rollback message"
 curl -fsS "http://127.0.0.1:$PORT/healthz" >/dev/null || fail "old panel not running after rollback"
 pass "failed upgrade rolled back files and database, panel healthy"
 
+# A server that once ran the earlier remote-fetch build has the fetched_files table without this release's migration
+# recorded for it (the earlier build created it as 0070): make the old database look like that, so the upgrade below
+# meets a table that already exists. It once stopped a real update at the database step.
+php -r '$p = new PDO("sqlite:" . $argv[1]); $p->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+    $m = require $argv[2];
+    $has = (bool) $p->query("SELECT 1 FROM sqlite_master WHERE name = \"fetched_files\"")->fetchColumn();
+    if (!$has) { $p->exec($m[0]); }
+    $p->exec("DELETE FROM migrations WHERE name = \"0112_fetched_files\"");
+    echo $p->query("SELECT COUNT(*) FROM sqlite_master WHERE name = \"fetched_files\"")->fetchColumn();' "$T/var/nimvor.sqlite" "$ROOT/panel/database/migrations/0112_fetched_files.php" | grep -qx 1 || fail "could not prepare the legacy fetched_files state"
+pass "old database made to look like a server that once ran the earlier remote-fetch build (table present, migration not recorded)"
 # 2. A good upgrade. It first asks the running agent for running jobs.
 if "$T/new/installer/upgrade.sh" --yes --wait=soon >"$T/log" 2>&1; then fail "an invalid --wait was accepted"; fi
 "$T/new/installer/upgrade.sh" --yes >"$T/log" 2>&1 || { cat "$T/log" >&2; fail "upgrade failed"; }
@@ -116,6 +126,8 @@ if [[ -z ${UPGRADE_FROM:-} ]]; then
     grep -q "$(php -r '$m = require $argv[1]; preg_match("/CREATE TABLE (\w+)/", implode(" ", $m), $x); echo $x[1];' "$T/new/panel/database/migrations/$LAST")" <<<"$(tables)" || fail "new migration not applied"
 fi
 grep -q "up to date" <<<"$(cli migrate)" || fail "migrations pending after the upgrade"
+php -r '$p = new PDO("sqlite:" . $argv[1]); exit((int) $p->query("SELECT COUNT(*) FROM migrations WHERE name = \"0112_fetched_files\"")->fetchColumn() === 1 && (int) $p->query("SELECT COUNT(*) FROM sqlite_master WHERE name = \"fetched_files\"")->fetchColumn() === 1 ? 0 : 1);' "$T/var/nimvor.sqlite" || fail "the fetched_files migration was not recorded over the existing table"
+pass "the upgrade went over an existing fetched_files table"
 [[ $(cli users:count) == "$USERS" ]] || fail "user data lost"
 if [[ -n ${UPGRADE_FROM:-} ]]; then
     NIMVOR_CONFIG="$T/etc/nimvor/panel.php" php "$ROOT/tests/integration/fixtures/verify.php" "$T/opt/nimvor/panel" "$T/state.json" || fail "fixture data lost in the upgrade"
@@ -150,6 +162,9 @@ grep -q "lost from the panel" "$T/log" && grep -q "backup verified" "$T/log" || 
 [[ $(cat "$T/opt/nimvor/panel/VERSION") == "$OLDV" ]] || fail "rollback did not restore $OLDV"
 [[ $(tables) == "$OLD_TABLES" ]] || fail "rollback did not restore the database"
 pass "--rollback restored the previous version"
+# The restored database is the legacy one prepared above; the old release itself cannot migrate it (that is the bug the
+# upgrade went over), so record the migration for the old release's own checks below.
+php -r '$p = new PDO("sqlite:" . $argv[1]); $p->exec("INSERT OR IGNORE INTO migrations (name, applied_at) VALUES (\"0112_fetched_files\", \"2026-01-01T00:00:00+00:00\")");' "$T/var/nimvor.sqlite"
 
 # 4. --snapshot (what update.sh runs before it pulls): backs up what is installed
 # now, and --rollback then undoes whatever happened after it.

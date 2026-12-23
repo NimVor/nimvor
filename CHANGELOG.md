@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.52.1] - 2026-12-23
+
+### Fixed
+- **Updating a server that once ran the earlier remote-fetch build stopped at the database step** with "table fetched_files already exists" (2.50.0 and 2.52.0 both create that table in migration 0112, which such a server already has from the earlier build's migration 0070). The migration now creates the table and its index only if they are missing; the two definitions are identical.
+
 ## [2.52.0] - 2026-12-23
 
 Local development server work (network access modes, local domains, a development mail inbox, Git and Python tools, sleep recovery, installation profiles) and the fixes found while validating it on real servers.
