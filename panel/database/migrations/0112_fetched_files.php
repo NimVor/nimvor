@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 // Files fetched from a remote SFTP or FTPS server (Backups > Remote fetched files). The panel keeps only where a
 // file came from and what the agent reported; the login used for the transfer is never stored.
+// Idempotent: a server that once ran the earlier remote-fetch branch already has this table (migration 0070).
 
 return [
     <<<'SQL'
-    CREATE TABLE fetched_files (
+    CREATE TABLE IF NOT EXISTS fetched_files (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         server_id INTEGER NOT NULL DEFAULT 1 REFERENCES servers(id),
         protocol TEXT NOT NULL,
@@ -26,5 +27,5 @@ return [
         finished_at TEXT NULL
     )
     SQL,
-    'CREATE INDEX fetched_files_server ON fetched_files (server_id, id)',
+    'CREATE INDEX IF NOT EXISTS fetched_files_server ON fetched_files (server_id, id)',
 ];
