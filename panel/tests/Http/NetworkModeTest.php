@@ -69,6 +69,26 @@ final class NetworkModeTest extends HttpTestCase
         }
     }
 
+    public function testAListenerWhoseProgramNameTheAgentCannotSeeIsNotAConflictAndDoesNotBreakThePage(): void
+    {
+        // The agent leaves "process" out when it is shown no program name (its sandbox): the panel's own Nginx socket.
+        $this->login('admin');
+        $this->agent->succeed('netmode.status', $this->netStatus(['listeners' => [['address' => '0.0.0.0', 'port' => 8443]]]));
+        $res = $this->request('GET', '/server/network');
+        self::assertSame(200, $res->status());
+        self::assertStringNotContainsString('Another program', $res->body());
+    }
+
+    public function testAnotherProgramOnThePanelsPortIsStillReported(): void
+    {
+        $this->login('admin');
+        $this->agent->succeed('netmode.status', $this->netStatus(['listeners' => [['address' => '0.0.0.0', 'port' => 8443, 'process' => 'sshd']]]));
+        $res = $this->request('GET', '/server/network');
+        self::assertSame(200, $res->status());
+        self::assertStringContainsString('Another program', $res->body());
+        self::assertStringContainsString('sshd', $res->body());
+    }
+
     public function testPageShowsHowThePanelIsReachedAndTheInterfaces(): void
     {
         $this->login('admin');

@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.52.2] - 2026-12-23
+
+### Fixed
+- **Server → Network access showed "500 Unexpected error" on a real server.** The page read the name of the program using the panel's port as if it were always present; the agent leaves it out when it cannot see the name (it runs in a sandbox), which is the case for the panel's own Nginx socket. The page now treats an unknown name as no conflict and still warns when another program is named. A test sends the listener exactly as the agent does.
+
 ## [2.52.1] - 2026-12-23
 
 ### Fixed

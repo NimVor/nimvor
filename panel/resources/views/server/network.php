@@ -62,8 +62,9 @@ $classLabel = ['private' => 'private', 'shared' => 'shared (carrier NAT or VPN)'
             <dt class="col-sm-4 fw-normal nim-muted">Local names (mDNS)</dt>
             <dd class="col-sm-8"><?= !empty($mdns['active']) ? 'Avahi runs: ' . e((string) ($mdns['name'] ?? '')) : (!empty($mdns['installed']) ? 'Avahi is installed but not running' : 'Avahi is not installed') ?></dd>
         </dl>
-        <?php foreach ((array) ($s['listeners'] ?? []) as $l): $l = (array) $l; if (($l['process'] ?? '') !== 'nginx'): ?>
-            <div class="alert alert-warning small mt-2 mb-0">Another program, <strong><?= e((string) ($l['process'] ?: 'unknown')) ?></strong>, listens on port <?= (int) $l['port'] ?>.</div>
+        <?php /* The agent leaves "process" out when it cannot see the program's name (it runs in a sandbox): that is not a conflict. */ ?>
+        <?php foreach ((array) ($s['listeners'] ?? []) as $l): $l = (array) $l; $proc = (string) ($l['process'] ?? ''); if ($proc !== '' && $proc !== 'nginx'): ?>
+            <div class="alert alert-warning small mt-2 mb-0">Another program, <strong><?= e($proc) ?></strong>, listens on port <?= (int) ($l['port'] ?? 0) ?>.</div>
         <?php endif; endforeach; ?>
     </div></div>
     <div class="col-lg-5"><div class="nim-panel h-100 p-3">
