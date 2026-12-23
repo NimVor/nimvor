@@ -25,6 +25,7 @@ final class DeployController extends SiteController
         private readonly DeployService $deploy,
         private readonly JobTracker $jobs,
         private readonly SettingsService $settings,
+        private readonly \NimVor\Services\DevToolsService $dev,
     ) {
         parent::__construct($view, $session, $sites, $server);
     }
@@ -55,7 +56,9 @@ final class DeployController extends SiteController
             $scheme = $request->isSecure() ? 'https' : 'http';
             $base = $scheme . '://' . $request->header('host', 'localhost');
         }
+        [$repo, $repoError] = $cfg === null ? [null, null] : $this->dev->repo($site, (string) $cfg['path']);
         return $this->render('sites/git', [
+            'repo' => $repo, 'repoError' => $repoError,
             'site' => $site,
             'cfg' => $cfg,
             'keyError' => $keyError,
@@ -90,6 +93,42 @@ final class DeployController extends SiteController
             $this->jobs->track($job, 'Roll back ' . $site['domain'], 'website', (string) $site['id'], $this->userId($request));
             return ['Rolling back. The next deployment returns the website to the latest commit.', $job];
         });
+    }
+
+    /** Fetch, fast-forward pull or switch branch in the website's checkout. */
+    public function repoAction(Request $request, string $id, string $action): Response
+    {
+        return $this->act($request, $id, 'git', function (array $site) use ($request, $action): string {
+            $cfg = $this->deploy->config($site);
+            if ($cfg === null) {
+                throw new \NimVor\Support\UserFacingException('Connect a Git repository first.');
+            }
+            $extra = [];
+            if ($action === 'checkout') {
+                $extra = ['branch' => trim($request->string('branch', '')), 'force' => $request->input('force') === '1'];
+            }
+            $this->dev->gitAction($site, (string) $cfg['path'], $action, $extra, $this->userId($request));
+            return match ($action) {
+                'fetch' => 'The remote\'s branches were fetched. The files did not change.',
+                'pull' => 'The branch was fast-forwarded to its upstream.',
+                default => 'Switched to ' . (string) ($extra['branch'] ?? '') . '. The next deployment returns to ' . $cfg['branch'] . '.',
+            };
+        });
+    }
+
+    public function fetch(Request $request, string $id): Response
+    {
+        return $this->repoAction($request, $id, 'fetch');
+    }
+
+    public function pull(Request $request, string $id): Response
+    {
+        return $this->repoAction($request, $id, 'pull');
+    }
+
+    public function checkout(Request $request, string $id): Response
+    {
+        return $this->repoAction($request, $id, 'checkout');
     }
 
     public function rotate(Request $request, string $id): Response

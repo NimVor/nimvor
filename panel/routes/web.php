@@ -207,6 +207,9 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/git', [DeployController::class, 'configure'], ['name' => 'sites.git.configure', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/rollback/{deployment}', [DeployController::class, 'rollback'], ['name' => 'sites.git.rollback', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/deploy', [DeployController::class, 'run'], ['name' => 'sites.git.deploy', 'permission' => P::DEPLOY_MANAGE]);
+    $r->post('/sites/{id}/git/fetch', [DeployController::class, 'fetch'], ['name' => 'sites.git.fetch', 'permission' => P::DEPLOY_MANAGE]);
+    $r->post('/sites/{id}/git/pull', [DeployController::class, 'pull'], ['name' => 'sites.git.pull', 'permission' => P::DEPLOY_MANAGE]);
+    $r->post('/sites/{id}/git/checkout', [DeployController::class, 'checkout'], ['name' => 'sites.git.checkout', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/rotate', [DeployController::class, 'rotate'], ['name' => 'sites.git.rotate', 'permission' => P::DEPLOY_MANAGE]);
     $r->post('/sites/{id}/git/remove', [DeployController::class, 'remove'], ['name' => 'sites.git.remove', 'permission' => P::DEPLOY_MANAGE]);
     $r->get('/sites/{id}/staging', [\NimVor\Http\Controllers\StagingController::class, 'show'], ['name' => 'sites.staging', 'permission' => P::WEBSITES_MANAGE]);
@@ -458,6 +461,10 @@ return static function (Router $r): void {
     $r->post('/redis/browser/api', [RedisBrowserController::class, 'api'], ['name' => 'redis.browser.api', 'permission' => P::REDIS_MANAGE]);
     $r->get('/sites/{id}/nodejs', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'index'], ['name' => 'sites.nodejs', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/nodejs', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'update'], ['name' => 'sites.nodejs.update', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/python/venv', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'venvCreate'], ['name' => 'sites.python.venv', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/python/venv/remove', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'venvRemove'], ['name' => 'sites.python.venv.remove', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/python/packages', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'pipInstall'], ['name' => 'sites.python.install', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/python/packages/remove', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'pipRemove'], ['name' => 'sites.python.uninstall', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/python', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'index'], ['name' => 'sites.python', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/python', [\NimVor\Http\Controllers\SiteRuntimeController::class, 'update'], ['name' => 'sites.python.update', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/mongo', [\NimVor\Http\Controllers\SiteMongoController::class, 'index'], ['name' => 'sites.mongo', 'permission' => P::WEBSITES_MANAGE]);

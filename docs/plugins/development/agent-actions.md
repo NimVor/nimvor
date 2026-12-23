@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **588 actions**: 234 read-only and 354 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **597 actions**: 236 read-only and 361 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -269,6 +269,15 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `ftp.disable` | write | Stop and disable NimVor's FTP service (accounts are kept). |
 | `ftp.move_site` | write | Give a website's FTP accounts (those inside its folder) to the website's current account, keeping their passwords (after the website moved to another account). |
 | `ftp.status` | read | FTP server state, settings, certificate and accounts (optionally of one website user); SFTP-enabled website users. |
+
+## git
+
+| Action | Type | What it does |
+|---|---|---|
+| `git.checkout` | write | Switch a website's Git checkout to an existing branch. Refused while tracked files have uncommitted changes unless forced. The next deployment returns to the deployment branch. |
+| `git.fetch` | write | Fetch the remote's branches into a website's Git checkout, as the website's account. The working files do not change. |
+| `git.pull` | write | Fast-forward a website's current branch to its upstream (fetch, then a fast-forward only merge). Refused with uncommitted changes or when the branch has diverged; nothing is merged or rebased. |
+| `git.status` | read | The state of a website's Git checkout without changing it: current branch, ahead and behind, changed files, remotes (credentials hidden), branches and recent commits. |
 
 ## hardening
 
@@ -663,6 +672,16 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `protect.limits` | write | Replace a website's traffic limits: rules of requests per second or minute from one address (optionally address plus browser) to a URL path or the whole website, above which Nginx answers with status 429, 503 or 444 (connection closed). Each rule has name, match (prefix or exact), path, rate, unit (s or m), burst, per_ua and enabled. Certificate renewal (/.well-known/acme-challenge/) is never limited. At most 20 rules. |
 | `protect.password` | write | Turn password protection (HTTP basic authentication) of a website path on or off. The password is stored only as a SHA-512 crypt hash. Checked with nginx -t, rolled back on failure. |
 | `protect.status` | read | A website's protection: password-protected paths (user names only), hotlink protection, WordPress web server rules and traffic limits. |
+
+## pyenv
+
+| Action | Type | What it does |
+|---|---|---|
+| `pyenv.create` | write | Create a website project's Python virtual environment (.venv) with the system's Python or a NimVor-managed runtime, as the website's account. An existing one is only replaced when asked. |
+| `pyenv.install` | write | Install pip packages (plain names with optional versions) or a requirements file from inside the project into the project's virtual environment, as the website's account (job). |
+| `pyenv.remove` | write | Delete a website project's Python virtual environment (.venv). The project's own files are not touched. |
+| `pyenv.status` | read | A website project's Python environment (.venv): whether it exists, its Python and pip versions, the installed packages, the requirements files found, and the interpreters it can be made with. Changes nothing. |
+| `pyenv.uninstall` | write | Remove pip packages from a website project's virtual environment. |
 
 ## quota
 

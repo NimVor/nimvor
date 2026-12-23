@@ -52,6 +52,13 @@ construction). Per-website capture mode via PHP's sendmail_path; fails closed
 when the inbox is off. Real-host test: real PHP `mail()` into the real inbox.
 Not covered: other distributions, applications using TLS-only SMTP, a
 non-loopback listener, per-user inboxes.
-## Phase 5 — developer tooling gaps: Python venv/pip, Git status and branches (not started)
+## Phase 5 — developer tooling gaps: Python venv/pip, Git status and branches (done on Ubuntu 24.04 x86_64; other distributions unit-tested only)
+
+See `docs/administration/developer-tools.md`. Audit first: Node runtimes,
+Composer, PHP versions/pools/extensions, deployment (clone, key, webhook,
+rollback) and workers already existed; missing were Python virtual
+environments/pip and Git status/branches. Added `pyenv.*` and `git.*` actions
+and the two panel cards. Not covered: a successful fetch/pull against a real
+remote, per-project npm management, other distributions, aarch64.
 ## Phase 6 — dashboard, resource monitoring, sleep/resume recovery (not started)
 ## Phase 7 — installation profiles, Debian in CI, release documentation (not started)
