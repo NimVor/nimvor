@@ -195,7 +195,7 @@ func TestRealHostNetworkModes(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "panel.key"), keyPEM, 0o600)
 	os.MkdirAll(env.M.NginxAvailable, 0o755)
 	debug = func() {
-		out, _ := exec.Command("sh", "-c", fmt.Sprintf("ss -ltnp | grep ':%d' ; pgrep -a nginx; grep -n listen %s", port, site)).CombinedOutput()
+		out, _ := exec.Command("sh", "-c", fmt.Sprintf("ss -ltnp | grep ':%d' ; pgrep -a nginx; grep -n listen %s; journalctl -u nginx --no-pager -n 12 -o cat 2>/dev/null; grep 'comm=\"nginx\"' /var/log/audit/audit.log 2>/dev/null | tail -5", port, site)).CombinedOutput()
 		t.Logf("debug:\n%s", out)
 	}
 	writeSite := func() {
