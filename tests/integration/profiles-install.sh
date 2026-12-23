@@ -35,7 +35,7 @@ echo "host: $(. /etc/os-release; echo "$PRETTY_NAME") $(uname -m); own address $
 
 # --- helpers
 site_file() { for f in /etc/nginx/sites-available/nimvor-panel.conf /etc/nginx/nimvor-available/nimvor-panel.conf /etc/nginx/conf.d/nimvor-panel.conf; do [[ -e $f ]] && { echo "$f"; return; }; done; }
-site_port() { grep -oE 'listen[[:space:]]+((127\.0\.0\.1|\[::1\]|\[::\]):)?[0-9]+[[:space:]]+ssl' "$(site_file)" 2>/dev/null | grep -oE '[0-9]+' | head -1; }
+site_port() { nv_site_port "$(site_file)"; }
 # code HOST PORT: the HTTP status of the panel's health page over HTTPS, or "refused".
 code() {
     local host=$1 port=$2 out
@@ -43,7 +43,13 @@ code() {
     out=$(curl --noproxy '*' -sk -o /dev/null -w '%{http_code}' --max-time 5 "https://$host:$port/healthz" 2>/dev/null) || out=000
     [[ $out == 000 ]] && echo refused || echo "$out"
 }
-act() { # act ACTION JSON → the JSON answer
+# act ACTION [JSON]: the answer's "data" (or the whole answer when the action failed)
+act() {
+    local out
+    out=$(act_raw "$@")
+    "$PHPBIN" -r '$j = json_decode($argv[1], true); echo json_encode(($j["success"] ?? false) ? ($j["data"] ?? new stdClass) : $j);' "$out"
+}
+act_raw() {
     curl -sS --noproxy '*' --unix-socket /run/nimvor/agent.sock -H "Authorization: Bearer $(cat /etc/nimvor/agent.token)" -H 'Content-Type: application/json' -d "${2:-{\}}" "http://agent/v1/actions/$1"
 }
 jget() { "$PHPBIN" -r '$j = json_decode(stream_get_contents(STDIN), true); $v = $j; foreach (explode(".", $argv[1]) as $k) { $v = is_array($v) ? ($v[$k] ?? null) : null; } echo is_bool($v) ? ($v ? "true" : "false") : (is_array($v) ? json_encode($v) : (string) $v);' "$1"; }
@@ -164,7 +170,7 @@ if install_with journey --install-profile=desktop-dev; then
     # Local SSL: create the CA, trust it in the system, give the panel a certificate from it.
     r=$(act netmode.apply "{\"mode\":\"localhost\",\"certificate\":\"local_ca\",\"create_ca\":true}")
     [[ $(jget verified <<<"$r") == true ]] && ok "local SSL: the panel was given a certificate from the local CA and verified" || bad "local SSL: netmode.apply: $(head -c 400 <<<"$r")"
-    r=$(act localca.trust_install '{}')
+    r=$(act localca.trust_install '{"confirm":true}')
     [[ $(act localca.status | jget trusted) == true ]] && ok "local SSL: the system trusts the CA" || bad "local SSL: the CA is not trusted: $(head -c 300 <<<"$r")"
     # A client that verifies the certificate against the SYSTEM store (no -k, no --cacert).
     out=$(curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 5 --resolve "localhost:$port:127.0.0.1" "https://localhost:$port/healthz" 2>&1) || true

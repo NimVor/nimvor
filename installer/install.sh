@@ -590,7 +590,7 @@ if [[ $REINSTALL -eq 1 ]]; then
         if [[ $prev =~ ^[0-9]+$ ]] && (( prev >= 1024 && prev <= 65535 )); then PORT=$prev; fi
     fi
     if [[ -z $PUBLIC_HTTPS && $AGENT_ONLY -eq 0 && -f $PANEL_SITE ]]; then
-        prev=$(grep -oE 'listen[[:space:]]+(\[::\]:)?[0-9]+[[:space:]]+ssl' "$PANEL_SITE" | grep -oE '[0-9]+' | head -1)
+        prev=$(nv_site_port "$PANEL_SITE")
         if [[ $prev =~ ^[0-9]+$ ]] && (( prev >= 1024 && prev <= 65535 && prev != PORT )); then
             PUBLIC_HTTPS=$prev
             ok "keeping the panel's public HTTPS port ${PUBLIC_HTTPS}"

@@ -85,6 +85,19 @@ render lan 1 10.0.0.0/8 > "$T/site.conf"
 check "a reinstall reads back the LAN site and its network" "$(nv_site_bind "$T/site.conf")" "lan 10.0.0.0/8"
 check "no site: all (as before)" "$(nv_site_bind "$T/none.conf")" "all"
 
+# --- the port and the "this computer only" test, for every form of the site (a reinstall and "nimvor url" read them)
+for form in "all 1" "all 0" "localhost 1" "localhost 0"; do
+    set -- $form
+    render "$1" "$2" > "$T/site.conf"
+    check "the port of '$form'" "$(nv_site_port "$T/site.conf")" "8443"
+    if nv_site_local_only "$T/site.conf"; then got=yes; else got=no; fi
+    check "local only? '$form'" "$got" "$([[ $1 == localhost ]] && echo yes || echo no)"
+done
+render lan 1 10.0.0.0/8 > "$T/site.conf"
+check "the port of a LAN site" "$(nv_site_port "$T/site.conf")" "8443"
+nv_site_local_only "$T/nothing.conf" && { echo "FAIL a missing site is local only"; fail=1; } || echo "ok   a missing site is not 'local only'"
+check "no site: no port" "$(nv_site_port "$T/nothing.conf")" ""
+
 # --- firewall rules
 check "ufw, LAN" "$(nv_firewall_rule lan 8443 192.168.1.0/24 ufw)" "ufw allow from 192.168.1.0/24 to any port 8443 proto tcp"
 check "ufw, all" "$(nv_firewall_rule all 8443 "" ufw)" "ufw allow 8443/tcp"

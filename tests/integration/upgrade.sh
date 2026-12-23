@@ -108,7 +108,7 @@ pass "failed upgrade rolled back files and database, panel healthy"
 
 # 2. A good upgrade. It first asks the running agent for running jobs.
 if "$T/new/installer/upgrade.sh" --yes --wait=soon >"$T/log" 2>&1; then fail "an invalid --wait was accepted"; fi
-"$T/new/installer/upgrade.sh" --yes >"$T/log" 2>&1 || fail "upgrade failed"
+"$T/new/installer/upgrade.sh" --yes >"$T/log" 2>&1 || { cat "$T/log" >&2; fail "upgrade failed"; }
 grep -q "no job is running" "$T/log" || { cat "$T/log"; fail "the upgrade did not check for running jobs"; }
 grep -q "backup complete and verified" "$T/log" || { cat "$T/log"; fail "the upgrade backup was not verified"; }
 [[ $(cat "$T/opt/nimvor/panel/VERSION") == $(cat "$ROOT/VERSION") ]] || fail "new version not installed"

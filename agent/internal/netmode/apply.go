@@ -64,7 +64,8 @@ func portConflict(ctx context.Context, env *host.Env, port int, own bool) string
 		if l.Port != port {
 			continue
 		}
-		if l.Process == "nginx" && own {
+		// The panel's own Nginx (an agent in a sandbox may not be shown the program's name at all).
+		if (l.Process == "nginx" || l.Process == "") && own {
 			continue
 		}
 		if l.Process == "" {

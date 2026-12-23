@@ -171,11 +171,15 @@ url_main() {
     # shellcheck source=/dev/null
     [[ -r $lib ]] && source "$lib" || { echo "Cannot read $lib; run: sudo nimvor update" >&2; return 1; }
     for site in ${NIMVOR_PANEL_SITE:-} /etc/nginx/sites-available/nimvor-panel.conf /etc/nginx/nimvor-available/nimvor-panel.conf; do
-        [[ -r $site ]] && port=$(grep -oE 'listen[[:space:]]+(\[::\]:)?[0-9]+[[:space:]]+ssl' "$site" | grep -oE '[0-9]+' | head -1) && break
+        [[ -r $site ]] && port=$(nv_site_port "$site") && [[ -n $port ]] && break
     done
     if [[ -z $port ]]; then
         port=$(grep -oE '127\.0\.0\.1:[0-9]+' "$UNIT" 2>/dev/null | head -1 | cut -d: -f2 || true)
         echo "http://127.0.0.1:${port:-8090}/   (this computer only; serve it on the network with: sudo nimvor reinstall --public-https)"
+        return 0
+    fi
+    if nv_site_local_only "$site"; then
+        echo "https://localhost:${port}/   (this computer only; Server → Network access in the panel changes that)"
         return 0
     fi
     ips=$(nv_lan_ips)

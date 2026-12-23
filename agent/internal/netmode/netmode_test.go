@@ -766,3 +766,17 @@ func TestInstallProfileRecordedByTheInstallerIsReported(t *testing.T) {
 		t.Fatalf("%v", m["install_profile"])
 	}
 }
+
+// An agent in a sandbox may be shown no program name for a listening socket: the panel's own port is still the panel's own.
+func TestPanelPortWithUnknownProcessIsNotAConflictButAnotherPortIs(t *testing.T) {
+	f := setup(t)
+	f.listeners = "LISTEN 0 511 0.0.0.0:8443 0.0.0.0:*\nLISTEN 0 128 127.0.0.1:9000 0.0.0.0:*\n"
+	p := f.must("netmode.plan", `{"mode":"localhost"}`)
+	if b := p["blockers"].([]any); len(b) != 0 {
+		t.Fatalf("the panel's own port was reported as in use: %v", b)
+	}
+	p = f.must("netmode.plan", `{"mode":"localhost","port":9000}`)
+	if b := p["blockers"].([]any); len(b) == 0 {
+		t.Fatal("a port held by an unknown program was not reported")
+	}
+}
