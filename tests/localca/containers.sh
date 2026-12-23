@@ -39,6 +39,12 @@ fi
 for arch in amd64 arm64; do
     [[ -z $ONLY_ARCH || $ONLY_ARCH == "$arch" ]] || continue
     (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/localca.$arch.test" ./internal/localca) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/netmode.$arch.test" ./internal/netmode) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/localdns.$arch.test" ./internal/localdns) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/mailcatch.$arch.test" ./internal/mailcatch) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/pyenv.$arch.test" ./internal/pyenv) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/deploy.$arch.test" ./internal/deploy) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/recovery.$arch.test" ./internal/recovery) || exit 2
 done
 
 fail=0
@@ -48,19 +54,43 @@ for img in "${IMAGES[@]}"; do
         [[ -z $ONLY_ARCH || $ONLY_ARCH == "$arch" ]] || continue
         log="$OUT/$(echo "$img" | tr '/:' '__').$arch.log"
         # shellcheck disable=SC2016
-        docker run --rm --platform "linux/$arch" "${PROXY_ENV[@]}" -v "$OUT/localca.$arch.test:/t/localca.test:ro" "$img" sh -c '
+        docker run --rm --platform "linux/$arch" "${PROXY_ENV[@]}" -v "$OUT/localca.$arch.test:/t/localca.test:ro" -v "$OUT/netmode.$arch.test:/t/netmode.test:ro" -v "$OUT/localdns.$arch.test:/t/localdns.test:ro" -v "$OUT/mailcatch.$arch.test:/t/mailcatch.test:ro" -v "$OUT/pyenv.$arch.test:/t/pyenv.test:ro" -v "$OUT/deploy.$arch.test:/t/deploy.test:ro" -v "$OUT/recovery.$arch.test:/t/recovery.test:ro" "$img" sh -c '
             run() { /t/localca.test -test.run RealHostLocalCA -test.count=1 -test.v 2>&1 | grep -v "TLS handshake error"; }
+            A="-o Acquire::https::CaInfo=/ca-bundle.crt -o Acquire::Retries=3"
             echo "### $(. /etc/os-release; echo "$PRETTY_NAME") $(uname -m)"
             if ! command -v update-ca-certificates >/dev/null && ! command -v update-ca-trust >/dev/null; then
                 echo "### without the distribution trust tool"; run
                 if command -v apt-get >/dev/null; then
                     for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do [ -f "$f" ] && sed -i "s#http://#https://#" "$f"; done
-                    A="-o Acquire::https::CaInfo=/ca-bundle.crt -o Acquire::Retries=3"
                     (apt-get $A update -qq && apt-get $A install -y -qq ca-certificates openssl curl) >/tmp/apt.log 2>&1 || { echo "### package install not possible here"; tail -3 /tmp/apt.log; }
                 fi
             fi
             if command -v update-ca-certificates >/dev/null || command -v update-ca-trust >/dev/null; then
                 echo "### with the trust tool"; run
+            fi
+            # The network modes of the panel need a real Nginx (and ip, ss): installed from the distribution if the network allows.
+            echo "### network modes"
+            if command -v apt-get >/dev/null; then
+                apt-get $A install -y -qq nginx iproute2 procps >/tmp/apt2.log 2>&1 || echo "### nginx not installable here"
+            elif command -v dnf >/dev/null; then
+                dnf install -y -q nginx iproute procps-ng >/tmp/dnf.log 2>&1 || echo "### nginx not installable here"
+            fi
+            # Local domains: the real hosts file and resolver; a wildcard through a real dnsmasq when it can be installed.
+            echo "### local domains"
+            if command -v apt-get >/dev/null; then apt-get $A install -y -qq dnsmasq-base >/dev/null 2>&1; elif command -v dnf >/dev/null; then dnf install -y -q dnsmasq >/dev/null 2>&1; fi
+            /t/localdns.test -test.run RealHostLocalDomains -test.count=1 -test.v 2>&1
+            # Mail inbox: the real SMTP server; the PHP part runs only where php is installed (skipped otherwise).
+            echo "### mail inbox"
+            /t/mailcatch.test -test.run RealHost -test.count=1 -test.v 2>&1
+            # Developer tools: a real account, real git and a real venv (best effort: git, python3 and the venv module).
+            echo "### developer tools"
+            if command -v apt-get >/dev/null; then apt-get $A install -y -qq git python3 python3-venv util-linux >/dev/null 2>&1; elif command -v dnf >/dev/null; then dnf install -y -q git python3 util-linux >/dev/null 2>&1; fi
+            /t/pyenv.test -test.run RealHostPython -test.count=1 -test.v 2>&1
+            /t/deploy.test -test.run RealHostGit -test.count=1 -test.v 2>&1
+            echo "### sleep recovery (a real clock step; skipped where the clock cannot be set)"
+            /t/recovery.test -test.run RealClock -test.count=1 -test.v 2>&1
+            if command -v nginx >/dev/null && command -v ip >/dev/null; then
+                /t/netmode.test -test.run RealHostNetworkModes -test.count=1 -test.v 2>&1 | grep -v "TLS handshake error"
             fi
             ' > "$log" 2>&1
         if grep -q -- '--- FAIL\|^FAIL\|panic' "$log"; then st=FAIL; fail=1; elif grep -q -- '--- SKIP' "$log"; then st=SKIP; elif grep -q -- '--- PASS' "$log"; then st=PASS; else st=NORUN; fi

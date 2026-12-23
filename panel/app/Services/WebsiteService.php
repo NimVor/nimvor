@@ -443,6 +443,20 @@ final class WebsiteService
         $this->patch($site, ['directory_listing' => $on], $on ? 'website.listing_on' : 'website.listing_off');
     }
 
+    /**
+     * Mail capture: the website's PHP mail() goes to the development mail inbox (Server → Mail inbox) instead of being
+     * delivered. Only PHP websites send mail through PHP's sendmail.
+     *
+     * @param array<string, mixed> $site
+     */
+    public function setMailCapture(array $site, bool $on): void
+    {
+        if ($site['kind'] !== 'php') {
+            throw new UserFacingException('Mail capture applies to PHP websites: they send mail through PHP.');
+        }
+        $this->patch($site, ['mail_capture' => $on], $on ? 'website.mail_capture_on' : 'website.mail_capture_off');
+    }
+
     /** What Apache does with a website's .htaccess files: label, and what it allows. */
     public const HTACCESS = [
         '' => ['Ignored', 'Apache does not read .htaccess files, so the website behaves the same on Nginx and Apache (recommended).'],
@@ -733,6 +747,7 @@ final class WebsiteService
             'redirects' => array_values((array) $site['redirects']),
             'client_max_body_mb' => (int) $site['client_max_body_mb'],
         ] + (!empty($site['directory_listing']) && $site['kind'] !== 'proxy' ? ['autoindex' => true] : [])
+          + (!empty($site['mail_capture']) && $site['kind'] === 'php' ? ['mail_capture' => true] : [])
           + (!empty($site['htaccess']) && $site['kind'] !== 'proxy' ? ['htaccess' => (string) $site['htaccess']] : [])
           + (!empty($site['ipv4']) ? ['ipv4' => (string) $site['ipv4']] : [])
           + (!empty($site['ipv6']) ? ['ipv6' => (string) $site['ipv6']] : [])
@@ -879,7 +894,7 @@ final class WebsiteService
         $id = (int) $previous['id'];
         $fields = array_intersect_key($previous, array_flip([
             'domain', 'system_user', 'root', 'document_root', 'kind', 'php_version', 'php_settings', 'proxy_pass',
-            'https', 'force_https', 'hsts', 'security_headers', 'ssl_mode', 'cert_file', 'key_file', 'redirects', 'client_max_body_mb', 'enabled', 'status', 'directory_listing', 'htaccess', 'ipv4', 'ipv6', 'web_policy', 'nginx_settings', 'upstream',
+            'https', 'force_https', 'hsts', 'security_headers', 'ssl_mode', 'cert_file', 'key_file', 'redirects', 'client_max_body_mb', 'enabled', 'status', 'directory_listing', 'mail_capture', 'htaccess', 'ipv4', 'ipv6', 'web_policy', 'nginx_settings', 'upstream',
         ]));
         $this->sites->update($id, $fields);
         $this->sites->replaceDomains((int) $previous['server_id'], $id, array_merge([(string) $previous['domain']], $previous['aliases']));

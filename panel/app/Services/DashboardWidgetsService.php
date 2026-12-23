@@ -68,6 +68,7 @@ final class DashboardWidgetsService
                 'system_updates' => ($this->ops ?? throw new AgentException('Updates unavailable'))->updates(),
                 'deployments' => ($this->ops ?? throw new AgentException('Deployments unavailable'))->deployments(),
                 'wordpress' => ($this->ops ?? throw new AgentException('WordPress unavailable'))->wordpress(),
+                'local_environment' => $this->localEnvironment(),
                 'database_overview' => ($this->services ?? throw new AgentException('Database status unavailable'))->databases(),
                 default => throw new \InvalidArgumentException('No data for widget ' . $id),
             });
@@ -78,6 +79,59 @@ final class DashboardWidgetsService
         }
         $state = ($r['data']['_state'] ?? 'ok');
         return ['state' => is_string($state) ? $state : 'ok', 'data' => $r['data'], 'at' => $r['at']];
+    }
+
+    /** @return array<string, mixed>|null */
+    private function readAgent(string $action): ?array
+    {
+        try {
+            return (array) json_decode((string) json_encode($this->agent?->call($action, [], 30)), true);
+        } catch (AgentException) {
+            return null;
+        }
+    }
+
+    /**
+     * The Local environment card: how the panel is reached (mode, addresses, interfaces, certificate and local CA), what
+     * else is running for development (local domains, the mail inbox), anything else using the panel's port, and what
+     * automatic recovery has done. A part that cannot be read is null, never a made-up value.
+     *
+     * @return array<string, mixed>
+     */
+    public function localEnvironment(): array
+    {
+        if ($this->agent === null) {
+            throw new AgentException('Agent unavailable');
+        }
+        $net = $this->readAgent('netmode.status');
+        $dns = $this->readAgent('localdns.status');
+        $mail = $this->readAgent('mailcatch.status');
+        $rec = $this->readAgent('recovery.status');
+        if ($net === null && $dns === null && $mail === null && $rec === null) {
+            throw new AgentException('Environment unavailable');
+        }
+        $nets = [];
+        foreach ((array) ($net['interfaces'] ?? []) as $i) {
+            foreach ((array) ($i['addresses'] ?? []) as $a) {
+                if (($a['class'] ?? '') !== 'public' || !empty($i['default'])) {
+                    $nets[] = ['name' => (string) $i['name'], 'address' => (string) $a['address'], 'class' => (string) ($a['class'] ?? ''), 'default' => !empty($i['default'])];
+                }
+            }
+        }
+        $port = (int) ($net['port'] ?? 0);
+        $others = array_values(array_filter((array) ($net['listeners'] ?? []), static fn ($l): bool => (int) ($l['port'] ?? 0) === $port && ($l['process'] ?? '') !== 'nginx' && ($l['process'] ?? '') !== ''));
+        $entries = (array) ($dns['entries'] ?? []);
+        return [
+            'net' => $net === null ? null : [
+                'supported' => ($net['supported'] ?? true) !== false, 'kind' => (string) (((array) ($net['detected'] ?? []))['kind'] ?? ''), 'configured' => $net['configured'] ?? null,
+                'install_profile' => is_array($net['install_profile'] ?? null) ? (string) ($net['install_profile']['profile'] ?? '') : '', 'port' => $port, 'urls' => array_slice((array) ($net['urls'] ?? []), 0, 3), 'certificate' => (array) ($net['certificate'] ?? []), 'local_ca' => (array) ($net['local_ca'] ?? []),
+            ],
+            'interfaces' => $nets, 'port_conflicts' => $others,
+            'domains' => $dns === null ? null : ['count' => count($entries), 'resolving' => count(array_filter($entries, static fn ($e): bool => !empty($e['resolves'])))],
+            'mail' => $mail === null ? null : ['running' => !empty($mail['running']), 'port' => (int) ($mail['port'] ?? 0), 'messages' => (int) ($mail['messages'] ?? 0)],
+            'recovery' => $rec === null ? null : ['enabled' => !empty($rec['enabled']), 'resumes' => (int) ($rec['resumes'] ?? 0), 'last_resume' => $rec['last_resume'] ?? null, 'failed' => count((array) ($rec['failed'] ?? []))],
+            '_state' => 'ok',
+        ];
     }
 
     /**

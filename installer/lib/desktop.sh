@@ -27,6 +27,19 @@ nv_detect_desktop() {
     return 0
 }
 
+# nv_site_port FILE prints the HTTPS port the panel's Nginx site listens on, whatever the way it listens ("listen 8443 ssl;",
+# "listen [::]:8443 ssl;", "listen 127.0.0.1:8443 ssl;", "listen [::1]:8443 ssl;"), or nothing.
+nv_site_port() {
+    sed -nE 's/^[[:space:]]*listen[[:space:]]+((127\.0\.0\.1|\[::1\]|\[::\]):)?([0-9]+)[[:space:]]+ssl.*/\3/p' "$1" 2>/dev/null | head -1
+}
+
+# nv_site_local_only FILE succeeds when every HTTPS listen line of the site is on the loopback address.
+nv_site_local_only() {
+    [[ -r $1 ]] || return 1
+    grep -qE '^[[:space:]]*listen[[:space:]]+(127\.0\.0\.1|\[::1\]):[0-9]+[[:space:]]+ssl' "$1" || return 1
+    ! grep -E '^[[:space:]]*listen[[:space:]]' "$1" | grep -E '[[:space:]]ssl' | grep -qvE 'listen[[:space:]]+(127\.0\.0\.1|\[::1\]):'
+}
+
 # nv_lan_ips prints the computer's local IPv4 addresses, best first: the
 # address of the route to the outside (the interface in use), then the
 # private (RFC 1918) addresses of physical interfaces, then the others.

@@ -28,6 +28,7 @@ SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${NIMVOR_PREFIX:-/opt/nimvor}"
 CONF_DIR="${NIMVOR_CONF_DIR:-/etc/nimvor}"
 BIN="${NIMVOR_BIN:-/usr/local/bin/nimvor-agent}"
+LIB_DIR="${NIMVOR_LIB_DIR:-/usr/local/lib/nimvor}"
 UNIT_DIR="${NIMVOR_UNIT_DIR:-/etc/systemd/system}"
 BACKUP_ROOT="${NIMVOR_BACKUP_ROOT:-/var/backups/nimvor/upgrades}"
 AGENT_SOCKET="${NIMVOR_AGENT_SOCKET:-/run/nimvor/agent.sock}"
@@ -362,7 +363,7 @@ mv "$PREFIX/panel" "$PREFIX/panel.old"
 mv "$PREFIX/panel.new" "$PREFIX/panel"
 rm -rf "$PREFIX/panel.old"
 install -m 0755 "$AGENT_SRC" "$BIN.new" && mv -f "$BIN.new" "$BIN"
-install -D -m 0644 "$SRC_DIR/installer/lib/desktop.sh" /usr/local/lib/nimvor/desktop.sh
+install -D -m 0644 "$SRC_DIR/installer/lib/desktop.sh" "$LIB_DIR/desktop.sh"
 # shellcheck source=lib/desktop.sh
 source "$SRC_DIR/installer/lib/desktop.sh"
 nv_detect_desktop

@@ -93,6 +93,7 @@ func gitArgs(args ...string) []string {
 
 // Register adds deployment actions.
 func Register(r *actions.Registry, env *host.Env) {
+	registerGitOps(r, env)
 	r.Register(actions.Action{Name: "deploy.key", Mutating: true, Description: "Create (if needed) and return the website's SSH deploy key.", Handler: func(ctx context.Context, p json.RawMessage) (any, error) {
 		var in struct {
 			Domain string `json:"domain"`

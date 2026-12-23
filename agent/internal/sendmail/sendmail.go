@@ -52,6 +52,7 @@ type options struct {
 	senderSet   bool
 	fullName    string // -F
 	recipients  []string
+	smtp        string // --smtp host:port: a loopback server instead of the mail server (the development inbox)
 }
 
 // Main runs the sendmail command with its arguments (without the program
@@ -115,7 +116,7 @@ func Main(args []string, stdin io.Reader, stderr io.Writer) int {
 	data.WriteString("\n")
 	data.Write(body)
 
-	code, err := submit(sender, rcpts, data.Bytes())
+	code, err := submit(o.smtp, sender, rcpts, data.Bytes())
 	if err != nil {
 		return fail(code, "%v", err)
 	}
@@ -142,6 +143,15 @@ func parseArgs(args []string) (options, error) {
 			return o, nil
 		case !strings.HasPrefix(a, "-") || a == "-":
 			o.recipients = append(o.recipients, a)
+		case a == "--smtp":
+			if i+1 >= len(args) {
+				return o, fmt.Errorf("--smtp needs host:port")
+			}
+			i++
+			if err := checkLoopback(args[i]); err != nil {
+				return o, err
+			}
+			o.smtp = args[i]
 		case a == "-t":
 			o.fromHeaders = true
 		case a == "-i" || a == "-oi":
@@ -285,10 +295,13 @@ func defaultSender() string {
 
 // submit sends the message; the returned status tells a temporary failure
 // (the caller may retry) from a refusal.
-func submit(sender string, rcpts []string, data []byte) (int, error) {
-	conn, err := net.DialTimeout("tcp", Server, 10*time.Second)
+func submit(server, sender string, rcpts []string, data []byte) (int, error) {
+	if server == "" {
+		server = Server
+	}
+	conn, err := net.DialTimeout("tcp", server, 10*time.Second)
 	if err != nil {
-		return exTempFail, fmt.Errorf("the mail server on %s cannot be reached: %v", Server, err)
+		return exTempFail, fmt.Errorf("the mail server on %s cannot be reached: %v", server, err)
 	}
 	conn.SetDeadline(time.Now().Add(timeout))
 	c, err := smtp.NewClient(conn, "localhost")
@@ -334,4 +347,27 @@ func status(err error) int {
 		return exTempFail
 	}
 	return exSoftware
+}
+
+// checkLoopback allows --smtp to name this machine only (127.0.0.1, [::1] or localhost, a port from 1024): a website
+// in capture mode can never be pointed at a server out there.
+func checkLoopback(hp string) error {
+	h, p, err := net.SplitHostPort(hp)
+	if err != nil {
+		return fmt.Errorf("--smtp: use host:port")
+	}
+	if h != "127.0.0.1" && h != "::1" && h != "localhost" {
+		return fmt.Errorf("--smtp: only this machine (127.0.0.1) is allowed")
+	}
+	n := 0
+	for _, c := range p {
+		if c < '0' || c > '9' || n > 65535 {
+			return fmt.Errorf("--smtp: not a port")
+		}
+		n = n*10 + int(c-'0')
+	}
+	if n < 1024 || n > 65535 {
+		return fmt.Errorf("--smtp: the port must be from 1024 to 65535")
+	}
+	return nil
 }

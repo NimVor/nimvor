@@ -6,6 +6,33 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.52.0] - 2026-12-23
+
+Local development server work (network access modes, local domains, a development mail inbox, Git and Python tools, sleep recovery, installation profiles) and the fixes found while validating it on real servers.
+
+### Release notes
+- **Installation profiles** choose how a new installation is reached: `desktop-dev` and `local-server` serve the panel on this computer only, `lan-server` on this computer and one private network, `public-server` on every address. The installer only suggests a profile (`desktop-dev` on a desktop, `local-server` on a private server); `public-server` is never chosen unless typed.
+- **Local SSL** (from 2.51.0) gives the panel and sites certificates from a local certificate authority that the system trusts, so `https://localhost` and local domains open without warnings.
+- **Network access controls** (Server → Network access) switch between this computer only, one chosen network and everywhere, checked from the server itself and undone automatically if the check fails.
+- **Compatibility:** existing installations are not changed by an upgrade or reinstall; the panel keeps the reach it had. Without an install profile the installer behaves as before.
+- **Platforms:** Ubuntu 22.04 and 24.04 and AlmaLinux/Rocky Linux/RHEL 9 are supported; Ubuntu 26.04 and RHEL-family 10 are previews. Debian 12 and 13 stay unsupported (the installer refuses them without `--force-unsupported`).
+- **Not tested:** aarch64, a real laptop sleeping and waking (the clock jump was simulated), and upgrades from versions older than 2.50.0. See `docs/release/2.52.0-readiness.md`.
+
+### Added
+- **Installation profiles.** `install.sh --install-profile=desktop-dev|local-server|lan-server|public-server|custom` (`--list-install-profiles`) sets the panel's reach and server setup from one named, explained choice. The installer suggests a profile from what it finds (a desktop session, public or private addresses) and asks on a terminal; it never applies one, or changes who can reach the panel, by itself. The panel's Nginx site is written by one function whose output for the old behaviour is byte for byte unchanged, and its localhost and LAN forms are the ones Server → Network access writes and reads back. A reinstall keeps who can reach the panel. The dashboard's Local environment card shows the profile. See `docs/installation/README.md`.
+- **Sleep and recovery (Server → Sleep and recovery) and a Local environment dashboard card.** NimVor notices when the computer wakes from sleep (always recorded) and, only when turned on, follows the panel's network address and restarts managed services that crashed: only failed, boot-enabled web server, PHP-FPM, database and cache units, at most three times an hour each, never SSH, the panel or a website's own programs. The optional dashboard widget shows how the panel is reached, local domains, the mail inbox, port conflicts and what recovery did. See `docs/administration/sleep-and-recovery.md`.
+- **Git checkout and Python environments for websites.** The Git tab shows the real state of the checkout (branch, ahead/behind, changed files, remotes with credentials hidden, branches, history) and can fetch, fast-forward pull and switch branches (refused with uncommitted changes unless confirmed). Python websites can create a `.venv` with the system's or a NimVor-managed Python, install packages or a project requirements file (package requests can never become pip options) and remove them, all as the website's account. See `docs/administration/developer-tools.md`.
+- **Development mail inbox (Server → Mail inbox).** A small SMTP server on the loopback address that keeps every message and delivers none, with a searchable inbox (headers, text, HTML in a sandboxed frame without scripts or remote pictures, attachments as safe downloads, `.eml` download). A PHP website's mail can be captured per website (Advanced tab, administrators); with the inbox off its mail fails instead of being delivered. Off until turned on. See `docs/administration/mail-inbox.md`.
+- **Local domains (Server → Local domains).** Names such as `project.test` that open this computer: exact names through a marked block of `/etc/hosts`, wildcards (`*.shop.test`) through a dnsmasq that already answers this computer's lookups (never faked in the hosts file, no resolver is installed or changed), conflict checks, a check that the name resolves after each change with automatic restore, and one-click certificates from the local CA. See `docs/administration/local-domains.md`.
+- **Network access modes (Server → Network access).** Choose whether the panel is reachable from this computer only, from this computer and one chosen network, or from everywhere. Nothing changes on existing installs until an administrator applies a mode. Changes are validated, firewall-aware, verified and rolled back on failure; LAN mode follows DHCP address changes. See `docs/administration/network-modes.md`.
+
+### Fixed
+- **A reinstall stopped silently when the panel was served on this computer only.** The installer did not read the HTTPS port from a site that listens on a loopback address, and `nimvor url` did not either. Both read it now, and `nimvor url` says "this computer only".
+- **Server → Network access refused every change on a real server** with "Port … is in use by another program" because the agent, running in its sandbox, is shown no program name for the panel's own Nginx socket. The panel's own port is no longer called a conflict.
+- **Network access followed the wrong address on a computer with several private addresses.** After the chosen address changed (DHCP), the panel moved to the interface's first private address, which could be on another network. It now follows the address in the same network, the only private address if there is one, and otherwise stays as it is and says why.
+- **A mail inbox data race** (found by CI) when the inbox is restarted or stopped while a connection opens.
+- **The upgrade test failed on an unprivileged runner** (the upgrade script wrote to a fixed system folder); the folder is overridable like the script's other paths. Two other tests were made independent of the machine (a backup drill truncation message, an Nginx check that binds port 80).
+
 ## [2.51.0] - 2026-12-23
 
 ### Fixed

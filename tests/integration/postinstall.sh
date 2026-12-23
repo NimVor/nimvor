@@ -158,16 +158,19 @@ if [[ -d /run/systemd/system ]]; then
     userdel "$MC_USER" 2>/dev/null || true
     get /packages >/dev/null
     out=$(curl --noproxy '*' -sS -b "$J/c" -c "$J/c" -H 'Accept: application/json' --data-urlencode "_token=$(token "$J/page")" --data-urlencode name=memcached "$P/packages/install")
-    PJOB=$(grep -o '"job_id":"[a-f0-9]*"' <<<"$out" | cut -d'"' -f4 || true)
-    [[ -n $PJOB ]] || fail "component install not started: $out"
-    st=
+    # The install joins the panel's queue (task_id); reading the queue is what advances it to the agent's job.
+    PTASK=$(grep -o '"task_id":[0-9]*' <<<"$out" | head -1 | cut -d: -f2 || true)
+    [[ -n $PTASK ]] || fail "component install not started: $out"
+    st=; PJOB=
     for _ in $(seq 1 600); do
-        st=$(curl --noproxy '*' -sS -b "$J/c" -H 'Accept: application/json' "$P/jobs/$PJOB" | grep -o '"status":"[a-z]*"' | head -1 | cut -d'"' -f4 || true)
+        q=$(curl --noproxy '*' -sS -b "$J/c" -H 'Accept: application/json' "$P/install-queue?history=1" || true)
+        row=$(php -r '$d = json_decode((string) $argv[1], true); foreach (($d["data"]["tasks"] ?? []) as $t) { if ((int) $t["id"] === (int) $argv[2]) { echo $t["status"], " ", $t["job_id"]; } }' "$q" "$PTASK" 2>/dev/null || true)
+        st=${row%% *}; PJOB=${row#* }
         [[ $st == succeeded || $st == failed ]] && break
         sleep 1
     done
     if [[ $st != succeeded ]]; then
-        cat "/var/lib/nimvor-agent/jobs/$PJOB.log" >&2 2>/dev/null || true
+        [[ -z $PJOB ]] || cat "/var/lib/nimvor-agent/jobs/$PJOB.log" >&2 2>/dev/null || true
         journalctl --no-pager -o cat -n 40 -u 'nimvor-pkg-*' >&2 || true
         fail "memcached through the agent: job $st"
     fi
@@ -238,23 +241,27 @@ pass "website deleted; nginx -t passes"
 # and --reinstall; --reinstall completes it and keeps the token, the key,
 # the database and write mode.
 INSTALLER=$(cd "$(dirname "$0")/../.." && pwd)/installer/install.sh
-out=$("$INSTALLER" --yes 2>&1) && fail "a second install.sh succeeded"
+# Debian is not a supported system: the installer refuses it before it looks at the existing installation.
+UNSUPPORTED=
+. /etc/os-release 2>/dev/null || true
+[[ ${ID:-} == debian ]] && UNSUPPORTED=--force-unsupported
+out=$("$INSTALLER" $UNSUPPORTED --yes 2>&1) && fail "a second install.sh succeeded"
 grep -q "upgrade.sh" <<<"$out" || fail "second install did not point to upgrade.sh: $out"
 TOKEN=$(sha256sum < /etc/nimvor/agent.token)
 KEY=$(sha256sum < /etc/nimvor/panel.key)
 USERS=$("${CLI[@]}" users:count)
 mv /etc/nimvor/panel.php "$J/panel.php.orig"
 mv /etc/systemd/system/nimvor-panel.service "$J/nimvor-panel.service.orig"
-out=$("$INSTALLER" --yes 2>&1) && fail "install.sh over an incomplete installation succeeded"
+out=$("$INSTALLER" $UNSUPPORTED --yes 2>&1) && fail "install.sh over an incomplete installation succeeded"
 grep -q "did not finish" <<<"$out" && grep -q -- "--reinstall" <<<"$out" && grep -q "panel.php" <<<"$out" && grep -q "nimvor-panel.service" <<<"$out" \
     || fail "incomplete installation not explained: $out"
-"$INSTALLER" --reinstall --yes >"$J/reinstall.log" 2>&1 || {
+"$INSTALLER" $UNSUPPORTED --reinstall --yes >"$J/reinstall.log" 2>&1 || {
     cat "$J/reinstall.log"
     # Say which command failed (a bare "install: No such file or directory" does not): the version of the tool, then the same
     # run again with a trace of every command.
     echo "--- diagnostics: install is $(command -v install): $(install --version 2>&1 | head -1)"
     echo "--- diagnostics: bash -x install.sh --reinstall (last 40 lines)"
-    bash -x "$INSTALLER" --reinstall --yes 2>&1 | tail -40
+    bash -x "$INSTALLER" $UNSUPPORTED --reinstall --yes 2>&1 | tail -40
     fail "install.sh --reinstall did not complete the installation"
 }
 [[ -s /etc/nimvor/panel.php && -f /etc/systemd/system/nimvor-panel.service ]] || fail "--reinstall did not recreate panel.php and the unit"

@@ -22,21 +22,26 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/intrusion"
 	"github.com/NimVor/nimvor/agent/internal/limits"
 	"github.com/NimVor/nimvor/agent/internal/localca"
+	"github.com/NimVor/nimvor/agent/internal/localdns"
 	"github.com/NimVor/nimvor/agent/internal/logs"
+	"github.com/NimVor/nimvor/agent/internal/mailcatch"
 	"github.com/NimVor/nimvor/agent/internal/mailmgr"
 	"github.com/NimVor/nimvor/agent/internal/mcmgr"
 	"github.com/NimVor/nimvor/agent/internal/migrate"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/mongomgr"
 	"github.com/NimVor/nimvor/agent/internal/netmgr"
+	"github.com/NimVor/nimvor/agent/internal/netmode"
 	"github.com/NimVor/nimvor/agent/internal/nginxmgr"
 	"github.com/NimVor/nimvor/agent/internal/pgmgr"
 	"github.com/NimVor/nimvor/agent/internal/phpmgr"
 	"github.com/NimVor/nimvor/agent/internal/pluginmgr"
 	"github.com/NimVor/nimvor/agent/internal/probemgr"
 	"github.com/NimVor/nimvor/agent/internal/procmgr"
+	"github.com/NimVor/nimvor/agent/internal/pyenv"
 	"github.com/NimVor/nimvor/agent/internal/quota"
 	"github.com/NimVor/nimvor/agent/internal/realip"
+	"github.com/NimVor/nimvor/agent/internal/recovery"
 	"github.com/NimVor/nimvor/agent/internal/redismgr"
 	"github.com/NimVor/nimvor/agent/internal/runtimemgr"
 	"github.com/NimVor/nimvor/agent/internal/security"
@@ -70,6 +75,11 @@ func All() []Module {
 		dbmgr.Register,
 		sslmgr.Register,
 		localca.Register,
+		localdns.Register,
+		mailcatch.Register,
+		netmode.Register,
+		pyenv.Register,
+		recovery.Register,
 		modsec.Register,
 		webprotect.Register,
 		realip.Register,

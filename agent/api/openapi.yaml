@@ -221,6 +221,10 @@ paths:
               - ftp.disable
               - ftp.move_site
               - ftp.status
+              - git.checkout
+              - git.fetch
+              - git.pull
+              - git.status
               - hardening.compilers
               - hardening.egress
               - hardening.forkbomb
@@ -255,6 +259,11 @@ paths:
               - localca.status
               - localca.trust_install
               - localca.trust_remove
+              - localdns.add
+              - localdns.certificate
+              - localdns.plan
+              - localdns.remove
+              - localdns.status
               - logs.download
               - logs.sources
               - logs.tail
@@ -295,6 +304,14 @@ paths:
               - mail.trace
               - mail.webmail_configure
               - mail.webmail_install
+              - mailcatch.attachment
+              - mailcatch.clear
+              - mailcatch.configure
+              - mailcatch.delete
+              - mailcatch.get
+              - mailcatch.list
+              - mailcatch.raw
+              - mailcatch.status
               - memcached.configure
               - memcached.flush
               - memcached.status
@@ -386,6 +403,10 @@ paths:
               - mongo.view_create
               - net.addresses
               - net.ipv6_ranges
+              - netmode.apply
+              - netmode.plan
+              - netmode.reconcile
+              - netmode.status
               - nginx.reload
               - nginx.status
               - nginx.test
@@ -478,12 +499,20 @@ paths:
               - protect.limits
               - protect.password
               - protect.status
+              - pyenv.create
+              - pyenv.install
+              - pyenv.remove
+              - pyenv.status
+              - pyenv.uninstall
               - quota.enable
               - quota.report
               - quota.set
               - quota.status
               - realip.set
               - realip.status
+              - recovery.configure
+              - recovery.run
+              - recovery.status
               - redis.acl_del
               - redis.acl_set
               - redis.configure
@@ -902,6 +931,10 @@ x-nimvor-actions:
   ftp.disable: { mutating: true, description: "Stop and disable NimVor's FTP service (accounts are kept)." }
   ftp.move_site: { mutating: true, description: "Give a website's FTP accounts (those inside its folder) to the website's current account, keeping their passwords (after the website moved to another account)." }
   ftp.status: { mutating: false, description: "FTP server state, settings, certificate and accounts (optionally of one website user); SFTP-enabled website users." }
+  git.checkout: { mutating: true, description: "Switch a website's Git checkout to an existing branch. Refused while tracked files have uncommitted changes unless forced. The next deployment returns to the deployment branch." }
+  git.fetch: { mutating: true, description: "Fetch the remote's branches into a website's Git checkout, as the website's account. The working files do not change." }
+  git.pull: { mutating: true, description: "Fast-forward a website's current branch to its upstream (fetch, then a fast-forward only merge). Refused with uncommitted changes or when the branch has diverged; nothing is merged or rebased." }
+  git.status: { mutating: false, description: "The state of a website's Git checkout without changing it: current branch, ahead and behind, changed files, remotes (credentials hidden), branches and recent commits." }
   hardening.compilers: { mutating: true, description: "Restrict the C/C++ compilers and the assembler to root and the nimvor-compiler group (mode 0750), with these members; or open them again (earlier owner and mode restored)." }
   hardening.egress: { mutating: true, description: "Website accounts' outgoing connections (nftables table loaded at boot): metadata_blocked (cloud metadata services, on by default), block_private (private and link-local networks), tcp_ports/udp_ports (when set, the only remote ports allowed), loopback_isolation (stop website accounts reaching the shared cache ports on loopback — Redis, Memcached — off by default), loopback_ports (the guarded ports), loopback_allow (account name → ports it may still reach)." }
   hardening.forkbomb: { mutating: true, description: "Shell fork bomb protection: cap the processes of accounts (UID 1000 and up) in their sessions with pam_limits, or remove the cap." }
@@ -936,6 +969,11 @@ x-nimvor-actions:
   localca.status: { mutating: false, description: "The local certificate authority: whether it exists, its fingerprint and validity, the names it may sign, whether the operating system trusts it (verified by reading the system certificate bundle), the distribution's trust store mechanism and the steps to trust it in browsers and on other devices. Never returns a private key." }
   localca.trust_install: { mutating: true, description: "Add the CA certificate to the operating system's trust store with the distribution's own tool (update-ca-certificates on Debian and Ubuntu, update-ca-trust on AlmaLinux, Rocky Linux and RHEL), then verify that the system bundle contains it. confirm must be true: this changes what the whole server trusts. If verification fails the change is undone. Browsers with their own lists still need the manual steps." }
   localca.trust_remove: { mutating: true, description: "Remove the CA from the operating system's trust store (the file NimVor added) and rebuild the bundle." }
+  localdns.add: { mutating: true, description: "Make a local domain name resolve on this computer to this computer or a private address: an exact name through a marked block of /etc/hosts, a wildcard through a dnsmasq drop-in when dnsmasq answers this computer's lookups. Backs up, validates, applies and checks the name resolves; restores the previous files on failure. Only names NimVor added are ever changed." }
+  localdns.certificate: { mutating: true, description: "Make sure the local CA has a certificate covering a managed local domain (and everything below it for a wildcard), issuing one if needed. The private key stays on the server; the certificate is chosen for a website under SSL." }
+  localdns.plan: { mutating: false, description: "What adding a local domain would do, without changing anything: the mechanism (hosts file or dnsmasq for a wildcard), conflicts with the hosts file, the host name or existing entries, and warnings." }
+  localdns.remove: { mutating: true, description: "Stop making a local domain name resolve. Removes only a name NimVor added; other names, websites and hosts-file lines are not touched." }
+  localdns.status: { mutating: false, description: "The local domain names NimVor manages (project.test and the like): whether each resolves on this computer and has a certificate from the local CA, and how this computer resolves names (systemd-resolved, dnsmasq, other) including whether wildcard names are possible. Changes nothing." }
   logs.download: { mutating: false, description: "Read a chunk of a log file (base64)." }
   logs.sources: { mutating: false, description: "Available log sources (server-wide or for one website)." }
   logs.tail: { mutating: false, description: "Last lines of a log, or new lines since an offset/cursor." }
@@ -976,6 +1014,14 @@ x-nimvor-actions:
   mail.trace: { mutating: false, description: "Mail troubleshooter: how mail to an address is routed (mailbox, forwarders, catch-all, routing, external MX or smart host)." }
   mail.webmail_configure: { mutating: true, description: "Turn webmail (Roundcube) on for a host name, or off. NimVor writes Roundcube's configuration in its own folder, runs it in its own PHP-FPM pool and account, creates or upgrades its SQLite database and serves it with its own Nginx site over HTTPS (Let's Encrypt certificate for the host name when present, otherwise self-signed). Validated with nginx -t and php-fpm -t, checked by loading the sign-in page, rolled back on failure." }
   mail.webmail_install: { mutating: true, description: "Install Roundcube webmail from the distribution's packages (with PHP-FPM and SQLite support; the package's own database setup is skipped because NimVor keeps Roundcube's data itself). Runs as a job." }
+  mailcatch.attachment: { mutating: false, description: "One attachment of a caught message (base64, at most 10 MB), under a harmless file name. Changes nothing." }
+  mailcatch.clear: { mutating: true, description: "Delete every message in the local development inbox." }
+  mailcatch.configure: { mutating: true, description: "Turn the local development mail inbox on or off and choose its port (1024-65535, loopback only) and limits. The inbox keeps every message and delivers none; a port that is taken is refused and the previous setting kept." }
+  mailcatch.delete: { mutating: true, description: "Delete one caught message from the local development inbox." }
+  mailcatch.get: { mutating: false, description: "One caught message: envelope, every header, the plain-text and HTML bodies and the list of attachments. Changes nothing." }
+  mailcatch.list: { mutating: false, description: "The messages in the local development inbox, newest first, optionally filtered by a search text (sender, recipients, subject, text). Changes nothing." }
+  mailcatch.raw: { mutating: false, description: "A caught message exactly as received (base64, at most 25 MB). Changes nothing." }
+  mailcatch.status: { mutating: false, description: "The local development mail inbox: whether it is on and listening (127.0.0.1 only), the port applications use, how many messages it holds and its limits. Changes nothing." }
   memcached.configure: { mutating: true, description: "Set Memcached's memory, connection limit and (loopback) listen addresses in its package configuration file after explicit confirmation; restarts and verifies, rolls back on failure." }
   memcached.flush: { mutating: true, description: "Remove every item from Memcached (requires confirm)." }
   memcached.status: { mutating: false, description: "Whether Memcached is installed and running, its settings and statistics." }
@@ -1067,6 +1113,10 @@ x-nimvor-actions:
   mongo.view_create: { mutating: true, description: "Create a read-only view over a collection from an aggregation pipeline (EJSON array of stages)." }
   net.addresses: { mutating: false, description: "The server's IP addresses (per interface), default gateways and the routed IPv6 ranges NimVor makes local." }
   net.ipv6_ranges: { mutating: true, description: "Set the routed IPv6 ranges (exactly these) whose addresses websites may use: each becomes a local route on lo, kept at boot by nimvor-ipv6-ranges.service. Ranges overlapping an interface's on-link prefix or containing a gateway are refused." }
+  netmode.apply: { mutating: true, description: "Switch the panel to localhost mode (Nginx listens on loopback only), LAN mode (loopback and one private address of a chosen interface, with a firewall rule for that network only) or public mode (every address, as installed). Detect, back up, validate (nginx -t), apply, then verify from this server that the panel answers where it should and refuses everywhere else; if anything fails, the previous configuration, firewall rules and certificate choice are restored. LAN and public need acknowledge_exposure. The panel's own PHP server always stays on 127.0.0.1." }
+  netmode.plan: { mutating: false, description: "What switching the panel to localhost, LAN or public mode would do, worked out without changing anything: the Nginx listen lines, firewall rule, certificate, the addresses to use afterwards, warnings and anything that blocks the change." }
+  netmode.reconcile: { mutating: true, description: "In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address." }
+  netmode.status: { mutating: false, description: "How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing." }
   nginx.reload: { mutating: true, description: "Reload Nginx (after validating the configuration)." }
   nginx.status: { mutating: false, description: "Nginx: installed, running and whether the current configuration is valid." }
   nginx.test: { mutating: false, description: "Validate the Nginx configuration (nginx -t)." }
@@ -1159,12 +1209,20 @@ x-nimvor-actions:
   protect.limits: { mutating: true, description: "Replace a website's traffic limits: rules of requests per second or minute from one address (optionally address plus browser) to a URL path or the whole website, above which Nginx answers with status 429, 503 or 444 (connection closed). Each rule has name, match (prefix or exact), path, rate, unit (s or m), burst, per_ua and enabled. Certificate renewal (/.well-known/acme-challenge/) is never limited. At most 20 rules." }
   protect.password: { mutating: true, description: "Turn password protection (HTTP basic authentication) of a website path on or off. The password is stored only as a SHA-512 crypt hash. Checked with nginx -t, rolled back on failure." }
   protect.status: { mutating: false, description: "A website's protection: password-protected paths (user names only), hotlink protection, WordPress web server rules and traffic limits." }
+  pyenv.create: { mutating: true, description: "Create a website project's Python virtual environment (.venv) with the system's Python or a NimVor-managed runtime, as the website's account. An existing one is only replaced when asked." }
+  pyenv.install: { mutating: true, description: "Install pip packages (plain names with optional versions) or a requirements file from inside the project into the project's virtual environment, as the website's account (job)." }
+  pyenv.remove: { mutating: true, description: "Delete a website project's Python virtual environment (.venv). The project's own files are not touched." }
+  pyenv.status: { mutating: false, description: "A website project's Python environment (.venv): whether it exists, its Python and pip versions, the installed packages, the requirements files found, and the interpreters it can be made with. Changes nothing." }
+  pyenv.uninstall: { mutating: true, description: "Remove pip packages from a website project's virtual environment." }
   quota.enable: { mutating: true, description: "Start a background job turning user quotas on for the websites' file system: ext4 is remounted with journaled quotas, usage is counted and /etc/fstab updated; XFS gets uquota in /etc/fstab (and rootflags=uquota for the root file system) and needs a reboot. Installs the quota tools when missing." }
   quota.report: { mutating: false, description: "Disk use and limit (KiB) of website system users on the websites' file system, from the quota records (read-only)." }
   quota.set: { mutating: true, description: "Set website system users' disk space limits (KiB, hard limit; 0 removes the limit) on the websites' file system. Writing beyond the limit fails with \"Disk quota exceeded\"." }
   quota.status: { mutating: false, description: "Whether disk quotas are on for the file system holding the websites (ext4 or XFS), with its mount point, device and type." }
   realip.set: { mutating: true, description: "Switch on or off the restoring of the visitor's address behind Cloudflare, optionally replacing the trusted networks (Cloudflare's published list). Checked with nginx -t, rolled back on failure." }
   realip.status: { mutating: false, description: "Whether Nginx restores the visitor's address behind Cloudflare (from the CF-Connecting-IP header, trusted only from Cloudflare's networks) and the networks it trusts." }
+  recovery.configure: { mutating: true, description: "Turn automatic recovery on or off. On, NimVor restarts only managed services in the failed state that are enabled at boot (web server, PHP-FPM, databases, caches), at most three times an hour each, and follows the panel's address after waking from sleep. Off by default." }
+  recovery.run: { mutating: true, description: "Look at the managed services now and restart the failed ones that qualify (same rules as automatic recovery), even when automatic recovery is off." }
+  recovery.status: { mutating: false, description: "Whether automatic recovery is on, how often the computer woke up from sleep (noticed by the clock), the managed services that are failed right now and whether recovery would restart them, and what recovery did. Changes nothing." }
   redis.acl_del: { mutating: true, description: "Remove a Redis ACL user." }
   redis.acl_set: { mutating: true, description: "Create or update a Redis user limited to a key prefix (per-website isolation)." }
   redis.configure: { mutating: true, description: "Set maxmemory and eviction policy (persisted with CONFIG REWRITE)." }

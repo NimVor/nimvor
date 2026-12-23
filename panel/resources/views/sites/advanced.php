@@ -87,6 +87,18 @@ $id = (int) $site['id'];
                 </form>
             </div>
         </div>
+        <?php if ($site['kind'] === 'php' && !empty($user) && \NimVor\Hosting\Scope::isAll((array) $user)): $capturing = !empty($site['mail_capture']); ?>
+        <div class="card mb-3" id="mail-capture">
+            <div class="card-header"><i class="bi bi-envelope-paper me-1"></i>Mail capture</div>
+            <div class="card-body">
+                <form class="nim-danger-row" method="post" action="<?= e($this->url('sites.mailcapture', ['id' => $id])) ?>" data-nim-busy>
+                    <?= $this->csrfField() ?><input type="hidden" name="enabled" value="<?= $capturing ? '0' : '1' ?>">
+                    <div><div class="fw-medium">Capture this website's mail <?= $capturing ? '<span class="nim-state is-warn">On</span>' : '<span class="nim-state is-ok">Off</span>' ?></div><div class="small text-body-secondary"><?= $capturing ? 'What this website sends with PHP\'s mail() goes to the <a href="' . e($this->url('server.mailinbox')) . '">mail inbox</a> and is never delivered. If the inbox is off, its mail fails instead of being sent.' : 'The website\'s PHP mail is delivered through the mail server. Turn this on while developing so a test never reaches a real person; read the messages in the mail inbox.' ?></div></div>
+                    <button class="btn btn-sm btn-outline-secondary text-nowrap"><?= $capturing ? 'Turn off' : 'Turn on' ?></button>
+                </form>
+            </div>
+        </div>
+        <?php endif; ?>
         <div class="card mb-3" id="files">
             <div class="card-header"><i class="bi bi-folder-check me-1"></i>Files and folders</div>
             <div class="card-body d-grid gap-3">

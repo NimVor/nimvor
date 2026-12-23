@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **571 actions**: 225 read-only and 346 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **600 actions**: 237 read-only and 363 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -270,6 +270,15 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `ftp.move_site` | write | Give a website's FTP accounts (those inside its folder) to the website's current account, keeping their passwords (after the website moved to another account). |
 | `ftp.status` | read | FTP server state, settings, certificate and accounts (optionally of one website user); SFTP-enabled website users. |
 
+## git
+
+| Action | Type | What it does |
+|---|---|---|
+| `git.checkout` | write | Switch a website's Git checkout to an existing branch. Refused while tracked files have uncommitted changes unless forced. The next deployment returns to the deployment branch. |
+| `git.fetch` | write | Fetch the remote's branches into a website's Git checkout, as the website's account. The working files do not change. |
+| `git.pull` | write | Fast-forward a website's current branch to its upstream (fetch, then a fast-forward only merge). Refused with uncommitted changes or when the branch has diverged; nothing is merged or rebased. |
+| `git.status` | read | The state of a website's Git checkout without changing it: current branch, ahead and behind, changed files, remotes (credentials hidden), branches and recent commits. |
+
 ## hardening
 
 | Action | Type | What it does |
@@ -334,6 +343,16 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `localca.trust_install` | write | Add the CA certificate to the operating system's trust store with the distribution's own tool (update-ca-certificates on Debian and Ubuntu, update-ca-trust on AlmaLinux, Rocky Linux and RHEL), then verify that the system bundle contains it. confirm must be true: this changes what the whole server trusts. If verification fails the change is undone. Browsers with their own lists still need the manual steps. |
 | `localca.trust_remove` | write | Remove the CA from the operating system's trust store (the file NimVor added) and rebuild the bundle. |
 
+## localdns
+
+| Action | Type | What it does |
+|---|---|---|
+| `localdns.add` | write | Make a local domain name resolve on this computer to this computer or a private address: an exact name through a marked block of /etc/hosts, a wildcard through a dnsmasq drop-in when dnsmasq answers this computer's lookups. Backs up, validates, applies and checks the name resolves; restores the previous files on failure. Only names NimVor added are ever changed. |
+| `localdns.certificate` | write | Make sure the local CA has a certificate covering a managed local domain (and everything below it for a wildcard), issuing one if needed. The private key stays on the server; the certificate is chosen for a website under SSL. |
+| `localdns.plan` | read | What adding a local domain would do, without changing anything: the mechanism (hosts file or dnsmasq for a wildcard), conflicts with the hosts file, the host name or existing entries, and warnings. |
+| `localdns.remove` | write | Stop making a local domain name resolve. Removes only a name NimVor added; other names, websites and hosts-file lines are not touched. |
+| `localdns.status` | read | The local domain names NimVor manages (project.test and the like): whether each resolves on this computer and has a certificate from the local CA, and how this computer resolves names (systemd-resolved, dnsmasq, other) including whether wildcard names are possible. Changes nothing. |
+
 ## logs
 
 | Action | Type | What it does |
@@ -383,6 +402,19 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `mail.trace` | read | Mail troubleshooter: how mail to an address is routed (mailbox, forwarders, catch-all, routing, external MX or smart host). |
 | `mail.webmail_configure` | write | Turn webmail (Roundcube) on for a host name, or off. NimVor writes Roundcube's configuration in its own folder, runs it in its own PHP-FPM pool and account, creates or upgrades its SQLite database and serves it with its own Nginx site over HTTPS (Let's Encrypt certificate for the host name when present, otherwise self-signed). Validated with nginx -t and php-fpm -t, checked by loading the sign-in page, rolled back on failure. |
 | `mail.webmail_install` | write | Install Roundcube webmail from the distribution's packages (with PHP-FPM and SQLite support; the package's own database setup is skipped because NimVor keeps Roundcube's data itself). Runs as a job. |
+
+## mailcatch
+
+| Action | Type | What it does |
+|---|---|---|
+| `mailcatch.attachment` | read | One attachment of a caught message (base64, at most 10 MB), under a harmless file name. Changes nothing. |
+| `mailcatch.clear` | write | Delete every message in the local development inbox. |
+| `mailcatch.configure` | write | Turn the local development mail inbox on or off and choose its port (1024-65535, loopback only) and limits. The inbox keeps every message and delivers none; a port that is taken is refused and the previous setting kept. |
+| `mailcatch.delete` | write | Delete one caught message from the local development inbox. |
+| `mailcatch.get` | read | One caught message: envelope, every header, the plain-text and HTML bodies and the list of attachments. Changes nothing. |
+| `mailcatch.list` | read | The messages in the local development inbox, newest first, optionally filtered by a search text (sender, recipients, subject, text). Changes nothing. |
+| `mailcatch.raw` | read | A caught message exactly as received (base64, at most 25 MB). Changes nothing. |
+| `mailcatch.status` | read | The local development mail inbox: whether it is on and listening (127.0.0.1 only), the port applications use, how many messages it holds and its limits. Changes nothing. |
 
 ## memcached
 
@@ -499,6 +531,15 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 |---|---|---|
 | `net.addresses` | read | The server's IP addresses (per interface), default gateways and the routed IPv6 ranges NimVor makes local. |
 | `net.ipv6_ranges` | write | Set the routed IPv6 ranges (exactly these) whose addresses websites may use: each becomes a local route on lo, kept at boot by nimvor-ipv6-ranges.service. Ranges overlapping an interface's on-link prefix or containing a gateway are refused. |
+
+## netmode
+
+| Action | Type | What it does |
+|---|---|---|
+| `netmode.apply` | write | Switch the panel to localhost mode (Nginx listens on loopback only), LAN mode (loopback and one private address of a chosen interface, with a firewall rule for that network only) or public mode (every address, as installed). Detect, back up, validate (nginx -t), apply, then verify from this server that the panel answers where it should and refuses everywhere else; if anything fails, the previous configuration, firewall rules and certificate choice are restored. LAN and public need acknowledge_exposure. The panel's own PHP server always stays on 127.0.0.1. |
+| `netmode.plan` | read | What switching the panel to localhost, LAN or public mode would do, worked out without changing anything: the Nginx listen lines, firewall rule, certificate, the addresses to use afterwards, warnings and anything that blocks the change. |
+| `netmode.reconcile` | write | In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address. |
+| `netmode.status` | read | How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing. |
 
 ## nginx
 
@@ -632,6 +673,16 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `protect.password` | write | Turn password protection (HTTP basic authentication) of a website path on or off. The password is stored only as a SHA-512 crypt hash. Checked with nginx -t, rolled back on failure. |
 | `protect.status` | read | A website's protection: password-protected paths (user names only), hotlink protection, WordPress web server rules and traffic limits. |
 
+## pyenv
+
+| Action | Type | What it does |
+|---|---|---|
+| `pyenv.create` | write | Create a website project's Python virtual environment (.venv) with the system's Python or a NimVor-managed runtime, as the website's account. An existing one is only replaced when asked. |
+| `pyenv.install` | write | Install pip packages (plain names with optional versions) or a requirements file from inside the project into the project's virtual environment, as the website's account (job). |
+| `pyenv.remove` | write | Delete a website project's Python virtual environment (.venv). The project's own files are not touched. |
+| `pyenv.status` | read | A website project's Python environment (.venv): whether it exists, its Python and pip versions, the installed packages, the requirements files found, and the interpreters it can be made with. Changes nothing. |
+| `pyenv.uninstall` | write | Remove pip packages from a website project's virtual environment. |
+
 ## quota
 
 | Action | Type | What it does |
@@ -647,6 +698,14 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 |---|---|---|
 | `realip.set` | write | Switch on or off the restoring of the visitor's address behind Cloudflare, optionally replacing the trusted networks (Cloudflare's published list). Checked with nginx -t, rolled back on failure. |
 | `realip.status` | read | Whether Nginx restores the visitor's address behind Cloudflare (from the CF-Connecting-IP header, trusted only from Cloudflare's networks) and the networks it trusts. |
+
+## recovery
+
+| Action | Type | What it does |
+|---|---|---|
+| `recovery.configure` | write | Turn automatic recovery on or off. On, NimVor restarts only managed services in the failed state that are enabled at boot (web server, PHP-FPM, databases, caches), at most three times an hour each, and follows the panel's address after waking from sleep. Off by default. |
+| `recovery.run` | write | Look at the managed services now and restart the failed ones that qualify (same rules as automatic recovery), even when automatic recovery is off. |
+| `recovery.status` | read | Whether automatic recovery is on, how often the computer woke up from sleep (noticed by the clock), the managed services that are failed right now and whether recovery would restart them, and what recovery did. Changes nothing. |
 
 ## redis
 

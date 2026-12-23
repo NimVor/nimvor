@@ -260,6 +260,17 @@ func newID(first string, now time.Time) string {
 	return slug(first) + "-" + now.UTC().Format("20060102150405")
 }
 
+// freshID is newID, moved on by a second at a time while a certificate with that id exists (two certificates for
+// the same name issued within one second).
+func (s store) freshID(first string, now time.Time) string {
+	id := newID(first, now)
+	for i := 0; i < 30 && s.env.Root.Exists(s.certDir(id)); i++ {
+		now = now.Add(time.Second)
+		id = newID(first, now)
+	}
+	return id
+}
+
 // writeLeaf stores an issued certificate under id.
 func (s store) writeLeaf(id, label, issuerFP string, l *Leaf, created time.Time) error {
 	if err := s.ensureDirs(); err != nil {

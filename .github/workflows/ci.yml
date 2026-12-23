@@ -158,6 +158,38 @@ jobs:
           sudo journalctl -u nimvor-agent --no-pager -n 15 -o cat | grep -i 'fail\|error' || true
           sudo env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" HOME=$HOME tests/integration/sandbox-probe.sh
 
+  # Installation profiles on a real systemd server: a fresh installation for every profile, who can reach the panel from
+  # the machine's own addresses, Local SSL with the system trust store, local domains, mode switches, reinstall, upgrade and
+  # uninstall keeping what the administrator chose (tests/integration/profiles-install.sh), and the same exposure checks
+  # with a real Nginx for each way of listening (profiles-live.sh).
+  profiles:
+    runs-on: ubuntu-24.04
+    needs: [agent, panel]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, curl, mbstring, sodium
+      - run: tests/integration/profiles.sh
+      - name: Build agent and panel dependencies
+        run: |
+          (cd panel && composer install --no-dev --no-interaction --no-progress --optimize-autoloader)
+          mkdir -p dist && (cd agent && CGO_ENABLED=0 go build -trimpath -o ../dist/nimvor-agent ./cmd/nimvor-agent)
+      - name: Who can reach the panel (real Nginx, every way of listening)
+        run: |
+          sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends nginx curl iproute2
+          sudo tests/integration/profiles-live.sh
+      - name: Fresh installation of every profile, reinstall, upgrade, uninstall
+        run: sudo env "PATH=$PATH" PHPBIN="$(command -v php)" tests/integration/profiles-install.sh
+      - name: Installer logs
+        if: failure()
+        run: for f in /tmp/install-*.log /tmp/upgrade.log /tmp/uninstall.log; do [ -f "$f" ] && { echo "=== $f"; tail -40 "$f"; }; done; sudo journalctl -u nimvor-agent -u nimvor-panel --no-pager -n 40 -o cat || true
+
   # The same real-host tests, then the installer and the post-install test,
   # in KVM virtual machines booted from each distribution's own cloud image
   # (only when started by hand or for a release, see "on" above):
@@ -221,7 +253,7 @@ jobs:
       - name: Real-host tests
         run: |
           tests/vm.sh ssh 'cd /root/nimvor/agent && php=$(cat /etc/nimvor-ci-php 2>/dev/null || echo 8.3) && for t in $(find internal -name realhost.test | sort); do
-              echo "=== $t"; (cd "$(dirname "$t")" && CI=1 NIMVOR_NETWORK=1 NIMVOR_TEST_PHP=$php timeout 900 ./realhost.test -test.run RealHost -test.count=1 -test.v)
+              echo "=== $t"; (cd "$(dirname "$t")" && CI=1 NIMVOR_NETWORK=1 NIMVOR_TEST_PHP=$php NIMVOR_AGENT_BIN=/root/nimvor/dist/nimvor-agent timeout 900 ./realhost.test -test.run RealHost -test.count=1 -test.v)
             done > /root/realhost.log 2>&1; cat /root/realhost.log'
           tests/vm.sh ssh '! grep -E -e "--- (SKIP|FAIL)" -e "^(FAIL|panic)" /root/realhost.log'
       - name: What the real-host tests left behind (diagnostic)
@@ -236,6 +268,11 @@ jobs:
           tests/vm.sh ssh 'curl -fsS http://127.0.0.1:8090/healthz && runuser -u nimvor -- env NIMVOR_CONFIG=/etc/nimvor/panel.php php /opt/nimvor/panel/bin/nimvor agent:check'
           tests/vm.sh ssh 'cd /root/nimvor && tests/integration/postinstall.sh'
           tests/vm.sh ssh 'cd /root/nimvor && tests/integration/public-https.sh'
+      - name: Installation profiles (fresh install per profile, reinstall, upgrade, uninstall)
+        if: always()
+        run: |
+          tests/vm.sh ssh 'cd /root/nimvor && command -v nginx >/dev/null && tests/integration/profiles-live.sh || true'
+          tests/vm.sh ssh 'cd /root/nimvor && FORCE="${{ matrix.force }}" PHPBIN=$(ls /usr/bin/php8.3 /usr/bin/php 2>/dev/null | head -1) tests/integration/profiles-install.sh'
       - name: SELinux denials
         if: always() && matrix.os != 'ubuntu' && matrix.os != 'debian'
         run: tests/vm.sh ssh 'getenforce; systemctl is-active auditd; grep -c denied /var/log/audit/audit.log; grep denied /var/log/audit/audit.log | grep -v "noatsecure\|rlimitinh\|siginh" | tail -80 || true'
@@ -290,6 +327,7 @@ jobs:
           extensions: pdo_sqlite, curl, mbstring
       - run: cd panel && composer install --no-interaction --no-progress
       - run: tests/integration/smoke.sh
+      - run: tests/integration/profiles.sh
       - run: tests/integration/cli-wrapper.sh
       - run: tests/integration/telemetry.sh
       - run: tests/integration/upgrade.sh

@@ -177,6 +177,10 @@ var defaultCandidates = map[string][]string{
 	"strace":       {"/usr/bin/strace"},
 	"journalctl":   {"/usr/bin/journalctl", "/bin/journalctl"},
 	"nginx":        {"/usr/sbin/nginx", "/usr/bin/nginx"},
+	// Local name resolution (localdns): configuration test of dnsmasq only.
+	"dnsmasq": {"/usr/sbin/dnsmasq", "/usr/bin/dnsmasq"},
+	// What the system really answers for a name (nsswitch: hosts file, resolver), read-only.
+	"getent": {"/usr/bin/getent", "/bin/getent"},
 	// Web servers other than Nginx: version probes only (webserver package).
 	"apache2":    {"/usr/sbin/apache2"},
 	"apache2ctl": {"/usr/sbin/apache2ctl"},

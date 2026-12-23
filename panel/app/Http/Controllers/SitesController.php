@@ -616,6 +616,26 @@ final class SitesController extends Controller
         return $this->redirectWithSuccess('/sites/' . (int) $id . '/advanced#files', $on ? 'Directory listing is on: folders without an index page list their files.' : 'Directory listing is off.');
     }
 
+    public function mailCapture(Request $request, string $id): Response
+    {
+        $site = $this->site($request, $id);
+        if ($site === null) {
+            return $this->notFound();
+        }
+        $on = $request->input('enabled') === '1';
+        $back = '/sites/' . (int) $id . '/advanced#mail-capture';
+        // The inbox is the server administrator's: a customer's mail is not routed into it.
+        if (!\NimVor\Hosting\Scope::isAll($this->user($request))) {
+            return $this->redirectWithError($back, 'Mail capture is set by the server administrator.');
+        }
+        try {
+            $this->service->setMailCapture($site, $on);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($back, $e);
+        }
+        return $this->redirectWithSuccess($back, $on ? 'Mail capture is on: this website\'s PHP mail goes to the mail inbox and is not delivered.' : 'Mail capture is off: this website\'s PHP mail is delivered as before.');
+    }
+
     /** Whether Apache reads the website's .htaccess files. */
     public function htaccess(Request $request, string $id): Response
     {

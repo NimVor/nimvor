@@ -17,7 +17,7 @@ fail() { echo "FAIL: $*" >&2; tail -20 "$T/log" 2>/dev/null >&2 || true; exit 1;
 pass() { echo "  ok  $*"; }
 
 export NIMVOR_TEST=1 NIMVOR_PREFIX="$T/opt/nimvor" NIMVOR_CONF_DIR="$T/etc/nimvor" NIMVOR_BIN="$T/bin/nimvor-agent" \
-    NIMVOR_UNIT_DIR="$T/units" NIMVOR_BACKUP_ROOT="$T/backups" NIMVOR_AGENT_SOCKET="$T/run/agent.sock" \
+    NIMVOR_UNIT_DIR="$T/units" NIMVOR_LIB_DIR="$T/lib" NIMVOR_BACKUP_ROOT="$T/backups" NIMVOR_AGENT_SOCKET="$T/run/agent.sock" \
     NIMVOR_PANEL_USER="$(id -un)" NIMVOR_REBUILD=0
 mkdir -p "$T"/{opt/nimvor,etc/nimvor,bin,units,backups,run,var,shims}
 
@@ -108,7 +108,7 @@ pass "failed upgrade rolled back files and database, panel healthy"
 
 # 2. A good upgrade. It first asks the running agent for running jobs.
 if "$T/new/installer/upgrade.sh" --yes --wait=soon >"$T/log" 2>&1; then fail "an invalid --wait was accepted"; fi
-"$T/new/installer/upgrade.sh" --yes >"$T/log" 2>&1 || fail "upgrade failed"
+"$T/new/installer/upgrade.sh" --yes >"$T/log" 2>&1 || { cat "$T/log" >&2; fail "upgrade failed"; }
 grep -q "no job is running" "$T/log" || { cat "$T/log"; fail "the upgrade did not check for running jobs"; }
 grep -q "backup complete and verified" "$T/log" || { cat "$T/log"; fail "the upgrade backup was not verified"; }
 [[ $(cat "$T/opt/nimvor/panel/VERSION") == $(cat "$ROOT/VERSION") ]] || fail "new version not installed"

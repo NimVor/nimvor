@@ -39,6 +39,29 @@ final class SiteFilesToolsTest extends HttpTestCase
         self::assertArrayNotHasKey('autoindex', $this->lastCall('sites.apply'));
     }
 
+    public function testMailCaptureIsTheAdministratorsAndIsSentToTheAgent(): void
+    {
+        $users = $this->app->container->get(UserRepository::class);
+        $php = $this->app->container->get(WebsiteService::class)->create(['domain' => 'app.test', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
+        // A customer cannot route their mail into the administrator's inbox.
+        $this->login('cust');
+        self::assertStringNotContainsString('Capture this website', $this->request('GET', '/sites/' . $php . '/advanced')->body());
+        $this->post('/sites/' . $php . '/mail-capture', ['enabled' => '1']);
+        self::assertNotEmpty($this->flash('error'));
+        self::assertArrayNotHasKey('mail_capture', $this->lastCall('sites.apply'));
+
+        $this->login('admin');
+        $page = $this->request('GET', '/sites/' . $php . '/advanced')->body();
+        self::assertStringContainsString('Capture this website', $page);
+        self::assertStringContainsString('never delivered', $page);
+        $this->post('/sites/' . $php . '/mail-capture', ['enabled' => '1']);
+        self::assertTrue($this->lastCall('sites.apply')['mail_capture']);
+        self::assertStringContainsString('Mail capture is on', (string) $this->flash('success'));
+        self::assertStringContainsString('On', $this->request('GET', '/sites/' . $php . '/advanced')->body());
+        $this->post('/sites/' . $php . '/mail-capture', ['enabled' => '0']);
+        self::assertArrayNotHasKey('mail_capture', $this->lastCall('sites.apply'));
+    }
+
     public function testHtaccessIsOffUntilTheCustomerAllowsItAndIsSentToTheAgent(): void
     {
         $this->login('cust');

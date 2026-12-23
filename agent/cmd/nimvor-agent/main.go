@@ -33,12 +33,14 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/intrusion"
 	"github.com/NimVor/nimvor/agent/internal/jobs"
 	"github.com/NimVor/nimvor/agent/internal/logging"
+	"github.com/NimVor/nimvor/agent/internal/mailcatch"
 	"github.com/NimVor/nimvor/agent/internal/mailrate"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/modules"
 	"github.com/NimVor/nimvor/agent/internal/monitoring"
 	"github.com/NimVor/nimvor/agent/internal/platform"
 	"github.com/NimVor/nimvor/agent/internal/procmgr"
+	"github.com/NimVor/nimvor/agent/internal/recovery"
 	"github.com/NimVor/nimvor/agent/internal/sendmail"
 	"github.com/NimVor/nimvor/agent/internal/server"
 	"github.com/NimVor/nimvor/agent/internal/sites"
@@ -52,7 +54,7 @@ import (
 const shutdownGrace = 5 * time.Minute
 
 // version is set at build time with -ldflags "-X main.version=...".
-var version = "2.51.0"
+var version = "2.52.0"
 
 func main() {
 	// Commands run as a website account see this binary as their sendmail
@@ -197,6 +199,12 @@ func run() int {
 	if cfg.AllowWriteActions {
 		// Customers' php.ini files: a change reaches the website's PHP pool
 		// without anyone pressing a button (see sites/phpconfig.go).
+		// The development mail inbox, when the administrator turned it on.
+		if err := mailcatch.Start(ctx, env); err != nil {
+			log.Warn("mail inbox: " + err.Error())
+		}
+		// Notices the computer waking from sleep and, only if the administrator turned it on, restarts managed services that crashed.
+		go recovery.For(env).Run(ctx)
 		go (&sites.Manager{Env: env}).WatchPHPConfig(ctx)
 		go (&sites.Manager{Env: env}).WatchApachePageCaches(ctx)
 		// An installation the agent stopped in the middle of was never

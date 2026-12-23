@@ -3,6 +3,8 @@
 /** @var array<string, mixed> $site */
 /** @var array<string, mixed>|null $cfg */
 /** @var list<array<string, mixed>> $history */
+/** @var array<string, mixed>|null $repo */
+/** @var string|null $repoError */
 $id = (int) $site['id'];
 $form = $old !== [] ? $old : ($cfg ?? ['branch' => 'main', 'path' => 'app']);
 $hooks = $form['hooks'] ?? '';
@@ -28,6 +30,45 @@ if (is_array($hooks)) {
                     <?php if ($cfg['path'] !== '' && !str_starts_with((string) $site['document_root'], rtrim((string) $site['root'], '/') . '/' . $cfg['path'])): ?>
                         <div class="alert alert-info small mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>The website is served from <code><?= e($site['document_root']) ?></code>. To serve the deployed code, set the document root to e.g. <code><?= e($cfg['path']) ?>/public</code> in <a href="<?= e($this->url('sites.edit', ['id' => $id])) ?>">Settings</a>.</div>
                     <?php endif; ?>
+                </div>
+            </div>
+            <div class="card mb-3" id="checkout">
+                <div class="card-header d-flex align-items-center"><i class="bi bi-diagram-2 me-1"></i>Checkout
+                    <?php if ($repo !== null): ?>
+                    <span class="ms-auto d-flex gap-2">
+                        <form method="post" action="<?= e($this->url('sites.git.fetch', ['id' => $id])) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-secondary"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Fetch</button></form>
+                        <form method="post" action="<?= e($this->url('sites.git.pull', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Fast-forward <?= e((string) ($repo['branch'] ?? '')) ?> to its upstream? Nothing is merged or rebased; it is refused if the files have uncommitted changes."><?= $this->csrfField() ?><button class="btn btn-sm btn-outline-primary" <?= empty($repo['upstream']) || (int) ($repo['behind'] ?? 0) === 0 ? 'disabled' : '' ?>><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Pull</button></form>
+                    </span>
+                    <?php endif; ?>
+                </div>
+                <div class="card-body">
+                <?php if ($repo === null): ?>
+                    <p class="small text-body-secondary mb-0"><?= e((string) ($repoError ?? 'The checkout could not be read.')) ?></p>
+                <?php else: ?>
+                    <dl class="nim-dl mb-2">
+                        <dt>Branch</dt><dd><code><?= e((string) $repo['branch']) ?></code><?php if (!empty($repo['detached'])): ?> <span class="nim-state is-warn">detached</span><?php endif; ?>
+                            <?php if (!empty($repo['upstream'])): ?> <span class="small text-body-secondary">tracking <code><?= e((string) $repo['upstream']) ?></code>: <?= (int) $repo['ahead'] ?> ahead, <?= (int) $repo['behind'] ?> behind</span><?php endif; ?></dd>
+                        <dt>Files</dt><dd><?= !empty($repo['clean']) ? '<span class="nim-state is-ok">no changes</span>' : '<span class="nim-state is-warn">' . count((array) $repo['changes']) . ((int) ($repo['more_changes'] ?? 0) > 0 ? '+' : '') . ' changed</span>' ?></dd>
+                        <?php foreach ((array) $repo['remotes'] as $rm): ?><dt>Remote</dt><dd class="small"><code class="text-break"><?= e((string) $rm) ?></code></dd><?php endforeach; ?>
+                    </dl>
+                    <?php if (!empty($repo['changes'])): ?>
+                    <details class="mb-2"><summary class="small">Changed files</summary><ul class="small font-monospace mb-0 mt-1"><?php foreach ((array) $repo['changes'] as $c): $c = (array) $c; ?><li><span class="text-body-secondary"><?= e((string) $c['status']) ?></span> <?= e((string) $c['path']) ?></li><?php endforeach; ?></ul>
+                    <?php if ((int) ($repo['more_changes'] ?? 0) > 0): ?><div class="small text-body-secondary">…and <?= (int) $repo['more_changes'] ?> more.</div><?php endif; ?></details>
+                    <?php endif; ?>
+                    <div class="table-responsive"><table class="table table-sm small align-middle mb-2"><thead><tr><th>Branch</th><th>Last commit</th><th></th></tr></thead><tbody>
+                    <?php foreach (array_slice((array) $repo['branches'], 0, 30) as $b): $b = (array) $b; ?>
+                        <tr>
+                            <td><code><?= e((string) $b['name']) ?></code> <?= !empty($b['remote']) ? '<span class="text-body-secondary">remote</span>' : '' ?><?= !empty($b['current']) ? ' <span class="nim-state is-ok">current</span>' : '' ?></td>
+                            <td class="text-break"><code><?= e((string) $b['hash']) ?></code> <?= e((string) $b['subject']) ?></td>
+                            <td class="text-end"><?php if (empty($b['current'])): ?>
+                                <form method="post" action="<?= e($this->url('sites.git.checkout', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Switch the files to <?= e((string) $b['name']) ?>? <?= empty($repo['clean']) ? 'There are uncommitted changes, so this is refused unless you tick Discard changes. ' : '' ?>The next deployment returns to <?= e((string) $cfg['branch']) ?>."><?= $this->csrfField() ?><input type="hidden" name="branch" value="<?= e(!empty($b['remote']) ? (string) preg_replace('#^[^/]+/#', '', (string) $b['name']) : (string) $b['name']) ?>">
+                                    <?php if (empty($repo['clean'])): ?><label class="small me-2"><input type="checkbox" name="force" value="1"> Discard changes</label><?php endif; ?>
+                                    <button class="btn btn-sm btn-outline-secondary">Switch</button></form><?php endif; ?></td>
+                        </tr>
+                    <?php endforeach; ?></tbody></table></div>
+                    <?php if (!empty($repo['log'])): ?><details><summary class="small">Recent commits</summary><ul class="small mb-0 mt-1"><?php foreach ((array) $repo['log'] as $l): $l = (array) $l; ?><li><code><?= e(substr((string) $l['hash'], 0, 8)) ?></code> <?= e((string) $l['subject']) ?> <span class="text-body-secondary">— <?= e((string) $l['author']) ?>, <?= e(substr((string) $l['date'], 0, 10)) ?></span></li><?php endforeach; ?></ul></details><?php endif; ?>
+                    <p class="small text-body-secondary mt-2 mb-0">Switching branches is for trying something on the server; a deployment always puts the website back on <code><?= e((string) $cfg['branch']) ?></code>.</p>
+                <?php endif; ?>
                 </div>
             </div>
             <div class="card mb-3">

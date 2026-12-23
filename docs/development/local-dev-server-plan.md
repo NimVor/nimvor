@@ -27,9 +27,54 @@ revocation and CRL signature, import validation, destroy, key never returned
 by any action, write policy, argument allowlist, log redaction, and the panel
 pages and permissions. Real-host validation (real trust tools, openssl, curl, TLS server; Chromium) is in `local-ca-validation.md`. Not yet run: the CI VM matrix (full virtual machines).
 
-## Phase 2 — networking modes (not started)
-## Phase 3 — local domains and name resolution (not started)
-## Phase 4 — local email capture (not started)
-## Phase 5 — developer tooling gaps: Python venv/pip, Git status and branches (not started)
-## Phase 6 — dashboard, resource monitoring, sleep/resume recovery (not started)
-## Phase 7 — installation profiles, Debian in CI, release documentation (not started)
+## Phase 2 — networking modes (done on Ubuntu 24.04 x86_64 with real Nginx; other distributions unit-tested only)
+
+See `docs/administration/network-modes.md`. Unit tests cover legacy installs,
+every mode, rollback, DHCP follow and the Nginx reload quirk. The real-host
+test (`-tags realhost`) ran real Nginx on Ubuntu 24.04. Not yet run: RHEL
+family, Debian, aarch64, ufw/firewalld real rules, the CI VM matrix.
+## Phase 3 — local domains and name resolution (done on Ubuntu 24.04 x86_64; other distributions unit-tested only)
+
+See `docs/administration/local-domains.md`. Exact names through a marked
+`/etc/hosts` block; wildcards only through an existing local dnsmasq (the
+wildcard decision: no resolver is installed or reconfigured; with
+systemd-resolved the page explains why wildcards are unavailable). Real-host
+test: real `/etc/hosts`, `getent`, and a real dnsmasq process on a private
+port. Not covered: automatic website/vhost creation from the page (the website
+flow is unchanged), NetworkManager's dnsmasq, systemd-resolved wildcard
+routing, RHEL family, Debian, aarch64, other devices' DNS.
+## Phase 4 — local email capture (done on Ubuntu 24.04 x86_64; other distributions unit-tested only)
+
+See `docs/administration/mail-inbox.md`. Decision (the open question was never
+answered, so this is the default taken): a **built-in SMTP sink in the agent**
+rather than Mailpit (no extra download or service; it cannot relay by
+construction). Per-website capture mode via PHP's sendmail_path; fails closed
+when the inbox is off. Real-host test: real PHP `mail()` into the real inbox.
+Not covered: other distributions, applications using TLS-only SMTP, a
+non-loopback listener, per-user inboxes.
+## Phase 5 — developer tooling gaps: Python venv/pip, Git status and branches (done on Ubuntu 24.04 x86_64; other distributions unit-tested only)
+
+See `docs/administration/developer-tools.md`. Audit first: Node runtimes,
+Composer, PHP versions/pools/extensions, deployment (clone, key, webhook,
+rollback) and workers already existed; missing were Python virtual
+environments/pip and Git status/branches. Added `pyenv.*` and `git.*` actions
+and the two panel cards. Not covered: a successful fetch/pull against a real
+remote, per-project npm management, other distributions, aarch64.
+## Phase 6 — dashboard, resource monitoring, sleep/resume recovery (done on Ubuntu 24.04 x86_64; real laptop suspend untested)
+
+See `docs/administration/sleep-and-recovery.md`. Audit: CPU/RAM/disk/network
+tiles, history, alerts and the Server → Health page already existed. Added: a
+resume detector (wall vs monotonic clock), opt-in narrow recovery of failed
+managed services, the Sleep and recovery page and a "Local environment"
+dashboard widget (hidden by default). Not covered: a real suspend/resume of a
+laptop, non-systemd hosts, other distributions.
+## Phase 7 — installation profiles, Debian in CI, release documentation (done in part: see the report)
+
+`install.sh --install-profile=…` (see `docs/installation/README.md`), the panel's
+Nginx site written by one function shared with the agent's network modes
+(`installer/lib/profiles.sh`, round-tripped by `netmode` tests and real
+`nginx -t`), the install profile shown on the dashboard, and
+`docs/release/local-dev-server-report.md` with what was and was not proven.
+**Debian:** unchanged and unproven; the CI entries remain an experiment and the
+installer still refuses Debian without `--force-unsupported`. Not run: a full
+installation with a profile on a VM.

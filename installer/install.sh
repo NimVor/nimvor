@@ -46,6 +46,7 @@
 #   sudo ./installer/install.sh [--no-install-deps] [--admin-user=NAME] [--admin-email=EMAIL]
 #                               [--port=8090] [--dry-run] [--yes] [--reinstall|--resume] [--force-unsupported]
 #                               [--telemetry|--no-telemetry] [--enable-writes] [--public-https[=8443]]
+#                               [--install-profile=desktop-dev|local-server|lan-server|public-server|custom]
 #                               [--profile=full|web|minimal|none] [--hostname=server.example.com]
 #                               [--php=8.3,8.4] [--no-third-party-repos] [--no-phpmyadmin]
 #                               [--agent-only --remote-access=0.0.0.0:8443 --allow-from=PANEL_IP[,...]]
@@ -103,6 +104,11 @@ ALLOW_FROM=""
 PUBLIC_HTTPS=""
 AS_SERVER=0     # --as-server: treat a computer with a desktop as a server
 LOCAL_ONLY=0    # --local-only: on a desktop, keep the panel on 127.0.0.1
+INSTALL_PROFILE=""   # --install-profile: desktop-dev, local-server, lan-server, public-server or custom
+BIND=all             # how the panel's HTTPS site listens: all addresses, localhost only, or the local network (lan)
+LAN_SUBNET=""
+PROFILE_HINT=""      # the server profile an install profile prefers when nothing says otherwise
+LIST_PROFILES=0
 NV_DESKTOP=0
 NV_DESKTOP_WHY=""
 TERMINAL_PORT=8091
@@ -179,6 +185,8 @@ for arg in "$@"; do
         --allow-from=*) ALLOW_FROM="${arg#*=}" ;;
         --public-https) PUBLIC_HTTPS=8443 ;;
         --public-https=*) PUBLIC_HTTPS="${arg#*=}" ;;
+        --install-profile=*) INSTALL_PROFILE="${arg#*=}" ;;
+        --list-install-profiles) LIST_PROFILES=1 ;;
         --profile=*) PROFILE="${arg#*=}"; PROFILE_SET=1 ;;
         --as-server) AS_SERVER=1 ;;
         --local-only) LOCAL_ONLY=1 ;;
@@ -198,6 +206,8 @@ if [[ -n $PUBLIC_HTTPS ]]; then
     [[ $AGENT_ONLY -eq 0 ]] || die "--public-https serves the panel; --agent-only installs no panel"
 fi
 [[ -z $ADMIN_USER || $ADMIN_USER =~ ^[a-z][a-z0-9._-]{2,31}$ ]] || die "--admin-user is not a valid username"
+[[ -z $INSTALL_PROFILE || $INSTALL_PROFILE =~ ^(desktop-dev|local-server|lan-server|public-server|custom)$ ]] || die "--install-profile must be desktop-dev, local-server, lan-server, public-server or custom (--list-install-profiles explains them)"
+[[ -z $INSTALL_PROFILE || $AGENT_ONLY -eq 0 ]] || die "--install-profile sets up the panel; --agent-only installs no panel"
 [[ -z $PROFILE || $PROFILE =~ ^(full|web|minimal|none)$ ]] || die "--profile must be full, web, minimal or none"
 [[ $PROFILE_SET -eq 0 || $PROFILE == none || $AGENT_ONLY -eq 0 ]] || die "--profile sets up a hosting server; --agent-only installs no panel"
 [[ -z $SETUP_HOSTNAME || $SETUP_HOSTNAME =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || die "--hostname must be the server's full host name, e.g. server.example.com"
@@ -206,6 +216,17 @@ if [[ -n $REMOTE_ACCESS ]]; then
     [[ $REMOTE_ACCESS =~ ^([0-9.]+|\[[0-9a-fA-F:]+\]):[0-9]{1,5}$ ]] || die "--remote-access must be ADDRESS:PORT, e.g. 0.0.0.0:8443"
     [[ -n $ALLOW_FROM ]] || die "--remote-access requires --allow-from=<panel server IP>"
     [[ $ALLOW_FROM =~ ^[0-9a-fA-F:./,]+$ ]] || die "--allow-from takes IP addresses or networks separated by commas"
+fi
+
+# --list-install-profiles needs nothing from the machine (and no root).
+# shellcheck source=lib/desktop.sh
+source "$SRC_DIR/installer/lib/desktop.sh"
+# shellcheck source=lib/profiles.sh
+source "$SRC_DIR/installer/lib/profiles.sh"
+if [[ $LIST_PROFILES -eq 1 ]]; then
+    echo "Installation profiles (--install-profile=NAME):"
+    nv_profile_list
+    exit 0
 fi
 
 # ---------------------------------------------------------------- 1. OS ----
@@ -263,8 +284,86 @@ if [[ $NV_DESKTOP -eq 1 && $AS_SERVER -eq 1 ]]; then
 fi
 if [[ $NV_DESKTOP -eq 1 ]]; then
     ok "desktop or laptop (${NV_DESKTOP_WHY}): the graphical session, its packages and the network are left alone"
+fi
+
+# ------------------------------------------- 1a'. installation profile ----
+# A profile is a named, explained set of choices (see --list-install-profiles). The installer looks at the computer
+# and SUGGESTS one; it never applies one, or anything that changes who can reach the panel, without the
+# administrator choosing it (on a terminal, or with --install-profile=NAME). Without a choice on a terminal-less run,
+# the defaults of earlier releases are kept, and what they are is said.
+free_https_port() {
+    local cand
+    for cand in 8443 8444 8445 8446 8447 8448 8449 8450; do
+        (( cand != PORT )) || continue
+        if ! command -v ss >/dev/null || [[ -z $(ss -ltnH "sport = :${cand}" 2>/dev/null) ]]; then echo "$cand"; return 0; fi
+    done
+    return 1
+}
+if [[ $REINSTALL -eq 1 || $AGENT_ONLY -eq 1 ]]; then
+    [[ -z $INSTALL_PROFILE ]] || warn "--install-profile is for a first installation: a reinstall keeps what the first one chose, so nothing was changed"
+    INSTALL_PROFILE=""
+else
+    IFS='|' read -r suggested why < <(nv_suggest_profile)
+    if [[ -z $INSTALL_PROFILE ]]; then
+        if [[ $ASSUME_YES -eq 0 ]] && { exec 3</dev/tty; } 2>/dev/null; then
+            echo
+            echo "Installation profiles:"
+            nv_profile_list
+            echo
+            echo "Suggested for this computer: $suggested ($why)."
+            if [[ $suggested == public-server ]]; then
+                # Reaching the panel from the internet is never chosen for you: type the name to confirm it.
+                echo "public-server is never selected automatically: type it to confirm, type another profile, or press Enter to keep the defaults of earlier releases."
+                read -r -u 3 -p "Profile []: " INSTALL_PROFILE || true
+            else
+                read -r -u 3 -p "Profile [$suggested]: " INSTALL_PROFILE || true
+                INSTALL_PROFILE=${INSTALL_PROFILE:-$suggested}
+            fi
+            exec 3<&-
+            if [[ -z $INSTALL_PROFILE ]]; then
+                ok "no installation profile chosen: the defaults of earlier releases are kept"
+            else
+                nv_profile_valid "$INSTALL_PROFILE" || die "\"$INSTALL_PROFILE\" is not a profile (desktop-dev, local-server, lan-server, public-server, custom)"
+            fi
+        else
+            ok "no installation profile chosen: the defaults of earlier releases are kept. Suggested for this computer: $suggested ($why); choose with --install-profile=NAME (--list-install-profiles)"
+        fi
+    fi
+    if [[ -n $INSTALL_PROFILE ]]; then
+        log "Installation profile: $INSTALL_PROFILE ($(nv_profile_title "$INSTALL_PROFILE"))"
+        if [[ $INSTALL_PROFILE != public-server && $INSTALL_PROFILE != custom && -n $PUBLIC_HTTPS ]]; then
+            die "--public-https serves the panel on every address; the $INSTALL_PROFILE profile chooses who can reach it. Use one or the other (--install-profile=public-server or custom keeps --public-https)."
+        fi
+        [[ $LOCAL_ONLY -eq 0 || $INSTALL_PROFILE == custom ]] || die "--local-only is an option of its own; with --install-profile=$INSTALL_PROFILE the panel is already limited as described by --list-install-profiles"
+        case $INSTALL_PROFILE in
+            desktop-dev)
+                BIND=localhost
+                PUBLIC_HTTPS=$(free_https_port) || die "no free port from 8443 to 8450 for the panel's HTTPS address; free one or use --install-profile=custom --public-https=PORT"
+                [[ $PROFILE_SET -eq 1 ]] || PROFILE=none
+                ;;
+            local-server)
+                BIND=localhost
+                PUBLIC_HTTPS=$(free_https_port) || die "no free port from 8443 to 8450 for the panel's HTTPS address; free one or use --install-profile=custom --public-https=PORT"
+                [[ $PROFILE_SET -eq 1 ]] || PROFILE_HINT=web
+                ;;
+            lan-server)
+                LAN_SUBNET=$(nv_lan_subnet)
+                [[ -n $LAN_SUBNET ]] || die "no private network address was found on this computer, so the LAN profile has nothing to limit the panel to. Use --install-profile=local-server (this machine only) or custom."
+                BIND=lan
+                PUBLIC_HTTPS=$(free_https_port) || die "no free port from 8443 to 8450 for the panel's HTTPS address; free one or use --install-profile=custom --public-https=PORT"
+                ;;
+            public-server|custom) ;;
+        esac
+        case $BIND in
+            localhost) ok "the panel will answer on this computer only (https://localhost:${PUBLIC_HTTPS}/); nothing is opened in the firewall" ;;
+            lan) ok "the panel will answer on this computer and ${LAN_SUBNET} only (Nginx guard and a firewall rule for that network)" ;;
+        esac
+    fi
+fi
+# A desktop without a chosen profile keeps the defaults of earlier releases (the panel on the local network too), and says so.
+if [[ $NV_DESKTOP -eq 1 && -z $INSTALL_PROFILE ]]; then
     if [[ -z $PUBLIC_HTTPS && $LOCAL_ONLY -eq 0 && $AGENT_ONLY -eq 0 && $REINSTALL -eq 0 ]]; then
-        # The panel is opened from this computer or from another one on the
+        # Earlier releases: the panel is opened from this computer or from another one on the
         # same network at this computer's own address (--local-only: only
         # from this computer). A free port from 8443 on; the first install
         # only: a reinstall keeps what the first one chose.
@@ -272,7 +371,11 @@ if [[ $NV_DESKTOP -eq 1 ]]; then
             (( cand != PORT )) || continue
             if ! command -v ss >/dev/null || [[ -z $(ss -ltnH "sport = :${cand}" 2>/dev/null) ]]; then PUBLIC_HTTPS=$cand; break; fi
         done
-        [[ -n $PUBLIC_HTTPS ]] || warn "no free port from 8443 to 8450: the panel stays on 127.0.0.1 (choose one with --public-https=PORT)"
+        if [[ -n $PUBLIC_HTTPS ]]; then
+            ok "the panel will answer on this computer and on the local network (port ${PUBLIC_HTTPS}), as in earlier releases; --install-profile=desktop-dev keeps it to this computer"
+        else
+            warn "no free port from 8443 to 8450: the panel stays on 127.0.0.1 (choose one with --public-https=PORT)"
+        fi
     fi
 fi
 
@@ -330,6 +433,7 @@ if [[ -z $PROFILE ]]; then
     elif (( ${#busy[@]} > 0 )); then
         PROFILE=none
         warn "running already: ${busy[*]}. No server profile is applied (your configuration is left alone); choose one with --profile=full|web|minimal"
+    elif [[ -n $PROFILE_HINT ]]; then PROFILE=$PROFILE_HINT
     elif (( MEM_MB >= 3800 )); then PROFILE=full
     elif (( MEM_MB >= 1800 )); then PROFILE=web
     else PROFILE=minimal
@@ -486,11 +590,35 @@ if [[ $REINSTALL -eq 1 ]]; then
         if [[ $prev =~ ^[0-9]+$ ]] && (( prev >= 1024 && prev <= 65535 )); then PORT=$prev; fi
     fi
     if [[ -z $PUBLIC_HTTPS && $AGENT_ONLY -eq 0 && -f $PANEL_SITE ]]; then
-        prev=$(grep -oE 'listen[[:space:]]+(\[::\]:)?[0-9]+[[:space:]]+ssl' "$PANEL_SITE" | grep -oE '[0-9]+' | head -1)
+        prev=$(nv_site_port "$PANEL_SITE")
         if [[ $prev =~ ^[0-9]+$ ]] && (( prev >= 1024 && prev <= 65535 && prev != PORT )); then
             PUBLIC_HTTPS=$prev
             ok "keeping the panel's public HTTPS port ${PUBLIC_HTTPS}"
         fi
+    fi
+    # After an uninstall that kept /etc/nimvor, the site is gone but the recorded installation profile is not: bring back what
+    # the administrator chose, never more. This- and LAN-only access is restored (the LAN network only if it is still one of
+    # this computer's); a record of "every address" is not turned back on by itself (use --public-https).
+    if [[ -z $PUBLIC_HTTPS && $AGENT_ONLY -eq 0 && ! -e $PANEL_SITE && -r $CONF_DIR/install-profile ]]; then
+        rec_bind=$(sed -n 's/^bind=//p' "$CONF_DIR/install-profile" | head -1)
+        rec_port=$(sed -n 's/^port=//p' "$CONF_DIR/install-profile" | head -1)
+        rec_subnet=$(sed -n 's/^subnet=//p' "$CONF_DIR/install-profile" | head -1)
+        if [[ $rec_bind == localhost || $rec_bind == lan ]] && [[ $rec_port =~ ^[0-9]+$ ]] && (( rec_port >= 1024 && rec_port <= 65535 && rec_port != PORT )); then
+            if command -v ss >/dev/null && [[ -n $(ss -ltnH "sport = :${rec_port}" 2>/dev/null) ]]; then
+                rec_port=$(free_https_port) || rec_port=""
+            fi
+            BIND=$rec_bind
+            if [[ $rec_bind == lan ]]; then
+                if [[ -n $rec_subnet && $(nv_lan_subnet) == "$rec_subnet" ]]; then LAN_SUBNET=$rec_subnet
+                else BIND=localhost; warn "the local network $rec_subnet is not this computer's any more: the panel is restored for this computer only (Server → Network access changes that)"; fi
+            fi
+            if [[ -n $rec_port ]]; then PUBLIC_HTTPS=$rec_port; ok "restoring how the panel was reached (${BIND}${LAN_SUBNET:+, $LAN_SUBNET}) from /etc/nimvor/install-profile, on port ${PUBLIC_HTTPS}"; else BIND=all; fi
+        fi
+    fi
+    # ... and who can reach it: the existing site's listen lines (and LAN guard) are kept as they are.
+    if [[ -n $PUBLIC_HTTPS && $AGENT_ONLY -eq 0 && -f $PANEL_SITE ]]; then
+        read -r BIND LAN_SUBNET <<<"$(nv_site_bind "$PANEL_SITE")"
+        [[ $BIND == all ]] || ok "keeping who can reach the panel: ${BIND}${LAN_SUBNET:+ ($LAN_SUBNET)}"
     fi
 fi
 # nft: SMTP Restrictions and brute force protection blocks (the package's
@@ -1012,7 +1140,7 @@ if [[ -n $PUBLIC_HTTPS ]]; then
         (( ${#cn} <= 64 )) || cn=$(hostname -s 2>/dev/null || true)
         [[ -n $cn && ${#cn} -le 64 ]] || cn="NimVor panel"
         for ip in $(hostname -I 2>/dev/null); do san="${san},IP:${ip}"; done
-        if [[ $NV_DESKTOP -eq 1 ]]; then
+        if [[ $NV_DESKTOP -eq 1 || $BIND != all ]]; then
             # A desktop's address is often handed out by DHCP: every local
             # address now, and this computer itself.
             for ip in $(nv_lan_ips) 127.0.0.1; do [[ $san == *"IP:${ip}"* ]] || san="${san},IP:${ip}"; done
@@ -1034,9 +1162,7 @@ if [[ -n $PUBLIC_HTTPS ]]; then
     else
         ok "keeping the certificate in $PANEL_CERT"
     fi
-    # IPv6 only where the server has it (Nginx refuses [::] otherwise).
-    listen6=""
-    [[ -e /proc/net/if_inet6 ]] && listen6="    listen [::]:${PUBLIC_HTTPS} ssl;"
+    # IPv6 only where the server has it (Nginx refuses [::] otherwise); nv_render_panel_site (lib/profiles.sh) writes the site.
     if [[ $DRY_RUN -eq 1 ]]; then
         echo "    [dry-run] write $PANEL_SITE and link $PANEL_SITE_LINK"
     else
@@ -1044,45 +1170,8 @@ if [[ -n $PUBLIC_HTTPS ]]; then
         # $http_host keeps the port, so the panel sees the address the
         # browser uses (security keys check it). Plain HTTP sent to the
         # port (error 497) is redirected to HTTPS.
-        cat > "$PANEL_SITE" <<NGINX
-# Managed by NimVor (install.sh --public-https): the panel over HTTPS.
-server {
-    listen ${PUBLIC_HTTPS} ssl;
-${listen6}
-    server_name _;
-    ssl_certificate     ${PANEL_CERT};
-    ssl_certificate_key ${PANEL_CERT_KEY};
-    ssl_protocols TLSv1.2 TLSv1.3;
-    error_page 497 =301 https://\$http_host\$request_uri;
-    client_max_body_size 256m;
-    # Database tools (phpMyAdmin, Adminer), when an administrator installed them: NimVor's agent writes the
-    # snippet. A glob, so this works with the folder empty or missing.
-    include /etc/nginx/nimvor-dbtools.d/*.conf;
-    # Radio streams (Icecast, SHOUTcast): the agent writes one location per stream, so players on this HTTPS address
-    # can play them. A glob, so this works with the folder empty or missing.
-    include /etc/nginx/nimvor-streams.d/*.conf;
-    # Web terminal: WebSockets to the agent's loopback listener
-    # (terminal_listen in agent.json).
-    location = /terminal/ws {
-        proxy_pass http://127.0.0.1:${TERMINAL_PORT};
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade \$http_upgrade;
-        proxy_set_header Connection "upgrade";
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Forwarded-For \$remote_addr;
-        proxy_buffering off;
-        proxy_read_timeout 1h;
-        proxy_send_timeout 1h;
-    }
-    location / {
-        proxy_pass http://127.0.0.1:${PORT};
-        proxy_set_header Host \$http_host;
-        proxy_set_header X-Forwarded-For \$remote_addr;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_read_timeout 300s;
-    }
-}
-NGINX
+        BIND=$BIND PORT_HTTPS=$PUBLIC_HTTPS PORT_PANEL=$PORT PORT_TERMINAL=$TERMINAL_PORT CERT=$PANEL_CERT KEY=$PANEL_CERT_KEY \
+            IPV6=$([[ -e /proc/net/if_inet6 ]] && echo 1 || echo 0) SUBNET=$LAN_SUBNET nv_render_panel_site > "$PANEL_SITE"
         chmod 0644 "$PANEL_SITE"
         ln -sfn "$PANEL_SITE" "$PANEL_SITE_LINK"
     fi
@@ -1124,13 +1213,22 @@ NGINX
             ok "web terminal on 127.0.0.1:${TERMINAL_PORT} (behind Nginx; root shells stay off until an administrator turns them on under Web terminal)"
         fi
     fi
-    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
-        run ufw allow "${PUBLIC_HTTPS}/tcp"
-        ok "UFW allows ${PUBLIC_HTTPS}/tcp"
+    if [[ $BIND == localhost ]]; then
+        ok "nothing is opened in the firewall: the panel answers on this computer only"
+    elif command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+        rule=$(nv_firewall_rule "$BIND" "$PUBLIC_HTTPS" "$LAN_SUBNET" ufw)
+        # shellcheck disable=SC2086
+        run $rule
+        ok "UFW: ${rule#ufw allow }"
     elif command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
-        run firewall-cmd --permanent --add-port="${PUBLIC_HTTPS}/tcp"
+        if [[ $BIND == lan ]]; then
+            run firewall-cmd --permanent "--add-rich-rule=rule family=\"ipv4\" source address=\"${LAN_SUBNET}\" port port=\"${PUBLIC_HTTPS}\" protocol=\"tcp\" accept"
+            ok "firewalld allows ${PUBLIC_HTTPS}/tcp from ${LAN_SUBNET} only"
+        else
+            run firewall-cmd --permanent --add-port="${PUBLIC_HTTPS}/tcp"
+            ok "firewalld allows ${PUBLIC_HTTPS}/tcp"
+        fi
         run firewall-cmd --reload
-        ok "firewalld allows ${PUBLIC_HTTPS}/tcp"
     else
         ok "no active firewall here (a provider firewall must allow ${PUBLIC_HTTPS}/tcp)"
     fi
@@ -1221,7 +1319,35 @@ run again at any time (finished steps are skipped); its last results:
 
 EOF
 fi
-if [[ $NV_DESKTOP -eq 1 && -n $PUBLIC_HTTPS ]]; then
+# What was chosen is kept in a small file, so the panel can show the installation mode.
+if [[ -n $INSTALL_PROFILE && $DRY_RUN -eq 0 && -d $CONF_DIR ]]; then
+    printf 'profile=%s\nbind=%s\nsubnet=%s\nport=%s\ninstalled=%s\n' "$INSTALL_PROFILE" "$BIND" "$LAN_SUBNET" "${PUBLIC_HTTPS:-}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$CONF_DIR/install-profile"
+    chmod 0644 "$CONF_DIR/install-profile"
+fi
+if [[ $BIND == localhost && -n $PUBLIC_HTTPS ]]; then
+    cat <<EOF
+Installation profile: ${INSTALL_PROFILE:-kept from the first installation}. The panel answers on this computer only.
+Open it here:
+
+    https://localhost:${PUBLIC_HTTPS}/
+
+The certificate is self-signed, so the browser warns once: check the address and continue (Server → Local CA
+can make one your browser trusts). To open it from other computers on your network, choose
+Server → Network access → Local network in the panel; nothing was opened in the firewall.
+
+EOF
+elif [[ $BIND == lan && -n $PUBLIC_HTTPS ]]; then
+    cat <<EOF
+Installation profile: ${INSTALL_PROFILE:-kept from the first installation}. The panel answers on this computer and on ${LAN_SUBNET} only.
+Open it at:
+
+    $(nv_panel_url https "$PUBLIC_HTTPS")
+
+Nginx refuses other addresses and the firewall rule is limited to ${LAN_SUBNET}. The certificate is self-signed, so the
+browser warns once: check the address and continue. If the address changes (DHCP), Server → Network access follows it.
+
+EOF
+elif [[ $NV_DESKTOP -eq 1 && -n $PUBLIC_HTTPS ]]; then
     PANEL_ADDR=$(nv_panel_url https "$PUBLIC_HTTPS")
     cat <<EOF
 This computer runs a desktop, so NimVor was installed without a server
