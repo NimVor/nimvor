@@ -58,11 +58,12 @@ healthy() { curl --noproxy '*' -fsS http://127.0.0.1:8090/healthz >/dev/null 2>&
 waitfor() { local t=$1; shift; for _ in $(seq 1 "$t"); do "$@" && return 0; sleep 1; done; return 1; }
 firewall_mentions() { # firewall_mentions PORT: 0 when an active firewall has a rule for it
     local p=$1
-    if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; then ufw status | grep -qE "(^|[^0-9])$p(/tcp)?[[:space:]]"; return; fi
-    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then { firewall-cmd --list-ports; firewall-cmd --list-rich-rules; } 2>/dev/null | grep -q "$p"; return; fi
+    local out
+    if command -v ufw >/dev/null; then out=$(ufw status 2>/dev/null || true); if grep -q 'Status: active' <<<"$out"; then grep -qE "(^|[^0-9])$p(/tcp)?[[:space:]]" <<<"$out"; return; fi; fi
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then out=$({ firewall-cmd --list-ports; firewall-cmd --list-rich-rules; } 2>/dev/null || true); grep -q "$p" <<<"$out"; return; fi
     return 2
 }
-firewall_active() { { command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q 'Status: active'; } || { command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; }; }
+firewall_active() { local out; if command -v ufw >/dev/null; then out=$(ufw status 2>/dev/null || true); grep -q 'Status: active' <<<"$out" && return 0; fi; command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; }
 listeners_on() { ss -ltnH 2>/dev/null | awk -v p=":$1" '$4 ~ p"$" {print $4}'; }
 
 fresh() { # remove any earlier installation completely
@@ -119,7 +120,8 @@ profile_checks() { # profile_checks PROFILE
             grep -q 'return 403' "$(site_file)" && ok "$p: Nginx refuses addresses outside the network" || bad "$p: no refusal in the site"
             if firewall_active; then
                 if firewall_mentions "$port"; then ok "$p: the firewall has a rule for $port"; else bad "$p: the active firewall has no rule for $port"; fi
-                if { ufw status 2>/dev/null; firewall-cmd --list-rich-rules 2>/dev/null; } | grep -q "$SUBNET"; then ok "$p: the firewall rule is limited to $SUBNET"; else bad "$p: the firewall rule is not limited to $SUBNET"; fi
+                fwrules=$({ ufw status 2>/dev/null; firewall-cmd --list-rich-rules 2>/dev/null; } || true)
+                if grep -q -- "$SUBNET" <<<"$fwrules"; then ok "$p: the firewall rule is limited to $SUBNET"; else bad "$p: the firewall rule is not limited to $SUBNET"; printf '%s\n' "$fwrules" | sed 's/^/      firewall: /'; fi
             else note "$p: no active firewall on this host: the firewall rule was not checked"; fi
             ;;
         public-server)

@@ -180,7 +180,13 @@ func TestRealHostNetworkModes(t *testing.T) {
 	_, linkStatErr := os.Lstat(link)
 	nginxWasRunning := exec.Command("pgrep", "-x", "nginx").Run() == nil
 	port := freePort(t)
-	dir := t.TempDir()
+	// Under /etc/nginx, not a temporary folder: on SELinux hosts Nginx run by systemd may not read /tmp, and the
+	// reload then fails for a reason that has nothing to do with network modes.
+	dir := "/etc/nginx/nimvor-netmode-test"
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
 	certPEM, keyPEM, _, err := localca.NewRoot(time.Now(), localca.CAParams{Unrestricted: true})
 	if err != nil {
 		t.Fatal(err)

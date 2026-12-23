@@ -253,7 +253,7 @@ jobs:
       - name: Real-host tests
         run: |
           tests/vm.sh ssh 'cd /root/nimvor/agent && php=$(cat /etc/nimvor-ci-php 2>/dev/null || echo 8.3) && for t in $(find internal -name realhost.test | sort); do
-              echo "=== $t"; (cd "$(dirname "$t")" && CI=1 NIMVOR_NETWORK=1 NIMVOR_TEST_PHP=$php timeout 900 ./realhost.test -test.run RealHost -test.count=1 -test.v)
+              echo "=== $t"; (cd "$(dirname "$t")" && CI=1 NIMVOR_NETWORK=1 NIMVOR_TEST_PHP=$php NIMVOR_AGENT_BIN=/root/nimvor/dist/nimvor-agent timeout 900 ./realhost.test -test.run RealHost -test.count=1 -test.v)
             done > /root/realhost.log 2>&1; cat /root/realhost.log'
           tests/vm.sh ssh '! grep -E -e "--- (SKIP|FAIL)" -e "^(FAIL|panic)" /root/realhost.log'
       - name: What the real-host tests left behind (diagnostic)
