@@ -21,6 +21,7 @@ Local development server work (network access modes, local domains, a developmen
 ### Fixed
 - **A reinstall stopped silently when the panel was served on this computer only.** The installer did not read the HTTPS port from a site that listens on a loopback address, and `nimvor url` did not either. Both read it now, and `nimvor url` says "this computer only".
 - **Server → Network access refused every change on a real server** with "Port … is in use by another program" because the agent, running in its sandbox, is shown no program name for the panel's own Nginx socket. The panel's own port is no longer called a conflict.
+- **Network access followed the wrong address on a computer with several private addresses.** After the chosen address changed (DHCP), the panel moved to the interface's first private address, which could be on another network. It now follows the address in the same network, the only private address if there is one, and otherwise stays as it is and says why.
 - **A mail inbox data race** (found by CI) when the inbox is restarted or stopped while a connection opens.
 - **The upgrade test failed on an unprivileged runner** (the upgrade script wrote to a fixed system folder); the folder is overridable like the script's other paths. Two other tests were made independent of the machine (a backup drill truncation message, an Nginx check that binds port 80).
 
