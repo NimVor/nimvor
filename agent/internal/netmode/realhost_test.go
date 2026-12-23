@@ -135,7 +135,13 @@ func TestRealHostNetworkModes(t *testing.T) {
 	}
 	root := filesystem.Host()
 	cfg := config.Default()
-	cfg.StateDir = t.TempDir()
+	// Not a temporary folder: Nginx run by systemd has a private /tmp on RHEL-family systems and could not read the
+	// certificates the agent issues there. The real state folder is under /var/lib.
+	cfg.StateDir = "/var/lib/nimvor-netmode-test"
+	if err := os.MkdirAll(cfg.StateDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(cfg.StateDir) })
 	cfg.AllowWriteActions = true
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	jm, _ := jobs.NewManager(t.TempDir(), 1, time.Minute, log)
