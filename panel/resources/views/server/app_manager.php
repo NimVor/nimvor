@@ -18,7 +18,7 @@ $toggle = function (string $action, array $fields, bool $on, string $label, bool
         <?= $this->csrfField() ?>
         <?php foreach ($fields as $k => $v): ?><input type="hidden" name="<?= e($k) ?>" value="<?= e((string) $v) ?>"><?php endforeach; ?>
         <input type="hidden" name="on" value="<?= $on ? '0' : '1' ?>">
-        <input class="form-check-input" type="checkbox" role="switch" onchange="this.form.submit()"<?= $on ? ' checked' : '' ?><?= $disabled ? ' disabled' : '' ?> aria-label="<?= e($label) ?>">
+        <input class="form-check-input" type="checkbox" role="switch" data-nim-autosubmit<?= $on ? ' checked' : '' ?><?= $disabled ? ' disabled' : '' ?> aria-label="<?= e($label) ?>">
     </form>
     <?php return (string) ob_get_clean();
 };

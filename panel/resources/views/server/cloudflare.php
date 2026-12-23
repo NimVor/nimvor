@@ -139,7 +139,7 @@ $canManage = $this->can(P::SERVER_MANAGE);
                     <?= $this->csrfField() ?><input type="hidden" name="zone" value="<?= e((string) $zone['id']) ?>">
                     <input type="hidden" name="on" value="<?= $zone['always_https'] ? '0' : '1' ?>">
                     <div class="form-check form-switch">
-                        <input class="form-check-input" type="checkbox" role="switch" id="cf-ah" onchange="this.form.submit()"<?= $zone['always_https'] ? ' checked' : '' ?>>
+                        <input class="form-check-input" type="checkbox" role="switch" id="cf-ah" data-nim-autosubmit<?= $zone['always_https'] ? ' checked' : '' ?>>
                         <label class="form-check-label" for="cf-ah">Always Use HTTPS</label>
                     </div>
                 </form>
@@ -166,7 +166,7 @@ $canManage = $this->can(P::SERVER_MANAGE);
                             <input type="hidden" name="record" value="<?= e((string) $rec['id']) ?>">
                             <input type="hidden" name="proxied" value="<?= $rec['proxied'] ? '0' : '1' ?>">
                             <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" onchange="this.form.submit()"<?= $rec['proxied'] ? ' checked' : '' ?> title="<?= $rec['proxied'] ? 'Proxied (orange cloud)' : 'DNS only' ?>">
+                                <input class="form-check-input" type="checkbox" role="switch" data-nim-autosubmit<?= $rec['proxied'] ? ' checked' : '' ?> title="<?= $rec['proxied'] ? 'Proxied (orange cloud)' : 'DNS only' ?>">
                             </div>
                         </form>
                         <?php else: ?><span class="nim-state <?= $rec['proxied'] ? 'is-ok' : '' ?>"><?= $rec['proxied'] ? 'Proxied' : 'DNS only' ?></span><?php endif; ?>

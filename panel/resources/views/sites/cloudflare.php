@@ -62,7 +62,7 @@ $status ??= null;
                 <form method="post" action="<?= e($this->url('sites.cloudflare.always_https', ['id' => $id])) ?>" data-nim-busy class="form-check form-switch mb-0">
                     <?= $this->csrfField() ?>
                     <input type="hidden" name="on" value="<?= !empty($status['always_https']) ? '0' : '1' ?>">
-                    <input class="form-check-input" type="checkbox" role="switch" id="cf-ah" onchange="this.form.submit()"<?= !empty($status['always_https']) ? ' checked' : '' ?>>
+                    <input class="form-check-input" type="checkbox" role="switch" id="cf-ah" data-nim-autosubmit<?= !empty($status['always_https']) ? ' checked' : '' ?>>
                     <label class="form-check-label" for="cf-ah">Always Use HTTPS (redirect http:// to https://)</label>
                 </form>
             </div>
@@ -83,7 +83,7 @@ $status ??= null;
                             <input type="hidden" name="on" value="<?= !empty($rec['proxied']) ? '0' : '1' ?>">
                             <span class="small font-monospace flex-grow-1 text-truncate"><?= e((string) $rec['type']) ?> <?= e((string) $rec['name']) ?></span>
                             <div class="form-check form-switch mb-0">
-                                <input class="form-check-input" type="checkbox" role="switch" onchange="this.form.submit()"<?= !empty($rec['proxied']) ? ' checked' : '' ?> aria-label="Proxy <?= e((string) $rec['name']) ?>">
+                                <input class="form-check-input" type="checkbox" role="switch" data-nim-autosubmit<?= !empty($rec['proxied']) ? ' checked' : '' ?> aria-label="Proxy <?= e((string) $rec['name']) ?>">
                             </div>
                         </form>
                     <?php endforeach; ?>

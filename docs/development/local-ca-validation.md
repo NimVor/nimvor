@@ -55,11 +55,11 @@ flow). Both passed everywhere. The aarch64 runs predate the last test step
 was run on every x86_64 image and on the host, and is plain file logic with no
 architecture dependence.
 
-Not tested: **Ubuntu 26.04** (no container image used; it is in the CI VM
+Not tested: **Safari and Edge**, **Ubuntu 26.04** (no container image used; it is in the CI VM
 matrix), **real virtual machines of any distribution**, **native ARM hardware**,
 a **subscribed RHEL host**, **IPv6 sockets** (no IPv6 loopback in the test
 environment; `::1` was checked with `openssl verify -verify_ip` and the SAN
-list), **Firefox, Safari, Edge**, and the real installer on Debian (the installer
+list), and the real installer on Debian (the installer
 refuses Debian without `--force-unsupported`; the new Debian VM runs in CI are
 unverified).
 
@@ -70,6 +70,19 @@ unverified).
 | CA in the **system** store only | refused (`ERR_CERT_AUTHORITY_INVALID`) | refused | refused | refused | refused |
 | CA also in Chromium's NSS database | accepted | accepted | accepted | accepted | refused (`ERR_CERT_COMMON_NAME_INVALID`) |
 | CA removed from the NSS database | refused | refused | refused | refused | refused |
+
+### Browser (Firefox, Playwright build, x86_64, Ubuntu 24.04 host)
+
+| Step | localhost | 127.0.0.1 | project.test | api.project.test | other.test |
+|---|---|---|---|---|---|
+| CA in the **system** store only | refused (`SEC_ERROR_UNKNOWN_ISSUER`) | refused | refused | refused | refused |
+| Same, with Firefox's "use the system's certificates" option on | refused | refused | refused | refused | refused |
+| CA imported into the Firefox profile (`cert9.db`) | accepted | accepted | accepted | accepted | refused (`SSL_ERROR_BAD_CERT_DOMAIN`) |
+| CA removed from the profile | refused | refused | refused | refused | refused |
+
+Firefox did not pick up the system store even with its enterprise-roots option
+in this build, so the manual steps shown on the page (import into Firefox) are
+required.
 
 This is the evidence that **system trust is not browser trust**: with the CA in
 the system bundle, the same Chromium still refused the certificate until the CA
@@ -86,13 +99,23 @@ was imported into its own database.
 | `make smoke` (smoke + desktop) | pass |
 | Upgrade test from the **v2.50.0 release** (`UPGRADE_FROM=v2.50.0`) and from the previous migration | pass: data intact, migration, health checks, rollback, snapshot rollback |
 | `cli-wrapper`, `prune`, `update-pinned`, `telemetry` integration scripts | pass |
-| Browser e2e (Playwright), 33 files | 28 pass (incl. the new `localca.js`), 4 fail (not this branch, see below), 1 skipped |
+| Browser e2e (Playwright), 33 files, whole suite | pass (incl. the new `localca.js`) |
 
-Browser e2e failures, none caused by this branch: `backups.js` expected the old
-tab list and failed because of the *Remote fetched files* tab added in 2.50.0
-(fixed here); `packagesqueue.js`, `servertools.js` and `sitedashboard.js` fail
-identically on `main` (2.50.0) in this environment; `sqlimport.js` needs the
-`sqlite3` command, absent here; `redisbrowser.js` skips without `redis-server`.
+The browser suite found stale tests and one real bug, all fixed on this branch:
+`backups.js` did not know the *Remote fetched files* tab added in 2.50.0;
+`sitedashboard.js` looked for an *Advanced* menu entry that is now the *Manual
+settings* tab of *Settings*; `servertools.js` expected the version to open the
+change log directly (it opens the update window, which links to it) and compared
+the top bar with a dashboard *Load* card that no longer exists;
+`packagesqueue.js` used the old queue window id and behaviour (a message and a
+"Queued" tag, no auto-opening window). The real bug: six form controls
+(`ssl/services.php`, `server/cloudflare.php`, `sites/cloudflare.php`,
+`server/app_manager.php`) used inline `onchange` handlers, which the panel's
+Content-Security-Policy blocks, so they did nothing; they now use the existing
+`data-nim-autosubmit` handler and a unit test forbids inline event handlers.
+`sqlimport.js` and `redisbrowser.js` need `sqlite3` and `redis-server`
+(installed for this run). One run of `backups.js` timed out once under load and
+passed on the next two runs.
 
 Not run here: `tests/integration/postinstall.sh`, `public-https.sh` and the
 installer end-to-end (they need an installed server; they run in the CI VM
@@ -109,4 +132,4 @@ matrix), and the CI VM matrix itself.
 - `::1` could not be reached over a socket in the test environment (no IPv6
   loopback), so `::1` was verified with `openssl verify -verify_ip` and in the
   certificate's SAN list, not with a live IPv6 connection.
-- Chromium (Playwright's build) was tested; Firefox, Safari and Edge were not.
+- Chromium and Firefox (both Playwright builds) were tested; Safari and Edge were not.

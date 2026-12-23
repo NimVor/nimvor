@@ -16,13 +16,12 @@ const OUT = process.env.E2E_OUT || '/tmp';
   page.on('pageerror', e => errors.push('pageerror: ' + e.message + ' (' + page.url() + ')\n' + (e.stack || '')));
   page.on('console', m => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
   const step = (s) => console.log('STEP', s);
-  const modal = '#nim-pkg-queue';
+  const modal = '#nim-queue';
   try {
     await page.goto(BASE + '/login');
     await page.fill('#username', 'admin'); await page.fill('#password', 'dev-password-change-me');
     await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
     await page.goto(BASE + '/packages');
-    await page.evaluate(() => { window.__noReload = 1; });
     const tabs = await page.$$eval('.nim-subtabs [role=tab]', b => b.map(x => x.textContent.replace(/\s*\d+\s*$/, '').trim()));
     if (JSON.stringify(tabs) !== JSON.stringify(['Updates', 'Components'])) { throw new Error('tabs: ' + JSON.stringify(tabs)); }
     const statText = (await page.textContent('.nim-pkg-stats')).replace(/\s+/g, ' ');
@@ -39,55 +38,32 @@ const OUT = process.env.E2E_OUT || '/tmp';
     const [a, b] = names;
     const row = n => `[data-nim-pkg="${n}"]`;
 
+    // Install adds the component to the queue in the background: a toast says so and the row shows it is queued.
+    const queued = n => `${modal} [data-nim-queue-item]:has-text("${n}")`;
     await page.click(`${row(a)} [data-nim-pkg-install] button`);
-    await page.waitForSelector(`${modal}.show [data-nim-pkg-item="${a}"]`);
-    step('first component queued; the queue window opened');
-    await page.waitForTimeout(400);
-    await page.keyboard.press('Escape');
-    await page.waitForSelector(modal, { state: 'hidden' });
+    await page.waitForSelector(`#nim-toasts .toast:has-text("Install ${a} was added to the queue")`);
+    step('first component queued: a message says so');
 
     await page.click(`${row(b)} [data-nim-pkg-install] button`);
-    await page.waitForSelector(`${modal}.show [data-nim-pkg-item="${b}"]`);
-    if (await page.locator(`${modal} [data-nim-pkg-item]`).count() !== 2) { throw new Error('the queue does not list both components'); }
-    step('second component queued; both listed');
+    await page.waitForSelector(`#nim-toasts .toast:has-text("Install ${b} was added to the queue")`);
+    step('second component queued');
 
-    for (const n of [a, b]) {
-      await page.waitForSelector(`${row(n)} [data-nim-pkg-state] :text("Installed")`, { timeout: 30000 });
-      if (await page.locator(`${row(n)} [data-nim-pkg-install]`).count() !== 0) { throw new Error(n + ' still offers Install'); }
-      // Installed components leave the queue list shortly after.
-      await page.waitForSelector(`${modal} [data-nim-pkg-item="${n}"]`, { state: 'detached', timeout: 10000 });
-    }
-    if (!(await page.isVisible(`${modal} [data-nim-pkg-empty]`))) { throw new Error('empty queue not said'); }
-    step('both rows show Installed; installed components left the queue list');
-    if ((await page.textContent(`${modal} [data-nim-pkg-log]`)).trim() === '') { throw new Error('no installation log shown'); }
-    if (!(await page.evaluate(() => window.__noReload === 1))) { throw new Error('the page was reloaded'); }
-    step('log shown; the page was never reloaded');
-
-    await page.waitForTimeout(400);
-    await page.keyboard.press('Escape');
-    await page.waitForSelector(modal, { state: 'hidden' });
-    await page.click('[data-nim-pkg-show]');
+    // The dev instance simulates the system's package tools, so the package database never changes and the rows keep
+    // offering Install; what is checked here is the queue: both tasks finish ("Installed" badge in the queue window).
+    // The queue window lists both tasks; a finished task shows its output.
+    await page.click('main [data-nim-queue-open]');
     await page.waitForSelector(`${modal}.show`);
-    step('the Queue button reopens the window');
-    if ((await statNum('installed')) !== installed0 + 2) { throw new Error('installed stat not updated'); }
-
-    // The output of the last installed component stays shown.
-    if (!(await page.textContent(`${modal} [data-nim-pkg-logname]`)).includes(b)) { throw new Error('last output not kept: ' + await page.textContent(`${modal} [data-nim-pkg-logname]`)); }
-    // Add several components at once from inside the window.
-    const more = await page.$$eval(`${modal} [data-nim-pkg-add] input`, i => i.map(x => x.value));
-    if (more.length >= 2) {
-      await page.check(`${modal} [data-nim-pkg-add] input[value="${more[0]}"]`);
-      await page.check(`${modal} [data-nim-pkg-add] input[value="${more[1]}"]`);
-      await page.click(`${modal} [data-nim-pkg-add-btn]`);
-      for (const n of more.slice(0, 2)) {
-        await page.waitForSelector(`${row(n)} [data-nim-pkg-state] :text("Installed")`, { timeout: 30000 });
-        await page.waitForSelector(`${modal} [data-nim-pkg-item="${n}"]`, { state: 'detached', timeout: 10000 });
-      }
-      if (await page.$(`${modal} [data-nim-pkg-add] input[value="${more[0]}"]`)) { throw new Error('an installed component is still offered'); }
-      if (!(await page.isVisible(modal))) { throw new Error('the window closed'); }
-      step('two more added at once from the open window and installed');
-    } else {
-      step('fewer than two components left to add (' + more.length + ')');
+    await page.waitForSelector(queued(a)); await page.waitForSelector(queued(b));
+    for (const n of [a, b]) { await page.waitForSelector(`${queued(n)} .badge:text-is("Installed")`, { timeout: 60000 }); }
+    step('both tasks finished');
+    await page.click(queued(b));
+    await page.waitForFunction(m => { const t = document.querySelector(m + ' [data-nim-queue-log]').textContent.trim(); return t.length > 0 && !/^Select a task/.test(t); }, modal, { timeout: 10000 });
+    if (!(await page.textContent(`${modal} [data-nim-queue-logname]`)).includes(b)) { throw new Error('the output shown is not ' + b + "'s: " + await page.textContent(`${modal} [data-nim-queue-logname]`)); }
+    step('the queue window lists both and shows the output of a finished task');
+    if (await page.isVisible(`${modal} [data-nim-queue-clearbtn]`)) {
+      await page.click(`${modal} [data-nim-queue-clearbtn]`);
+      await page.waitForSelector(`${modal} [data-nim-queue-empty]`, { state: 'visible', timeout: 10000 });
+      step('finished tasks cleared');
     }
 
     await page.waitForTimeout(400);

@@ -177,7 +177,9 @@ const DEV_ROOT = path.resolve(__dirname, '../../.dev/root');
 
     // ---- Advanced: Danger Zone
     await page.goto(BASE + site);
-    await Promise.all([page.waitForNavigation(), page.click('[data-nim-site-menu] a:has-text("Advanced")')]);
+    // Advanced is the "Manual settings" tab of Settings, not a menu entry of its own.
+    await page.goto(BASE + site + '/settings');
+    await Promise.all([page.waitForNavigation(), page.click('a:has-text("Manual settings")')]);
     for (const s of ['System user', 'Document root', 'Danger Zone', 'Delete website']) {
       if (!(await page.textContent('main')).includes(s)) { throw new Error('Advanced misses ' + s); }
     }
