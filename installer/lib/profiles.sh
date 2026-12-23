@@ -67,6 +67,10 @@ nv_lan_subnet() {
 }
 
 # nv_suggest_profile prints "NAME|reason": what the environment looks like, never a decision.
+#   a desktop session               → desktop-dev
+#   only private addresses (or none) → local-server
+#   a public address                → public-server, which is only ever a suggestion: the installer never selects it by
+#                                      itself (it must be typed or passed as --install-profile=public-server)
 nv_suggest_profile() {
     local ip
     if [[ ${NV_DESKTOP:-0} -eq 1 ]]; then
@@ -80,9 +84,9 @@ nv_suggest_profile() {
         fi
     done
     if [[ -n $(nv_lan_ips) ]]; then
-        echo "lan-server|this computer has only private addresses ($(nv_lan_ips | head -1))"
+        echo "local-server|this computer has only private addresses ($(nv_lan_ips | head -1))"
     else
-        echo "desktop-dev|this computer has no network address"
+        echo "local-server|this computer has no network address"
     fi
 }
 

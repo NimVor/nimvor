@@ -42,11 +42,11 @@ fakeip '1.1.1.1 via 192.168.1.1 dev enp2s0 src 192.168.1.100 uid 0' "$ADDRS_PRIV
 NV_DESKTOP=1 NV_DESKTOP_WHY="gdm3.service is running"
 check "a desktop is suggested the developer profile" "$(nv_suggest_profile | cut -d'|' -f1)" "desktop-dev"
 NV_DESKTOP=0
-check "a headless machine on a private network: LAN server" "$(nv_suggest_profile | cut -d'|' -f1)" "lan-server"
+check "a headless machine on a private network: local development server" "$(nv_suggest_profile | cut -d'|' -f1)" "local-server"
 fakeip '1.1.1.1 via 203.0.113.1 dev eth0 src 203.0.113.9 uid 0' "$ADDRS_PUB"
 check "a machine with a public address: public server" "$(nv_suggest_profile | cut -d'|' -f1)" "public-server"
 fakeip '' ''
-check "no network at all: developer profile" "$(nv_suggest_profile | cut -d'|' -f1)" "desktop-dev"
+check "no network at all: local development server" "$(nv_suggest_profile | cut -d'|' -f1)" "local-server"
 fakeip '1.1.1.1 via 192.168.1.1 dev enp2s0 src 192.168.1.100 uid 0' "$ADDRS_PRIV"
 check "the LAN subnet of the address in use" "$(nv_lan_subnet)" "192.168.1.0/24"
 fakeip '1.1.1.1 via 203.0.113.1 dev eth0 src 203.0.113.9 uid 0' "$ADDRS_PUB"
@@ -116,6 +116,35 @@ out=$("$I" --install-profile=bogus 2>&1 || true)
 has "a made-up profile is refused" "$out" 'must be desktop-dev'
 out=$("$I" --agent-only --install-profile=lan-server 2>&1 || true)
 has "--agent-only has no profile" "$out" 'installs no panel'
+
+# --- the prompt, through a pseudo-terminal (needs root: install.sh checks it, and util-linux "script")
+if [[ $EUID -eq 0 ]] && command -v script >/dev/null; then
+    prompt() { # $1 what is typed, $2 route output, $3 addr output
+        fakeip "$2" "$3"
+        printf '%s\n' "$1" | NV_IP="$T/bin/ip" timeout 60 script -qec "$I --dry-run" /dev/null 2>&1 | sed 's/\x1b\[[0-9;]*m//g' || true
+    }
+    PUB_R='1.1.1.1 via 203.0.113.1 dev eth0 src 203.0.113.9 uid 0'
+    PRIV_R='1.1.1.1 via 192.168.1.1 dev enp2s0 src 192.168.1.100 uid 0'
+    out=$(prompt '' "$PUB_R" "$ADDRS_PUB")
+    has "a public address: public-server is suggested" "$out" 'Suggested for this computer: public-server'
+    has "…but Enter does not select it" "$out" 'no installation profile chosen: the defaults of earlier releases are kept'
+    hasnot "…and no profile was applied" "$out" '==> Installation profile:'
+    out=$(prompt 'public-server' "$PUB_R" "$ADDRS_PUB")
+    has "public-server only when typed" "$out" '==> Installation profile: public-server'
+    out=$(prompt '' "$PRIV_R" "$ADDRS_PRIV")
+    has "private addresses: local-server is suggested" "$out" 'Suggested for this computer: local-server'
+    has "…and Enter takes it" "$out" '==> Installation profile: local-server'
+    has "…which keeps the panel on this computer" "$out" 'the panel will answer on this computer only'
+    out=$(prompt 'nonsense' "$PRIV_R" "$ADDRS_PRIV")
+    has "a made-up name is refused" "$out" 'is not a profile'
+    # No terminal and no choice: nothing is applied.
+    fakeip "$PUB_R" "$ADDRS_PUB"
+    out=$(NV_IP="$T/bin/ip" "$I" --dry-run --yes 2>&1 </dev/null | sed 's/\x1b\[[0-9;]*m//g' || true)
+    has "--yes without a profile: earlier defaults, suggestion named" "$out" 'no installation profile chosen: the defaults of earlier releases are kept. Suggested for this computer: public-server'
+    hasnot "--yes without a profile: nothing selected" "$out" '==> Installation profile:'
+else
+    echo "skip the prompt tests (needs root and util-linux script)"
+fi
 
 if (( fail )); then echo "profile checks FAILED"; exit 1; fi
 echo "Profile checks passed."

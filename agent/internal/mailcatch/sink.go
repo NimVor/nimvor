@@ -29,7 +29,8 @@ type Sink struct {
 	ln    net.Listener
 	port  int
 	conns chan struct{}
-	wg    sync.WaitGroup
+	// active are the open connections: stopping the server closes them (a session ends when its connection does).
+	active map[net.Conn]struct{}
 }
 
 var (
@@ -42,7 +43,7 @@ func theSink(env *host.Env) *Sink {
 	sinkMu.Lock()
 	defer sinkMu.Unlock()
 	if sink == nil || sink.env != env {
-		sink = &Sink{env: env, store: newStore(env), conns: make(chan struct{}, maxConns)}
+		sink = &Sink{env: env, store: newStore(env), conns: make(chan struct{}, maxConns), active: map[net.Conn]struct{}{}}
 	}
 	return sink
 }
@@ -61,7 +62,9 @@ func (s *Sink) Apply(c Config) error {
 	if s.ln != nil && (!c.Enabled || s.port != c.Port) {
 		s.ln.Close()
 		s.ln = nil
-		s.wg.Wait()
+		for conn := range s.active {
+			conn.Close()
+		}
 	}
 	if !c.Enabled || s.ln != nil {
 		return nil
@@ -88,9 +91,16 @@ func (s *Sink) serve(ln net.Listener) {
 			c.Close()
 			continue
 		}
-		s.wg.Add(1)
+		s.mu.Lock()
+		s.active[c] = struct{}{}
+		s.mu.Unlock()
 		go func() {
-			defer func() { <-s.conns; s.wg.Done() }()
+			defer func() {
+				s.mu.Lock()
+				delete(s.active, c)
+				s.mu.Unlock()
+				<-s.conns
+			}()
 			s.session(c)
 		}()
 	}

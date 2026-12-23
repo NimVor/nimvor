@@ -311,10 +311,20 @@ else
             nv_profile_list
             echo
             echo "Suggested for this computer: $suggested ($why)."
-            read -r -u 3 -p "Profile [$suggested]: " INSTALL_PROFILE || true
+            if [[ $suggested == public-server ]]; then
+                # Reaching the panel from the internet is never chosen for you: type the name to confirm it.
+                echo "public-server is never selected automatically: type it to confirm, type another profile, or press Enter to keep the defaults of earlier releases."
+                read -r -u 3 -p "Profile []: " INSTALL_PROFILE || true
+            else
+                read -r -u 3 -p "Profile [$suggested]: " INSTALL_PROFILE || true
+                INSTALL_PROFILE=${INSTALL_PROFILE:-$suggested}
+            fi
             exec 3<&-
-            INSTALL_PROFILE=${INSTALL_PROFILE:-$suggested}
-            nv_profile_valid "$INSTALL_PROFILE" || die "\"$INSTALL_PROFILE\" is not a profile (desktop-dev, local-server, lan-server, public-server, custom)"
+            if [[ -z $INSTALL_PROFILE ]]; then
+                ok "no installation profile chosen: the defaults of earlier releases are kept"
+            else
+                nv_profile_valid "$INSTALL_PROFILE" || die "\"$INSTALL_PROFILE\" is not a profile (desktop-dev, local-server, lan-server, public-server, custom)"
+            fi
         else
             ok "no installation profile chosen: the defaults of earlier releases are kept. Suggested for this computer: $suggested ($why); choose with --install-profile=NAME (--list-install-profiles)"
         fi
