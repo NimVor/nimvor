@@ -149,7 +149,10 @@ func Reconcile(ctx context.Context, env *host.Env) (map[string]any, error) {
 	if iface == nil {
 		return map[string]any{"changed": false, "waiting": true, "reason": "The interface " + st.Interface + " is not up; the panel stays as it is."}, nil
 	}
-	cur := ""
+	// The panel follows the address that replaced the old one: the same network first, else the only private
+	// address. An interface with several private addresses and none in the chosen network is ambiguous: moving the
+	// panel to an arbitrary one could expose it on a network nobody chose, so it stays as it is.
+	var private, sameNet []string
 	for _, a := range iface.Addresses {
 		if a.Class != "private" {
 			continue
@@ -157,12 +160,21 @@ func Reconcile(ctx context.Context, env *host.Env) (map[string]any, error) {
 		if a.Address == st.Address {
 			return map[string]any{"changed": false, "reason": "The address is unchanged (" + st.Address + ")."}, nil
 		}
-		if cur == "" {
-			cur = a.Address
+		private = append(private, a.Address)
+		if st.Subnet != "" && a.Subnet == st.Subnet {
+			sameNet = append(sameNet, a.Address)
 		}
 	}
-	if cur == "" {
+	cur := ""
+	switch {
+	case len(private) == 0:
 		return map[string]any{"changed": false, "waiting": true, "reason": "The interface " + st.Interface + " has no private address now; the panel stays as it is."}, nil
+	case len(sameNet) > 0:
+		cur = sameNet[0]
+	case len(private) == 1:
+		cur = private[0]
+	default:
+		return map[string]any{"changed": false, "waiting": true, "reason": "The interface " + st.Interface + " has several private addresses and none in the chosen network (" + st.Subnet + "); the panel stays as it is. Choose the address in the network settings."}, nil
 	}
 	res, err := Apply(ctx, env, Request{Mode: LAN, Interface: st.Interface, Address: cur, Port: st.Port, Certificate: st.CertMode,
 		CreateCA: st.CreateCA, ManageFirewall: st.ManageFirewall, AcknowledgeExposure: true})
