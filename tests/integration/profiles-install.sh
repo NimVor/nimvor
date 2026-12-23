@@ -66,7 +66,28 @@ firewall_mentions() { # firewall_mentions PORT: 0 when an active firewall has a 
 firewall_active() { local out; if command -v ufw >/dev/null; then out=$(ufw status 2>/dev/null || true); grep -q 'Status: active' <<<"$out" && return 0; fi; command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; }
 listeners_on() { ss -ltnH 2>/dev/null | awk -v p=":$1" '$4 ~ p"$" {print $4}'; }
 
+firewall_forget_panel() { # the uninstaller leaves firewall rules behind: drop those for the panel's ports so each profile is judged alone
+    local n out
+    if command -v ufw >/dev/null; then
+        out=$(ufw status 2>/dev/null || true)
+        if grep -q 'Status: active' <<<"$out"; then
+            while n=$(ufw status numbered 2>/dev/null | grep -E '(^|[^0-9])84[4-5][0-9](/tcp)?[[:space:]]' | head -1 | sed -E 's/^\[ *([0-9]+)\].*/\1/'); [[ -n $n ]]; do
+                ufw --force delete "$n" >/dev/null 2>&1 || break
+            done
+        fi
+    fi
+    if command -v firewall-cmd >/dev/null && firewall-cmd --state >/dev/null 2>&1; then
+        for n in $(seq 8443 8459); do
+            firewall-cmd --permanent --remove-port="$n/tcp" >/dev/null 2>&1 || true
+        done
+        firewall-cmd --permanent --list-rich-rules 2>/dev/null | grep -E 'port="84[45][0-9]"' | while IFS= read -r n; do
+            firewall-cmd --permanent --remove-rich-rule="$n" >/dev/null 2>&1 || true
+        done
+        firewall-cmd --reload >/dev/null 2>&1 || true
+    fi
+}
 fresh() { # remove any earlier installation completely
+    firewall_forget_panel
     if [[ -d /opt/nimvor || -d /etc/nimvor ]]; then printf 'y\n' | "$ROOT/installer/uninstall.sh" --purge >/dev/null 2>&1; fi
     rm -rf /var/lib/nimvor-agent /var/lib/nimvor
     systemctl reset-failed 'nimvor-*' >/dev/null 2>&1 || true
