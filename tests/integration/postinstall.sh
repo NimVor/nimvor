@@ -158,16 +158,19 @@ if [[ -d /run/systemd/system ]]; then
     userdel "$MC_USER" 2>/dev/null || true
     get /packages >/dev/null
     out=$(curl --noproxy '*' -sS -b "$J/c" -c "$J/c" -H 'Accept: application/json' --data-urlencode "_token=$(token "$J/page")" --data-urlencode name=memcached "$P/packages/install")
-    PJOB=$(grep -o '"job_id":"[a-f0-9]*"' <<<"$out" | cut -d'"' -f4 || true)
-    [[ -n $PJOB ]] || fail "component install not started: $out"
-    st=
+    # The install joins the panel's queue (task_id); reading the queue is what advances it to the agent's job.
+    PTASK=$(grep -o '"task_id":[0-9]*' <<<"$out" | head -1 | cut -d: -f2 || true)
+    [[ -n $PTASK ]] || fail "component install not started: $out"
+    st=; PJOB=
     for _ in $(seq 1 600); do
-        st=$(curl --noproxy '*' -sS -b "$J/c" -H 'Accept: application/json' "$P/jobs/$PJOB" | grep -o '"status":"[a-z]*"' | head -1 | cut -d'"' -f4 || true)
+        q=$(curl --noproxy '*' -sS -b "$J/c" -H 'Accept: application/json' "$P/install-queue?history=1" || true)
+        row=$(php -r '$d = json_decode((string) $argv[1], true); foreach (($d["data"]["tasks"] ?? []) as $t) { if ((int) $t["id"] === (int) $argv[2]) { echo $t["status"], " ", $t["job_id"]; } }' "$q" "$PTASK" 2>/dev/null || true)
+        st=${row%% *}; PJOB=${row#* }
         [[ $st == succeeded || $st == failed ]] && break
         sleep 1
     done
     if [[ $st != succeeded ]]; then
-        cat "/var/lib/nimvor-agent/jobs/$PJOB.log" >&2 2>/dev/null || true
+        [[ -z $PJOB ]] || cat "/var/lib/nimvor-agent/jobs/$PJOB.log" >&2 2>/dev/null || true
         journalctl --no-pager -o cat -n 40 -u 'nimvor-pkg-*' >&2 || true
         fail "memcached through the agent: job $st"
     fi
