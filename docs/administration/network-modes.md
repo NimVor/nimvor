@@ -56,10 +56,14 @@ The guard covers IPv4 networks only.
 ### Following DHCP
 
 The scheduler calls `netmode.reconcile` on each pass. In LAN mode, if the
-chosen interface's private address changed, NimVor updates the guard subnet,
-the firewall rule and (for a local-CA certificate) the certificate names. It
-does nothing in other modes, when the address is unchanged, or when the
-interface is down.
+chosen interface's private address changed, NimVor follows it: the address in
+the same network as the old one, else the only private address the interface
+has. It then updates the guard subnet, the firewall rule and (for a local-CA
+certificate) the certificate names. If the interface has several private
+addresses and none is in the chosen network, the panel stays as it is and the
+result says why, because moving it to an arbitrary one could expose it on a
+network nobody chose. It does nothing in other modes, when the address is
+unchanged, or when the interface is down.
 
 ## Firewall
 
@@ -84,6 +88,7 @@ If Avahi (mDNS) is missing, the page says so; NimVor never installs it.
 - IPv4 networks only for the LAN guard.
 - Ports below 1024 are refused.
 - Tested on a real host with real Nginx on Ubuntu 24.04 x86_64
-  (`go test -tags realhost ./internal/netmode`). RHEL-family, Debian,
-  aarch64 and real ufw/firewalld rules are covered by unit tests only until
-  `tests/localca/containers.sh` and the CI VM matrix are run.
+  (`go test -tags realhost ./internal/netmode`), and in the project's CI on
+  Ubuntu 22.04, 24.04 and 26.04 (real UFW), AlmaLinux 9 and 10 and Rocky Linux 9
+  and 10 (real firewalld and SELinux) virtual machines. Debian is not a
+  supported system. aarch64 is untested.
