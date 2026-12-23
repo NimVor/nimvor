@@ -27,6 +27,8 @@ func New(w io.Writer, level string) *slog.Logger {
 // secretPatterns match common ways secrets appear inline in commands and
 // configuration values (cron lines, systemd ExecStart, URLs, ...).
 var secretPatterns = []*regexp.Regexp{
+	// A PEM private key (local CA import, key material in a message).
+	regexp.MustCompile(`(?s)(-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----)(.*?)(-----END [A-Z0-9 ]*PRIVATE KEY-----)`),
 	// mysql -pSECRET / mysqldump -p'SECRET'
 	regexp.MustCompile(`(\s-p)(\S+)`),
 	// --password=SECRET, --pass SECRET, --token=..., --api-key ...

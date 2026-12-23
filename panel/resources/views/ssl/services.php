@@ -53,7 +53,7 @@ $mt = (array) ($svc['mail_tls'] ?? []);
                 <form method="get" action="<?= e($this->url('ssl.services')) ?>" class="d-flex flex-wrap align-items-end gap-2 mb-3">
                     <div>
                         <label class="form-label" for="le-provider">Provider</label>
-                        <select class="form-select form-select-sm" id="le-provider" name="provider" onchange="this.form.submit()">
+                        <select class="form-select form-select-sm" id="le-provider" name="provider" data-nim-autosubmit>
                             <?php foreach ($providers as $p): $p = (array) $p; ?>
                                 <option value="<?= e((string) $p['id']) ?>"<?= (string) $p['id'] === $shown ? ' selected' : '' ?>><?= e((string) $p['label']) ?><?= (string) $p['id'] === ($activeProvider ?? 'letsencrypt') ? ' (active)' : '' ?></option>
                             <?php endforeach; ?>

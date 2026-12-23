@@ -529,6 +529,18 @@ return static function (Router $r): void {
     $r->post('/ssl/services/mail-tls', [\NimVor\Http\Controllers\SslCenterController::class, 'mailTls'], ['name' => 'ssl.services.mail_tls', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/hostname', [\NimVor\Http\Controllers\SslCenterController::class, 'hostnameIssue'], ['name' => 'ssl.services.hostname', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/account', [\NimVor\Http\Controllers\SslCenterController::class, 'accountRegister'], ['name' => 'ssl.services.account', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/ssl/local', [\NimVor\Http\Controllers\LocalCaController::class, 'show'], ['name' => 'ssl.local', 'permission' => P::SSL_VIEW]);
+    $r->get('/ssl/local/download', [\NimVor\Http\Controllers\LocalCaController::class, 'download'], ['name' => 'ssl.local.download', 'permission' => P::SSL_VIEW]);
+    $r->post('/ssl/local/create', [\NimVor\Http\Controllers\LocalCaController::class, 'create'], ['name' => 'ssl.local.create', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/rotate', [\NimVor\Http\Controllers\LocalCaController::class, 'rotate'], ['name' => 'ssl.local.rotate', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/import', [\NimVor\Http\Controllers\LocalCaController::class, 'import'], ['name' => 'ssl.local.import', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/destroy', [\NimVor\Http\Controllers\LocalCaController::class, 'destroy'], ['name' => 'ssl.local.destroy', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/issue', [\NimVor\Http\Controllers\LocalCaController::class, 'issue'], ['name' => 'ssl.local.issue', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/renew', [\NimVor\Http\Controllers\LocalCaController::class, 'renew'], ['name' => 'ssl.local.renew', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/revoke', [\NimVor\Http\Controllers\LocalCaController::class, 'revoke'], ['name' => 'ssl.local.revoke', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/delete', [\NimVor\Http\Controllers\LocalCaController::class, 'deleteCert'], ['name' => 'ssl.local.delete', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/trust', [\NimVor\Http\Controllers\LocalCaController::class, 'trust'], ['name' => 'ssl.local.trust', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/ssl/local/untrust', [\NimVor\Http\Controllers\LocalCaController::class, 'untrust'], ['name' => 'ssl.local.untrust', 'permission' => P::SERVER_MANAGE]);
     $r->get('/ssl/tls', [\NimVor\Http\Controllers\SslCenterController::class, 'tls'], ['name' => 'ssl.tls', 'permission' => P::SSL_VIEW]);
     $r->post('/ssl/tls', [\NimVor\Http\Controllers\SslCenterController::class, 'saveTls'], ['name' => 'ssl.tls.save', 'permission' => P::SERVER_MANAGE]);
     $r->get('/cron', [DiscoveryController::class, 'cron'], ['name' => 'cron', 'permission' => P::CRON_VIEW]);

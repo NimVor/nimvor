@@ -26,6 +26,8 @@ if command -v redis-server >/dev/null; then
 fi
 export NODE_PATH="${NODE_PATH:-$(npm root -g)}"
 for t in "$ROOT"/tests/e2e/*.js; do
+    # E2E_ONLY=name.js runs one test.
+    [[ -z ${E2E_ONLY:-} || $(basename "$t") == "$E2E_ONLY" ]] || continue
     echo "== $(basename "$t")"
     node "$t"
 done

@@ -96,6 +96,20 @@ final class ViewTest extends TestCase
      * belongs in an external asset loaded from the panel. Only <script src=…>
      * (and JSON data blocks, which do not execute) are allowed.
      */
+    /** The strict Content-Security-Policy blocks inline event handlers (onchange="…"); they silently do nothing. */
+    public function testNoViewUsesInlineEventHandlers(): void
+    {
+        $dir = dirname(__DIR__, 2) . '/resources/views';
+        $offenders = [];
+        $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS));
+        foreach ($it as $file) {
+            if ($file->getExtension() === 'php' && preg_match('/<[a-z][^>]*\s(on(?:click|change|submit|input|load|error|keyup|keydown|keypress|focus|blur|mouseover|mouseout|dblclick))\s*=/i', (string) file_get_contents($file->getPathname()))) {
+                $offenders[] = str_replace($dir . '/', '', $file->getPathname());
+            }
+        }
+        self::assertSame([], $offenders, 'Inline event handlers are blocked by the CSP; use a data-* attribute and a delegated handler in nimvor.js');
+    }
+
     public function testNoViewUsesInlineScripts(): void
     {
         $dir = dirname(__DIR__, 2) . '/resources/views';

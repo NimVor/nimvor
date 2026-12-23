@@ -39,22 +39,22 @@ const OUT = process.env.E2E_OUT || '/tmp';
     if (await page.locator('.nim-hovercard .nim-server-tools button[aria-label="Restart all services"]').count() !== 1) { throw new Error('no restart-all button in the server card'); }
     if (await page.locator('.nim-topbar [aria-label="Restart all services"], .nim-topbar [aria-label="Restart the server"]').count() !== 0) { throw new Error('server tools still in the top bar'); }
     step('top bar: host name, version, load ' + load.trim());
-    // The version opens the Change Logs window.
-    await page.click('[data-bs-target="#nim-changelog"]');
+    // The version opens the update window, which links to the Change Logs window.
+    await page.click('[data-bs-target="#nim-update"]');
+    await page.waitForSelector('#nim-update.show [data-nim-modal-switch="#nim-changelog"]', { timeout: 20000 });
+    await page.click('#nim-update [data-nim-modal-switch="#nim-changelog"]');
     await page.waitForSelector('#nim-changelog.show [data-changelog-body]:not(:has(.spinner-border))', { timeout: 20000 });
     await page.click('#nim-changelog [data-bs-dismiss="modal"]');
     await page.waitForSelector('#nim-changelog', { state: 'hidden', timeout: 5000 });
     step('top bar: the version opens the change log window');
-    // On the dashboard the top bar shows the same load as the Load card.
-    await page.waitForFunction(() => {
-      const t = document.querySelector('[data-nim-topbar-load] span').textContent.trim().split(' ');
-      const card = document.querySelector('[data-metric="load"]');
-      if (!card) { return false; }
-      const one = card.querySelector('[data-value]').textContent.trim();
-      const rest = (card.querySelector('[data-detail]').textContent.match(/[\d.]+/g) || []).slice(0, 2);
-      return t[0] === one && t[1] === rest[0] && t[2] === rest[1];
+    // The top bar load is what the server reports now (/topbar/status feeds it), within the movement between two reads.
+    await page.waitForFunction(async () => {
+      const shown = document.querySelector('[data-nim-topbar-load] span').textContent.trim().split(' ').map(parseFloat);
+      const res = await fetch('/topbar/status', { headers: { Accept: 'application/json' } });
+      const now = (await res.json()).load;
+      return Array.isArray(now) && now.length === 3 && now.every((v, k) => Math.abs(v - shown[k]) <= 0.15);
     }, null, { timeout: 30000 });
-    step('top bar load matches the dashboard Load card');
+    step('top bar load matches what the server reports');
     // The sidebar: search above Dashboard, no write-mode pill.
     const order = await page.evaluate(() => {
       const s = document.querySelector('.nim-sidebar .nim-search-trigger');

@@ -240,6 +240,21 @@ paths:
               - jobs.log
               - limits.set
               - limits.status
+              - localca.cert
+              - localca.cert_delete
+              - localca.certs
+              - localca.create
+              - localca.crl
+              - localca.destroy
+              - localca.export
+              - localca.import
+              - localca.issue
+              - localca.renew
+              - localca.revoke
+              - localca.rotate
+              - localca.status
+              - localca.trust_install
+              - localca.trust_remove
               - logs.download
               - logs.sources
               - logs.tail
@@ -906,6 +921,21 @@ x-nimvor-actions:
   jobs.log: { mutating: false, description: "Log output of a background job from an offset." }
   limits.set: { mutating: true, description: "Set a hosting account's resource limits (CPU %, memory, processes, disk read/write MB/s; 0 = no limit) for its slice nimvor-acct<ID>.slice and its system users' logins; all zero removes them. Applied at once and at every boot. Websites, workers and cron jobs follow when they are applied again." }
   limits.status: { mutating: false, description: "Resource use of hosting accounts' slices (memory, CPU time and throttling, processes, memory pressure and out-of-memory kills) and their limits." }
+  localca.cert: { mutating: false, description: "One issued certificate with its PEM and the chain (certificate and CA). Never the private key." }
+  localca.cert_delete: { mutating: true, description: "Delete an issued certificate and its private key. Anything still configured to use it must be pointed at another certificate first." }
+  localca.certs: { mutating: false, description: "Certificates issued by the local CA with their names, validity and status (valid, expiring, expired, revoked, stale)." }
+  localca.create: { mutating: true, description: "Create the NimVor local CA: a private root certificate authority for development names. The key is created and kept on the server (root-only) and is never returned. By default it may sign only local names (.test, .localhost, .local, .lan, .internal, home.arpa) and loopback and private addresses; unrestricted removes that limit." }
+  localca.crl: { mutating: false, description: "The CA's certificate revocation list (PEM)." }
+  localca.destroy: { mutating: true, description: "Delete the local CA with every certificate it issued and its archive. It is first removed from the system trust store. confirm must be \"delete\"." }
+  localca.export: { mutating: false, description: "The CA's public certificate (PEM) for installing in a browser or on another device, and its fingerprint. Never the private key." }
+  localca.import: { mutating: true, description: "Use an existing CA instead of generating one: its certificate and unencrypted private key (PEM). The pair is checked (a CA certificate, not expired, key matches). With replace, an existing local CA is archived and certificates are reissued under the imported one." }
+  localca.issue: { mutating: true, description: "Issue a server certificate from the local CA for localhost, 127.0.0.1, ::1, private addresses and local names such as project.test (wildcards like *.project.test allowed). Returns the certificate details; the private key stays on the server." }
+  localca.renew: { mutating: true, description: "Issue a fresh certificate (new key and validity) for the same names under the same id; whatever uses the certificate files keeps working after its next reload." }
+  localca.revoke: { mutating: true, description: "Revoke a certificate: it is added to the CA's revocation list (localca.crl) and its private key is deleted so it can no longer be deployed. Browsers do not fetch a local CA's list, so to stop a copy of the key being used elsewhere, rotate the CA." }
+  localca.rotate: { mutating: true, description: "Replace the local CA with a new one (regeneration). The old CA is archived on the server, every certificate is reissued under the new CA, and when the old CA was in the system trust store it is replaced by the new one. Browsers and devices must trust the new CA again." }
+  localca.status: { mutating: false, description: "The local certificate authority: whether it exists, its fingerprint and validity, the names it may sign, whether the operating system trusts it (verified by reading the system certificate bundle), the distribution's trust store mechanism and the steps to trust it in browsers and on other devices. Never returns a private key." }
+  localca.trust_install: { mutating: true, description: "Add the CA certificate to the operating system's trust store with the distribution's own tool (update-ca-certificates on Debian and Ubuntu, update-ca-trust on AlmaLinux, Rocky Linux and RHEL), then verify that the system bundle contains it. confirm must be true: this changes what the whole server trusts. If verification fails the change is undone. Browsers with their own lists still need the manual steps." }
+  localca.trust_remove: { mutating: true, description: "Remove the CA from the operating system's trust store (the file NimVor added) and rebuild the bundle." }
   logs.download: { mutating: false, description: "Read a chunk of a log file (base64)." }
   logs.sources: { mutating: false, description: "Available log sources (server-wide or for one website)." }
   logs.tail: { mutating: false, description: "Last lines of a log, or new lines since an offset/cursor." }

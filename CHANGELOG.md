@@ -6,6 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.51.0] - 2026-12-23
+
+### Fixed
+- **Several form controls did nothing.** The Cloudflare "Always HTTPS" and "Proxied" switches (server and website), the app manager switch and the SSL/TLS → Services provider list submitted through inline `onchange` handlers, which the Content-Security-Policy blocks. They now use the panel's `data-nim-autosubmit` handler, and a test forbids inline event handlers in views.
+
+### Added
+- **Local certificate authority (SSL/TLS → Local CA).** A private CA for development names: create or import one, issue certificates for `localhost`, `127.0.0.1`, `::1`, private addresses and names such as `project.test` or `*.shop.test`, renew, revoke (CRL) and replace the CA (the old one is archived and every certificate is reissued). By default the CA can sign only local names (critical name constraints), so a leaked key cannot impersonate a public site. "Trust on this server" adds the CA to the system trust store with the distribution's own tool (`update-ca-certificates` on Ubuntu and Debian, `update-ca-trust` on AlmaLinux, Rocky Linux and RHEL) and reports it trusted only after the system bundle is read and contains it; otherwise the change is undone. Steps for Firefox, Chromium-family browsers, Windows, macOS, Android and iOS are shown on the page. The CA key never leaves the server, is kept out of configuration backups, and PEM keys are redacted from agent logs. NimVor touches only the one trust-store file it created: a certificate it did not install at that path is never overwritten or removed. Administrators only. Agent actions `localca.*`; the platform adapters gained a trust-store description and the CPU architecture. Validated on Ubuntu, Debian, AlmaLinux, Rocky Linux and RHEL userlands (x86_64 and emulated aarch64) and with Chromium; see `docs/development/local-ca-validation.md`. Debian 12 and 13 join the CI VM matrix (not a supported platform yet). See also `docs/administration/local-ca.md`.
+
 ## [2.50.0] - 2026-12-22
 
 ### Added
