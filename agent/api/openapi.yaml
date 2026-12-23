@@ -255,6 +255,11 @@ paths:
               - localca.status
               - localca.trust_install
               - localca.trust_remove
+              - localdns.add
+              - localdns.certificate
+              - localdns.plan
+              - localdns.remove
+              - localdns.status
               - logs.download
               - logs.sources
               - logs.tail
@@ -940,6 +945,11 @@ x-nimvor-actions:
   localca.status: { mutating: false, description: "The local certificate authority: whether it exists, its fingerprint and validity, the names it may sign, whether the operating system trusts it (verified by reading the system certificate bundle), the distribution's trust store mechanism and the steps to trust it in browsers and on other devices. Never returns a private key." }
   localca.trust_install: { mutating: true, description: "Add the CA certificate to the operating system's trust store with the distribution's own tool (update-ca-certificates on Debian and Ubuntu, update-ca-trust on AlmaLinux, Rocky Linux and RHEL), then verify that the system bundle contains it. confirm must be true: this changes what the whole server trusts. If verification fails the change is undone. Browsers with their own lists still need the manual steps." }
   localca.trust_remove: { mutating: true, description: "Remove the CA from the operating system's trust store (the file NimVor added) and rebuild the bundle." }
+  localdns.add: { mutating: true, description: "Make a local domain name resolve on this computer to this computer or a private address: an exact name through a marked block of /etc/hosts, a wildcard through a dnsmasq drop-in when dnsmasq answers this computer's lookups. Backs up, validates, applies and checks the name resolves; restores the previous files on failure. Only names NimVor added are ever changed." }
+  localdns.certificate: { mutating: true, description: "Make sure the local CA has a certificate covering a managed local domain (and everything below it for a wildcard), issuing one if needed. The private key stays on the server; the certificate is chosen for a website under SSL." }
+  localdns.plan: { mutating: false, description: "What adding a local domain would do, without changing anything: the mechanism (hosts file or dnsmasq for a wildcard), conflicts with the hosts file, the host name or existing entries, and warnings." }
+  localdns.remove: { mutating: true, description: "Stop making a local domain name resolve. Removes only a name NimVor added; other names, websites and hosts-file lines are not touched." }
+  localdns.status: { mutating: false, description: "The local domain names NimVor manages (project.test and the like): whether each resolves on this computer and has a certificate from the local CA, and how this computer resolves names (systemd-resolved, dnsmasq, other) including whether wildcard names are possible. Changes nothing." }
   logs.download: { mutating: false, description: "Read a chunk of a log file (base64)." }
   logs.sources: { mutating: false, description: "Available log sources (server-wide or for one website)." }
   logs.tail: { mutating: false, description: "Last lines of a log, or new lines since an offset/cursor." }

@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **575 actions**: 227 read-only and 348 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **580 actions**: 229 read-only and 351 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -333,6 +333,16 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `localca.status` | read | The local certificate authority: whether it exists, its fingerprint and validity, the names it may sign, whether the operating system trusts it (verified by reading the system certificate bundle), the distribution's trust store mechanism and the steps to trust it in browsers and on other devices. Never returns a private key. |
 | `localca.trust_install` | write | Add the CA certificate to the operating system's trust store with the distribution's own tool (update-ca-certificates on Debian and Ubuntu, update-ca-trust on AlmaLinux, Rocky Linux and RHEL), then verify that the system bundle contains it. confirm must be true: this changes what the whole server trusts. If verification fails the change is undone. Browsers with their own lists still need the manual steps. |
 | `localca.trust_remove` | write | Remove the CA from the operating system's trust store (the file NimVor added) and rebuild the bundle. |
+
+## localdns
+
+| Action | Type | What it does |
+|---|---|---|
+| `localdns.add` | write | Make a local domain name resolve on this computer to this computer or a private address: an exact name through a marked block of /etc/hosts, a wildcard through a dnsmasq drop-in when dnsmasq answers this computer's lookups. Backs up, validates, applies and checks the name resolves; restores the previous files on failure. Only names NimVor added are ever changed. |
+| `localdns.certificate` | write | Make sure the local CA has a certificate covering a managed local domain (and everything below it for a wildcard), issuing one if needed. The private key stays on the server; the certificate is chosen for a website under SSL. |
+| `localdns.plan` | read | What adding a local domain would do, without changing anything: the mechanism (hosts file or dnsmasq for a wildcard), conflicts with the hosts file, the host name or existing entries, and warnings. |
+| `localdns.remove` | write | Stop making a local domain name resolve. Removes only a name NimVor added; other names, websites and hosts-file lines are not touched. |
+| `localdns.status` | read | The local domain names NimVor manages (project.test and the like): whether each resolves on this computer and has a certificate from the local CA, and how this computer resolves names (systemd-resolved, dnsmasq, other) including whether wildcard names are possible. Changes nothing. |
 
 ## logs
 

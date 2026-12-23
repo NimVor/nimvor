@@ -529,6 +529,10 @@ return static function (Router $r): void {
     $r->post('/ssl/services/mail-tls', [\NimVor\Http\Controllers\SslCenterController::class, 'mailTls'], ['name' => 'ssl.services.mail_tls', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/hostname', [\NimVor\Http\Controllers\SslCenterController::class, 'hostnameIssue'], ['name' => 'ssl.services.hostname', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/account', [\NimVor\Http\Controllers\SslCenterController::class, 'accountRegister'], ['name' => 'ssl.services.account', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/server/local-domains', [\NimVor\Http\Controllers\LocalDomainsController::class, 'show'], ['name' => 'server.localdomains', 'permission' => P::SERVER_VIEW]);
+    $r->post('/server/local-domains/add', [\NimVor\Http\Controllers\LocalDomainsController::class, 'add'], ['name' => 'server.localdomains.add', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/local-domains/remove', [\NimVor\Http\Controllers\LocalDomainsController::class, 'remove'], ['name' => 'server.localdomains.remove', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/local-domains/certificate', [\NimVor\Http\Controllers\LocalDomainsController::class, 'certificate'], ['name' => 'server.localdomains.certificate', 'permission' => P::SERVER_MANAGE]);
     $r->get('/server/network', [\NimVor\Http\Controllers\NetworkModeController::class, 'show'], ['name' => 'server.network', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/network/apply', [\NimVor\Http\Controllers\NetworkModeController::class, 'apply'], ['name' => 'server.network.apply', 'permission' => P::SERVER_MANAGE]);
     $r->get('/ssl/local', [\NimVor\Http\Controllers\LocalCaController::class, 'show'], ['name' => 'ssl.local', 'permission' => P::SSL_VIEW]);

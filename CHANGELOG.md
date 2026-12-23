@@ -7,6 +7,7 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Local domains (Server → Local domains).** Names such as `project.test` that open this computer: exact names through a marked block of `/etc/hosts`, wildcards (`*.shop.test`) through a dnsmasq that already answers this computer's lookups (never faked in the hosts file, no resolver is installed or changed), conflict checks, a check that the name resolves after each change with automatic restore, and one-click certificates from the local CA. See `docs/administration/local-domains.md`.
 - **Network access modes (Server → Network access).** Choose whether the panel is reachable from this computer only, from this computer and one chosen network, or from everywhere. Nothing changes on existing installs until an administrator applies a mode. Changes are validated, firewall-aware, verified and rolled back on failure; LAN mode follows DHCP address changes. See `docs/administration/network-modes.md`.
 
 ## [2.51.0] - 2026-12-23

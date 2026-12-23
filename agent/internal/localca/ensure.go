@@ -117,3 +117,34 @@ func covers(have []string, want []Name) bool {
 	}
 	return true
 }
+
+// Covered reports whether a valid, unrevoked certificate from the current CA covers every one of names, and which
+// one. It reads only; the key never leaves the store.
+func Covered(env *host.Env, names []string) (string, bool) {
+	mu.Lock()
+	defer mu.Unlock()
+	s := store{env}
+	if !s.hasCA() {
+		return "", false
+	}
+	parsed, err := ParseNames(names)
+	if err != nil {
+		return "", false
+	}
+	ca, _, _, err := s.loadCA()
+	if err != nil {
+		return "", false
+	}
+	fp := Fingerprint(ca)
+	for _, id := range s.ids() {
+		m, err := s.meta(id)
+		if err != nil || m.Revoked {
+			continue
+		}
+		v, err := s.view(id, false, fp)
+		if err == nil && v.Status == "valid" && covers(v.Names, parsed) {
+			return id, true
+		}
+	}
+	return "", false
+}

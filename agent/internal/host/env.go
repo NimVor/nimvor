@@ -189,6 +189,8 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		// host name so the machine resolves its own name to its real
 		// address (not Debian's 127.0.1.1 placeholder).
 		"/etc/hosts",
+		// Local development names that need a wildcard (localdns): NimVor's own drop-in for a dnsmasq already running.
+		"/etc/dnsmasq.d/nimvor-local.conf",
 		// RHEL: switching a PHP extension edits its php.d file; NimVor's
 		// php.ini settings are php.d/99-nimvor.ini there.
 		"/etc/opt/remi/php*/php.d/*.ini",

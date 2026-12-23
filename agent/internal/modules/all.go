@@ -22,6 +22,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/intrusion"
 	"github.com/NimVor/nimvor/agent/internal/limits"
 	"github.com/NimVor/nimvor/agent/internal/localca"
+	"github.com/NimVor/nimvor/agent/internal/localdns"
 	"github.com/NimVor/nimvor/agent/internal/logs"
 	"github.com/NimVor/nimvor/agent/internal/mailmgr"
 	"github.com/NimVor/nimvor/agent/internal/mcmgr"
@@ -71,6 +72,7 @@ func All() []Module {
 		dbmgr.Register,
 		sslmgr.Register,
 		localca.Register,
+		localdns.Register,
 		netmode.Register,
 		modsec.Register,
 		webprotect.Register,
