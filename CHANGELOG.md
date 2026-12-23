@@ -7,6 +7,7 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- **Development mail inbox (Server → Mail inbox).** A small SMTP server on the loopback address that keeps every message and delivers none, with a searchable inbox (headers, text, HTML in a sandboxed frame without scripts or remote pictures, attachments as safe downloads, `.eml` download). A PHP website's mail can be captured per website (Advanced tab, administrators); with the inbox off its mail fails instead of being delivered. Off until turned on. See `docs/administration/mail-inbox.md`.
 - **Local domains (Server → Local domains).** Names such as `project.test` that open this computer: exact names through a marked block of `/etc/hosts`, wildcards (`*.shop.test`) through a dnsmasq that already answers this computer's lookups (never faked in the hosts file, no resolver is installed or changed), conflict checks, a check that the name resolves after each change with automatic restore, and one-click certificates from the local CA. See `docs/administration/local-domains.md`.
 - **Network access modes (Server → Network access).** Choose whether the panel is reachable from this computer only, from this computer and one chosen network, or from everywhere. Nothing changes on existing installs until an administrator applies a mode. Changes are validated, firewall-aware, verified and rolled back on failure; LAN mode follows DHCP address changes. See `docs/administration/network-modes.md`.
 

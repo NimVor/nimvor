@@ -43,7 +43,15 @@ test: real `/etc/hosts`, `getent`, and a real dnsmasq process on a private
 port. Not covered: automatic website/vhost creation from the page (the website
 flow is unchanged), NetworkManager's dnsmasq, systemd-resolved wildcard
 routing, RHEL family, Debian, aarch64, other devices' DNS.
-## Phase 4 — local email capture (not started)
+## Phase 4 — local email capture (done on Ubuntu 24.04 x86_64; other distributions unit-tested only)
+
+See `docs/administration/mail-inbox.md`. Decision (the open question was never
+answered, so this is the default taken): a **built-in SMTP sink in the agent**
+rather than Mailpit (no extra download or service; it cannot relay by
+construction). Per-website capture mode via PHP's sendmail_path; fails closed
+when the inbox is off. Real-host test: real PHP `mail()` into the real inbox.
+Not covered: other distributions, applications using TLS-only SMTP, a
+non-loopback listener, per-user inboxes.
 ## Phase 5 — developer tooling gaps: Python venv/pip, Git status and branches (not started)
 ## Phase 6 — dashboard, resource monitoring, sleep/resume recovery (not started)
 ## Phase 7 — installation profiles, Debian in CI, release documentation (not started)

@@ -157,6 +157,7 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/restart-php', [SitesController::class, 'restartPhp'], ['name' => 'sites.restart_php', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/reapply', [SitesController::class, 'reapply'], ['name' => 'sites.reapply', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/monitoring', [SitesController::class, 'monitoring'], ['name' => 'sites.monitoring', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/mail-capture', [SitesController::class, 'mailCapture'], ['name' => 'sites.mailcapture', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/directory-listing', [SitesController::class, 'directoryListing'], ['name' => 'sites.listing', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/htaccess', [SitesController::class, 'htaccess'], ['name' => 'sites.htaccess', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/permissions', [SitesController::class, 'checkPermissions'], ['name' => 'sites.permissions', 'permission' => P::WEBSITES_MANAGE]);
@@ -529,6 +530,14 @@ return static function (Router $r): void {
     $r->post('/ssl/services/mail-tls', [\NimVor\Http\Controllers\SslCenterController::class, 'mailTls'], ['name' => 'ssl.services.mail_tls', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/hostname', [\NimVor\Http\Controllers\SslCenterController::class, 'hostnameIssue'], ['name' => 'ssl.services.hostname', 'permission' => P::SERVER_MANAGE]);
     $r->post('/ssl/services/account', [\NimVor\Http\Controllers\SslCenterController::class, 'accountRegister'], ['name' => 'ssl.services.account', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/server/mail-inbox', [\NimVor\Http\Controllers\MailInboxController::class, 'index'], ['name' => 'server.mailinbox', 'permission' => P::SERVER_VIEW]);
+    $r->post('/server/mail-inbox/settings', [\NimVor\Http\Controllers\MailInboxController::class, 'settings'], ['name' => 'server.mailinbox.settings', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/mail-inbox/delete', [\NimVor\Http\Controllers\MailInboxController::class, 'delete'], ['name' => 'server.mailinbox.delete', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/server/mail-inbox/clear', [\NimVor\Http\Controllers\MailInboxController::class, 'clear'], ['name' => 'server.mailinbox.clear', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/server/mail-inbox/{id}', [\NimVor\Http\Controllers\MailInboxController::class, 'show'], ['name' => 'server.mailinbox.show', 'permission' => P::SERVER_VIEW]);
+    $r->get('/server/mail-inbox/{id}/html', [\NimVor\Http\Controllers\MailInboxController::class, 'html'], ['name' => 'server.mailinbox.html', 'permission' => P::SERVER_VIEW]);
+    $r->get('/server/mail-inbox/{id}/raw', [\NimVor\Http\Controllers\MailInboxController::class, 'raw'], ['name' => 'server.mailinbox.raw', 'permission' => P::SERVER_VIEW]);
+    $r->get('/server/mail-inbox/{id}/attachment/{index}', [\NimVor\Http\Controllers\MailInboxController::class, 'attachment'], ['name' => 'server.mailinbox.attachment', 'permission' => P::SERVER_VIEW]);
     $r->get('/server/local-domains', [\NimVor\Http\Controllers\LocalDomainsController::class, 'show'], ['name' => 'server.localdomains', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/local-domains/add', [\NimVor\Http\Controllers\LocalDomainsController::class, 'add'], ['name' => 'server.localdomains.add', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/local-domains/remove', [\NimVor\Http\Controllers\LocalDomainsController::class, 'remove'], ['name' => 'server.localdomains.remove', 'permission' => P::SERVER_MANAGE]);

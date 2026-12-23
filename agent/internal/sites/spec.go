@@ -113,6 +113,9 @@ type Spec struct {
 	// transfer; every request is answered with 509 (certificate renewals
 	// still work) until the panel clears it.
 	BandwidthExceeded bool `json:"bandwidth_exceeded,omitempty"`
+	// MailCapture sends the website's PHP mail() to the development mail inbox (mailcatch) instead of the mail server:
+	// nothing it sends is delivered. With the inbox off, its mail fails; it never falls back to real delivery.
+	MailCapture bool `json:"mail_capture,omitempty"`
 }
 
 var (

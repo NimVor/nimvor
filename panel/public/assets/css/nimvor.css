@@ -1657,3 +1657,6 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 .nim-store-auth { margin-top: 1rem; padding: 1rem; border: 1px dashed var(--bs-border-color); border-radius: .8rem; background: var(--bs-tertiary-bg); }
 .nim-pre-line { white-space: pre-line; }
 @media (prefers-reduced-motion: reduce) { .nim-plugin-card, .nim-plugin-hover { transition: none; } .nim-plugin-card:hover { transform: none; } }
+
+/* Mail inbox: the sandboxed frame that shows a message's HTML part. */
+.nim-mail-frame { height: 480px; }

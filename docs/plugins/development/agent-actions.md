@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **580 actions**: 229 read-only and 351 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **588 actions**: 234 read-only and 354 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -393,6 +393,19 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `mail.trace` | read | Mail troubleshooter: how mail to an address is routed (mailbox, forwarders, catch-all, routing, external MX or smart host). |
 | `mail.webmail_configure` | write | Turn webmail (Roundcube) on for a host name, or off. NimVor writes Roundcube's configuration in its own folder, runs it in its own PHP-FPM pool and account, creates or upgrades its SQLite database and serves it with its own Nginx site over HTTPS (Let's Encrypt certificate for the host name when present, otherwise self-signed). Validated with nginx -t and php-fpm -t, checked by loading the sign-in page, rolled back on failure. |
 | `mail.webmail_install` | write | Install Roundcube webmail from the distribution's packages (with PHP-FPM and SQLite support; the package's own database setup is skipped because NimVor keeps Roundcube's data itself). Runs as a job. |
+
+## mailcatch
+
+| Action | Type | What it does |
+|---|---|---|
+| `mailcatch.attachment` | read | One attachment of a caught message (base64, at most 10 MB), under a harmless file name. Changes nothing. |
+| `mailcatch.clear` | write | Delete every message in the local development inbox. |
+| `mailcatch.configure` | write | Turn the local development mail inbox on or off and choose its port (1024-65535, loopback only) and limits. The inbox keeps every message and delivers none; a port that is taken is refused and the previous setting kept. |
+| `mailcatch.delete` | write | Delete one caught message from the local development inbox. |
+| `mailcatch.get` | read | One caught message: envelope, every header, the plain-text and HTML bodies and the list of attachments. Changes nothing. |
+| `mailcatch.list` | read | The messages in the local development inbox, newest first, optionally filtered by a search text (sender, recipients, subject, text). Changes nothing. |
+| `mailcatch.raw` | read | A caught message exactly as received (base64, at most 25 MB). Changes nothing. |
+| `mailcatch.status` | read | The local development mail inbox: whether it is on and listening (127.0.0.1 only), the port applications use, how many messages it holds and its limits. Changes nothing. |
 
 ## memcached
 

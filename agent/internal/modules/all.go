@@ -24,6 +24,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/localca"
 	"github.com/NimVor/nimvor/agent/internal/localdns"
 	"github.com/NimVor/nimvor/agent/internal/logs"
+	"github.com/NimVor/nimvor/agent/internal/mailcatch"
 	"github.com/NimVor/nimvor/agent/internal/mailmgr"
 	"github.com/NimVor/nimvor/agent/internal/mcmgr"
 	"github.com/NimVor/nimvor/agent/internal/migrate"
@@ -73,6 +74,7 @@ func All() []Module {
 		sslmgr.Register,
 		localca.Register,
 		localdns.Register,
+		mailcatch.Register,
 		netmode.Register,
 		modsec.Register,
 		webprotect.Register,

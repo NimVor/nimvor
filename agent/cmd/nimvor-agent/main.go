@@ -33,6 +33,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/intrusion"
 	"github.com/NimVor/nimvor/agent/internal/jobs"
 	"github.com/NimVor/nimvor/agent/internal/logging"
+	"github.com/NimVor/nimvor/agent/internal/mailcatch"
 	"github.com/NimVor/nimvor/agent/internal/mailrate"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/modules"
@@ -197,6 +198,10 @@ func run() int {
 	if cfg.AllowWriteActions {
 		// Customers' php.ini files: a change reaches the website's PHP pool
 		// without anyone pressing a button (see sites/phpconfig.go).
+		// The development mail inbox, when the administrator turned it on.
+		if err := mailcatch.Start(ctx, env); err != nil {
+			log.Warn("mail inbox: " + err.Error())
+		}
 		go (&sites.Manager{Env: env}).WatchPHPConfig(ctx)
 		go (&sites.Manager{Env: env}).WatchApachePageCaches(ctx)
 		// An installation the agent stopped in the middle of was never

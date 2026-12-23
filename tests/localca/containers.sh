@@ -41,6 +41,7 @@ for arch in amd64 arm64; do
     (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/localca.$arch.test" ./internal/localca) || exit 2
     (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/netmode.$arch.test" ./internal/netmode) || exit 2
     (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/localdns.$arch.test" ./internal/localdns) || exit 2
+    (cd agent && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go test -c -tags realhost -o "$OUT/mailcatch.$arch.test" ./internal/mailcatch) || exit 2
 done
 
 fail=0
@@ -50,7 +51,7 @@ for img in "${IMAGES[@]}"; do
         [[ -z $ONLY_ARCH || $ONLY_ARCH == "$arch" ]] || continue
         log="$OUT/$(echo "$img" | tr '/:' '__').$arch.log"
         # shellcheck disable=SC2016
-        docker run --rm --platform "linux/$arch" "${PROXY_ENV[@]}" -v "$OUT/localca.$arch.test:/t/localca.test:ro" -v "$OUT/netmode.$arch.test:/t/netmode.test:ro" -v "$OUT/localdns.$arch.test:/t/localdns.test:ro" "$img" sh -c '
+        docker run --rm --platform "linux/$arch" "${PROXY_ENV[@]}" -v "$OUT/localca.$arch.test:/t/localca.test:ro" -v "$OUT/netmode.$arch.test:/t/netmode.test:ro" -v "$OUT/localdns.$arch.test:/t/localdns.test:ro" -v "$OUT/mailcatch.$arch.test:/t/mailcatch.test:ro" "$img" sh -c '
             run() { /t/localca.test -test.run RealHostLocalCA -test.count=1 -test.v 2>&1 | grep -v "TLS handshake error"; }
             A="-o Acquire::https::CaInfo=/ca-bundle.crt -o Acquire::Retries=3"
             echo "### $(. /etc/os-release; echo "$PRETTY_NAME") $(uname -m)"
@@ -75,6 +76,9 @@ for img in "${IMAGES[@]}"; do
             echo "### local domains"
             if command -v apt-get >/dev/null; then apt-get $A install -y -qq dnsmasq-base >/dev/null 2>&1; elif command -v dnf >/dev/null; then dnf install -y -q dnsmasq >/dev/null 2>&1; fi
             /t/localdns.test -test.run RealHostLocalDomains -test.count=1 -test.v 2>&1
+            # Mail inbox: the real SMTP server; the PHP part runs only where php is installed (skipped otherwise).
+            echo "### mail inbox"
+            /t/mailcatch.test -test.run RealHost -test.count=1 -test.v 2>&1
             if command -v nginx >/dev/null && command -v ip >/dev/null; then
                 /t/netmode.test -test.run RealHostNetworkModes -test.count=1 -test.v 2>&1 | grep -v "TLS handshake error"
             fi

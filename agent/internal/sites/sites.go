@@ -8,6 +8,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/egress"
 	"github.com/NimVor/nimvor/agent/internal/http3conf"
 	"github.com/NimVor/nimvor/agent/internal/limits"
+	"github.com/NimVor/nimvor/agent/internal/mailcatch"
 	"github.com/NimVor/nimvor/agent/internal/modsec"
 	"github.com/NimVor/nimvor/agent/internal/netmgr"
 	"github.com/NimVor/nimvor/agent/internal/tlsprofile"
@@ -93,6 +94,9 @@ func (m *Manager) layout(s Spec) Layout {
 	}
 	if execx.SendmailShim != "" && !strings.ContainsAny(execx.SendmailShim, " \t\n;\"'") {
 		l.Sendmail = execx.SendmailShim + " sendmail -t -i"
+		if s.MailCapture {
+			l.Sendmail = execx.SendmailShim + " " + mailcatch.SendmailArgs(e)
+		}
 	}
 	if s.PHPVersion != "" {
 		l.PoolFile = filepath.Join(e.M.PoolDir(s.PHPVersion), name)
