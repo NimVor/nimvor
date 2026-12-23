@@ -124,7 +124,7 @@ final class DashboardWidgetsService
         return [
             'net' => $net === null ? null : [
                 'supported' => ($net['supported'] ?? true) !== false, 'kind' => (string) (((array) ($net['detected'] ?? []))['kind'] ?? ''), 'configured' => $net['configured'] ?? null,
-                'port' => $port, 'urls' => array_slice((array) ($net['urls'] ?? []), 0, 3), 'certificate' => (array) ($net['certificate'] ?? []), 'local_ca' => (array) ($net['local_ca'] ?? []),
+                'install_profile' => is_array($net['install_profile'] ?? null) ? (string) ($net['install_profile']['profile'] ?? '') : '', 'port' => $port, 'urls' => array_slice((array) ($net['urls'] ?? []), 0, 3), 'certificate' => (array) ($net['certificate'] ?? []), 'local_ca' => (array) ($net['local_ca'] ?? []),
             ],
             'interfaces' => $nets, 'port_conflicts' => $others,
             'domains' => $dns === null ? null : ['count' => count($entries), 'resolving' => count(array_filter($entries, static fn ($e): bool => !empty($e['resolves'])))],

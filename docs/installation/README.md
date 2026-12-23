@@ -5,6 +5,44 @@
 > (`--enable-writes`) lets it manage websites, databases, certificates,
 > the firewall and more.
 
+## Installation profiles
+
+A profile is a named, explained set of choices for how this computer is used.
+The installer looks at the computer (a desktop session, its addresses) and
+**suggests** one; it never applies one, and never changes who can reach the
+panel, without you choosing it. On a terminal it asks (Enter takes the
+suggestion); in a script or with `--yes` and no `--install-profile`, the defaults
+of earlier releases are kept and the installer says what it would have
+suggested.
+
+```
+sudo ./installer/install.sh --list-install-profiles
+sudo ./installer/install.sh --install-profile=lan-server
+```
+
+| Profile | Server setup | Who can reach the panel |
+|---|---|---|
+| `desktop-dev` — desktop / laptop developer | none: nothing on the system is changed | this computer only, `https://localhost:PORT/`; nothing opened in the firewall |
+| `local-server` — local development server | web stack (`--profile=web`: Nginx, PHP, MariaDB; no mail or DNS), on a fresh server | this computer only, until you choose otherwise |
+| `lan-server` — LAN server | as on any server | this computer and the machine's private network: Nginx refuses other addresses and the firewall rule is limited to that network |
+| `public-server` — VPS / dedicated | as on any server | as before: `127.0.0.1` (SSH tunnel) unless you add `--public-https` |
+| `custom` | nothing preset | only what your own options say |
+
+- **Changing it later:** *Server → Network access* switches between this
+  computer only, the local network and every address, with a preview, the
+  firewall and a verification (see [network access](../administration/network-modes.md)).
+  The installer writes the same Nginx site and guard that page writes, so the
+  page recognises and can change it.
+- **`--public-https`** serves every address; it cannot be combined with a
+  profile that limits access (use `public-server` or `custom`).
+- **A reinstall or upgrade keeps** who can reach the panel as it is; a profile
+  given to `--reinstall` is ignored and says so.
+- The chosen profile is recorded in `/etc/nimvor/install-profile` and shown on
+  the dashboard's *Local environment* card.
+- Without a profile, a desktop still gets the earlier default (the panel also
+  on the local network, with the port opened for everyone); `--install-profile=desktop-dev`
+  keeps it to this computer.
+
 ## Requirements
 
 - A supported system, with systemd:

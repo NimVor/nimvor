@@ -36,9 +36,30 @@ func certInfo(env *host.Env, file string) CertInfo {
 	return ci
 }
 
+// installProfile reads what the installer recorded (/etc/nimvor/install-profile): which installation profile was chosen.
+func installProfile(env *host.Env) map[string]string {
+	b, err := env.Root.ReadFile("/etc/nimvor/install-profile")
+	if err != nil {
+		return nil
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(string(b), "\n") {
+		if k, v, ok := strings.Cut(line, "="); ok && len(v) < 100 {
+			switch k {
+			case "profile", "bind", "subnet", "installed":
+				out[k] = v
+			}
+		}
+	}
+	if out["profile"] == "" {
+		return nil
+	}
+	return out
+}
+
 // Status is what the administrator sees: how the panel is reached now and how this computer is connected.
 func Status(ctx context.Context, env *host.Env) (map[string]any, error) {
-	out := map[string]any{"supported": true}
+	out := map[string]any{"supported": true, "install_profile": installProfile(env)}
 	d, err := detect(ctx, env)
 	if err != nil {
 		out["supported"] = false

@@ -68,4 +68,13 @@ resume detector (wall vs monotonic clock), opt-in narrow recovery of failed
 managed services, the Sleep and recovery page and a "Local environment"
 dashboard widget (hidden by default). Not covered: a real suspend/resume of a
 laptop, non-systemd hosts, other distributions.
-## Phase 7 — installation profiles, Debian in CI, release documentation (not started)
+## Phase 7 — installation profiles, Debian in CI, release documentation (done in part: see the report)
+
+`install.sh --install-profile=…` (see `docs/installation/README.md`), the panel's
+Nginx site written by one function shared with the agent's network modes
+(`installer/lib/profiles.sh`, round-tripped by `netmode` tests and real
+`nginx -t`), the install profile shown on the dashboard, and
+`docs/release/local-dev-server-report.md` with what was and was not proven.
+**Debian:** unchanged and unproven; the CI entries remain an experiment and the
+installer still refuses Debian without `--force-unsupported`. Not run: a full
+installation with a profile on a VM.

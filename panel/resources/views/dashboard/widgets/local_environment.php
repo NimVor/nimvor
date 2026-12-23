@@ -15,6 +15,9 @@ $rec = $d['recovery'] ?? null;
 <table class="table table-sm mb-2"><tbody>
 <?php if ($net !== null && !empty($net['supported'])): ?>
     <tr><td>Panel reachable from</td><td class="text-end"><?= e($kinds[$net['kind'] ?? 'unknown'] ?? 'Unknown') ?><?= !empty($cfg['mode']) ? ' <span class="text-body-secondary">(chosen: ' . e((string) $cfg['mode']) . ')</span>' : ' <span class="text-body-secondary">(as installed)</span>' ?></td></tr>
+    <?php if (!empty($net['install_profile'])): $pl = ['desktop-dev' => 'Desktop / laptop developer', 'local-server' => 'Local development server', 'lan-server' => 'LAN server', 'public-server' => 'VPS / dedicated public server', 'custom' => 'Custom']; ?>
+    <tr><td>Installed as</td><td class="text-end"><?= e($pl[$net['install_profile']] ?? (string) $net['install_profile']) ?></td></tr>
+    <?php endif; ?>
     <tr><td>Open it at</td><td class="text-end font-monospace"><?php foreach ((array) $net['urls'] as $u): ?><div><a href="<?= e((string) $u) ?>"><?= e((string) $u) ?></a></div><?php endforeach; ?></td></tr>
     <tr><td>Certificate</td><td class="text-end"><?= $cert === [] || empty($cert['names']) ? 'N/A' : (!empty($cert['local_ca']) ? 'local CA' : (!empty($cert['self_signed']) ? 'self-signed' : 'public CA')) . ', ' . (int) ($cert['days_left'] ?? 0) . ' days left' ?></td></tr>
     <tr><td>Local CA</td><td class="text-end"><?= empty($ca['exists']) ? 'not created' : (!empty($ca['trusted']) ? '<span class="text-success">trusted here</span>' : '<span class="text-warning">not trusted here</span>') ?></td></tr>

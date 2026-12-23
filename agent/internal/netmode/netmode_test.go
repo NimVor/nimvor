@@ -752,3 +752,17 @@ func TestKeepingTheCertificateAfterTheLocalCAOneDoesNotDeleteIt(t *testing.T) {
 		t.Error("the site must still use it")
 	}
 }
+
+func TestInstallProfileRecordedByTheInstallerIsReported(t *testing.T) {
+	f := setup(t)
+	if m := f.must("netmode.status", `{}`); m["install_profile"] != nil {
+		t.Fatalf("a profile was reported without a record: %v", m["install_profile"])
+	}
+	os.MkdirAll(filepath.Join(f.h.Base, "etc/nimvor"), 0o755)
+	os.WriteFile(filepath.Join(f.h.Base, "etc/nimvor/install-profile"), []byte("profile=lan-server\nbind=lan\nsubnet=192.168.1.0/24\ninstalled=2026-09-01T12:00:00Z\nevil=x\n"), 0o644)
+	m := f.must("netmode.status", `{}`)
+	ip, _ := m["install_profile"].(map[string]any)
+	if ip["profile"] != "lan-server" || ip["subnet"] != "192.168.1.0/24" || ip["evil"] != nil {
+		t.Fatalf("%v", m["install_profile"])
+	}
+}
