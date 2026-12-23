@@ -84,7 +84,8 @@ func TestDrillFailsACutShortDumpADamagedArchiveAndABadChecksum(t *testing.T) {
 	}{
 		"dump cut short": {gz(t, realTar(t)), gz(t, []byte("CREATE TABLE a (id int);\nINSERT INTO a VALUES (1")), "cut short"},
 		"empty archive":  {gz(t, nil), good, "empty"},
-		"truncated tar":  {gz(t, realTar(t)[:700]), good, "cut off"},
+		// Where the cut falls depends on the tar headers the Go version writes: inside a file ("to its end") or between entries ("cut off").
+		"truncated tar": {gz(t, realTar(t)[:700]), good, "cut off|to its end"},
 	}
 	n := 0
 	for name, c := range cases {
@@ -96,7 +97,11 @@ func TestDrillFailsACutShortDumpADamagedArchiveAndABadChecksum(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if res["ok"] != false || !strings.Contains(log.String(), c.want) {
+		found := false
+		for _, w := range strings.Split(c.want, "|") {
+			found = found || strings.Contains(log.String(), w)
+		}
+		if res["ok"] != false || !found {
 			t.Errorf("%s: want a failure mentioning %q, got %+v\n%s", name, c.want, res, log.String())
 		}
 	}
