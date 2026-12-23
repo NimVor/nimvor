@@ -228,6 +228,7 @@ if install_with journey --install-profile=desktop-dev; then
     expect "switching: the network address is refused again" "$(code "$OWN_IP" "$port")" refused
     FP=$(fingerprint)
     # An upgrade of the installed tree keeps it too.
+    systemctl reset-failed 'nimvor-*' >/dev/null 2>&1 || true # the steps before restarted the services many times in a few seconds
     if "$ROOT/installer/upgrade.sh" --yes --wait=0 >/tmp/upgrade.log 2>&1; then
         ok "upgrade: completed"
         expect "upgrade: nothing the administrator chose changed" "$(fingerprint)" "$FP"

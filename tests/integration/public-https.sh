@@ -16,7 +16,10 @@ trap 'rm -rf "$J"' EXIT
 fail() { echo "FAIL: $*" >&2; journalctl -u nginx -n 20 --no-pager >&2 2>/dev/null || true; tail -20 /var/log/nimvor/panel.log >&2 2>/dev/null || true; exit 1; }
 pass() { echo "  ok  $*"; }
 
-"$ROOT/installer/install.sh" --reinstall --yes "--public-https=${HTTPS_PORT}" >"$J/install.log" 2>&1 || { cat "$J/install.log"; fail "install.sh --reinstall --public-https"; }
+UNSUPPORTED=
+. /etc/os-release 2>/dev/null || true
+[[ ${ID:-} == debian ]] && UNSUPPORTED=--force-unsupported # Debian is only tried, never supported
+"$ROOT/installer/install.sh" $UNSUPPORTED --reinstall --yes "--public-https=${HTTPS_PORT}" >"$J/install.log" 2>&1 || { cat "$J/install.log"; fail "install.sh --reinstall --public-https"; }
 grep -q "panel answers over HTTPS on port ${HTTPS_PORT}" "$J/install.log" || { cat "$J/install.log"; fail "the installer's HTTPS health check"; }
 pass "install.sh --reinstall --public-https=${HTTPS_PORT}"
 
