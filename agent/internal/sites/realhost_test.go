@@ -63,6 +63,7 @@ func (h *hybrid) RunWith(ctx context.Context, id string, o execx.Opts, args ...s
 }
 
 func TestRealHostSiteLifecycle(t *testing.T) {
+	defer nginxDiagnostics(t)
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")
 	}
@@ -241,6 +242,7 @@ func TestRealHostSiteLifecycle(t *testing.T) {
 // (nginx reads both through its group); links within a website still
 // work.
 func TestRealHostSymlinksAcrossWebsites(t *testing.T) {
+	defer nginxDiagnostics(t)
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")
 	}
@@ -323,6 +325,7 @@ func TestRealHostSymlinksAcrossWebsites(t *testing.T) {
 // one, and checks the headers a real request receives: each header once,
 // static assets cached, signed-in and sensitive requests never cached publicly.
 func TestRealHostWebPolicy(t *testing.T) {
+	defer nginxDiagnostics(t)
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")
 	}
