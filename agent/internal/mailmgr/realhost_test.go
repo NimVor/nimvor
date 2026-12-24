@@ -37,6 +37,7 @@ import (
 // Requires postfix, dovecot-imapd, dovecot-lmtpd and opendkim installed,
 // and systemd (or a stand-in) to restart them.
 func TestRealHostMail(t *testing.T) {
+	defer nginxDiagnostics(t)
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")
 	}

@@ -1,0 +1,58 @@
+# Temporary, only on the branch claude/flaky-realhost: runs the real-host job eight times at once to catch the
+# intermittent failure of TestRealHostMail and the site tests with the Nginx diagnostics. Never merged.
+name: flaky-realhost
+on:
+  push:
+    branches: [claude/flaky-realhost]
+jobs:
+  repeat:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6, 7, 8]
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - name: Install services
+        run: |
+          sudo systemctl stop mysql || true
+          sudo DEBIAN_FRONTEND=noninteractive apt-get purge -y -q 'mysql-server*' 'mysql-client*' 'mysql-common' || true
+          sudo rm -rf /var/lib/mysql /etc/mysql
+          sudo apt-get update -q
+          echo "postfix postfix/main_mailer_type select Internet Site" | sudo debconf-set-selections
+          echo "postfix postfix/mailname string ci.nimvor.test" | sudo debconf-set-selections
+          echo "roundcube-core roundcube/dbconfig-install boolean false" | sudo debconf-set-selections
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends \
+            nginx mariadb-server mariadb-client postgresql redis-server memcached pure-ftpd bind9 bind9utils postfix dovecot-imapd dovecot-lmtpd dovecot-sieve opendkim rspamd ufw fail2ban openssh-server git \
+            roundcube-core roundcube-sqlite3 roundcube-plugins php-fpm awstats clamav ffmpeg bubblewrap python3-venv \
+            php8.3-cli php8.3-fpm php8.3-mysql php8.3-sqlite3 php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-intl
+          command -v composer || { curl -fsSL https://getcomposer.org/installer | sudo php -- --install-dir=/usr/local/bin --filename=composer; }
+          sudo systemctl start mariadb postgresql redis-server memcached nginx php8.3-fpm ssh named
+          sudo ufw allow 22/tcp
+          sudo ufw --force enable
+          sudo systemctl restart fail2ban
+          sudo nginx -t
+          sudo mysql -e 'select version()'
+      - name: Real-host tests (as root)
+        run: |
+          cd agent
+          # The one-click application installers (internal/apps) are not run here: their downloads come from
+          # third-party hosts that rate-limit or block the shared CI runners (HTTP 403/429), which failed runs at
+          # random. Their installs are checked on a real server instead; their unit tests still run in the agent job.
+          pkgs=$(go list -tags realhost ./... | grep -v '/internal/apps$')
+          sudo -E env "PATH=$PATH" "GOCACHE=$(go env GOCACHE)" "GOMODCACHE=$(go env GOMODCACHE)" "HOME=$HOME" NIMVOR_NETWORK=1 \
+            go test -tags realhost -run RealHost -count=1 -p 1 -timeout 45m -v $pkgs 2>&1 | tee realhost.log
+          test "${PIPESTATUS[0]}" -eq 0
+      - name: Real-host failures (summary)
+        if: failure()
+        run: grep -n -- '--- FAIL\|_test.go:[0-9]*:' agent/realhost.log | cut -c1-300 | head -80 || true
+      - name: Nginx at the end of the run
+        if: always()
+        run: |
+          sudo systemctl is-active nginx || true
+          sudo ss -ltnp | grep -E ':(80|443) ' | cut -c1-200 || true
+          sudo tail -n 30 /var/log/nginx/error.log || true
