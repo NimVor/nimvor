@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Tests
+- **A page must still show when the agent leaves out its empty fields.** The agent omits every empty JSON field (`omitempty`), which a page's usual test data never does; that is how the Network access page broke on a real server in 2.52.1. A new test takes each new page's usual agent output, removes the fields the agent's Go structures can omit (read from the agent's sources, so new fields are covered by themselves), all at once and one at a time, and fails on any notice, warning or error. It covers Network access, Local domains, Mail inbox, Sleep and recovery and Local CA.
+
 ## [2.52.2] - 2026-12-23
 
 ### Fixed
