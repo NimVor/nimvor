@@ -123,7 +123,7 @@ grep -q "no job is running" "$T/log" || { cat "$T/log"; fail "the upgrade did no
 grep -q "backup complete and verified" "$T/log" || { cat "$T/log"; fail "the upgrade backup was not verified"; }
 [[ $(cat "$T/opt/nimvor/panel/VERSION") == $(cat "$ROOT/VERSION") ]] || fail "new version not installed"
 if [[ -z ${UPGRADE_FROM:-} ]]; then
-    grep -q "$(php -r '$m = require $argv[1]; preg_match("/CREATE TABLE (\w+)/", implode(" ", $m), $x); echo $x[1];' "$T/new/panel/database/migrations/$LAST")" <<<"$(tables)" || fail "new migration not applied"
+    grep -q "$(php -r '$m = require $argv[1]; preg_match("/CREATE TABLE (?:IF NOT EXISTS )?(\w+)/", implode(" ", $m), $x); echo $x[1];' "$T/new/panel/database/migrations/$LAST")" <<<"$(tables)" || fail "new migration not applied"
 fi
 grep -q "up to date" <<<"$(cli migrate)" || fail "migrations pending after the upgrade"
 php -r '$p = new PDO("sqlite:" . $argv[1]); exit((int) $p->query("SELECT COUNT(*) FROM migrations WHERE name = \"0112_fetched_files\"")->fetchColumn() === 1 && (int) $p->query("SELECT COUNT(*) FROM sqlite_master WHERE name = \"fetched_files\"")->fetchColumn() === 1 ? 0 : 1);' "$T/var/nimvor.sqlite" || fail "the fetched_files migration was not recorded over the existing table"
