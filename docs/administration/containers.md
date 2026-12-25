@@ -99,3 +99,17 @@ Backing up and restoring read the runtime's own volume folder, so they need a ro
 **Managing.** Start, stop, restart, **Update images** (downloads newer images of the same tags and recreates only what changed), the services with their state and published ports, and the log. **Remove** deletes the containers, networks and files but keeps the volumes; deleting the volumes (the data) too needs a separate tick and the application's name typed.
 
 Back up an application's data with Volumes → Back up (its volumes are named `<application>_<volume>`). Compose applications are separate from the containers made with the wizard: they are listed under Applications, not under Containers.
+
+## Catalog (one-click applications)
+
+**Containers → Catalog** has ready-made applications that run in containers: **WordPress, Nextcloud, Ghost, Gitea, PostgreSQL, MariaDB, MySQL, Redis, MongoDB, Adminer, phpMyAdmin, n8n, Uptime Kuma, Grafana, Prometheus, Jellyfin, Vaultwarden, RabbitMQ, Node-RED and Metabase.** Search by name or filter by category.
+
+Each template shows what it is, the images and their pinned versions, what it needs, what it keeps in volumes, and a short form with only what that application needs. NimVor fills in the rest:
+
+- **Passwords** are generated and shown in the form before you deploy; copy them then. NimVor does not store or show them again (only the variable names are kept, like any application's `.env`).
+- **Local ports** are chosen for you from ports nothing is using (20000 and up) on `127.0.0.1`. Every template publishes its ports on `127.0.0.1` only, so nothing is reachable from other computers until you put a website in front of it.
+- **Versions** are pinned, and were checked to exist on the registry when the template was written. Updating means updating the template's version in a NimVor update, or using Update images / Change and recreate on the application.
+
+A template is deployed as a **Compose application** (see above): the same checks, the same job, the same rollback, and it appears under Applications. So templates need Docker with its compose plugin; **Podman is not supported for them yet**. Each template shows a logo only where NimVor has one, and an icon otherwise.
+
+Notes: MinIO is not in the catalog because its publisher no longer distributes its images where NimVor can verify a pinned version. Adminer and phpMyAdmin manage a database you give them the address of; a database published only on `127.0.0.1` of this computer cannot be reached from another container. Ghost, Vaultwarden, Gitea and n8n ask for the address people will open them with: use the `https://` address you will publish them at.

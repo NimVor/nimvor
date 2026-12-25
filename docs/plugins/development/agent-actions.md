@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **651 actions**: 255 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **652 actions**: 256 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -114,6 +114,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | Action | Type | What it does |
 |---|---|---|
 | `container.create` | write | Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job). |
+| `container.free_ports` | read | Free ports on 127.0.0.1 (from 20000), for applications that need a local port. |
 | `container.inspect` | read | One NimVor container in detail (environment variable names, mounts, published ports, health). |
 | `container.list` | read | The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included. |
 | `container.logs` | read | The last lines of a NimVor container's output. |

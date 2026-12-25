@@ -3,6 +3,8 @@ package containers
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -401,5 +403,55 @@ func TestComposeListAndTheWriteGate(t *testing.T) {
 		if _, err := r.Lookup(n); err != nil {
 			t.Errorf("%s: %v", n, err)
 		}
+	}
+}
+
+func TestAPortSomethingElseListensOnIsReportedButTheApplicationsOwnIsNot(t *testing.T) {
+	f, cf, _ := composeFx(t)
+	l, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer l.Close()
+	busy := l.Addr().(*net.TCPAddr).Port
+	cf.config = strings.ReplaceAll(simpleConfig, `"8080"`, fmt.Sprintf(`"%d"`, busy))
+	m, _ := f.call("compose.validate", map[string]any{"name": "shop", "yaml": simpleYAML})
+	if errs := m["errors"].([]any); len(errs) != 1 || !strings.Contains(errs[0].(string), "already in use") {
+		t.Fatalf("%v", m)
+	}
+	// The application already publishes it: keeping it is fine.
+	cf.ps = []map[string]any{{"Service": "web", "State": "running", "Publishers": []map[string]any{{"URL": "127.0.0.1", "PublishedPort": busy, "TargetPort": 80, "Protocol": "tcp"}}}}
+	m, _ = f.call("compose.validate", map[string]any{"name": "shop", "yaml": simpleYAML})
+	if len(m["errors"].([]any)) != 0 {
+		t.Fatalf("own port refused: %v", m)
+	}
+	cf.config = `{"services":{"a":{"image":"x:1","ports":[{"host_ip":"127.0.0.1","target":1,"published":"31999"}]},"b":{"image":"x:1","ports":[{"host_ip":"127.0.0.1","target":2,"published":"31999"}]}}}`
+	cf.ps = nil
+	m, _ = f.call("compose.validate", map[string]any{"name": "shop", "yaml": simpleYAML})
+	if !strings.Contains(fmt.Sprint(m["errors"]), "published twice") {
+		t.Fatalf("%v", m)
+	}
+}
+
+func TestFreePortsAreFreeAndBounded(t *testing.T) {
+	f, _, _ := composeFx(t)
+	m, err := f.call("container.free_ports", map[string]any{"count": 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ports := m["ports"].([]any)
+	if len(ports) != 3 {
+		t.Fatalf("%v", ports)
+	}
+	for _, p := range ports {
+		n := int(p.(float64))
+		if n < 20000 || n >= 30000 {
+			t.Fatalf("outside the range: %d", n)
+		}
+		l, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", n))
+		if err != nil {
+			t.Fatalf("%d is not free", n)
+		}
+		l.Close()
+	}
+	if m, _ := f.call("container.free_ports", map[string]any{"count": 999}); len(m["ports"].([]any)) != 10 {
+		t.Fatal("count is not bounded")
 	}
 }

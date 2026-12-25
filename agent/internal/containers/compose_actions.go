@@ -18,6 +18,15 @@ type composeNameRequest struct {
 }
 
 func registerCompose(r *actions.Registry, env *host.Env) {
+	r.Register(actions.Action{Name: "container.free_ports", Description: "Free ports on 127.0.0.1 (from 20000), for applications that need a local port.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			Count int `json:"count"`
+		}
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		return map[string]any{"ports": FreePorts(in.Count)}, nil
+	}})
 	r.Register(actions.Action{Name: "compose.validate", Description: "Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host.", Timeout: 90 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in ComposeRequest
 		if err := host.Decode(raw, &in); err != nil {

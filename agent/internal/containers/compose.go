@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -197,6 +198,7 @@ func validateCompose(ctx context.Context, env *host.Env, e Engine, r ComposeRequ
 	}
 	delete(cfg, "name")
 	res = checkCompose(cfg, r.Name, r.AllowPublic)
+	res.Errors = append(res.Errors, portClashes(ctx, env, e, r.Name, cfg)...)
 	for _, n := range res.ExternalNetwork {
 		if nw, err := oneNetwork(ctx, env, e, n); err != nil || !nw.Managed {
 			res.Errors = append(res.Errors, fmt.Sprintf("The network %q is declared external but was not created by NimVor, so it cannot be used.", n))
@@ -579,4 +581,62 @@ func ComposeLogs(ctx context.Context, env *host.Env, name, service string, tail 
 	sc := bufio.NewScanner(strings.NewReader(string(out)))
 	_ = sc
 	return map[string]any{"name": name, "service": service, "log": string(out)}, nil
+}
+
+var heldPortRe = regexp.MustCompile(`:([0-9]+) →`)
+
+// portClashes names the host ports a file publishes that something else on this server already listens on. The ports the
+// application itself holds right now are free to be kept.
+func portClashes(ctx context.Context, env *host.Env, e Engine, project string, cfg map[string]any) []string {
+	held := map[int]bool{}
+	if svcs, err := psServices(ctx, env, e, project, true); err == nil {
+		for _, s := range svcs {
+			for _, p := range s.Ports {
+				if m := heldPortRe.FindStringSubmatch(p); m != nil {
+					n, _ := strconv.Atoi(m[1])
+					held[n] = true
+				}
+			}
+		}
+	}
+	var out []string
+	seen := map[int]bool{}
+	for _, name := range sortedKeys(asMap(cfg["services"])) {
+		for _, pv := range asList(asMap(asMap(cfg["services"])[name])["ports"]) {
+			p := asMap(pv)
+			n, err := strconv.Atoi(fmt.Sprintf("%v", p["published"]))
+			if err != nil || n < 1 || n > 65535 || str(p["protocol"]) == "udp" {
+				continue
+			}
+			if seen[n] {
+				out = append(out, fmt.Sprintf("Port %d is published twice.", n))
+				continue
+			}
+			seen[n] = true
+			if !held[n] {
+				ip := ifEmpty(str(p["host_ip"]), "0.0.0.0")
+				if err := portFree(PortMap{HostIP: ip, HostPort: n, Proto: "tcp"}); err != nil {
+					out = append(out, fmt.Sprintf("Port %d is already in use on this server. Choose another.", n))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// FreePorts returns ports on 127.0.0.1 nothing listens on, from a range NimVor keeps for its containers.
+func FreePorts(count int) []int {
+	if count < 1 {
+		count = 1
+	}
+	if count > 10 {
+		count = 10
+	}
+	var out []int
+	for p := 20000; p < 30000 && len(out) < count; p++ {
+		if portFree(PortMap{HostIP: "127.0.0.1", HostPort: p, Proto: "tcp"}) == nil {
+			out = append(out, p)
+		}
+	}
+	return out
 }
