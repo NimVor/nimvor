@@ -129,6 +129,24 @@ jobs:
           sudo systemctl restart fail2ban
           sudo nginx -t
           sudo mysql -e 'select version()'
+      # Some GitHub runners have a proxy of their own listening on 127.0.0.2:443. Nginx then cannot bind 0.0.0.0:443,
+      # its reload keeps the old configuration, and the webmail sign-in page and the website tests fail. The proxy is
+      # stopped only if the network still works without it; otherwise it is started again.
+      - name: Free port 443 if a proxy of the runner holds it
+        run: |
+          unit=egress-outbound-proxy.service
+          if sudo ss -ltnp 'sport = :443' | grep -q '"outbound-proxy"'; then
+            echo "outbound-proxy holds port 443: stopping $unit"
+            sudo systemctl stop "$unit" || true
+            for url in https://github.com https://api.wordpress.org/core/version-check/1.7/; do
+              if ! curl -fsS -o /dev/null --retry 2 --max-time 30 "$url"; then
+                sudo systemctl start "$unit" || true
+                echo "::warning::$url is unreachable without $unit, so it was started again; the web tests may fail on this runner"
+                break
+              fi
+            done
+            sudo ss -ltnp 'sport = :443' || true
+          fi
       - name: Real-host tests (as root)
         run: |
           cd agent
