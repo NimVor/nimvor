@@ -1,0 +1,318 @@
+package containers
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/NimVor/nimvor/agent/internal/actions"
+	"github.com/NimVor/nimvor/agent/internal/platform"
+	"github.com/NimVor/nimvor/agent/internal/testhost"
+)
+
+const dockerInfo = `{"ServerVersion":"27.3.1","Driver":"overlay2","CgroupDriver":"systemd","CgroupVersion":"2","SecurityOptions":["name=seccomp,profile=builtin","name=cgroupns"],"LiveRestoreEnabled":false}`
+const podmanInfo = `{"host":{"cgroupManager":"systemd","cgroupVersion":"v2","security":{"rootless":false}},"store":{"graphDriverName":"overlay"},"version":{"Version":"4.9.3"}}`
+
+type fx struct {
+	t *testing.T
+	h *testhost.Host
+	r *actions.Registry
+}
+
+// withRuntime makes the fake server answer like a running Docker (and Podman when podman is true).
+func setup(t *testing.T, docker, podman bool) *fx {
+	t.Helper()
+	h := testhost.New(t)
+	h.Runner.Unavailable = map[string]bool{"docker": !docker, "podman": !podman}
+	h.Respond = func(id string, args []string) (string, error, bool) {
+		key := id + " " + strings.Join(args, " ")
+		switch key {
+		case "docker --version":
+			return "Docker version 27.3.1, build ce12230", nil, true
+		case "podman --version":
+			return "podman version 4.9.3", nil, true
+		case "docker info --format {{json .}}":
+			return dockerInfo, nil, true
+		case "podman info --format {{json .}}":
+			return podmanInfo, nil, true
+		case "docker compose version --short":
+			return "2.29.7\n", nil, true
+		case "docker ps -a --format {{.State}}":
+			return "running\nrunning\nexited\n", nil, true
+		case "docker images --format {{.ID}}":
+			return "aaa\nbbb\n", nil, true
+		case "docker volume ls --format {{.Name}}":
+			return "v1\n", nil, true
+		case "docker network ls --format {{.Name}}":
+			return "bridge\nhost\nnone\n", nil, true
+		}
+		return "", nil, false
+	}
+	r := actions.NewRegistry(true)
+	Register(r, h.Env)
+	return &fx{t: t, h: h, r: r}
+}
+
+func (f *fx) call(name string, in any) (map[string]any, error) {
+	f.t.Helper()
+	a, err := f.r.Lookup(name)
+	if err != nil {
+		f.t.Fatalf("no action %s", name)
+	}
+	raw, _ := json.Marshal(in)
+	res, err := a.Handler(context.Background(), raw)
+	if err != nil {
+		return nil, err
+	}
+	b, _ := json.Marshal(res)
+	var m map[string]any
+	json.Unmarshal(b, &m)
+	return m, nil
+}
+
+func (f *fx) calls(prefix string) []string {
+	var out []string
+	for _, c := range f.h.Runner.Calls {
+		if strings.HasPrefix(c, prefix) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func TestDetectsARunningDockerWithItsCounts(t *testing.T) {
+	f := setup(t, true, false)
+	m, err := f.call("container_runtime.status", map[string]any{"engine": "docker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m["installed"] != true || m["reachable"] != true || m["version"] != "27.3.1" {
+		t.Fatalf("status: %v", m)
+	}
+	if m["containers"] != float64(3) || m["running"] != float64(2) || m["images"] != float64(2) || m["volumes"] != float64(1) || m["networks"] != float64(3) {
+		t.Fatalf("counts: %v", m)
+	}
+	if m["storage_driver"] != "overlay2" || m["cgroup_driver"] != "systemd" {
+		t.Fatalf("driver: %v", m)
+	}
+	c := m["capabilities"].(map[string]any)
+	if c["compose"] != true || c["cgroup_v2"] != true || c["rootless"] != false {
+		t.Fatalf("capabilities: %v", c)
+	}
+}
+
+func TestDetectsPodmanWithItsOwnInfoShape(t *testing.T) {
+	f := setup(t, false, true)
+	m, _ := f.call("container_runtime.status", map[string]any{"engine": "podman"})
+	if m["installed"] != true || m["reachable"] != true || m["version"] != "4.9.3" || m["storage_driver"] != "overlay" {
+		t.Fatalf("status: %v", m)
+	}
+	if m["capabilities"].(map[string]any)["pods"] != true {
+		t.Fatalf("pods: %v", m)
+	}
+}
+
+func TestRootlessIsDetectedForBothRuntimes(t *testing.T) {
+	f := setup(t, true, true)
+	old := f.h.Respond
+	f.h.Respond = func(id string, args []string) (string, error, bool) {
+		k := id + " " + strings.Join(args, " ")
+		if k == "docker info --format {{json .}}" {
+			return `{"ServerVersion":"27.3.1","SecurityOptions":["name=rootless"]}`, nil, true
+		}
+		if k == "podman info --format {{json .}}" {
+			return `{"host":{"security":{"rootless":true}}}`, nil, true
+		}
+		return old(id, args)
+	}
+	for _, e := range []string{"docker", "podman"} {
+		m, _ := f.call("container_runtime.status", map[string]any{"engine": e})
+		if m["capabilities"].(map[string]any)["rootless"] != true {
+			t.Fatalf("%s not rootless: %v", e, m)
+		}
+	}
+}
+
+func TestMissingRuntimeIsReportedNotAnError(t *testing.T) {
+	f := setup(t, false, false)
+	m, err := f.call("container_runtime.detect", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := m["runtimes"].([]any)
+	if len(list) != 2 {
+		t.Fatalf("runtimes: %v", list)
+	}
+	for _, r := range list {
+		r := r.(map[string]any)
+		if r["installed"] != false || r["installable"] != true {
+			t.Fatalf("%v", r)
+		}
+	}
+	if len(f.calls("docker")) != 0 || len(f.calls("podman")) != 0 {
+		t.Fatalf("a runtime that is not installed was run: %v", f.h.Runner.Calls)
+	}
+}
+
+func TestInstalledButStoppedShowsTheReasonAndNoCounts(t *testing.T) {
+	f := setup(t, true, false)
+	old := f.h.Respond
+	f.h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "docker" && len(args) > 0 && args[0] == "info" {
+			return "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?", errors.New("exit status 1"), true
+		}
+		if id == "systemctl" && args[0] == "is-active" {
+			return "inactive", errors.New("exit 3"), true
+		}
+		return old(id, args)
+	}
+	m, _ := f.call("container_runtime.status", map[string]any{"engine": "docker"})
+	if m["installed"] != true || m["reachable"] != false || m["unit_state"] != "inactive" || !strings.Contains(m["error"].(string), "Cannot connect") {
+		t.Fatalf("%v", m)
+	}
+	if m["containers"] != float64(0) {
+		t.Fatalf("counted containers of a runtime that does not answer: %v", m)
+	}
+}
+
+func TestUnknownEngineIsRefused(t *testing.T) {
+	f := setup(t, true, true)
+	for _, name := range []string{"container_runtime.status", "container_runtime.install", "container_runtime.start"} {
+		_, err := f.call(name, map[string]any{"engine": "lxc; rm -rf /"})
+		var ae *actions.Error
+		if !errors.As(err, &ae) || ae.Code != "invalid_params" && ae.Code != "invalid" && ae.Status != 400 {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	if len(f.calls("systemctl start")) != 0 {
+		t.Fatal("a unit was started for an unknown engine")
+	}
+}
+
+func TestInstallNeverTouchesAnExistingRuntime(t *testing.T) {
+	f := setup(t, true, false)
+	_, err := f.call("container_runtime.install", map[string]any{"engine": "docker"})
+	var ae *actions.Error
+	if !errors.As(err, &ae) || ae.Status != 409 {
+		t.Fatalf("want a conflict, got %v", err)
+	}
+	if len(f.calls("apt-get")) != 0 {
+		t.Fatalf("package manager ran: %v", f.h.Runner.Calls)
+	}
+}
+
+func TestInstallRunsAsAJobWithTheDistributionsPackages(t *testing.T) {
+	f := setup(t, false, false)
+	// The package appears once apt-get has run.
+	old := f.h.Respond
+	f.h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "apt-get" && len(args) > 0 && args[0] == "install" {
+			f.h.Runner.Unavailable["podman"] = false
+			return "", nil, true
+		}
+		return old(id, args)
+	}
+	m, err := f.call("container_runtime.install", map[string]any{"engine": "podman"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h.Env.Jobs.Drain()
+	j, _ := f.h.Env.Jobs.Get(m["job_id"].(string))
+	if j.Status != "succeeded" && j.Status != "completed" {
+		t.Fatalf("job: %+v", j)
+	}
+	var install string
+	for _, c := range f.calls("apt-get install") {
+		install = c
+	}
+	if !strings.HasSuffix(install, "-- podman") {
+		t.Fatalf("install line: %q (calls %v)", install, f.h.Runner.Calls)
+	}
+}
+
+func rhel(t *testing.T, f *fx) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(f.h.Base, "etc"), 0o755)
+	os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=almalinux\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=\"9.4\"\nNAME=\"AlmaLinux\"\n"), 0o644)
+	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+}
+
+func TestDockerIsNotInstalledOnRHELBecauseItNeedsAThirdPartyRepository(t *testing.T) {
+	f := setup(t, false, false)
+	rhel(t, f)
+	m, _ := f.call("container_runtime.status", map[string]any{"engine": "docker"})
+	if m["installable"] != false || !strings.Contains(m["install_note"].(string), "does not add Docker's repository") {
+		t.Fatalf("%v", m)
+	}
+	if _, err := f.call("container_runtime.install", map[string]any{"engine": "docker"}); err == nil {
+		t.Fatal("docker was installed on RHEL")
+	}
+	m, _ = f.call("container_runtime.status", map[string]any{"engine": "podman"})
+	if m["installable"] != true {
+		t.Fatalf("podman should be installable on RHEL: %v", m)
+	}
+	if len(f.calls("dnf")) != 0 {
+		t.Fatalf("dnf ran: %v", f.h.Runner.Calls)
+	}
+}
+
+func TestStoppingARuntimeWithRunningContainersNeedsConfirmation(t *testing.T) {
+	f := setup(t, true, false)
+	_, err := f.call("container_runtime.stop", map[string]any{"engine": "docker"})
+	var ae *actions.Error
+	if !errors.As(err, &ae) || ae.Status != 409 || !strings.Contains(ae.Message, "2 container(s) are running") {
+		t.Fatalf("want a warning, got %v", err)
+	}
+	if len(f.calls("systemctl stop")) != 0 {
+		t.Fatal("stopped without confirmation")
+	}
+	if _, err := f.call("container_runtime.stop", map[string]any{"engine": "docker", "confirm": true}); err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(f.calls("systemctl stop"), "|")
+	if got != "systemctl stop -- docker.service|systemctl stop -- docker.socket" {
+		t.Fatalf("units: %s", got)
+	}
+}
+
+func TestEnableAndStartDoNotNeedConfirmationAndUseTheRuntimesUnits(t *testing.T) {
+	f := setup(t, false, true)
+	for _, verb := range []string{"start", "enable"} {
+		if _, err := f.call("container_runtime."+verb, map[string]any{"engine": "podman"}); err != nil {
+			t.Fatal(verb, err)
+		}
+		if got := f.calls("systemctl " + verb); len(got) != 1 || got[0] != "systemctl "+verb+" -- podman.socket" {
+			t.Fatalf("%s: %v", verb, got)
+		}
+	}
+}
+
+func TestControllingARuntimeThatIsNotInstalledIsNotFound(t *testing.T) {
+	f := setup(t, false, false)
+	_, err := f.call("container_runtime.start", map[string]any{"engine": "docker"})
+	var ae *actions.Error
+	if !errors.As(err, &ae) || ae.Status != 404 {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestEveryModifyingRuntimeActionIsBehindTheWriteGate(t *testing.T) {
+	r := actions.NewRegistry(false)
+	f := setup(t, true, true)
+	Register(r, f.h.Env)
+	for _, n := range []string{"container_runtime.install", "container_runtime.start", "container_runtime.stop", "container_runtime.restart", "container_runtime.enable", "container_runtime.disable"} {
+		a, err := r.Lookup(n)
+		if err == nil {
+			t.Fatalf("%s is callable with writes off (%v)", n, a.Name)
+		}
+	}
+	for _, n := range []string{"container_runtime.detect", "container_runtime.status"} {
+		if _, err := r.Lookup(n); err != nil {
+			t.Fatalf("%s: %v", n, err)
+		}
+	}
+}

@@ -24,7 +24,7 @@ use NimVor\Tests\Support\HttpTestCase;
  */
 final class SparseAgentOutputTest extends HttpTestCase
 {
-    private const PACKAGES = ['netmode', 'localdns', 'mailcatch', 'recovery', 'localca'];
+    private const PACKAGES = ['netmode', 'localdns', 'mailcatch', 'recovery', 'localca', 'containers'];
     private const ID = '20260901T120000-00001a1b2c3d';
 
     /** @var list<array<string, bool>>|null every Go struct of the packages: JSON field => may be omitted */
@@ -165,6 +165,7 @@ final class SparseAgentOutputTest extends HttpTestCase
             'mail inbox list' => [['mailcatch.status' => $inbox, 'mailcatch.list' => ['messages' => [$message], 'total' => 1, 'bytes' => 2048]], '/server/mail-inbox', []],
             'mail message' => [['mailcatch.status' => $inbox, 'mailcatch.get' => $message], '/server/mail-inbox/' . self::ID, []],
             'sleep and recovery' => [['recovery.status' => self::fixture(RecoveryTest::class, 'recStatus')], '/server/recovery', []],
+            'container runtime' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker'), self::fixture(ContainerRuntimeTest::class, 'podmanMissing')]]], '/containers/runtime', []],
             'local ca' => [['localca.status' => self::fixture(LocalCaTest::class, 'caStatus', true, 'trusted')], '/ssl/local', []],
         ];
     }

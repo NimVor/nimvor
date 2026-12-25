@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Containers → Runtime: Docker and Podman detection and control (first part of the container module).** A new "Containers" section shows whether Docker and Podman are installed, their version, service state, storage and control-group drivers, rootless or root, Compose, and how many containers, images, volumes and networks each has. An administrator can install a runtime (from the system's own package repositories, through the installation queue), start, stop, restart it and set whether it starts at boot; stopping or restarting a runtime with running containers asks first. NimVor never changes a runtime that is already installed unless asked, and does not add Docker's own repository (on AlmaLinux, Rocky Linux and RHEL it offers Podman, and detects Docker CE if you installed it). The agent runs `docker` and `podman` only with fixed command lines (`execx/container.go`), as root outside its own sandbox like a package transaction. New agent actions `container_runtime.*`; design and phases in `docs/development/containers-plan.md`, page described in `docs/administration/containers-runtime.md`. Creating and managing containers follows in later phases.
+
 ### Tests
 - **A page must still show when the agent leaves out its empty fields.** The agent omits every empty JSON field (`omitempty`), which a page's usual test data never does; that is how the Network access page broke on a real server in 2.52.1. A new test takes each new page's usual agent output, removes the fields the agent's Go structures can omit (read from the agent's sources, so new fields are covered by themselves), all at once and one at a time, and fails on any notice, warning or error. It covers Network access, Local domains, Mail inbox, Sleep and recovery and Local CA.
 

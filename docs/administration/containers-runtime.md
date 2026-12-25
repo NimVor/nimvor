@@ -1,0 +1,44 @@
+# Containers: the runtime
+
+**Containers → Runtime** shows which container runtime the server has and lets an administrator
+control it. NimVor supports **Docker** and **Podman**. This is the first part of the container
+module; creating and managing containers comes in the next phases (see
+`docs/development/containers-plan.md`).
+
+## What you see
+
+For each runtime: whether it is installed, its version, its service (or, for Podman, its API
+socket) and whether that starts at boot, the storage driver, the control-group driver and version,
+whether it runs as root or rootless, whether Compose is available, and how many containers
+(running and in total), images, volumes and networks it has.
+
+A runtime that is installed but not answering (for example Docker's service is stopped) is shown
+as such, with the reason the runtime gave.
+
+## What you can do
+
+| Action | What happens |
+|---|---|
+| Install | Added to the installation queue; installs `docker.io` or `podman` from the system's own package repositories. |
+| Start, Stop, Restart | Runs `systemctl` on the runtime's units (`docker.service` and `docker.socket`, or `podman.socket`). Stopping or restarting a runtime that has running containers asks first, because it stops them. |
+| Start at boot / Do not start at boot | `systemctl enable` / `disable` of the same units. |
+
+Only server administrators see this page. Every action is written to the audit log.
+
+## What NimVor will not do
+
+- It never installs or changes a runtime that is already on the server unless you ask.
+- It does not add Docker's own package repository or signing key. On AlmaLinux, Rocky Linux and
+  RHEL, Docker is not in the system's repositories, so NimVor offers **Podman** there and detects
+  Docker CE if you installed it yourself.
+- Debian remains unsupported as a platform.
+- Website accounts never get the Docker socket or the `docker` group.
+
+## How it works (for developers)
+
+The panel calls the agent actions `container_runtime.detect`, `.status`, `.install`, `.start`,
+`.stop`, `.restart`, `.enable`, `.disable`. The agent runs `docker` and `podman` only with the
+command lines listed in `agent/internal/execx/container.go`; any other argument shape is refused,
+whatever the caller sends. Because the container commands need the runtime's socket (Docker) or
+start containers themselves (Podman), they run as root in a transient unit started by PID 1, like a
+package transaction, and not inside the agent's own sandbox.

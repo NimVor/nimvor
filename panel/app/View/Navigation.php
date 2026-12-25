@@ -97,6 +97,11 @@ final class Navigation
                     ['Failed logins', 'security.hulk', P::SECURITY_VIEW, ['tab' => 'report']],
                 ]],
             ],
+            'Containers' => [
+                ['Containers', 'box-seam', 'containers.runtime', P::SERVER_VIEW, '/containers/runtime', 'Docker and Podman: the runtime, its state and what runs on it', [
+                    ['Runtime', 'containers.runtime', P::SERVER_VIEW],
+                ]],
+            ],
             'Security' => [
                 ['Security', 'shield-check', 'security', P::SECURITY_VIEW, '/security', 'Firewall, SSH, Fail2ban, ModSecurity, malware', self::securityChildren()],
             ],

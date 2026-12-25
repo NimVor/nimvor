@@ -540,6 +540,9 @@ return static function (Router $r): void {
     $r->get('/server/recovery', [\NimVor\Http\Controllers\RecoveryController::class, 'show'], ['name' => 'server.recovery', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/recovery/settings', [\NimVor\Http\Controllers\RecoveryController::class, 'settings'], ['name' => 'server.recovery.settings', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/recovery/run', [\NimVor\Http\Controllers\RecoveryController::class, 'run'], ['name' => 'server.recovery.run', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/containers/runtime', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'show'], ['name' => 'containers.runtime', 'permission' => P::SERVER_VIEW]);
+    $r->post('/containers/runtime/install', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'install'], ['name' => 'containers.runtime.install', 'permission' => P::SERVER_MANAGE]);
+    $r->post('/containers/runtime/{verb}', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'control'], ['name' => 'containers.runtime.control', 'permission' => P::SERVER_MANAGE]);
     $r->get('/server/mail-inbox', [\NimVor\Http\Controllers\MailInboxController::class, 'index'], ['name' => 'server.mailinbox', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/mail-inbox/settings', [\NimVor\Http\Controllers\MailInboxController::class, 'settings'], ['name' => 'server.mailinbox.settings', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/mail-inbox/delete', [\NimVor\Http\Controllers\MailInboxController::class, 'delete'], ['name' => 'server.mailinbox.delete', 'permission' => P::SERVER_MANAGE]);

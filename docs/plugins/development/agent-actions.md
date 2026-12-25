@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **600 actions**: 237 read-only and 363 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **608 actions**: 239 read-only and 369 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -93,6 +93,19 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `components.remove` | write | Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails. |
 | `components.remove_plan` | read | What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing. |
 | `components.status` | read | Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only). |
+
+## container_runtime
+
+| Action | Type | What it does |
+|---|---|---|
+| `container_runtime.detect` | read | Detect Docker and Podman: installed, version, service state, features. Read-only. |
+| `container_runtime.disable` | write | Disable a container runtime's service. |
+| `container_runtime.enable` | write | Enable a container runtime's service (it starts at boot). |
+| `container_runtime.install` | write | Install Docker or Podman from the system's own package repositories (a job). |
+| `container_runtime.restart` | write | Restart a container runtime's service. |
+| `container_runtime.start` | write | Start a container runtime's service. |
+| `container_runtime.status` | read | One container runtime's status, with counts of containers, images, volumes and networks. |
+| `container_runtime.stop` | write | Stop a container runtime's service. |
 
 ## cron
 

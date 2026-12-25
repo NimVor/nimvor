@@ -105,6 +105,14 @@ paths:
               - components.remove
               - components.remove_plan
               - components.status
+              - container_runtime.detect
+              - container_runtime.disable
+              - container_runtime.enable
+              - container_runtime.install
+              - container_runtime.restart
+              - container_runtime.start
+              - container_runtime.status
+              - container_runtime.stop
               - cron.apply
               - cron.log
               - cron.run
@@ -815,6 +823,14 @@ x-nimvor-actions:
   components.remove: { mutating: true, description: "Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails." }
   components.remove_plan: { mutating: false, description: "What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing." }
   components.status: { mutating: false, description: "Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only)." }
+  container_runtime.detect: { mutating: false, description: "Detect Docker and Podman: installed, version, service state, features. Read-only." }
+  container_runtime.disable: { mutating: true, description: "Disable a container runtime's service." }
+  container_runtime.enable: { mutating: true, description: "Enable a container runtime's service (it starts at boot)." }
+  container_runtime.install: { mutating: true, description: "Install Docker or Podman from the system's own package repositories (a job)." }
+  container_runtime.restart: { mutating: true, description: "Restart a container runtime's service." }
+  container_runtime.start: { mutating: true, description: "Start a container runtime's service." }
+  container_runtime.status: { mutating: false, description: "One container runtime's status, with counts of containers, images, volumes and networks." }
+  container_runtime.stop: { mutating: true, description: "Stop a container runtime's service." }
   cron.apply: { mutating: true, description: "Write the complete cron schedule of a website." }
   cron.log: { mutating: false, description: "The end (up to 512 KiB) of a website cron job's log, read confined to the website." }
   cron.run: { mutating: true, description: "Run a cron command now as the website user (job)." }
