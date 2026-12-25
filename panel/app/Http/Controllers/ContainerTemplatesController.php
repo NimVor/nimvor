@@ -34,6 +34,7 @@ final class ContainerTemplatesController extends Controller
         private readonly ServerContext $server,
         private readonly ComposeAppRepository $apps,
         private readonly JobTracker $jobs,
+        private readonly \NimVor\Services\ContainerCatalogPolicy $policy,
     ) {
         parent::__construct($view, $session);
     }
@@ -45,7 +46,9 @@ final class ContainerTemplatesController extends Controller
         if (!isset(Catalog::CATEGORIES[$category])) {
             $category = '';
         }
-        return $this->render('containers/templates', ['templates' => Catalog::search($q, $category), 'q' => $q, 'category' => $category, 'categories' => Catalog::CATEGORIES]);
+        $policies = $this->policy->all();
+        $templates = array_map(fn (array $t): array => $this->policy->worded($t, $policies[$t['slug']] ?? []), Catalog::search($q, $category));
+        return $this->render('containers/templates', ['templates' => $templates, 'q' => $q, 'category' => $category, 'categories' => Catalog::CATEGORIES]);
     }
 
     /**
@@ -86,7 +89,8 @@ final class ContainerTemplatesController extends Controller
         if ($t === null) {
             return $this->notFound();
         }
-        return $this->render('containers/template_form', ['t' => $t, 'values' => $this->defaults($t), 'name' => $slug, 'errors' => [], 'error' => null]);
+        $policy = $this->policy->get($slug);
+        return $this->render('containers/template_form', ['t' => $this->policy->worded($t, $policy), 'values' => $this->defaults($t), 'name' => $slug, 'errors' => [], 'error' => null, 'versions' => \NimVor\Services\ContainerCatalogPolicy::versions($policy)]);
     }
 
     public function deploy(Request $request, string $slug): Response
@@ -100,7 +104,15 @@ final class ContainerTemplatesController extends Controller
         foreach ($t['fields'] as $f) {
             $values[$f['key']] = trim($request->string('f_' . $f['key']));
         }
-        $fail = fn (string $msg, array $errors = []): Response => $this->render('containers/template_form', ['t' => $t, 'values' => $values, 'name' => $name, 'errors' => $errors, 'error' => $msg], 422);
+        $versions = \NimVor\Services\ContainerCatalogPolicy::versions($this->policy->get($slug));
+        $version = $request->string('version');
+        $fail = fn (string $msg, array $errors = []): Response => $this->render('containers/template_form', ['t' => $this->policy->worded($t), 'values' => $values, 'name' => $name, 'errors' => $errors, 'error' => $msg, 'versions' => $versions], 422);
+        if ($version !== '' && !in_array($version, $versions, true)) {
+            return $fail('That version has not been approved for this application.');
+        }
+        // With approved versions, the newest (first) is used unless another is chosen.
+        $version = $version !== '' ? $version : ($versions[0] ?? '');
+        $compose = $version !== '' ? Catalog::withVersion($slug, $t['compose'], $version) : $t['compose'];
         if (!preg_match('/^[a-z0-9][a-z0-9_-]{0,39}$/', $name)) {
             return $fail('The name may use lower-case letters, digits, dashes and underscores (40 characters at most).');
         }
@@ -113,7 +125,7 @@ final class ContainerTemplatesController extends Controller
         }
         try {
             $res = (array) json_decode((string) json_encode($this->agent->call('compose.deploy', [
-                'name' => $name, 'yaml' => $t['compose'], 'env' => $env['env'], 'owner' => (string) $this->userId($request), 'allow_public' => false,
+                'name' => $name, 'yaml' => $compose, 'env' => $env['env'], 'owner' => (string) $this->userId($request), 'allow_public' => false,
             ], 60)), true);
         } catch (UserFacingException $e) {
             return $fail($e->getMessage());

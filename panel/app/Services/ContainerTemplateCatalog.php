@@ -15,6 +15,52 @@ final class ContainerTemplateCatalog
 {
     public const CATEGORIES = ['web' => 'Websites and content', 'database' => 'Databases and caches', 'tools' => 'Admin tools', 'automation' => 'Automation and monitoring', 'media' => 'Files and media', 'messaging' => 'Messaging'];
 
+    /** The image that is the application itself (the others are its helpers): approved versions are tags of it. */
+    public const MAIN_IMAGE = [
+        'wordpress' => 'wordpress', 'nextcloud' => 'nextcloud', 'ghost' => 'ghost', 'gitea' => 'gitea/gitea', 'postgresql' => 'postgres',
+        'mariadb' => 'mariadb', 'mysql' => 'mysql', 'redis' => 'redis', 'mongodb' => 'mongo', 'adminer' => 'adminer', 'phpmyadmin' => 'phpmyadmin',
+        'n8n' => 'n8nio/n8n', 'uptime-kuma' => 'louislam/uptime-kuma', 'grafana' => 'grafana/grafana-oss', 'prometheus' => 'prom/prometheus',
+        'jellyfin' => 'jellyfin/jellyfin', 'vaultwarden' => 'vaultwarden/server', 'rabbitmq' => 'rabbitmq', 'node-red' => 'nodered/node-red',
+        'metabase' => 'metabase/metabase',
+    ];
+
+    /** Why a template is never offered to hosting accounts. */
+    public const NOT_FOR_ACCOUNTS = [
+        'postgresql' => 'A database server: hosting accounts already have databases, and its port would be one more way in.',
+        'mariadb' => 'A database server: hosting accounts already have databases, and its port would be one more way in.',
+        'mysql' => 'A database server: hosting accounts already have databases, and its port would be one more way in.',
+        'redis' => 'A data server without per-application isolation; websites have their own Redis.',
+        'mongodb' => 'A database server: hosting accounts already have MongoDB databases.',
+        'adminer' => 'It connects to any database server it is told to, including ones this server offers.',
+        'phpmyadmin' => 'It connects to any database server it is told to, including ones this server offers.',
+        'prometheus' => 'It has no login, and can be told to fetch from any address it reaches.',
+        'node-red' => 'It runs code its users write and starts with no login.',
+        'rabbitmq' => 'A message broker for developers, with a management interface that is not meant for hosting.',
+    ];
+
+    /** Things an administrator should know before offering a template to hosting accounts. */
+    public const ACCOUNT_NOTES = [
+        'wordpress' => 'The first visitor completes the installation and becomes the administrator: open it as soon as it is published.',
+        'ghost' => 'The first visitor creates the owner account: open it as soon as it is published.',
+        'gitea' => 'The first visitor completes the installation: open it as soon as it is published.',
+        'n8n' => 'The first visitor creates the owner account, and its workflows can run code inside its container.',
+        'uptime-kuma' => 'The first visitor creates the administrator account. It can be told to check any address it reaches.',
+        'grafana' => 'Its data sources can be pointed at any address the container reaches.',
+        'jellyfin' => 'The first visitor completes the setup. Video conversion uses much processor time.',
+        'vaultwarden' => 'Sign-ups are open until the owner turns them off.',
+        'metabase' => 'The first visitor completes the setup; it can connect to any database it reaches.',
+    ];
+
+    /** The template's compose file with the application's image at another tag. */
+    public static function withVersion(string $slug, string $compose, string $tag): string
+    {
+        $image = self::MAIN_IMAGE[$slug] ?? '';
+        if ($image === '' || !preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/', $tag)) {
+            return $compose;
+        }
+        return (string) preg_replace('/^(\s+image:\s*' . preg_quote($image, '/') . '):\S+[ \t]*$/m', '${1}:' . $tag, $compose);
+    }
+
     /**
      * Field types: text, password (generated, 24 letters and digits, shown before deploying), port (a free port on
      * 127.0.0.1, chosen for you), select.

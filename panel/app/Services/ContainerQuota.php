@@ -17,15 +17,12 @@ use NimVor\Support\UserFacingException;
  */
 final class ContainerQuota
 {
-    /** Templates never offered to customers: administration tools that reach other services, and ones with no login. */
-    public const NEVER_FOR_CUSTOMERS = ['postgresql', 'mariadb', 'mysql', 'redis', 'mongodb', 'adminer', 'phpmyadmin', 'prometheus', 'node-red', 'rabbitmq'];
-
     public function __construct(private readonly Connection $db, private readonly PlanLimits $limits)
     {
     }
 
     /**
-     * The applications the account may deploy now: offered, not deprecated, never one of NEVER_FOR_CUSTOMERS, and
+     * The applications the account may deploy now: offered, not deprecated, never one the catalog keeps from accounts, and
      * listed by every plan above the account that lists applications at all.
      *
      * @return array<string, array{cpu_percent: int, memory_mb: int}>
@@ -35,7 +32,7 @@ final class ContainerQuota
         $rows = $this->db->fetchAll('SELECT slug, cpu_percent, memory_mb FROM container_catalog WHERE customer_enabled = 1 AND deprecated = 0');
         $out = [];
         foreach ($rows as $r) {
-            if (!in_array($r['slug'], self::NEVER_FOR_CUSTOMERS, true)) {
+            if (!isset(ContainerTemplateCatalog::NOT_FOR_ACCOUNTS[$r['slug']])) {
                 $out[(string) $r['slug']] = ['cpu_percent' => (int) $r['cpu_percent'], 'memory_mb' => (int) $r['memory_mb']];
             }
         }

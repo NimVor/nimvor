@@ -115,9 +115,18 @@ final class ContainerQuotaTest extends DatabaseTestCase
         self::assertSame(['containers' => 2, 'running' => 2, 'cpu_percent' => 50, 'memory_mb' => 100], $this->quota()->used([$u]));
     }
 
-    public function testEveryBlockedSlugIsARealTemplate(): void
+    public function testTheTemplateReviewNamesRealTemplatesAndCoversEveryOne(): void
     {
-        self::assertSame([], array_values(array_diff(ContainerQuota::NEVER_FOR_CUSTOMERS, array_keys(ContainerTemplateCatalog::all()))));
+        $all = array_keys(ContainerTemplateCatalog::all());
+        foreach ([ContainerTemplateCatalog::NOT_FOR_ACCOUNTS, ContainerTemplateCatalog::ACCOUNT_NOTES, ContainerTemplateCatalog::MAIN_IMAGE] as $map) {
+            self::assertSame([], array_values(array_diff(array_keys($map), $all)));
+        }
+        self::assertSame([], array_values(array_diff($all, array_keys(ContainerTemplateCatalog::MAIN_IMAGE))));
+        foreach (ContainerTemplateCatalog::all() as $slug => $t) {
+            $changed = ContainerTemplateCatalog::withVersion($slug, $t['compose'], '9.9-test');
+            self::assertSame(1, substr_count($changed, ':9.9-test'), $slug);
+            self::assertSame($t['compose'], ContainerTemplateCatalog::withVersion($slug, $t['compose'], 'x; rm'), $slug);
+        }
     }
 
     /** Separate processes on one database file, all asking at once: they queue, and exactly what the plan allows gets through. */

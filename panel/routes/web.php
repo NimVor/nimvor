@@ -580,6 +580,11 @@ return static function (Router $r): void {
     $r->get('/containers/history', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'history'], ['name' => 'containers.history', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/compose/{id}/logs', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'composeLogs'], ['name' => 'containers.compose.logs', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/compose/{id}/logs/download', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'composeLogDownload'], ['name' => 'containers.compose.logs.download', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/catalog', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'index'], ['name' => 'containers.catalog', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'edit'], ['name' => 'containers.catalog.edit', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'save'], ['name' => 'containers.catalog.save', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/plans', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'plans'], ['name' => 'containers.plans', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/plans/{id}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'savePlan'], ['name' => 'containers.plans.save', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/templates', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'index'], ['name' => 'containers.templates', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/templates/{slug}', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'show'], ['name' => 'containers.templates.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/templates/{slug}', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'deploy'], ['name' => 'containers.templates.deploy', 'permission' => P::CONTAINERS_MANAGE]);
