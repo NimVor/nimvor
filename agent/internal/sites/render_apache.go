@@ -203,7 +203,11 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 		// What Nginx tells a proxied application: the Host, the scheme, and the visitor's address in X-Real-IP (X-Forwarded-For is added
 		// by Apache's proxy, appended to whatever the visitor sent, as on Nginx).
 		fmt.Fprintf(b, "    ProxyPreserveHost On\n    RequestHeader set X-Forwarded-Proto \"expr=%%{REQUEST_SCHEME}\"\n    RequestHeader set X-Real-IP \"expr=%%{REMOTE_ADDR}\"\n")
-		fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond %%{HTTP:Upgrade} =websocket [NC]\n    RewriteRule ^/?(.*) %s/$1 [P,L]\n", strings.Replace(target, "http://", "ws://", 1))
+		if strings.HasPrefix(target, "https://") {
+			// The application's own HTTPS on this computer: its certificate is its own (often self-signed), so it is not verified.
+			b.WriteString("    SSLProxyEngine on\n    SSLProxyVerify none\n    SSLProxyCheckPeerCN off\n    SSLProxyCheckPeerName off\n    SSLProxyCheckPeerExpire off\n")
+		}
+		fmt.Fprintf(b, "    RewriteEngine On\n    RewriteCond %%{HTTP:Upgrade} =websocket [NC]\n    RewriteRule ^/?(.*) %s/$1 [P,L]\n", strings.Replace(strings.Replace(target, "https://", "wss://", 1), "http://", "ws://", 1))
 		if upstreamOn(s) {
 			pool := upstreamName(s.Domain)
 			// The balancer's members are the pool; replies are rewritten as for the first one.

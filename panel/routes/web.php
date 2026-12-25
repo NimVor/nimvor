@@ -564,6 +564,8 @@ return static function (Router $r): void {
     $r->get('/containers/compose/new', [\NimVor\Http\Controllers\ComposeController::class, 'create'], ['name' => 'containers.compose.new', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/compose/new', [\NimVor\Http\Controllers\ComposeController::class, 'store'], ['name' => 'containers.compose.store', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/compose/check', [\NimVor\Http\Controllers\ComposeController::class, 'check'], ['name' => 'containers.compose.check', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/compose/{id}/publish', [\NimVor\Http\Controllers\ContainerSitesController::class, 'compose'], ['name' => 'containers.compose.publish', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/sites/{id}/unlink', [\NimVor\Http\Controllers\ContainerSitesController::class, 'unlink'], ['name' => 'containers.sites.unlink', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/compose/{id}', [\NimVor\Http\Controllers\ComposeController::class, 'show'], ['name' => 'containers.compose.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/compose/{id}/check', [\NimVor\Http\Controllers\ComposeController::class, 'checkExisting'], ['name' => 'containers.compose.checkexisting', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/compose/{id}/deploy', [\NimVor\Http\Controllers\ComposeController::class, 'redeploy'], ['name' => 'containers.compose.redeploy', 'permission' => P::CONTAINERS_MANAGE]);
@@ -573,6 +575,7 @@ return static function (Router $r): void {
     $r->get('/containers/templates/{slug}', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'show'], ['name' => 'containers.templates.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/templates/{slug}', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'deploy'], ['name' => 'containers.templates.deploy', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}', [\NimVor\Http\Controllers\ContainersController::class, 'show'], ['name' => 'containers.show', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/{id}/publish', [\NimVor\Http\Controllers\ContainerSitesController::class, 'container'], ['name' => 'containers.publish', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}/duplicate', [\NimVor\Http\Controllers\ContainersController::class, 'duplicate'], ['name' => 'containers.duplicate', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/recreate', [\NimVor\Http\Controllers\ContainersController::class, 'recreate'], ['name' => 'containers.recreate', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/rename', [\NimVor\Http\Controllers\ContainersController::class, 'rename'], ['name' => 'containers.rename', 'permission' => P::CONTAINERS_MANAGE]);

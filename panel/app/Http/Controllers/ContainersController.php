@@ -36,6 +36,7 @@ final class ContainersController extends Controller
         private readonly ServerContext $server,
         private readonly ContainerRepository $containers,
         private readonly JobTracker $jobs,
+        private readonly \NimVor\Services\ContainerSiteService $sites,
     ) {
         parent::__construct($view, $session);
     }
@@ -505,7 +506,8 @@ final class ContainersController extends Controller
             $this->containers->setStatus((int) $row['id'], 'ready');
             $row['status'] = 'ready';
         }
-        return $this->render('containers/show', ['row' => $row, 'c' => $container, 'log' => $log, 'agentError' => $error]);
+        $siteData = ['siteLinks' => $this->sites->links('container', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::containerTargets((array) ($container['ports'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
+        return $this->render('containers/show', ['row' => $row, 'c' => $container, 'log' => $log, 'agentError' => $error] + $siteData);
     }
 
     private const VERBS = [
@@ -578,8 +580,9 @@ final class ContainersController extends Controller
                 return $this->redirectWithFailure($to, $e);
             }
         }
+        $domains = $this->sites->forget('container', (int) $row['id']);
         $this->containers->delete((int) $row['id']);
-        $this->audit->record('container.remove', 'container', (string) $row['name'], AuditLogger::SUCCESS, ['force' => $request->input('force') === '1']);
-        return $this->redirectWithSuccess(self::PAGE, $row['name'] . ' was removed. Its volumes and data folders were kept.');
+        $this->audit->record('container.remove', 'container', (string) $row['name'], AuditLogger::SUCCESS, ['force' => $request->input('force') === '1', 'websites' => $domains]);
+        return $this->redirectWithSuccess(self::PAGE, $row['name'] . ' was removed. Its volumes and data folders were kept.' . ($domains === [] ? '' : ' The websites ' . implode(', ', $domains) . ' still point at its port and now show an error: change their target or delete them under Websites.'));
     }
 }

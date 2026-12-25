@@ -113,3 +113,16 @@ Each template shows what it is, the images and their pinned versions, what it ne
 A template is deployed as a **Compose application** (see above): the same checks, the same job, the same rollback, and it appears under Applications. So templates need Docker with its compose plugin; **Podman is not supported for them yet**. Each template shows a logo only where NimVor has one, and an icon otherwise.
 
 Notes: MinIO is not in the catalog because its publisher no longer distributes its images where NimVor can verify a pinned version. Adminer and phpMyAdmin manage a database you give them the address of; a database published only on `127.0.0.1` of this computer cannot be reached from another container. Ghost, Vaultwarden, Gitea and n8n ask for the address people will open them with: use the `https://` address you will publish them at.
+
+## Publishing on a domain (websites)
+
+A container or application that publishes a port is reachable only from this computer (`127.0.0.1`). To open it to the world, put a **website** in front of it: on the container's or application's page, **Websites → Publish on this domain**.
+
+- **New website:** type the domain (for example `app.example.com`). NimVor creates a reverse-proxy website whose target is `http://127.0.0.1:<port>`, exactly like any other reverse-proxy website, so it shows up under Websites and has the usual SSL, redirects, headers and logs.
+- **Existing reverse-proxy website:** pick one (not one bound to a Node.js or Python runtime, and not one that already serves another container) and its target is changed. The web server's configuration is checked before it is reloaded; if it refuses, the website is put back as it was and nothing is linked.
+- **Port and protocol:** choose which published TCP port to reach, and whether the application speaks HTTP or HTTPS (an application that serves HTTPS itself with its own certificate is reached without verifying that certificate, because it is on this computer).
+- **HTTPS for visitors:** tick "Get a Let's Encrypt certificate now" if the domain already points to this server. If issuing fails the website still works over HTTP and the reason is shown; ask again from the website's SSL page.
+- **WebSockets** are passed through (Upgrade headers), which applications such as n8n, Uptime Kuma, Grafana and Jellyfin need.
+- Several websites can serve different ports of the same application; **unlink** removes the association and keeps the website. Removing a container or application keeps the websites that pointed at it and names them, because they now answer with an error until you change their target or delete them. A website deleted under Websites is forgotten by its container.
+
+The container itself stays on `127.0.0.1`: the website is the only way in, so the firewall and the website's own settings (access lists, ModSecurity, rate limits) apply to it.

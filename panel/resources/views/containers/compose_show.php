@@ -43,6 +43,8 @@ $services = (array) ($info['services'] ?? []);
 </div>
 <?php endif; ?>
 
+<?php if ($info !== null): ?><?= $this->partial('containers/_sites', ['action' => 'containers.compose.publish', 'routeParams' => ['id' => $id], 'links' => $siteLinks ?? [], 'targets' => $siteTargets ?? [], 'candidates' => $siteCandidates ?? [], 'canManage' => $canManage]) ?><?php endif; ?>
+
 <?php if ($canManage): ?>
 <?php if ($check !== null): ?><?= $this->partial('containers/_compose_check', ['check' => $check]) ?><?php endif; ?>
 <form method="post" action="<?= e($this->url('containers.compose.redeploy', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Deploy this version? Services that changed are recreated. If it does not stay up, the previous version is put back." class="nim-panel p-3 mb-3"><?= $this->csrfField() ?>

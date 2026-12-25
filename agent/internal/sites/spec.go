@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/NimVor/nimvor/agent/internal/validate"
 )
@@ -119,7 +120,7 @@ type Spec struct {
 }
 
 var (
-	proxyRe    = regexp.MustCompile(`^http://(127\.0\.0\.1|\[::1\]|localhost):[0-9]{2,5}(/[A-Za-z0-9._~/-]*)?$`)
+	proxyRe    = regexp.MustCompile(`^https?://(127\.0\.0\.1|\[::1\]|localhost):[0-9]{2,5}(/[A-Za-z0-9._~/-]*)?$`)
 	fromRe     = regexp.MustCompile(`^/[A-Za-z0-9._~/-]{0,200}$`)
 	toRe       = regexp.MustCompile(`^(https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?(/[A-Za-z0-9._~/%?=&+-]{0,300})?$`)
 	certPrefix = []string{"/etc/letsencrypt/live/"}
@@ -184,6 +185,9 @@ func (s *Spec) Normalize(sitesRoot, stateDir string) error {
 		s.PHPVersion = ""
 		if !proxyRe.MatchString(s.ProxyPass) {
 			return fail("proxy_pass", "must be a local address such as http://127.0.0.1:3000")
+		}
+		if strings.HasPrefix(s.ProxyPass, "https://") && s.Upstream != nil && len(s.Upstream.Servers) > 0 {
+			return fail("proxy_pass", "an https:// target cannot be combined with a pool of backends")
 		}
 	default:
 		return fail("kind", "must be php, static or proxy")

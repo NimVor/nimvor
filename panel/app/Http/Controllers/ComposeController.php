@@ -42,6 +42,7 @@ final class ComposeController extends Controller
         private readonly ServerContext $server,
         private readonly ComposeAppRepository $apps,
         private readonly JobTracker $jobs,
+        private readonly \NimVor\Services\ContainerSiteService $sites,
     ) {
         parent::__construct($view, $session);
     }
@@ -229,7 +230,8 @@ final class ComposeController extends Controller
         foreach ((array) ($info['env_names'] ?? []) as $n) {
             $env .= $n . '=' . self::KEEP . "\n";
         }
-        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => $log, 'agentError' => $agentError, 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'check' => null]);
+        $siteData = ['siteLinks' => $this->sites->links('compose', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::composeTargets((array) ($info['services'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
+        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => $log, 'agentError' => $agentError, 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'check' => null] + $siteData);
     }
 
     /** Checks an edited file of an existing application. */
@@ -252,7 +254,8 @@ final class ComposeController extends Controller
             $info = $this->call('compose.status', ['name' => $row['name']]);
         } catch (AgentException) {
         }
-        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => null, 'agentError' => null, 'yaml' => (string) $request->input('yaml', ''), 'env' => (string) $request->input('env', ''), 'check' => $check, 'error' => $error], $error === null ? 200 : 422);
+        $siteData = ['siteLinks' => $this->sites->links('compose', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::composeTargets((array) ($info['services'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
+        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => null, 'agentError' => null, 'yaml' => (string) $request->input('yaml', ''), 'env' => (string) $request->input('env', ''), 'check' => $check, 'error' => $error] + $siteData, $error === null ? 200 : 422);
     }
 
     public function redeploy(Request $request, string $id): Response
@@ -315,8 +318,9 @@ final class ComposeController extends Controller
             return $this->redirectWithFailure($to, $e);
         }
         $this->jobs->track((string) ($res['job_id'] ?? ''), 'Remove application ' . $row['name'], 'compose', (string) $row['name'], $this->userId($request));
+        $domains = $this->sites->forget('compose', (int) $row['id']);
         $this->apps->delete((int) $row['id']);
-        $this->audit->record('compose.remove', 'compose', (string) $row['name'], AuditLogger::SUCCESS, ['volumes' => $volumes]);
-        return $this->redirectWithSuccess(self::PAGE, $row['name'] . ' is being removed.' . ($volumes ? ' Its volumes are deleted.' : ' Its volumes are kept.'));
+        $this->audit->record('compose.remove', 'compose', (string) $row['name'], AuditLogger::SUCCESS, ['volumes' => $volumes, 'websites' => $domains]);
+        return $this->redirectWithSuccess(self::PAGE, $row['name'] . ' is being removed.' . ($volumes ? ' Its volumes are deleted.' : ' Its volumes are kept.') . ($domains === [] ? '' : ' The websites ' . implode(', ', $domains) . ' still point at it and now show an error: change their target or delete them under Websites.'));
     }
 }

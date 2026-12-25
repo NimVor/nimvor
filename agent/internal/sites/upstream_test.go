@@ -8,8 +8,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 )
@@ -226,3 +228,109 @@ func TestTheOnDemandCheckSeesWhichBackendsAnswer(t *testing.T) {
 		t.Errorf("connection only: %+v", r[0])
 	}
 }
+
+func TestAnHTTPSLoopbackTargetIsAcceptedRenderedAndNeverCombinedWithAPool(t *testing.T) {
+	mk := func(target string) Spec {
+		s := poolSpec()
+		s.Upstream = nil
+		s.ProxyPass = target
+		return s
+	}
+	for _, ok := range []string{"https://127.0.0.1:8443", "https://localhost:9443/app", "http://127.0.0.1:3000"} {
+		s := mk(ok)
+		if err := s.Normalize("/home/nimvor", t.TempDir()); err != nil {
+			t.Errorf("%s refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"https://203.0.113.5:443", "https://evil.example:443", "https://127.0.0.1", "ftp://127.0.0.1:21", "https://127.0.0.1:8443;id", "https://127.0.0.1:8443/a b"} {
+		s := mk(bad)
+		if err := s.Normalize("/home/nimvor", t.TempDir()); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+	s := mk("https://127.0.0.1:8443/app")
+	s.Normalize("/home/nimvor", t.TempDir())
+	conf := RenderNginx(s, Layout{})
+	for _, want := range []string{"proxy_pass https://127.0.0.1:8443/app/;", "proxy_ssl_verify off;", "proxy_ssl_server_name on;", "proxy_set_header Upgrade $http_upgrade;", "proxy_cookie_path /app/ /;"} {
+		if !strings.Contains(conf, want) {
+			t.Errorf("lacks %q:\n%s", want, conf)
+		}
+	}
+	if plain := mk("http://127.0.0.1:3000"); strings.Contains(RenderNginx(plain, Layout{}), "proxy_ssl") {
+		t.Error("a plain http target got TLS settings")
+	}
+	pool := poolSpec()
+	pool.ProxyPass = "https://127.0.0.1:8443"
+	if err := pool.Normalize("/home/nimvor", t.TempDir()); err == nil {
+		t.Error("an https target with a pool was accepted")
+	}
+}
+
+func TestApacheGetsTheSameHTTPSTargetWithWebSocketsOverTLS(t *testing.T) {
+	h := testhost.New(t)
+	s := Spec{Domain: "app.test", User: "app", Kind: "proxy", ProxyPass: "https://127.0.0.1:8443", Enabled: true}
+	p := preview(t, h, s)
+	for _, want := range []string{"SSLProxyEngine on", "SSLProxyVerify none", "SSLProxyCheckPeerName off", "ProxyPass / https://127.0.0.1:8443/", "RewriteRule ^/?(.*) wss://127.0.0.1:8443/$1 [P,L]"} {
+		if !strings.Contains(p.Conf, want) {
+			t.Errorf("lacks %q:\n%s", want, p.Conf)
+		}
+	}
+	plain := preview(t, h, Spec{Domain: "app.test", User: "app", Kind: "proxy", ProxyPass: "http://127.0.0.1:8080", Enabled: true})
+	if strings.Contains(plain.Conf, "SSLProxy") {
+		t.Error("a plain http target got SSLProxy settings")
+	}
+}
+
+func TestNginxAcceptsAnHTTPSTargetAndReachesAnHTTPSBackendWithASelfSignedCertificate(t *testing.T) {
+	bin, err := exec.LookPath("nginx")
+	if err != nil {
+		t.Skip("nginx is not installed")
+	}
+	backend := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("hello over tls from " + r.URL.Path))
+	}))
+	defer backend.Close()
+	dir := t.TempDir()
+	s := poolSpec()
+	s.Upstream = nil
+	s.ProxyPass = strings.Replace(backend.URL, "127.0.0.1", "127.0.0.1", 1)
+	s.Normalize("/home/nimvor", dir)
+	front, _ := net.Listen("tcp", "127.0.0.1:0")
+	port := front.Addr().(*net.TCPAddr).Port
+	front.Close()
+	site := strings.Replace(RenderNginx(s, Layout{LogDir: dir, ACMERoot: dir}), "listen 80;", "listen 127.0.0.1:"+itoa(port)+";", 1)
+	if !strings.Contains(site, itoa(port)) {
+		t.Skip("the generated site does not listen on a plain 'listen 80;' line in this layout")
+	}
+	conf := "pid " + dir + "/n.pid;\nerror_log " + dir + "/e.log;\nevents {}\nhttp {\n access_log off;\n client_body_temp_path " + dir + "/b; proxy_temp_path " + dir + "/p; fastcgi_temp_path " + dir + "/f; uwsgi_temp_path " + dir + "/u; scgi_temp_path " + dir + "/s;\n" + RenderProxyMap() + site + "}\n"
+	os.WriteFile(filepath.Join(dir, "n.conf"), []byte(conf), 0o644)
+	if out, err := exec.Command(bin, "-t", "-c", filepath.Join(dir, "n.conf"), "-p", dir).CombinedOutput(); err != nil {
+		if os.Geteuid() != 0 && strings.Contains(string(out), "Permission denied") {
+			t.Skip("needs root")
+		}
+		t.Fatalf("nginx -t: %s\n%s", out, conf)
+	}
+	cmd := exec.Command(bin, "-c", filepath.Join(dir, "n.conf"), "-p", dir)
+	if err := cmd.Start(); err != nil {
+		t.Skip(err)
+	}
+	defer func() { cmd.Process.Kill(); cmd.Wait() }()
+	var body string
+	for i := 0; i < 50; i++ {
+		req, _ := http.NewRequest("GET", "http://127.0.0.1:"+itoa(port)+"/x", nil)
+		req.Host = "app.test"
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			b := make([]byte, 200)
+			n, _ := resp.Body.Read(b)
+			resp.Body.Close()
+			body = string(b[:n])
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if !strings.Contains(body, "hello over tls from /x") {
+		t.Fatalf("answer: %q\n%s", body, conf)
+	}
+}
+
+func itoa(n int) string { return strconv.Itoa(n) }

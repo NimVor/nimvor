@@ -69,6 +69,8 @@ $status = (string) $row['status'];
 </div>
 <?php endif; ?>
 
+<?php if ($c !== []): ?><?= $this->partial('containers/_sites', ['action' => 'containers.publish', 'routeParams' => ['id' => $id], 'links' => $siteLinks ?? [], 'targets' => $siteTargets ?? [], 'candidates' => $siteCandidates ?? [], 'canManage' => $canManage]) ?><?php endif; ?>
+
 <?php if ($canManage && $c !== []):
     $portLines = [];
     foreach ((array) ($c['ports'] ?? []) as $p) { $p = (array) $p; $portLines[] = (int) $p['host_port'] . ':' . (int) $p['container_port'] . (($p['proto'] ?? 'tcp') === 'udp' ? '/udp' : ''); }
