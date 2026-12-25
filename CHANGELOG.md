@@ -11,6 +11,7 @@ All notable changes to NimVor are documented here. The format follows
 - **Containers: networks on Podman.** The Networks page showed no subnets and no members for Podman, and Disconnect did nothing: Podman reports both differently from Docker. They are now read correctly.
 
 ### Added
+- **Containers for hosting accounts: groundwork.** Database fields for what a plan allocates in containers, which catalog applications are offered to customers and what each application reserves. Nothing changes for anyone yet: customers cannot deploy until the later phases of [the plan](docs/development/container-hosting-plan.md).
 - **Containers: settling an interrupted replacement.** If the agent stops while a container is being recreated, the earlier container stays as `<name>-old`. The container's page now says so and offers to keep the current one or go back to the earlier one. Environment files (which hold secrets) left behind by such an interruption are removed at the next creation.
 
 ## [2.53.0] - 2026-12-25
