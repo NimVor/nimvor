@@ -172,13 +172,14 @@ final class ContainersTest extends HttpTestCase
         self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM containers'));
     }
 
-    public function testASecretTypedInTheFormIsNotEchoedBackWhenTheFormIsShownAgain(): void
+    public function testASecretTypedInTheFormIsOnlyEverInAHiddenFieldWhenTheFormIsShownAgain(): void
     {
         $this->login('admin');
         $this->agent->succeed('container_runtime.detect', ['runtimes' => [['engine' => 'docker', 'name' => 'Docker', 'reachable' => true]]]);
         $res = $this->post('/containers/create', ['runtime' => 'docker', 'name' => 'web1', 'image' => 'nginx:1.27', 'ports' => 'bad', 'env_text' => 'TOKEN=' . self::SECRET]);
         self::assertSame(422, $res->status());
-        self::assertStringNotContainsString(self::SECRET, $res->body());
+        $body = $res->body();
+        self::assertSame(substr_count($body, self::SECRET), preg_match_all('/<input type="hidden" name="env_text" value="TOKEN=' . preg_quote(self::SECRET, '/') . '">/', $body), 'the value is somewhere other than a hidden field');
     }
 
     public function testTheAgentsRefusalIsShownOnTheFormAndNoRecordIsKept(): void
@@ -324,5 +325,163 @@ final class ContainersTest extends HttpTestCase
         $this->agent->succeed('container.list', ['containers' => [$this->live()]]);
         $this->request('GET', '/containers');
         self::assertSame('ready', $this->db()->scalar("SELECT status FROM containers WHERE name = 'web1'"));
+    }
+
+    /** @return array<string, string> */
+    private function wizardFields(array $over = []): array
+    {
+        return $over + ['runtime' => 'docker', 'name' => 'web1', 'image' => 'nginx:1.27', 'start' => '1', 'restart' => 'unless-stopped', 'mode' => 'basic', 'ports' => '8080:80', 'network' => '', 'mounts' => 'data1:/data', 'env_text' => 'DB_PASSWORD=' . self::SECRET];
+    }
+
+    private function runtimeAnswers(): void
+    {
+        $this->agent->succeed('container_runtime.detect', ['runtimes' => [['engine' => 'docker', 'name' => 'Docker', 'reachable' => true, 'version' => '27']]]);
+    }
+
+    public function testTheWizardWalksThroughBasicStepsAndReviewsBeforeCreatingAnything(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        self::assertStringContainsString('1. Basics', $this->request('GET', '/containers/create')->body());
+        $this->agent->succeed('container.plan', ['ok' => true, 'errors' => [], 'warnings' => ['The image has no fixed version.'], 'notes' => ['No memory limit.'], 'download' => true]);
+        $p1 = $this->post('/containers/create', $this->wizardFields(['step' => '1', 'go' => 'next']));
+        self::assertStringContainsString('Ports', $p1->body());
+        self::assertStringContainsString('<input type="hidden" name="name" value="web1">', $p1->body());
+        $p2 = $this->post('/containers/create', $this->wizardFields(['step' => '2', 'go' => 'next']));
+        self::assertStringContainsString('name="env_text"', $p2->body());
+        // Basic mode skips the resources step and goes to the review.
+        $review = $this->post('/containers/create', $this->wizardFields(['step' => '3', 'go' => 'next']))->body();
+        foreach (['Nothing has been created yet', '127.0.0.1:8080 → 80/tcp', 'data1 → /data', 'DB_PASSWORD = ••••••', 'will be downloaded', 'The image has no fixed version', 'No memory limit', 'value="create">Create container'] as $want) {
+            self::assertStringContainsString($want, $review, $want);
+        }
+        self::assertStringNotContainsString('Resources and advanced', $review);
+        self::assertSame(substr_count($review, self::SECRET), preg_match_all('/<input type="hidden" name="env_text" value="DB_PASSWORD=' . preg_quote(self::SECRET, '/') . '">/', $review));
+        self::assertNull($this->lastCallOrNull('container.create'));
+        self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM containers'));
+        $plan = $this->lastCall('container.plan');
+        self::assertSame('web1', $plan['name']);
+        self::assertSame('127.0.0.1', $plan['ports'][0]['host_ip']);
+    }
+
+    public function testAdvancedModeAddsTheResourcesStepAndBackGoesBack(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        $s4 = $this->post('/containers/create', $this->wizardFields(['mode' => 'advanced', 'step' => '3', 'go' => 'next']))->body();
+        self::assertStringContainsString('Health check command', $s4);
+        self::assertStringContainsString('4. Resources and advanced', $s4);
+        $this->agent->succeed('container.plan', ['ok' => true, 'errors' => [], 'warnings' => [], 'notes' => [], 'download' => false]);
+        $review = $this->post('/containers/create', $this->wizardFields(['mode' => 'advanced', 'step' => '4', 'go' => 'next', 'cpus' => '1.5', 'memory' => '512m']))->body();
+        self::assertStringContainsString('1.5 CPU, 512m memory', $review);
+        $back = $this->post('/containers/create', $this->wizardFields(['mode' => 'advanced', 'step' => '5', 'go' => 'back', 'cpus' => '1.5']))->body();
+        self::assertStringContainsString('Health check command', $back);
+        self::assertStringContainsString('value="1.5"', $back);
+        $back3 = $this->post('/containers/create', $this->wizardFields(['mode' => 'basic', 'step' => '5', 'go' => 'back']))->body();
+        self::assertStringContainsString('name="mounts"', $back3);
+    }
+
+    public function testEachStepChecksItsOwnFieldsAndStaysPutWithAMessage(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        $this->row('web1');
+        foreach ([
+            ['step' => '1', 'over' => ['name' => '-bad'], 'msg' => 'must start with a letter or digit'],
+            ['step' => '1', 'over' => ['image' => ''], 'msg' => 'Type the image'],
+            ['step' => '1', 'over' => ['runtime' => 'lxd'], 'msg' => 'Choose Docker or Podman'],
+            ['step' => '1', 'over' => [], 'msg' => 'already exists'],
+            ['step' => '2', 'over' => ['name' => 'web2', 'ports' => 'eighty'], 'msg' => 'Port line 1'],
+            ['step' => '2', 'over' => ['name' => 'web2', 'public' => '1'], 'msg' => 'tick the confirmation'],
+            ['step' => '3', 'over' => ['name' => 'web2', 'env_text' => 'NOEQUALS'], 'msg' => 'Environment line 1'],
+            ['step' => '3', 'over' => ['name' => 'web2', 'mounts' => 'x'], 'msg' => 'Storage line 1'],
+        ] as $c) {
+            $res = $this->post('/containers/create', $this->wizardFields($c['over'] + ['step' => $c['step'], 'go' => 'next']));
+            self::assertSame(422, $res->status(), $c['msg']);
+            self::assertStringContainsString($c['msg'], $res->body(), $c['msg']);
+        }
+        self::assertNull($this->lastCallOrNull('container.plan'));
+        self::assertNull($this->lastCallOrNull('container.create'));
+    }
+
+    public function testAReviewWithErrorsOffersNoCreateButton(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        $this->agent->succeed('container.plan', ['ok' => false, 'errors' => ['Port 8080 on 127.0.0.1 is already in use on this server. Choose another host port.'], 'warnings' => [], 'notes' => [], 'download' => false]);
+        $review = $this->post('/containers/create', $this->wizardFields(['step' => '3', 'go' => 'next']))->body();
+        self::assertStringContainsString('already in use', $review);
+        self::assertStringNotContainsString('Create container</button>', $review);
+        self::assertStringContainsString('>Back</button>', $review);
+    }
+
+    public function testTheReviewsCreateButtonCreatesWithTheCollectedFields(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        $this->agent->succeed('container.create', ['job_id' => '0123456789abcdef']);
+        $this->post('/containers/create', $this->wizardFields(['step' => '5', 'go' => 'create']));
+        $call = $this->lastCall('container.create');
+        self::assertSame(self::SECRET, $call['env'][0]['value']);
+        self::assertSame('creating', $this->db()->scalar("SELECT status FROM containers WHERE name = 'web1'"));
+    }
+
+    public function testMakingACopyPrefillsTheWizardWithoutSharingStorageOrEnvironmentValues(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        $id = $this->row();
+        $this->agent->succeed('container.inspect', $this->live(['mounts' => [['source' => 'data1', 'target' => '/data', 'read_only' => false], ['source' => '/var/lib/nimvor-containers/data/web1/site', 'target' => '/files', 'read_only' => true]], 'ports' => [['host_ip' => '127.0.0.1', 'host_port' => 8080, 'container_port' => 80, 'proto' => 'tcp']]]));
+        $page = $this->request('GET', "/containers/$id/duplicate")->body();
+        foreach (['value="web1-copy"', 'value="nginx:1.27"', '>Advanced (limits', 'A copy of web1', 'DB_PASSWORD, MODE', 'Choose other host ports'] as $want) {
+            self::assertStringContainsString($want, $page, $want);
+        }
+        self::assertStringContainsString('<input type="hidden" name="mounts" value="data1-copy:/data&#10;data:site:/files:ro">', str_replace("\n", '&#10;', $page) ?: $page);
+        self::assertStringNotContainsString(self::SECRET, $page);
+        self::assertStringContainsString('<input type="hidden" name="ports" value="8080:80">', $page);
+    }
+
+    public function testRecreateSendsTheChangesAndKeepsApprovedPublicPorts(): void
+    {
+        $this->login('admin');
+        $id = $this->row();
+        $this->agent->succeed('container.recreate', ['job_id' => '0123456789abcdef']);
+        $this->post("/containers/$id/recreate", ['image' => 'nginx:1.28', 'ports' => "8080:80\n8081:81", 'restart' => 'always', 'cpus' => '', 'memory' => '256m', 'network' => '', 'pull' => '1']);
+        $c = $this->lastCall('container.recreate');
+        self::assertSame('nginx:1.28', $c['image']);
+        self::assertSame('always', $c['restart']);
+        self::assertTrue($c['set_ports']);
+        self::assertSame('127.0.0.1', $c['ports'][1]['host_ip']);
+        self::assertFalse($c['allow_public']);
+        self::assertTrue($c['pull']);
+        self::assertSame('256m', $c['memory']);
+        self::assertSame('', $c['cpus']);
+        self::assertStringContainsString('put back', (string) $this->flash('success'));
+        $this->db()->run("UPDATE containers SET public_ports = 1 WHERE id = ?", [$id]);
+        $this->post("/containers/$id/recreate", ['ports' => '8080:80']);
+        $c = $this->lastCall('container.recreate');
+        self::assertTrue($c['allow_public']);
+        self::assertSame('0.0.0.0', $c['ports'][0]['host_ip']);
+        self::assertArrayNotHasKey('image', $c);
+    }
+
+    public function testRecreateOnlyForPeopleWithThePermissionAndTheirOwnRecords(): void
+    {
+        $id = $this->row();
+        $this->login('op');
+        self::assertContains($this->post("/containers/$id/recreate", ['image' => 'x'])->status(), [302, 403]);
+        self::assertContains($this->request('GET', "/containers/$id/duplicate")->status(), [302, 403]);
+        self::assertNull($this->lastCallOrNull('container.recreate'));
+        $this->login('admin');
+        self::assertSame(404, $this->post('/containers/9999/recreate', [])->status());
+    }
+
+    public function testTheReviewStillShowsWhenThePlanLeavesOutItsEmptyLists(): void
+    {
+        $this->login('admin');
+        $this->runtimeAnswers();
+        $this->agent->succeed('container.plan', ['ok' => true]);
+        $review = $this->post('/containers/create', $this->wizardFields(['step' => '3', 'go' => 'next', 'ports' => '', 'mounts' => '', 'env_text' => '']));
+        self::assertSame(200, $review->status());
+        self::assertStringContainsString('Create container</button>', $review->body());
     }
 }

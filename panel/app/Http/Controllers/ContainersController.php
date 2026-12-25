@@ -133,9 +133,137 @@ final class ContainersController extends Controller
         return 'creating';
     }
 
+    /** Everything the wizard collects. Each step shows its own fields; the others travel along as hidden fields. */
+    private const FIELDS = [
+        1 => ['runtime', 'name', 'image', 'start', 'restart', 'mode'],
+        2 => ['ports', 'public', 'public_confirm', 'network'],
+        3 => ['mounts', 'env_text'],
+        4 => ['cpus', 'memory', 'workdir', 'user', 'entrypoint', 'command', 'health_cmd', 'health_interval', 'health_retries', 'allow_escalation'],
+    ];
+
+    /** @return array<string, string> */
+    private function wizardData(Request $request): array
+    {
+        $out = [];
+        foreach (self::FIELDS as $names) {
+            foreach ($names as $n) {
+                $v = $request->input($n, '');
+                $out[$n] = is_scalar($v) ? (string) $v : '';
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function wizard(int $step, array $old, array $extra = [], int $status = 200): Response
+    {
+        return $this->render('containers/create', array_merge(['old' => $old, 'step' => $step, 'runtimes' => $this->runtimes(), 'fields' => self::FIELDS, 'error' => null, 'plan' => null, 'summary' => null, 'notice' => null], $extra), $status);
+    }
+
     public function create(Request $request): Response
     {
-        return $this->render('containers/create', ['old' => [], 'runtimes' => $this->runtimes()]);
+        return $this->wizard(1, ['mode' => 'basic']);
+    }
+
+    private static function nextStep(int $step, string $mode): int
+    {
+        return match (true) {
+            $step <= 1 => 2,
+            $step === 2 => 3,
+            $step === 3 => $mode === 'advanced' ? 4 : 5,
+            default => 5,
+        };
+    }
+
+    private static function previousStep(int $step, string $mode): int
+    {
+        return match (true) {
+            $step >= 5 => $mode === 'advanced' ? 4 : 3,
+            $step === 4 => 3,
+            $step === 3 => 2,
+            default => 1,
+        };
+    }
+
+    /** What is wrong with the fields of one step, in words for the person typing, or null. */
+    private function checkStep(int $step, Request $request): ?string
+    {
+        try {
+            if ($step === 1) {
+                $runtime = $request->string('runtime');
+                $name = trim($request->string('name'));
+                if (!in_array($runtime, self::RUNTIMES, true)) {
+                    return 'Choose Docker or Podman.';
+                }
+                if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/', $name)) {
+                    return 'The name may use letters, digits, dots, dashes and underscores, and must start with a letter or digit (63 characters at most).';
+                }
+                if (trim($request->string('image')) === '') {
+                    return 'Type the image to run, for example nginx:1.27.';
+                }
+                if ($this->containers->exists($this->server->id(), $runtime, $name)) {
+                    return 'A container named ' . $name . ' already exists.';
+                }
+            } elseif ($step === 2) {
+                if ($request->input('public') === '1' && $request->input('public_confirm') !== '1') {
+                    return 'To make a port reachable from other computers, tick the confirmation under it.';
+                }
+                self::portLines($request->string('ports'), $request->input('public') === '1');
+            } elseif ($step === 3) {
+                self::envLines($request->string('env_text'));
+                self::mountLines($request->string('mounts'));
+            }
+        } catch (UserFacingException $e) {
+            return $e->getMessage();
+        }
+        return null;
+    }
+
+    /**
+     * The creation request the fields describe. Throws a message for the person typing when a field is not usable.
+     *
+     * @return array{0: array<string, mixed>, 1: list<string>}
+     */
+    private function payload(Request $request): array
+    {
+        $runtime = $request->string('runtime');
+        $name = trim($request->string('name'));
+        $image = trim($request->string('image'));
+        if (!in_array($runtime, self::RUNTIMES, true)) {
+            throw new UserFacingException('Choose Docker or Podman.');
+        }
+        if ($name === '' || $image === '') {
+            throw new UserFacingException('A container needs a name and an image.');
+        }
+        if ($this->containers->exists($this->server->id(), $runtime, $name)) {
+            throw new UserFacingException('A container named ' . $name . ' already exists.');
+        }
+        $public = $request->input('public') === '1';
+        if ($public && $request->input('public_confirm') !== '1') {
+            throw new UserFacingException('To make a port reachable from other computers, tick the confirmation under it.');
+        }
+        $env = self::envLines($request->string('env_text'));
+        $payload = [
+            'engine' => $runtime, 'name' => $name, 'image' => $image, 'owner' => (string) $this->userId($request),
+            'ports' => self::portLines($request->string('ports'), $public),
+            'env' => $env,
+            'mounts' => self::mountLines($request->string('mounts')),
+            'network' => trim($request->string('network')),
+            'restart' => $request->string('restart', 'unless-stopped'),
+            'cpus' => trim($request->string('cpus')),
+            'memory' => trim($request->string('memory')),
+            'workdir' => trim($request->string('workdir')),
+            'user' => trim($request->string('user')),
+            'entrypoint' => trim($request->string('entrypoint')),
+            'command' => self::words($request->string('command')),
+            'start' => $request->input('start') !== '0',
+            'allow_public' => $public,
+            'allow_escalation' => $request->input('allow_escalation') === '1',
+        ];
+        if (trim($request->string('health_cmd')) !== '') {
+            $payload['health'] = ['command' => trim($request->string('health_cmd')), 'interval' => trim($request->string('health_interval')), 'timeout' => '', 'retries' => (int) $request->input('health_retries', 0)];
+        }
+        return [$payload, array_column($env, 'name')];
     }
 
     /** @return list<array<string, mixed>> the runtimes that are installed and answering */
@@ -230,58 +358,131 @@ final class ContainersController extends Controller
 
     public function store(Request $request): Response
     {
-        $old = $request->all();
-        unset($old['_csrf'], $old['env_text']);
-        $fail = fn (string $msg): Response => $this->render('containers/create', ['old' => $old, 'runtimes' => $this->runtimes(), 'error' => $msg], 422);
+        $old = $this->wizardData($request);
+        $go = $request->string('go');
+        $step = max(1, min(5, (int) $request->input('step', 1)));
+        $mode = ($old['mode'] ?? '') === 'advanced' ? 'advanced' : 'basic';
+        $old['mode'] = $mode;
 
-        $runtime = $request->string('runtime');
-        $name = trim($request->string('name'));
-        $image = trim($request->string('image'));
-        if (!in_array($runtime, self::RUNTIMES, true)) {
-            return $fail('Choose Docker or Podman.');
+        if ($go === 'back') {
+            return $this->wizard(self::previousStep($step, $mode), $old);
         }
-        if ($name === '' || $image === '') {
-            return $fail('A container needs a name and an image.');
-        }
-        if ($this->containers->exists($this->server->id(), $runtime, $name)) {
-            return $fail('A container named ' . $name . ' already exists.');
-        }
-        $public = $request->input('public') === '1';
-        if ($public && $request->input('public_confirm') !== '1') {
-            return $fail('To make a port reachable from other computers, tick the confirmation under it.');
-        }
-        try {
-            $env = self::envLines($request->string('env_text'));
-            $payload = [
-                'engine' => $runtime, 'name' => $name, 'image' => $image, 'owner' => (string) $this->userId($request),
-                'ports' => self::portLines($request->string('ports'), $public),
-                'env' => $env,
-                'mounts' => self::mountLines($request->string('mounts')),
-                'network' => trim($request->string('network')),
-                'restart' => $request->string('restart', 'unless-stopped'),
-                'cpus' => trim($request->string('cpus')),
-                'memory' => trim($request->string('memory')),
-                'workdir' => trim($request->string('workdir')),
-                'user' => trim($request->string('user')),
-                'entrypoint' => trim($request->string('entrypoint')),
-                'command' => self::words($request->string('command')),
-                'start' => $request->input('start') !== '0',
-                'allow_public' => $public,
-                'allow_escalation' => $request->input('allow_escalation') === '1',
-            ];
-            if (trim($request->string('health_cmd')) !== '') {
-                $payload['health'] = ['command' => trim($request->string('health_cmd')), 'interval' => trim($request->string('health_interval')), 'timeout' => '', 'retries' => (int) $request->input('health_retries', 0)];
+        if ($go === 'next') {
+            if (($error = $this->checkStep($step, $request)) !== null) {
+                return $this->wizard($step, $old, ['error' => $error], 422);
             }
+            $to = self::nextStep($step, $mode);
+            return $to === 5 ? $this->review($request, $old) : $this->wizard($to, $old);
+        }
+
+        // Creating: the review step's button (or a direct post): everything is checked again, here and by the agent.
+        try {
+            [$payload, $envNames] = $this->payload($request);
             $res = $this->agentArray('container.create', $payload, 60);
         } catch (UserFacingException $e) {
-            return $fail($e->getMessage());
+            return $this->wizard(1, $old, ['error' => $e->getMessage()], 422);
         }
+        $runtime = (string) $payload['engine'];
+        $name = (string) $payload['name'];
+        $image = (string) $payload['image'];
         $jobId = (string) ($res['job_id'] ?? '');
-        $id = $this->containers->create($this->server->id(), $this->userId($request), $runtime, $name, $image, $jobId, $public);
+        $id = $this->containers->create($this->server->id(), $this->userId($request), $runtime, $name, $image, $jobId, (bool) $payload['allow_public']);
         $this->jobs->track($jobId, 'Create container ' . $name, 'container', $name, $this->userId($request));
         // The audit trail names the variables, never their values.
-        $this->audit->record('container.create', 'container', $name, AuditLogger::SUCCESS, ['runtime' => $runtime, 'image' => $image, 'env_names' => array_column($env, 'name'), 'public_ports' => $public]);
+        $this->audit->record('container.create', 'container', $name, AuditLogger::SUCCESS, ['runtime' => $runtime, 'image' => $image, 'env_names' => $envNames, 'public_ports' => (bool) $payload['allow_public']]);
         return $this->redirectWithSuccess(self::PAGE . '/' . $id, 'Creating ' . $name . '. A new image can take a few minutes to download; this page shows when it is ready.');
+    }
+
+    /** The last step: what will be created, and what the server says about it, before anything is. */
+    private function review(Request $request, array $old): Response
+    {
+        try {
+            [$payload, $envNames] = $this->payload($request);
+            $plan = $this->agentArray('container.plan', $payload, 60);
+        } catch (UserFacingException $e) {
+            return $this->wizard(1, $old, ['error' => $e->getMessage()], 422);
+        }
+        $summary = [
+            'runtime' => ucfirst((string) $payload['engine']), 'name' => $payload['name'], 'image' => $payload['image'],
+            'ports' => array_map(static fn (array $p): string => $p['host_ip'] . ':' . $p['host_port'] . ' → ' . $p['container_port'] . '/' . $p['proto'], (array) $payload['ports']),
+            'mounts' => array_map(static fn (array $m): string => $m['source'] . ' → ' . $m['target'] . (!empty($m['read_only']) ? ' (read-only)' : ''), (array) $payload['mounts']),
+            'env_names' => $envNames, 'network' => $payload['network'] !== '' ? $payload['network'] : 'default', 'restart' => $payload['restart'],
+            'cpus' => $payload['cpus'], 'memory' => $payload['memory'], 'workdir' => $payload['workdir'], 'user' => $payload['user'],
+            'entrypoint' => $payload['entrypoint'], 'command' => implode(' ', (array) $payload['command']), 'start' => $payload['start'],
+            'health' => $payload['health']['command'] ?? '', 'escalation' => $payload['allow_escalation'],
+        ];
+        return $this->wizard(5, $old, ['plan' => $plan, 'summary' => $summary]);
+    }
+
+    /** The creation form filled with the settings of an existing container, to make a second one like it. */
+    public function duplicate(Request $request, string $id): Response
+    {
+        $row = $this->mine($request, $id);
+        if ($row === null) {
+            return $this->notFound();
+        }
+        try {
+            $c = $this->agentArray('container.inspect', ['engine' => $row['runtime'], 'name' => $row['name']]);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::PAGE . '/' . $row['id'], $e);
+        }
+        $ports = [];
+        foreach ((array) ($c['ports'] ?? []) as $p) {
+            $p = (array) $p;
+            $ports[] = (int) $p['host_port'] . ':' . (int) $p['container_port'] . (($p['proto'] ?? 'tcp') === 'udp' ? '/udp' : '');
+        }
+        $mounts = [];
+        $prefix = '/var/lib/nimvor-containers/data/' . $row['name'] . '/';
+        foreach ((array) ($c['mounts'] ?? []) as $m) {
+            $m = (array) $m;
+            $src = (string) $m['source'];
+            // A copy must not share storage with the original: it gets its own, empty.
+            $src = str_starts_with($src, $prefix) ? 'data:' . substr($src, strlen($prefix)) : $src . '-copy';
+            $mounts[] = $src . ':' . $m['target'] . (!empty($m['read_only']) ? ':ro' : '');
+        }
+        $old = [
+            'mode' => 'advanced', 'runtime' => (string) $row['runtime'], 'name' => $row['name'] . '-copy', 'image' => (string) ($c['image'] ?? $row['image']),
+            'start' => '1', 'restart' => (string) ($c['restart'] ?? 'unless-stopped'), 'ports' => implode("\n", $ports), 'network' => in_array((string) ($c['network'] ?? ''), ['', 'default', 'bridge'], true) ? '' : (string) $c['network'],
+            'mounts' => implode("\n", $mounts), 'env_text' => '', 'cpus' => (float) ($c['cpus'] ?? 0) > 0 ? (string) $c['cpus'] : '', 'memory' => (int) ($c['memory_mb'] ?? 0) > 0 ? $c['memory_mb'] . 'm' : '',
+            'workdir' => (string) ($c['workdir'] ?? ''), 'user' => (string) ($c['user'] ?? ''), 'command' => '',
+        ];
+        $names = array_values(array_diff(array_map('strval', (array) ($c['env_names'] ?? [])), ['PATH', 'HOSTNAME', 'HOME', 'TERM']));
+        $note = 'A copy of ' . $row['name'] . '. Choose other host ports, because the original still uses its own. Storage is new and empty (it is not shared with the original). The command and the values of the environment are not copied.' . ($names !== [] ? ' The original sets: ' . implode(', ', $names) . '.' : '');
+        return $this->wizard(1, $old, ['notice' => $note]);
+    }
+
+    /** Replace a container by a new one with the same data and environment and the changes asked for; the old one is put back if it fails. */
+    public function recreate(Request $request, string $id): Response
+    {
+        $row = $this->mine($request, $id);
+        if ($row === null) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $row['id'];
+        try {
+            $changes = ['engine' => $row['runtime'], 'name' => $row['name'], 'allow_public' => (int) $row['public_ports'] === 1, 'pull' => $request->input('pull') === '1'];
+            if (trim($request->string('image')) !== '') {
+                $changes['image'] = trim($request->string('image'));
+            }
+            if ($request->input('ports') !== null) {
+                $changes['set_ports'] = true;
+                $changes['ports'] = self::portLines($request->string('ports'), (int) $row['public_ports'] === 1);
+            }
+            foreach (['network', 'cpus', 'memory'] as $f) {
+                if ($request->input($f) !== null) {
+                    $changes[$f] = trim($request->string($f));
+                }
+            }
+            if ($request->string('restart') !== '') {
+                $changes['restart'] = $request->string('restart');
+            }
+            $res = $this->agentArray('container.recreate', $changes, 60);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        $this->jobs->track((string) ($res['job_id'] ?? ''), 'Recreate container ' . $row['name'], 'container', (string) $row['name'], $this->userId($request));
+        $this->audit->record('container.recreate', 'container', (string) $row['name'], AuditLogger::SUCCESS, ['image' => $changes['image'] ?? '', 'pull' => $changes['pull']]);
+        return $this->redirectWithSuccess($to, 'Replacing ' . $row['name'] . '. It is stopped for a moment; if the new one does not start, the old one is put back. Reload this page when it is done.');
     }
 
     public function show(Request $request, string $id): Response

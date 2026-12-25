@@ -17,9 +17,11 @@ import (
 // fakeDaemon is a small stand-in for a container runtime: it keeps containers in memory and answers the command
 // lines NimVor is allowed to run (the FakeRunner refuses any other, so a test also proves the line is allowed).
 type fakeDaemon struct {
-	c         map[string]map[string]any
-	envFiles  map[string]string // name -> env file content read while it existed
-	failStart bool
+	c             map[string]map[string]any
+	envFiles      map[string]string // name -> env file content read while it existed
+	failStart     bool
+	dieAfterStart bool
+	created       map[string][]string
 }
 
 func newDaemon() *fakeDaemon {
@@ -36,7 +38,7 @@ func (d *fakeDaemon) add(name string, managed bool, running bool) {
 		"Id": "0123456789abcdef0123456789abcdef", "Image": "sha256:bf8527eb54c3aaaaaaaa", "Name": "/" + name, "Created": "2026-09-01T12:00:00Z",
 		"State":           map[string]any{"Status": map[bool]string{true: "running", false: "exited"}[running], "Running": running},
 		"Config":          map[string]any{"Image": "nginx:1.27", "Labels": labels, "Env": []string{"PATH=/usr/bin", "DB_PASSWORD=hunter2-secret"}, "Cmd": []string{"nginx"}},
-		"HostConfig":      map[string]any{"PortBindings": map[string]any{"80/tcp": []map[string]string{{"HostIp": "127.0.0.1", "HostPort": "18080"}}}, "RestartPolicy": map[string]any{"Name": "unless-stopped"}, "Memory": 536870912, "NanoCpus": 1500000000, "NetworkMode": "bridge"},
+		"HostConfig":      map[string]any{"SecurityOpt": []string{"no-new-privileges"}, "PortBindings": map[string]any{"80/tcp": []map[string]string{{"HostIp": "127.0.0.1", "HostPort": "18080"}}}, "RestartPolicy": map[string]any{"Name": "unless-stopped"}, "Memory": 536870912, "NanoCpus": 1500000000, "NetworkMode": "bridge"},
 		"NetworkSettings": map[string]any{"Ports": map[string]any{}, "Networks": map[string]any{"bridge": map[string]string{"IPAddress": "172.17.0.2"}}},
 		"Mounts":          []map[string]any{{"Type": "volume", "Name": "data1", "Destination": "/data", "RW": true}},
 	}
@@ -87,12 +89,20 @@ func (d *fakeDaemon) respond(f *fx) func(string, []string) (string, error, bool)
 				}
 			}
 			d.add(name, true, false)
+			if d.created == nil {
+				d.created = map[string][]string{}
+			}
+			d.created[name] = args
+			d.c[name]["Config"].(map[string]any)["Labels"].(map[string]string)["marker"] = "new"
 			return "0123456789abcdef", nil, true
 		case args[0] == "start":
 			if d.failStart {
 				return "Error response from daemon: failed to create task: exec: \"nope\": executable file not found", errors.New("exit 1"), true
 			}
 			d.setState(args[2], "running", true)
+			if d.dieAfterStart {
+				d.setState(args[2], "exited", false)
+			}
 			return args[2], nil, true
 		case args[0] == "stop":
 			d.setState(args[2], "exited", false)

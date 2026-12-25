@@ -561,6 +561,8 @@ return static function (Router $r): void {
     $r->post('/containers/networks/remove', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'remove'], ['name' => 'containers.networks.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/networks/{verb}', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'attach'], ['name' => 'containers.networks.attach', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}', [\NimVor\Http\Controllers\ContainersController::class, 'show'], ['name' => 'containers.show', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/{id}/duplicate', [\NimVor\Http\Controllers\ContainersController::class, 'duplicate'], ['name' => 'containers.duplicate', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/{id}/recreate', [\NimVor\Http\Controllers\ContainersController::class, 'recreate'], ['name' => 'containers.recreate', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/rename', [\NimVor\Http\Controllers\ContainersController::class, 'rename'], ['name' => 'containers.rename', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/remove', [\NimVor\Http\Controllers\ContainersController::class, 'remove'], ['name' => 'containers.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/{verb}', [\NimVor\Http\Controllers\ContainersController::class, 'control'], ['name' => 'containers.control', 'permission' => P::CONTAINERS_MANAGE]);

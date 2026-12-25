@@ -18,7 +18,7 @@ func (s *imageStore) add(id string, tags ...string) {
 	if s.images == nil {
 		s.images = map[string]map[string]any{}
 	}
-	s.images[id] = map[string]any{"Id": "sha256:" + id + "aaaaaaaa", "RepoTags": tags, "RepoDigests": []string{}, "Size": 7802737, "Created": "2026-04-16T23:53:26Z", "Os": "linux", "Architecture": "amd64"}
+	s.images[id] = map[string]any{"Id": "sha256:" + id + "aaaaaaaa", "RepoTags": tags, "RepoDigests": []string{}, "Size": 7802737, "Created": "2026-04-16T23:53:26Z", "Os": "linux", "Architecture": "amd64", "Config": map[string]any{"Env": []string{"PATH=/usr/bin"}, "Cmd": []string{"nginx"}}}
 }
 
 func (s *imageStore) find(ref string) (string, bool) {

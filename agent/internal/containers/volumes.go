@@ -256,6 +256,11 @@ func RemoveVolume(ctx context.Context, env *host.Env, e Engine, name string) (an
 // ensureVolumes makes the named volumes a new container mounts: missing ones are created with NimVor's label, and a
 // volume that exists but is not NimVor's is refused (it belongs to something else).
 func ensureVolumes(ctx context.Context, env *host.Env, e Engine, r CreateRequest) error {
+	return checkVolumes(ctx, env, e, r, false)
+}
+
+// checkVolumes is ensureVolumes, or with dry set only the checks (nothing is created).
+func checkVolumes(ctx context.Context, env *host.Env, e Engine, r CreateRequest, dry bool) error {
 	for _, m := range r.Mounts {
 		if strings.HasPrefix(m.Source, "data:") {
 			continue
@@ -267,6 +272,7 @@ func ensureVolumes(ctx context.Context, env *host.Env, e Engine, r CreateRequest
 		switch {
 		case len(existing) > 0 && !existing[0].managed():
 			return actions.Conflict("The volume " + m.Source + " exists but was not created by NimVor, so it is not used. Choose another name.")
+		case len(existing) == 0 && dry:
 		case len(existing) == 0:
 			if out, err := env.Runner.Run(ctx, e.ID, "volume", "create", "--label", execx.ManagedLabel, "--", m.Source); err != nil {
 				return friendly("The volume "+m.Source+" could not be created.", host.Output(out), err)

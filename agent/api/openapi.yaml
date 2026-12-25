@@ -110,6 +110,8 @@ paths:
               - container.list
               - container.logs
               - container.pause
+              - container.plan
+              - container.recreate
               - container.remove
               - container.rename
               - container.restart
@@ -859,6 +861,8 @@ x-nimvor-actions:
   container.list: { mutating: false, description: "The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included." }
   container.logs: { mutating: false, description: "The last lines of a NimVor container's output." }
   container.pause: { mutating: true, description: "Container pause (only containers NimVor created)." }
+  container.plan: { mutating: false, description: "Check what creating a container would do (name, ports, storage, network, image) without changing anything." }
+  container.recreate: { mutating: true, description: "Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job)." }
   container.remove: { mutating: true, description: "Remove a NimVor container. Its volumes and data folders are kept; a running container needs force." }
   container.rename: { mutating: true, description: "Rename a NimVor container." }
   container.restart: { mutating: true, description: "Container restart (only containers NimVor created)." }

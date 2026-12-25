@@ -20,7 +20,41 @@ type nameRequest struct {
 
 func (r nameRequest) engine() (Engine, error) { return engineRequest{Engine: r.Engine}.engine() }
 
+type recreateRequest struct {
+	Engine string `json:"engine"`
+	Name   string `json:"name"`
+	Changes
+}
+
 func registerLifecycle(r *actions.Registry, env *host.Env) {
+	r.Register(actions.Action{Name: "container.plan", Description: "Check what creating a container would do (name, ports, storage, network, image) without changing anything.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in CreateRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		e, err := engineRequest{Engine: in.Engine}.engine()
+		if err != nil {
+			return nil, err
+		}
+		return PlanCreate(ctx, env, e, in), nil
+	}})
+	r.Register(actions.Action{Name: "container.recreate", Mutating: true, Timeout: 30 * time.Second, Description: "Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in recreateRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		e, err := engineRequest{Engine: in.Engine}.engine()
+		if err != nil {
+			return nil, err
+		}
+		if _, err := Inspect(ctx, env, e, in.Name); err != nil {
+			return nil, err
+		}
+		j := env.Jobs.Start("container.recreate", "container:"+in.Name, func(ctx context.Context, log io.Writer) (any, error) {
+			return Recreate(ctx, env, e, in.Name, in.Changes, log)
+		})
+		return map[string]any{"job_id": j.ID}, nil
+	}})
 	r.Register(actions.Action{Name: "container.list", Description: "The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in nameRequest
 		if err := host.Decode(raw, &in); err != nil {

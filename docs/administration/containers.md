@@ -17,23 +17,30 @@ whole-server access see all of them.
 
 ## Creating a container
 
-Choose the runtime, a name and an image with a version tag, then add what the program needs:
+Containers → Create container is a wizard. **Basic** mode has three steps and a review; **Advanced** adds a resources step.
 
-- **Ports** (`8080:80`): published on `127.0.0.1`, so only this computer can reach them. To
-  publish on every address, tick both boxes under the ports field. NimVor then says so on the
-  container's page. Docker may open published ports in the firewall by itself, so prefer
-  `127.0.0.1` and put a website in front.
-- **Environment** (`NAME=value`): handed to the container once, through a root-only file that is
-  deleted right after. The values are not stored, not shown again, and not in the audit log; only
-  the names are.
-- **Storage** (`volume:/path`, or `data:folder:/path` for a folder NimVor keeps under
-  `/var/lib/nimvor-containers/data`): kept when the container is removed.
-- **Advanced**: CPU and memory limits, network, user, working folder, entrypoint, command, health
-  check, and whether programs inside may gain privileges (off by default).
+1. **Basics**: runtime, name, an image with a version tag, restart policy, and whether to start it.
+2. **Network and ports**: ports are published on `127.0.0.1`, so only this computer can reach them; to publish on every address, tick both boxes (Docker may open published ports in the firewall by itself, so prefer `127.0.0.1` and put a website in front). The network can be the default or one NimVor created.
+3. **Storage and environment**: storage is `volume:/path` (created for you, labelled as NimVor's, kept when the container is removed) or `data:folder:/path`; environment is `NAME=value` per line, handed to the container once through a root-only file that is deleted right after.
+4. **Resources and advanced** (advanced mode): CPU and memory limits, user, working folder, entrypoint, command, health check, and whether programs inside may gain privileges (off by default).
+5. **Review**: the server checks the request without changing anything (name free, ports free, storage and network allowed, image present or to be downloaded) and the page shows what will be created, with warnings (a public port, an image without a fixed version) and notes (no memory limit, no restart). **Create container** appears only when there are no errors.
 
-The image is downloaded if needed, which can take minutes, so creation runs as a job; the
-container's page shows when it is ready or why it failed. If a container is created but does not
-start, it is kept so its log can be read.
+Nothing is created until the last button. The values of environment variables travel from step to step as form fields over your connection and are never stored by NimVor, shown again, or written to the audit log (names only).
+
+The image is downloaded if needed, which can take minutes, so creation runs as a job; the container's page shows when it is ready or why it failed. If a container is created but does not start, it is kept so its log can be read.
+
+**Make a copy** on a container's page opens the wizard filled with its settings. The copy gets its own empty storage (it never shares the original's), you choose other host ports, and the environment values and command are not copied.
+
+## Changing a container: recreate
+
+**Change and recreate** on a container's page replaces it by a new one with the same storage and environment and the changes you ask for: a newer image (optionally downloading the tag again first), other ports, restart policy, limits or network. It runs as a job:
+
+1. the new image is downloaded first (if it fails, nothing was changed);
+2. the container is stopped and renamed to `<name>-old`;
+3. the new one is created and started and must stay running for about ten seconds;
+4. only then is the old one removed. If any step fails, the new container is removed, the old one gets its name back and is started again.
+
+The environment is read back inside the agent (values never reach the panel); settings that the image sets by itself are not pinned, so a new image's own defaults apply. A container with storage that NimVor did not set up, or with an unnamed volume (which a new container would not get), is refused rather than recreated. Ports published on public addresses stay as approved at creation; making a port newly public is done by creating a container. If the agent stops during a replacement, a container named `<name>-old` may be left behind; it is refused on the next try until you look at it and remove it.
 
 ## What a container cannot do
 

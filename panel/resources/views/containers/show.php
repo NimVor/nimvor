@@ -63,8 +63,30 @@ $status = (string) $row['status'];
         </div>
         <form method="post" action="<?= e($this->url('containers.rename', ['id' => $id])) ?>" class="d-flex gap-2 mb-3" data-nim-busy><?= $this->csrfField() ?>
             <input class="form-control form-control-sm" name="new_name" value="<?= e((string) $row['name']) ?>" aria-label="New name" maxlength="63" required><button class="btn btn-sm btn-outline-secondary">Rename</button></form>
+        <a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('containers.duplicate', ['id' => $id])) ?>"><i class="bi bi-files" aria-hidden="true"></i> Make a copy</a>
         <?php endif; ?>
     </div></div>
+</div>
+<?php endif; ?>
+
+<?php if ($canManage && $c !== []):
+    $portLines = [];
+    foreach ((array) ($c['ports'] ?? []) as $p) { $p = (array) $p; $portLines[] = (int) $p['host_port'] . ':' . (int) $p['container_port'] . (($p['proto'] ?? 'tcp') === 'udp' ? '/udp' : ''); }
+    $netNow = in_array((string) ($c['network'] ?? ''), ['', 'default', 'bridge'], true) ? '' : (string) $c['network'];
+?>
+<div class="nim-panel p-3 mb-3">
+    <div class="fw-semibold mb-1"><i class="bi bi-arrow-repeat me-1" aria-hidden="true"></i>Change and recreate</div>
+    <p class="small nim-muted mb-2">Replaces the container by a new one with the same storage and environment and the changes below, for example a newer image. It is stopped for a moment. If the new one does not start and stay up, it is removed and the old one is put back. Storage is never touched.</p>
+    <form method="post" action="<?= e($this->url('containers.recreate', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Replace <?= e((string) $row['name']) ?> by a new container? It is stopped for a moment." class="row g-2"><?= $this->csrfField() ?>
+        <div class="col-md-6"><label class="form-label small" for="r-image">Image <span class="nim-muted">(now <?= e((string) ($c['image'] ?? '')) ?>)</span></label><input class="form-control form-control-sm font-monospace" id="r-image" name="image" placeholder="leave empty to keep it, or e.g. nginx:1.28" autocomplete="off"></div>
+        <div class="col-md-6"><label class="form-label small" for="r-ports">Ports <span class="nim-muted">(host:container)</span></label><textarea class="form-control form-control-sm font-monospace" id="r-ports" name="ports" rows="2"><?= e(implode("\n", $portLines)) ?></textarea></div>
+        <div class="col-md-3"><label class="form-label small" for="r-restart">Restart policy</label><select class="form-select form-select-sm" id="r-restart" name="restart"><?php foreach (['unless-stopped', 'always', 'on-failure', 'no'] as $v): ?><option<?= ($c['restart'] ?? '') === $v ? ' selected' : '' ?>><?= e($v) ?></option><?php endforeach; ?></select></div>
+        <div class="col-md-3"><label class="form-label small" for="r-cpus">CPU limit</label><input class="form-control form-control-sm" id="r-cpus" name="cpus" value="<?= (float) ($c['cpus'] ?? 0) > 0 ? e((string) $c['cpus']) : '' ?>"></div>
+        <div class="col-md-3"><label class="form-label small" for="r-memory">Memory limit</label><input class="form-control form-control-sm" id="r-memory" name="memory" value="<?= (int) ($c['memory_mb'] ?? 0) > 0 ? e((string) $c['memory_mb']) . 'm' : '' ?>"></div>
+        <div class="col-md-3"><label class="form-label small" for="r-network">Network</label><input class="form-control form-control-sm" id="r-network" name="network" value="<?= e($netNow) ?>" placeholder="default"></div>
+        <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="r-pull" name="pull" value="1"><label class="form-check-label small" for="r-pull">Download the image again first (to get a newer build of the same tag)</label></div></div>
+        <div class="col-12"><button class="btn btn-sm btn-outline-primary">Recreate</button></div>
+    </form>
 </div>
 <?php endif; ?>
 
