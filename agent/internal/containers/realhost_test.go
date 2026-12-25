@@ -5,6 +5,7 @@ package containers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
@@ -22,6 +23,11 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/platform"
 )
 
+func platformID() string {
+	b, _ := os.ReadFile("/etc/os-release")
+	return string(b)
+}
+
 // A real Docker (or Podman) daemon: a container is created through the agent's own actions with the real runner,
 // measured, its log read with a period, recreated and removed. Skipped where no runtime answers, so the test
 // machines that have one (the VM matrix installs it first) are the ones that check it.
@@ -29,20 +35,23 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("needs root")
 	}
-	engine := ""
-	for _, e := range []string{"docker", "podman"} {
-		if _, err := exec.LookPath(e); err == nil && exec.Command(e, "info").Run() == nil {
-			engine = e
-			break
+	answering := func() string {
+		for _, e := range []string{"docker", "podman"} {
+			if _, err := exec.LookPath(e); err == nil && exec.Command(e, "info").Run() == nil {
+				return e
+			}
 		}
+		return ""
 	}
-	if engine == "" {
+	engine := answering()
+	// The VM matrix starts without a runtime, so the agent's own installer is what gets checked there.
+	install := engine == "" && os.Getenv("CI") != ""
+	if engine == "" && !install {
 		t.Skip("no container runtime answers here")
 	}
-	t.Logf("container runtime under test: %s", engine)
 	root := filesystem.Host()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	jm, _ := jobs.NewManager(t.TempDir(), 1, time.Minute, log)
+	jm, _ := jobs.NewManager(t.TempDir(), 1, time.Minute*10, log)
 	cfg := config.Default()
 	cfg.StateDir = t.TempDir()
 	env := host.New(cfg, root, platform.Detect(root), execx.NewSystemRunner(120*time.Second), jm, log)
@@ -58,6 +67,11 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		}
 		res, err := a.Handler(ctx, raw)
 		if err != nil {
+			var ae *actions.Error
+			if errors.As(err, &ae) {
+				out, _ := exec.Command(engine, "ps", "-a").CombinedOutput()
+				t.Fatalf("%s: %v\ndetails: %s\n%s", name, err, ae.Details, out)
+			}
 			t.Fatalf("%s: %v", name, err)
 		}
 		b, _ := json.Marshal(res)
@@ -65,6 +79,32 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		_ = json.Unmarshal(b, &m)
 		return m
 	}
+	if install {
+		engine = "docker"
+		if env.Platform.PackageManager() == "dnf" {
+			engine = "podman"
+		}
+		started := call("container_runtime.install", map[string]any{"engine": engine})
+		env.Jobs.Drain()
+		id, _ := started["job_id"].(string)
+		if j, _ := env.Jobs.Get(id); j.Error != "" {
+			out, _, _ := env.Jobs.Log(id, 0)
+			t.Log(out)
+			t.Fatalf("installing %s: %s", engine, j.Error)
+		}
+		if got := answering(); got != engine {
+			t.Fatalf("after installing %s, the runtime that answers is %q", engine, got)
+		}
+		if engine == "docker" {
+			out, err := exec.Command("docker", "compose", "version").CombinedOutput()
+			t.Logf("docker compose version: %s", strings.TrimSpace(string(out)))
+			// Debian 12 has no Compose 2 in its repositories; everywhere else the installer must have brought it.
+			if err != nil && !strings.Contains(platformID(), "bookworm") {
+				t.Fatalf("Compose is missing after the installation: %v", err)
+			}
+		}
+	}
+	t.Logf("container runtime under test: %s", engine)
 	const name = "nimvor-rh-test"
 	t.Cleanup(func() {
 		_ = exec.Command(engine, "rm", "-f", name).Run()

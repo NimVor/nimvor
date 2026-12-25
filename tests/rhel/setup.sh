@@ -35,9 +35,6 @@ dnf install -y -q ffmpeg-free || echo 'ffmpeg-free is not available'
 # AWStats: EPEL 10 no longer carries it (the AWStats real-host test then
 # notes that it is not packaged).
 dnf install -y -q awstats || echo 'awstats is not available'
-# Podman, the container runtime of RHEL-family systems, for the container module's real-host test (it needs no daemon).
-# Its own line so a missing package does not stop the rest (the test then reports it as skipped).
-dnf install -y -q podman || echo 'podman is not available'
 command -v composer >/dev/null || dnf install -y -q composer || true
 # The cloud images install packages without the rpm SELinux plugin applying the policy's labels, so the
 # directories the packages created (Postfix's /var/lib/postfix, Rspamd's, Dovecot's ...) carry the parent's
