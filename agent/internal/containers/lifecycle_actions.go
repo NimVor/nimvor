@@ -11,6 +11,7 @@ import (
 )
 
 type nameRequest struct {
+	Keep    string   `json:"keep"`
 	Engine  string   `json:"engine"`
 	Name    string   `json:"name"`
 	NewName string   `json:"new_name"`
@@ -166,6 +167,17 @@ func registerLifecycle(r *actions.Registry, env *host.Env) {
 			return act(ctx, env, e, verb, in.Name)
 		}})
 	}
+	r.Register(actions.Action{Name: "container.recover", Mutating: true, Timeout: 2 * time.Minute, Description: "After an interrupted replacement, keep the current container or the one set aside as <name>-old and remove the other.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in nameRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		e, err := in.engine()
+		if err != nil {
+			return nil, err
+		}
+		return Recover(ctx, env, e, in.Name, in.Keep)
+	}})
 	r.Register(actions.Action{Name: "container.rename", Mutating: true, Description: "Rename a NimVor container.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in nameRequest
 		if err := host.Decode(raw, &in); err != nil {

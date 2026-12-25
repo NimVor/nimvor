@@ -585,6 +585,7 @@ return static function (Router $r): void {
     $r->post('/containers/{id}/publish', [\NimVor\Http\Controllers\ContainerSitesController::class, 'container'], ['name' => 'containers.publish', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}/duplicate', [\NimVor\Http\Controllers\ContainersController::class, 'duplicate'], ['name' => 'containers.duplicate', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/recreate', [\NimVor\Http\Controllers\ContainersController::class, 'recreate'], ['name' => 'containers.recreate', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/{id}/recover', [\NimVor\Http\Controllers\ContainersController::class, 'recover'], ['name' => 'containers.recover', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/rename', [\NimVor\Http\Controllers\ContainersController::class, 'rename'], ['name' => 'containers.rename', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/remove', [\NimVor\Http\Controllers\ContainersController::class, 'remove'], ['name' => 'containers.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/{verb}', [\NimVor\Http\Controllers\ContainersController::class, 'control'], ['name' => 'containers.control', 'permission' => P::CONTAINERS_MANAGE]);

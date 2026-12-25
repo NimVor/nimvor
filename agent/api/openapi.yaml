@@ -123,6 +123,7 @@ paths:
               - container.overview
               - container.pause
               - container.plan
+              - container.recover
               - container.recreate
               - container.remove
               - container.rename
@@ -887,6 +888,7 @@ x-nimvor-actions:
   container.overview: { mutating: false, description: "The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use." }
   container.pause: { mutating: true, description: "Container pause (only containers NimVor created)." }
   container.plan: { mutating: false, description: "Check what creating a container would do (name, ports, storage, network, image) without changing anything." }
+  container.recover: { mutating: true, description: "After an interrupted replacement, keep the current container or the one set aside as <name>-old and remove the other." }
   container.recreate: { mutating: true, description: "Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job)." }
   container.remove: { mutating: true, description: "Remove a NimVor container. Its volumes and data folders are kept; a running container needs force." }
   container.rename: { mutating: true, description: "Rename a NimVor container." }

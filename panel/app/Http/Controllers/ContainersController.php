@@ -531,8 +531,51 @@ final class ContainersController extends Controller
             $this->containers->setStatus((int) $row['id'], 'ready');
             $row['status'] = 'ready';
         }
-        $siteData = ['siteLinks' => $this->sites->links('container', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::containerTargets((array) ($container['ports'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
+        $leftover = $this->leftover($row);
+        $siteData = ['leftover' => $leftover, 'siteLinks' => $this->sites->links('container', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::containerTargets((array) ($container['ports'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
         return $this->render('containers/show', ['row' => $row, 'c' => $container, 'log' => $log, 'agentError' => $error] + $siteData);
+    }
+
+    /**
+     * The container an interrupted replacement set aside as "<name>-old", or null. One that is a container of its own in
+     * the panel is not a leftover.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>|null
+     */
+    private function leftover(array $row): ?array
+    {
+        $name = $row['name'] . '-old';
+        if ($this->containers->exists($this->server->id(), (string) $row['runtime'], $name)) {
+            return null;
+        }
+        try {
+            $old = $this->agentArray('container.inspect', ['engine' => $row['runtime'], 'name' => $name]);
+        } catch (AgentException) {
+            return null;
+        }
+        return ($old['name'] ?? '') === $name ? $old : null;
+    }
+
+    public function recover(Request $request, string $id): Response
+    {
+        $row = $this->mine($request, $id);
+        if ($row === null) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $row['id'];
+        $keep = (string) $request->input('keep', '');
+        if (!in_array($keep, ['current', 'old'], true) || $this->leftover($row) === null) {
+            return $this->redirectWithError($to, 'There is nothing left over to settle for this container.');
+        }
+        try {
+            $this->agent->call('container.recover', ['engine' => $row['runtime'], 'name' => $row['name'], 'keep' => $keep], 150);
+        } catch (UserFacingException $e) {
+            $this->audit->record('container.recover', 'container', (string) $row['name'], AuditLogger::FAILURE, ['keep' => $keep]);
+            return $this->redirectWithFailure($to, $e);
+        }
+        $this->audit->record('container.recover', 'container', (string) $row['name'], AuditLogger::SUCCESS, ['keep' => $keep]);
+        return $this->redirectWithSuccess($to, $keep === 'old' ? 'The earlier container is back.' : 'The leftover container was removed.');
     }
 
     private const VERBS = [

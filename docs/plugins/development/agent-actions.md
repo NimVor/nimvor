@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **654 actions**: 258 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **655 actions**: 258 read-only and 397 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -121,6 +121,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `container.overview` | read | The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use. |
 | `container.pause` | write | Container pause (only containers NimVor created). |
 | `container.plan` | read | Check what creating a container would do (name, ports, storage, network, image) without changing anything. |
+| `container.recover` | write | After an interrupted replacement, keep the current container or the one set aside as <name>-old and remove the other. |
 | `container.recreate` | write | Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job). |
 | `container.remove` | write | Remove a NimVor container. Its volumes and data folders are kept; a running container needs force. |
 | `container.rename` | write | Rename a NimVor container. |

@@ -354,6 +354,7 @@ func Create(ctx context.Context, env *host.Env, e Engine, r CreateRequest, log i
 			}
 		}
 	}
+	sweepEnvFiles(env)
 	envFile := ""
 	if len(r.Env) > 0 {
 		envFile = filepath.Join(execx.ContainerEnvDir, randHex(16)+".env")

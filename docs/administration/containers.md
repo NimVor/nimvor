@@ -42,6 +42,10 @@ The image is downloaded if needed, which can take minutes, so creation runs as a
 
 The environment is read back inside the agent (values never reach the panel); settings that the image sets by itself are not pinned, so a new image's own defaults apply. A container with storage that NimVor did not set up, or with an unnamed volume (which a new container would not get), is refused rather than recreated. Ports published on public addresses stay as approved at creation; making a port newly public is done by creating a container. If the agent stops during a replacement, a container named `<name>-old` may be left behind; it is refused on the next try until you look at it and remove it.
 
+### If a recreate was interrupted
+
+If the server or the agent stops in the middle of a recreate, the earlier container can stay behind as `<name>-old`. The container's page shows it and offers two choices: **Keep the current one** (the earlier one is removed) or **Go back to the earlier one** (the current one is removed and the earlier one gets its name back and is started, unless its restart policy is *no*). Storage is shared between the two and is not touched.
+
 ## What a container cannot do
 
 NimVor refuses, whatever is typed: privileged mode, added capabilities, host devices, the host's

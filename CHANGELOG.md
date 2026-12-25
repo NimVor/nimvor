@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- **Containers: settling an interrupted replacement.** If the agent stops while a container is being recreated, the earlier container stays as `<name>-old`. The container's page now says so and offers to keep the current one or go back to the earlier one. Environment files (which hold secrets) left behind by such an interruption are removed at the next creation.
+
 ## [2.53.0] - 2026-12-25
 
 Containers: a native Docker and Podman module in the panel, and a fix for installing from source with Ubuntu's Go. Updating does not install a container runtime or change one that is already there, and only administrators can use the Containers pages: other roles need the new Containers permissions, which only roles that see all accounts can be given.

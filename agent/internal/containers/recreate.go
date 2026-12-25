@@ -336,6 +336,7 @@ func Recreate(ctx context.Context, env *host.Env, e Engine, name string, ch Chan
 	if existing, _ := inspectMany(ctx, env, e, []string{backup}); len(existing) > 0 {
 		return nil, actions.Conflict("A container named " + backup + " is left over from an earlier replacement. Look at it and remove it first.")
 	}
+	sweepEnvFiles(env)
 	envFile := ""
 	if len(req.Env) > 0 {
 		envFile = filepath.Join(execx.ContainerEnvDir, randHex(16)+".env")
