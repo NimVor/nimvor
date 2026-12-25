@@ -1,0 +1,87 @@
+<?php
+/**
+ * Containers → one container.
+ *
+ * @var \NimVor\View\View $this
+ * @var array<string, mixed> $row the panel's record
+ * @var array<string, mixed>|null $c the runtime's view (null when it could not be read)
+ * @var string|null $log the last lines of output
+ * @var \NimVor\Agent\AgentException|null $agentError
+ */
+$canManage = $this->routeAllowed('containers.store');
+$c = (array) ($c ?? []);
+$state = (string) ($c['state'] ?? '');
+$running = !empty($c['running']);
+$paused = !empty($c['paused']);
+$id = (string) $row['id'];
+$status = (string) $row['status'];
+?>
+<?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
+<?php $this->start(); ?><?= e((string) $row['name']) ?><?php $this->end('title'); ?>
+
+<p class="small"><a href="<?= e($this->url('containers')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> All containers</a></p>
+
+<?php if ($status === 'creating' && $c === []): ?>
+    <div class="alert alert-info small">Creating this container. A new image can take a few minutes to download. <a href="">Refresh</a></div>
+<?php elseif ($status === 'failed'): ?>
+    <div class="alert alert-danger small"><strong>The container could not be created.</strong> <?= e((string) $row['error']) ?></div>
+<?php elseif ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?>
+<?php endif; ?>
+
+<?php if ($c !== []): ?>
+<div class="row g-3 mb-3">
+    <div class="col-lg-7"><div class="nim-panel h-100 p-3">
+        <div class="d-flex justify-content-between mb-2">
+            <div class="fw-semibold"><i class="bi bi-box me-1" aria-hidden="true"></i>Details</div>
+            <span class="badge text-bg-<?= $running ? ($paused ? 'warning' : 'success') : 'secondary' ?>"><?= e($state) ?></span>
+        </div>
+        <dl class="row small mb-0">
+            <dt class="col-4 fw-normal nim-muted">Image</dt><dd class="col-8 font-monospace"><?= e((string) ($c['image'] ?? '')) ?></dd>
+            <dt class="col-4 fw-normal nim-muted">Runtime</dt><dd class="col-8"><?= e(ucfirst((string) $row['runtime'])) ?>, ID <span class="font-monospace"><?= e((string) ($c['id'] ?? '')) ?></span></dd>
+            <dt class="col-4 fw-normal nim-muted">Owner</dt><dd class="col-8"><?= e((string) ($row['owner_name'] ?? '')) ?></dd>
+            <dt class="col-4 fw-normal nim-muted">Started</dt><dd class="col-8"><?= $running ? e((string) ($c['started_at'] ?? '')) : 'not running' . ((int) ($c['exit_code'] ?? 0) !== 0 ? ' (exit code ' . (int) $c['exit_code'] . ')' : '') ?></dd>
+            <?php if (($c['health'] ?? '') !== ''): ?><dt class="col-4 fw-normal nim-muted">Health</dt><dd class="col-8"><?= e((string) $c['health']) ?></dd><?php endif; ?>
+            <dt class="col-4 fw-normal nim-muted">Restart</dt><dd class="col-8"><?= e((string) ($c['restart'] ?? '')) ?>, restarted <?= (int) ($c['restart_count'] ?? 0) ?> times</dd>
+            <dt class="col-4 fw-normal nim-muted">Limits</dt><dd class="col-8"><?= (float) ($c['cpus'] ?? 0) > 0 ? e((string) $c['cpus']) . ' CPU' : 'no CPU limit' ?>, <?= (int) ($c['memory_mb'] ?? 0) > 0 ? (int) $c['memory_mb'] . ' MB memory' : 'no memory limit' ?></dd>
+            <dt class="col-4 fw-normal nim-muted">Network</dt><dd class="col-8"><?= e((string) ($c['network'] ?? '')) ?> <?= e(implode(', ', array_map('strval', (array) ($c['addresses'] ?? [])))) ?></dd>
+            <dt class="col-4 fw-normal nim-muted">Ports</dt><dd class="col-8 font-monospace"><?php foreach ((array) ($c['ports'] ?? []) as $p): $p = (array) $p; $loop = in_array((string) ($p['host_ip'] ?? ''), ['127.0.0.1', '::1', '[::1]'], true); ?><div><?= e((string) $p['host_ip']) ?>:<?= (int) $p['host_port'] ?> → <?= (int) $p['container_port'] ?>/<?= e((string) ($p['proto'] ?? 'tcp')) ?><?= $loop ? '' : ' <span class="badge text-bg-warning">reachable from other computers</span>' ?></div><?php endforeach; ?><?= ((array) ($c['ports'] ?? [])) === [] ? '<span class="nim-muted">none</span>' : '' ?></dd>
+            <dt class="col-4 fw-normal nim-muted">Storage</dt><dd class="col-8 font-monospace"><?php foreach ((array) ($c['mounts'] ?? []) as $m): $m = (array) $m; ?><div><?= e((string) $m['source']) ?> → <?= e((string) $m['target']) ?><?= !empty($m['read_only']) ? ' (read-only)' : '' ?></div><?php endforeach; ?><?= ((array) ($c['mounts'] ?? [])) === [] ? '<span class="nim-muted">none</span>' : '' ?></dd>
+            <dt class="col-4 fw-normal nim-muted">Environment</dt><dd class="col-8 font-monospace small"><?= e(implode(', ', array_map('strval', (array) ($c['env_names'] ?? [])))) ?: '<span class="nim-muted">none</span>' ?> <span class="nim-muted">(names only; values are never shown)</span></dd>
+        </dl>
+    </div></div>
+    <div class="col-lg-5"><div class="nim-panel h-100 p-3">
+        <div class="fw-semibold mb-2"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Actions</div>
+        <?php if ($canManage): ?>
+        <div class="d-flex flex-wrap gap-2 mb-3">
+            <?php
+            $buttons = $paused ? [['unpause', 'Resume', 'btn-outline-success', '']] : ($running
+                ? [['pause', 'Pause', 'btn-outline-secondary', ''], ['restart', 'Restart', 'btn-outline-secondary', 'Restart this container?'], ['stop', 'Stop', 'btn-outline-danger', 'Stop this container?']]
+                : [['start', 'Start', 'btn-outline-success', '']]);
+            foreach ($buttons as [$verb, $label, $cls, $confirm]): ?>
+            <form method="post" action="<?= e($this->url('containers.control', ['id' => $id, 'verb' => $verb])) ?>" data-nim-busy<?= $confirm !== '' ? ' data-nim-confirm="' . e($confirm) . '"' : '' ?>><?= $this->csrfField() ?><button class="btn btn-sm <?= e($cls) ?>"><?= e($label) ?></button></form>
+            <?php endforeach; ?>
+        </div>
+        <form method="post" action="<?= e($this->url('containers.rename', ['id' => $id])) ?>" class="d-flex gap-2 mb-3" data-nim-busy><?= $this->csrfField() ?>
+            <input class="form-control form-control-sm" name="new_name" value="<?= e((string) $row['name']) ?>" aria-label="New name" maxlength="63" required><button class="btn btn-sm btn-outline-secondary">Rename</button></form>
+        <?php endif; ?>
+    </div></div>
+</div>
+<?php endif; ?>
+
+<?php if ($canManage): ?>
+<div class="nim-panel p-3 mb-3 border-danger-subtle">
+    <div class="fw-semibold mb-1 text-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i>Remove</div>
+    <p class="small nim-muted mb-2">Removes the container. Its volumes and data folders are <strong>kept</strong>, so the data can be used again; they are deleted separately.</p>
+    <form method="post" action="<?= e($this->url('containers.remove', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Remove the container <?= e((string) $row['name']) ?>? Its storage is kept."><?= $this->csrfField() ?>
+        <?php if ($running): ?><div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="rm-force" name="force" value="1"><label class="form-check-label small" for="rm-force">It is running: stop it and remove it</label></div><?php endif; ?>
+        <button class="btn btn-sm btn-outline-danger">Remove container</button></form>
+</div>
+<?php endif; ?>
+
+<?php if ($log !== null): ?>
+<div class="nim-panel p-3">
+    <div class="d-flex justify-content-between mb-2"><div class="fw-semibold"><i class="bi bi-terminal me-1" aria-hidden="true"></i>Log (last 100 lines)</div><a class="small" href="">Refresh</a></div>
+    <?php if (trim($log) === ''): ?><p class="small nim-muted mb-0">The container has not written anything yet.</p>
+    <?php else: ?><pre class="small mb-0 nim-log" tabindex="0"><?= e($log) ?></pre><?php endif; ?>
+</div>
+<?php endif; ?>

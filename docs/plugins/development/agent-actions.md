@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **608 actions**: 239 read-only and 369 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **619 actions**: 242 read-only and 377 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -93,6 +93,22 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `components.remove` | write | Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails. |
 | `components.remove_plan` | read | What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing. |
 | `components.status` | read | Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only). |
+
+## container
+
+| Action | Type | What it does |
+|---|---|---|
+| `container.create` | write | Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job). |
+| `container.inspect` | read | One NimVor container in detail (environment variable names, mounts, published ports, health). |
+| `container.list` | read | The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included. |
+| `container.logs` | read | The last lines of a NimVor container's output. |
+| `container.pause` | write | Container pause (only containers NimVor created). |
+| `container.remove` | write | Remove a NimVor container. Its volumes and data folders are kept; a running container needs force. |
+| `container.rename` | write | Rename a NimVor container. |
+| `container.restart` | write | Container restart (only containers NimVor created). |
+| `container.start` | write | Container start (only containers NimVor created). |
+| `container.stop` | write | Container stop (only containers NimVor created). |
+| `container.unpause` | write | Container unpause (only containers NimVor created). |
 
 ## container_runtime
 

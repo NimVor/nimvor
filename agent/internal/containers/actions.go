@@ -97,8 +97,9 @@ func control(ctx context.Context, env *host.Env, r engineRequest, verb string) (
 	return Detect(ctx, env, e.ID), nil
 }
 
-// Register adds the runtime actions.
+// Register adds the runtime and container actions.
 func Register(r *actions.Registry, env *host.Env) {
+	registerLifecycle(r, env)
 	r.Register(actions.Action{Name: "container_runtime.detect", Description: "Detect Docker and Podman: installed, version, service state, features. Read-only.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		return DetectAll(ctx, env), nil
 	}})

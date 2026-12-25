@@ -64,3 +64,109 @@ func TestContainerCommandsRunAsRootOutsideTheAgentsSandbox(t *testing.T) {
 		t.Fatal("an unlisted command line would run unconfined")
 	}
 }
+
+func fields(s string) []string { return strings.Fields(s) }
+
+func TestContainerCreateAcceptsOnlyTheSafeShapes(t *testing.T) {
+	base := "create --name web1 --label nimvor.managed=true"
+	good := []string{
+		base + " -- nginx:1.27",
+		base + " --label nimvor.owner=7 -e FOO -e BAR_1 --env-file " + ContainerEnvDir + "/0123456789abcdef0123456789abcdef.env -p 127.0.0.1:8080:80/tcp -p [::1]:5432:5432 -v data1:/var/lib/x -v " + ContainerDataDir + "/web1:/data:ro --network appnet --restart unless-stopped --cpus 1.5 --memory 512m --workdir /app --user 1000:1000 --hostname web1 --health-cmd true --health-interval 30s --health-retries 3 --security-opt no-new-privileges -- ghcr.io/org/app@sha256:abc sh -c ls",
+		base + " --restart on-failure:5 -- postgres:16 -c max_connections=50",
+	}
+	for _, id := range []string{"docker", "podman"} {
+		for _, l := range good {
+			if err := checkArgs(id, Opts{}, fields(l)); err != nil {
+				t.Errorf("%s %s refused: %v", id, l, err)
+			}
+		}
+	}
+	bad := map[string]string{
+		"no managed label":      "create --name web1 -- nginx",
+		"no name":               "create --label nimvor.managed=true -- nginx",
+		"privileged":            base + " --privileged -- nginx",
+		"cap-add":               base + " --cap-add SYS_ADMIN -- nginx",
+		"device":                base + " --device /dev/sda -- nginx",
+		"host network":          base + " --network host -- nginx",
+		"container network":     base + " --network container:db -- nginx",
+		"host pid":              base + " --pid host -- nginx",
+		"host userns":           base + " --userns host -- nginx",
+		"ipc host":              base + " --ipc host -- nginx",
+		"security opt":          base + " --security-opt seccomp=unconfined -- nginx",
+		"apparmor":              base + " --security-opt apparmor=unconfined -- nginx",
+		"volumes-from":          base + " --volumes-from other -- nginx",
+		"docker socket":         base + " -v /var/run/docker.sock:/var/run/docker.sock -- nginx",
+		"root mount":            base + " -v /:/host -- nginx",
+		"etc mount":             base + " -v /etc:/etc:ro -- nginx",
+		"data dir escape":       base + " -v " + ContainerDataDir + "/../../etc:/x -- nginx",
+		"mount flag":            base + " --mount type=bind,src=/,dst=/h -- nginx",
+		"bad mount mode":        base + " -v data1:/x:z -- nginx",
+		"mount to root":         base + " -v data1:/ -- nginx",
+		"env with value":        base + " -e FOO=bar -- nginx",
+		"env file elsewhere":    base + " --env-file /etc/shadow -- nginx",
+		"env file escape":       base + " --env-file " + ContainerEnvDir + "/../x.env -- nginx",
+		"port without ip":       base + " -p 8080:80 -- nginx",
+		"port zero":             base + " -p 127.0.0.1:0:80 -- nginx",
+		"port too big":          base + " -p 127.0.0.1:70000:80 -- nginx",
+		"label nimvor reserved": base + " --label nimvor.managed=false -- nginx",
+		"label nimvor other":    base + " --label nimvor.admin=1 -- nginx",
+		"equals form":           base + " --privileged=true -- nginx",
+		"flag as image":         base + " -- --privileged",
+		"no image":              base + " --",
+		"flag missing value":    base + " --cpus",
+		"restart bad":           base + " --restart always;id -- nginx",
+		"memory bad":            base + " --memory lots -- nginx",
+		"user root name":        base + " --user root -- nginx",
+		"pull flag":             base + " --pull always -- nginx",
+		"sysctl":                base + " --sysctl net.ipv4.ip_forward=1 -- nginx",
+		"tmpfs":                 base + " --tmpfs /x -- nginx",
+		"add-host":              base + " --add-host a:1.2.3.4 -- nginx",
+		"log driver":            base + " --log-driver syslog -- nginx",
+		"cgroup parent":         base + " --cgroup-parent /x -- nginx",
+		"name with slash":       "create --name a/b --label nimvor.managed=true -- nginx",
+		"image with injection":  base + " -- nginx;id",
+	}
+	for why, l := range bad {
+		for _, id := range []string{"docker", "podman"} {
+			args := fields(l)
+			if why == "image with injection" {
+				args = []string{"create", "--name", "web1", "--label", "nimvor.managed=true", "--", "nginx;id sh"}
+				args[len(args)-1] = "nginx;id"
+				// a space-free but metacharacter image reference
+			}
+			if err := checkArgs(id, Opts{}, args); !errors.Is(err, ErrNotAllowed) {
+				t.Errorf("%s: %s %s was allowed (%v)", why, id, l, err)
+			}
+		}
+	}
+}
+
+func TestContainerInspectTakesNamesOnly(t *testing.T) {
+	ok := []string{"inspect", "--format", "{{json .}}", "--", "web1", "web2"}
+	if err := checkArgs("docker", Opts{}, ok); err != nil {
+		t.Fatal(err)
+	}
+	for _, bad := range [][]string{
+		{"inspect", "--format", "{{json .}}", "--", "-x"},
+		{"inspect", "--format", "{{json .}}", "--"},
+		{"inspect", "--format", "{{.Config.Env}}", "--", "web1"},
+		{"inspect", "--size", "--", "web1"},
+	} {
+		if err := checkArgs("docker", Opts{}, bad); !errors.Is(err, ErrNotAllowed) {
+			t.Errorf("%v allowed", bad)
+		}
+	}
+}
+
+func TestContainerLifecycleCommandsTakeExactlyOneNameAfterTheSeparator(t *testing.T) {
+	for _, l := range []string{"start -- web1", "stop -- web1", "restart -- web1", "pause -- web1", "unpause -- web1", "rm -- web1", "rm -f -- web1", "rename -- web1 web2", "logs --tail 200 --timestamps -- web1", "ps -a --filter label=nimvor.managed=true --format {{.Names}}"} {
+		if err := checkArgs("docker", Opts{}, fields(l)); err != nil {
+			t.Errorf("%s refused: %v", l, err)
+		}
+	}
+	for _, l := range []string{"start web1", "start -- web1 web2", "start -- -web1", "start -- ../x", "stop -t 0 -- web1", "rm -v -- web1", "rm -fv -- web1", "rm -- web1 web2", "rename -- web1", "rename -- web1 a/b", "logs -f -- web1", "logs --tail 99999 --timestamps -- web1", "logs --tail 10 --timestamps -- web1 web2", "exec -- web1", "kill -- web1", "inspect -- web1", "ps -a", "ps -a --format {{.Names}}", "run -- web1", "commit -- web1"} {
+		if err := checkArgs("docker", Opts{}, fields(l)); !errors.Is(err, ErrNotAllowed) {
+			t.Errorf("%s was allowed (%v)", l, err)
+		}
+	}
+}

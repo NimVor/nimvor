@@ -68,6 +68,8 @@ final class Permissions
     public const AUDIT_VIEW = 'audit.view';
     public const API_TOKENS = 'api.tokens';
     public const PLUGINS_MANAGE = 'plugins.manage';
+    public const CONTAINERS_VIEW = 'containers.view';
+    public const CONTAINERS_MANAGE = 'containers.manage';
 
     /** @return array<string, array{label: string, group: string}> */
     public static function all(): array
@@ -102,6 +104,9 @@ final class Permissions
             self::APPS_INSTALL => ['label' => 'Install applications', 'group' => 'Hosting'],
             self::DISCOVERY_RUN => ['label' => 'Run server discovery', 'group' => 'Hosting'],
             self::IMPORT_RUN => ['label' => 'Import existing websites', 'group' => 'Hosting'],
+
+            self::CONTAINERS_VIEW => ['label' => 'View containers (Docker and Podman)', 'group' => 'Containers'],
+            self::CONTAINERS_MANAGE => ['label' => 'Create, start, stop and remove containers. A container runs software as root-managed infrastructure: give this only to people you trust with the server', 'group' => 'Containers'],
 
             self::SERVER_VIEW => ['label' => 'View server information, IP addresses, mail and database server status', 'group' => 'Server'],
             self::SERVER_MANAGE => ['label' => 'Configure the server: reboot, update, host name, IP addresses, mail and database servers, resource limits, processes, server backups', 'group' => 'Server'],

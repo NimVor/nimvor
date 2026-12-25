@@ -98,7 +98,9 @@ final class Navigation
                 ]],
             ],
             'Containers' => [
-                ['Containers', 'box-seam', 'containers.runtime', P::SERVER_VIEW, '/containers/runtime', 'Docker and Podman: the runtime, its state and what runs on it', [
+                ['Containers', 'box-seam', 'containers', P::CONTAINERS_VIEW, '/containers', 'Docker and Podman: the containers you run, and the runtime under them', [
+                    ['Containers', 'containers', P::CONTAINERS_VIEW],
+                    ['Create container', 'containers.create', P::CONTAINERS_MANAGE],
                     ['Runtime', 'containers.runtime', P::SERVER_VIEW],
                 ]],
             ],

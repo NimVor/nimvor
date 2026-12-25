@@ -2,7 +2,20 @@ package execx
 
 import (
 	"fmt"
+	"path"
+	"regexp"
+	"strconv"
 	"strings"
+)
+
+// The only places on the host a container may be given: its own data folders and the files that hold the
+// environment it is created with (root-only, removed after the container is created).
+const (
+	ContainerRoot    = "/var/lib/nimvor-containers"
+	ContainerDataDir = ContainerRoot + "/data"
+	ContainerEnvDir  = ContainerRoot + "/env"
+	// ManagedLabel marks every container NimVor created; NimVor touches no other container.
+	ManagedLabel = "nimvor.managed=true"
 )
 
 // Container runtimes (Docker and Podman) are driven only through command
@@ -28,6 +41,8 @@ var containerReadOnly = map[string]bool{
 	"images --format {{.ID}}":       true,
 	"volume ls --format {{.Name}}":  true,
 	"network ls --format {{.Name}}": true,
+	// The containers NimVor created (their names; details come from inspect).
+	"ps -a --filter label=nimvor.managed=true --format {{.Names}}": true,
 }
 
 // containerAllowed reports whether a docker or podman command line is one NimVor runs.
@@ -37,9 +52,183 @@ func containerAllowed(id string, args []string) bool {
 		// "compose" is a Docker subcommand; Podman has no such thing built in.
 		return !(id == "podman" && len(args) > 0 && args[0] == "compose")
 	}
-	return false
+	return containerShape(args)
 }
 
 func containerErr(id string, args []string) error {
 	return fmt.Errorf("%w: %s %s", ErrNotAllowed, id, strings.Join(args, " "))
+}
+
+var (
+	ctrName     = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$`)
+	ctrEnvName  = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,127}$`)
+	ctrLabelKey = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
+	ctrImage    = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/:@-]{0,254}$`)
+	ctrPublish  = regexp.MustCompile(`^(\d{1,3}(\.\d{1,3}){3}|\[[0-9a-fA-F:]+\]):(\d{1,5}):(\d{1,5})(/(tcp|udp))?$`)
+	ctrRestart  = regexp.MustCompile(`^(no|always|unless-stopped|on-failure(:[0-9]{1,3})?)$`)
+	ctrCPUs     = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,2})?$`)
+	ctrMemory   = regexp.MustCompile(`^[0-9]{1,7}[bkmgBKMG]$`)
+	ctrUser     = regexp.MustCompile(`^[0-9]{1,10}(:[0-9]{1,10})?$`)
+	ctrDuration = regexp.MustCompile(`^[0-9]{1,5}[smh]$`)
+	ctrEnvFile  = regexp.MustCompile(`^` + ContainerEnvDir + `/[a-f0-9]{32}\.env$`)
+	ctrTail     = regexp.MustCompile(`^[0-9]{1,4}$`)
+	ctrVolume   = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,127}$`)
+)
+
+func plainText(v string, max int) bool {
+	if v == "" || len(v) > max {
+		return false
+	}
+	for _, r := range v {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// absPath: a clean absolute path with no "..", ":" or control characters.
+func absPath(p string) bool {
+	if p == "/" {
+		return true
+	}
+	return strings.HasPrefix(p, "/") && !strings.Contains(p, "..") && !strings.Contains(p, ":") && path.Clean(p) == p && plainText(p, 512)
+}
+
+func portOK(s string) bool {
+	n, err := strconv.Atoi(s)
+	return err == nil && n >= 1 && n <= 65535
+}
+
+// containerMount: "volume:/dir[:ro]" or "<data folder>/x:/dir[:ro|:rw]". Nothing else of the host can be mounted.
+func containerMount(v string) bool {
+	parts := strings.Split(v, ":")
+	if len(parts) < 2 || len(parts) > 3 {
+		return false
+	}
+	src, dst := parts[0], parts[1]
+	if len(parts) == 3 && parts[2] != "ro" && parts[2] != "rw" {
+		return false
+	}
+	if !absPath(dst) || dst == "/" {
+		return false
+	}
+	if strings.HasPrefix(src, "/") {
+		return strings.HasPrefix(src, ContainerDataDir+"/") && absPath(src)
+	}
+	return ctrVolume.MatchString(src)
+}
+
+// containerCreateAllowed accepts only a "create" built from the flags below with values of the shapes below,
+// always carrying the managed label. A flag that gives a container the host (privileged, capabilities, devices,
+// the host's namespaces, other security options, volumes from other containers, any other mount) is not on it.
+func containerCreateAllowed(args []string) bool {
+	managed, named := false, false
+	i := 1
+	for ; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			i++
+			break
+		}
+		if i+1 >= len(args) {
+			return false
+		}
+		i++
+		v := args[i]
+		ok := false
+		switch a {
+		case "--name":
+			ok, named = ctrName.MatchString(v), true
+		case "--label", "-l":
+			k, val, found := strings.Cut(v, "=")
+			ok = found && ctrLabelKey.MatchString(k) && (val == "" || plainText(val, 256))
+			if v == ManagedLabel {
+				managed = true
+			} else if strings.HasPrefix(k, "nimvor.") && k != "nimvor.owner" && k != "nimvor.site" && k != "nimvor.template" {
+				ok = false
+			}
+		case "-e":
+			ok = ctrEnvName.MatchString(v)
+		case "--env-file":
+			ok = ctrEnvFile.MatchString(v)
+		case "-p":
+			m := ctrPublish.FindStringSubmatch(v)
+			ok = m != nil && portOK(m[3]) && portOK(m[4])
+		case "-v":
+			ok = containerMount(v)
+		case "--network":
+			ok = ctrName.MatchString(v) && v != "host"
+		case "--restart":
+			ok = ctrRestart.MatchString(v)
+		case "--cpus":
+			ok = ctrCPUs.MatchString(v)
+		case "--memory":
+			ok = ctrMemory.MatchString(v)
+		case "--workdir":
+			ok = absPath(v)
+		case "--entrypoint":
+			ok = plainText(v, 512)
+		case "--user":
+			ok = ctrUser.MatchString(v)
+		case "--hostname":
+			ok = ctrName.MatchString(v)
+		case "--health-cmd":
+			ok = plainText(v, 1024)
+		case "--health-interval", "--health-timeout", "--health-start-period":
+			ok = ctrDuration.MatchString(v)
+		case "--health-retries":
+			ok = ctrTail.MatchString(v)
+		case "--security-opt":
+			ok = v == "no-new-privileges"
+		}
+		if !ok {
+			return false
+		}
+	}
+	if !managed || !named || i >= len(args) || !ctrImage.MatchString(args[i]) {
+		return false
+	}
+	for _, c := range args[i+1:] {
+		if len(c) > 4096 {
+			return false
+		}
+	}
+	return true
+}
+
+func containerNames(args []string, min, max int) bool {
+	if len(args) < min || len(args) > max {
+		return false
+	}
+	for _, n := range args {
+		if !ctrName.MatchString(n) {
+			return false
+		}
+	}
+	return true
+}
+
+func containerShape(args []string) bool {
+	if len(args) == 0 {
+		return false
+	}
+	switch args[0] {
+	case "create":
+		return containerCreateAllowed(args)
+	case "start", "stop", "restart", "pause", "unpause":
+		return len(args) == 3 && args[1] == "--" && containerNames(args[2:], 1, 1)
+	case "rm":
+		if len(args) == 3 {
+			return args[1] == "--" && containerNames(args[2:], 1, 1)
+		}
+		return len(args) == 4 && args[1] == "-f" && args[2] == "--" && containerNames(args[3:], 1, 1)
+	case "rename":
+		return len(args) == 4 && args[1] == "--" && containerNames(args[2:], 2, 2)
+	case "inspect":
+		return len(args) >= 5 && args[1] == "--format" && args[2] == "{{json .}}" && args[3] == "--" && containerNames(args[4:], 1, 200)
+	case "logs":
+		return len(args) == 6 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--" && containerNames(args[5:], 1, 1)
+	}
+	return false
 }

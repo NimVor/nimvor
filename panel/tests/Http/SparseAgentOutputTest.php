@@ -166,6 +166,8 @@ final class SparseAgentOutputTest extends HttpTestCase
             'mail message' => [['mailcatch.status' => $inbox, 'mailcatch.get' => $message], '/server/mail-inbox/' . self::ID, []],
             'sleep and recovery' => [['recovery.status' => self::fixture(RecoveryTest::class, 'recStatus')], '/server/recovery', []],
             'container runtime' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker'), self::fixture(ContainerRuntimeTest::class, 'podmanMissing')]]], '/containers/runtime', []],
+            'containers list' => [['container.list' => ['containers' => [self::fixture(ContainersTest::class, 'live')]]], '/containers', []],
+            'container details' => [['container.inspect' => self::fixture(ContainersTest::class, 'live'), 'container.logs' => ['log' => "line\n"]], '/containers/1', []],
             'local ca' => [['localca.status' => self::fixture(LocalCaTest::class, 'caStatus', true, 'trusted')], '/ssl/local', []],
         ];
     }
@@ -175,6 +177,10 @@ final class SparseAgentOutputTest extends HttpTestCase
     {
         self::assertGreaterThan(10, count(self::omittable()), 'the agent sources were not found, so nothing was checked');
         $this->login('admin');
+        if (str_starts_with($path, '/containers')) {
+            $uid = (int) $this->app->container->get(\NimVor\Database\Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'");
+            $this->app->container->get(\NimVor\Database\Connection::class)->run("INSERT INTO containers (server_id, owner_user_id, runtime, name, image, job_id, status, created_at, updated_at) VALUES (1, ?, 'docker', 'web1', 'nginx:1.27', 'aaaaaaaaaaaaaaaa', 'ready', ?, ?)", [$uid, gmdate('c'), gmdate('c')]);
+        }
 
         $show = function (array $answers) use ($path, $query, $actions): void {
             foreach (array_keys($actions) as $action) {
