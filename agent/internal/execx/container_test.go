@@ -265,3 +265,63 @@ func TestVolumeAndNetworkCommandsAreLimitedToTheirShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestComposeCommandsAreLimitedToTheProjectsOwnFilesAndTheListedVerbs(t *testing.T) {
+	base := ContainerRoot + "/compose/shop"
+	head := []string{"compose", "-p", "shop", "-f", base + "/compose.yaml", "--project-directory", base}
+	withOverride := []string{"compose", "-p", "shop", "-f", base + "/compose.yaml", "-f", base + "/nimvor-override.yaml", "--project-directory", base}
+	staging := []string{"compose", "-p", "shop", "-f", base + "/staging/compose.yaml", "--project-directory", base + "/staging"}
+	join := func(h []string, rest ...string) []string { return append(append([]string{}, h...), rest...) }
+	ok := [][]string{
+		join(head, "config", "--format", "json", "--no-env-resolution"),
+		join(staging, "config", "--format", "json", "--no-env-resolution"),
+		join(withOverride, "up", "-d", "--remove-orphans"),
+		join(withOverride, "pull"),
+		join(withOverride, "ps", "--all", "--format", "json"),
+		join(withOverride, "start"), join(withOverride, "stop"), join(withOverride, "restart"),
+		join(withOverride, "down", "--remove-orphans"),
+		join(withOverride, "down", "--remove-orphans", "--volumes"),
+		join(withOverride, "logs", "--no-color", "--timestamps", "--tail", "100"),
+		join(withOverride, "logs", "--no-color", "--timestamps", "--tail", "100", "web"),
+		{"compose", "version", "--short"},
+	}
+	bad := [][]string{
+		join([]string{"compose", "-p", "shop", "-f", "/tmp/evil.yaml", "--project-directory", base}, "up", "-d", "--remove-orphans"),
+		join([]string{"compose", "-p", "shop", "-f", ContainerRoot + "/compose/other/compose.yaml", "--project-directory", base}, "up", "-d", "--remove-orphans"),
+		join([]string{"compose", "-p", "shop", "-f", base + "/../../etc/x.yaml", "--project-directory", base}, "up", "-d", "--remove-orphans"),
+		join([]string{"compose", "-p", "shop", "-f", base + "/compose.yaml", "--project-directory", "/etc"}, "up", "-d", "--remove-orphans"),
+		join([]string{"compose", "-p", "Shop", "-f", ContainerRoot + "/compose/Shop/compose.yaml", "--project-directory", ContainerRoot + "/compose/Shop"}, "up", "-d", "--remove-orphans"),
+		join([]string{"compose", "-p", "shop", "-f", base + "/compose.yaml", "-f", "/etc/x.yaml", "--project-directory", base}, "up", "-d", "--remove-orphans"),
+		join([]string{"compose", "-p", "shop", "-f", base + "/compose.yaml", "--env-file", "/etc/shadow", "--project-directory", base}, "up", "-d", "--remove-orphans"),
+		join(head, "up", "-d", "--remove-orphans", "--build"),
+		join(head, "up", "-d"),
+		join(head, "exec", "web", "sh"),
+		join(head, "run", "web", "sh"),
+		join(head, "cp", "web:/etc/passwd", "/tmp"),
+		join(head, "down", "--rmi", "all"),
+		join(head, "down", "-v"),
+		join(head, "config"),
+		join(head, "config", "--format", "json"),
+		join(head, "logs", "--follow"),
+		join(head, "logs", "--no-color", "--timestamps", "--tail", "10", "web;id"),
+		join(head, "kill"),
+		join(head, "build"),
+		join(head, "push"),
+		join(head, "watch"),
+		{"compose", "-f", "x", "up"},
+		{"compose", "--profile", "x", "up"},
+	}
+	for _, a := range ok {
+		if err := checkArgs("docker", Opts{}, a); err != nil {
+			t.Errorf("docker %v refused: %v", a[3:], err)
+		}
+	}
+	for _, a := range bad {
+		if err := checkArgs("docker", Opts{}, a); !errors.Is(err, ErrNotAllowed) {
+			t.Errorf("docker %v allowed (%v)", a, err)
+		}
+	}
+	if err := checkArgs("podman", Opts{}, ok[2]); !errors.Is(err, ErrNotAllowed) {
+		t.Error("podman compose allowed")
+	}
+}

@@ -560,6 +560,15 @@ return static function (Router $r): void {
     $r->post('/containers/networks/create', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'create'], ['name' => 'containers.networks.create', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/networks/remove', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'remove'], ['name' => 'containers.networks.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/networks/{verb}', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'attach'], ['name' => 'containers.networks.attach', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/compose', [\NimVor\Http\Controllers\ComposeController::class, 'index'], ['name' => 'containers.compose', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/compose/new', [\NimVor\Http\Controllers\ComposeController::class, 'create'], ['name' => 'containers.compose.new', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/compose/new', [\NimVor\Http\Controllers\ComposeController::class, 'store'], ['name' => 'containers.compose.store', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/compose/check', [\NimVor\Http\Controllers\ComposeController::class, 'check'], ['name' => 'containers.compose.check', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/compose/{id}', [\NimVor\Http\Controllers\ComposeController::class, 'show'], ['name' => 'containers.compose.show', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/compose/{id}/check', [\NimVor\Http\Controllers\ComposeController::class, 'checkExisting'], ['name' => 'containers.compose.checkexisting', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/compose/{id}/deploy', [\NimVor\Http\Controllers\ComposeController::class, 'redeploy'], ['name' => 'containers.compose.redeploy', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/compose/{id}/remove', [\NimVor\Http\Controllers\ComposeController::class, 'remove'], ['name' => 'containers.compose.remove', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/compose/{id}/{verb}', [\NimVor\Http\Controllers\ComposeController::class, 'control'], ['name' => 'containers.compose.control', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}', [\NimVor\Http\Controllers\ContainersController::class, 'show'], ['name' => 'containers.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/{id}/duplicate', [\NimVor\Http\Controllers\ContainersController::class, 'duplicate'], ['name' => 'containers.duplicate', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/recreate', [\NimVor\Http\Controllers\ContainersController::class, 'recreate'], ['name' => 'containers.recreate', 'permission' => P::CONTAINERS_MANAGE]);

@@ -52,6 +52,9 @@ func containerAllowed(id string, args []string) bool {
 		// "compose" is a Docker subcommand; Podman has no such thing built in.
 		return !(id == "podman" && len(args) > 0 && args[0] == "compose")
 	}
+	if id == "podman" && len(args) > 0 && args[0] == "compose" {
+		return false
+	}
 	return containerShape(args)
 }
 
@@ -239,6 +242,55 @@ func imageShape(a []string) bool {
 	return false
 }
 
+// ComposeDir holds the Compose projects: one folder per project with its files.
+const ComposeDir = ContainerRoot + "/compose"
+
+var (
+	ctrProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,39}$`)
+	ctrService = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$`)
+)
+
+// composeShape: "compose -p NAME -f <project>/compose.yaml [-f <project>/nimvor-override.yaml] --project-directory
+// <project> VERB": the files are always the project's own (or its staging folder for a check), and the verbs are the
+// few NimVor uses. "docker compose" is Docker's; Podman has no such built-in command.
+func composeShape(a []string) bool {
+	if len(a) < 8 || a[0] != "-p" || !ctrProject.MatchString(a[1]) || a[2] != "-f" {
+		return false
+	}
+	project := a[1]
+	base := ComposeDir + "/" + project
+	dir := base
+	i := 3
+	switch a[i] {
+	case base + "/compose.yaml":
+	case base + "/staging/compose.yaml":
+		dir = base + "/staging"
+	default:
+		return false
+	}
+	i++
+	if i+1 < len(a) && a[i] == "-f" {
+		if a[i+1] != dir+"/nimvor-override.yaml" {
+			return false
+		}
+		i += 2
+	}
+	if i+2 > len(a) || a[i] != "--project-directory" || a[i+1] != dir {
+		return false
+	}
+	verb := strings.Join(a[i+2:], " ")
+	switch verb {
+	case "config --format json --no-env-resolution", "up -d --remove-orphans", "pull", "ps --all --format json", "start", "stop", "restart", "down --remove-orphans", "down --remove-orphans --volumes":
+		return true
+	}
+	rest := a[i+2:]
+	// logs --no-color --timestamps --tail N [service]
+	if len(rest) >= 5 && len(rest) <= 6 && rest[0] == "logs" && rest[1] == "--no-color" && rest[2] == "--timestamps" && rest[3] == "--tail" && ctrTail.MatchString(rest[4]) {
+		return len(rest) == 5 || ctrService.MatchString(rest[5])
+	}
+	return false
+}
+
 var ctrCIDR = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$`)
 
 // volumeShape: create a labelled volume, list and inspect, remove one by name (never forced).
@@ -330,6 +382,11 @@ func containerShape(args []string) bool {
 		return len(args) == 6 && args[1] == "--limit" && ctrTail.MatchString(args[2]) && args[3] == "--format" && args[4] == "{{json .}}" && ctrSearch.MatchString(args[5])
 	case "image":
 		return imageShape(args[1:])
+	case "compose":
+		return composeShape(args[1:])
+	case "ps":
+		// The containers of one Compose application (by NimVor's label), names only.
+		return len(args) == 6 && args[1] == "-a" && args[2] == "--filter" && strings.HasPrefix(args[3], "label=nimvor.compose=") && ctrProject.MatchString(strings.TrimPrefix(args[3], "label=nimvor.compose=")) && args[4] == "--format" && args[5] == "{{.Names}}"
 	case "volume":
 		return volumeShape(args[1:])
 	case "network":

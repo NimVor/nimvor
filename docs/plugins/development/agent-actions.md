@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **641 actions**: 251 read-only and 390 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **651 actions**: 255 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -93,6 +93,21 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `components.remove` | write | Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails. |
 | `components.remove_plan` | read | What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing. |
 | `components.status` | read | Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only). |
+
+## compose
+
+| Action | Type | What it does |
+|---|---|---|
+| `compose.deploy` | write | Check, write and start a Compose application (a job); an update that fails goes back to the previous version. |
+| `compose.list` | read | The Compose applications, with how many of their services run. |
+| `compose.logs` | read | The last lines of a Compose application's output. |
+| `compose.remove` | write | Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set. |
+| `compose.restart` | write | Compose application: restart (a job). |
+| `compose.start` | write | Compose application: start (a job). |
+| `compose.status` | read | One Compose application: its file, the names of its environment variables (never the values) and its services. |
+| `compose.stop` | write | Compose application: stop (a job). |
+| `compose.update` | write | Compose application: update (a job). |
+| `compose.validate` | read | Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host. |
 
 ## container
 

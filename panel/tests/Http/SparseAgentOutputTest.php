@@ -170,6 +170,8 @@ final class SparseAgentOutputTest extends HttpTestCase
             'container details' => [['container.inspect' => self::fixture(ContainersTest::class, 'live'), 'container.logs' => ['log' => "line\n"]], '/containers/1', []],
             'container images' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'image.list' => ['images' => [['id' => 'bf8527eb54c3', 'tags' => ['alpine:3.20'], 'size_mb' => 7.4, 'used_by' => ['web1']]]], 'image.search' => ['results' => [['name' => 'wordpress', 'description' => 'CMS', 'stars' => 3, 'official' => true]]]], '/containers/images', ['q' => 'wp']],
             'container wizard review' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'container.plan' => ['ok' => true]], '/containers/create', []],
+            'compose applications' => [['compose.list' => ['applications' => [['name' => 'shop', 'running' => 1, 'total' => 1, 'services' => [['name' => 'web', 'state' => 'running']]]]]], '/containers/compose', []],
+            'compose application' => [['compose.status' => ['name' => 'shop', 'yaml' => "services: {}\n", 'services' => [['name' => 'web', 'state' => 'running']]], 'compose.logs' => ['log' => 'x']], '/containers/compose/1', []],
             'container volumes' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'volume.list' => ['volumes' => [['name' => 'data1', 'used_by' => ['web1'], 'backups' => 1]]], 'volume.backups' => ['backups' => [['file' => 'data1--20260901-120000.tar.gz', 'volume' => 'data1', 'at' => '2026-09-01 12:00:00', 'size_mb' => 1.2]]]], '/containers/volumes', []],
             'container networks' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'network.list' => ['networks' => [['name' => 'appnet', 'managed' => true, 'internal' => true, 'subnets' => ['10.77.0.0/24'], 'containers' => [['name' => 'web1', 'ip' => '10.77.0.2']]]]], 'container.list' => ['containers' => [['name' => 'web1']]]], '/containers/networks', []],
             'local ca' => [['localca.status' => self::fixture(LocalCaTest::class, 'caStatus', true, 'trusted')], '/ssl/local', []],
@@ -181,7 +183,10 @@ final class SparseAgentOutputTest extends HttpTestCase
     {
         self::assertGreaterThan(10, count(self::omittable()), 'the agent sources were not found, so nothing was checked');
         $this->login('admin');
-        if (str_starts_with($path, '/containers')) {
+        if (str_starts_with($path, '/containers/compose')) {
+            $uid = (int) $this->app->container->get(\NimVor\Database\Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'");
+            $this->app->container->get(\NimVor\Database\Connection::class)->run("INSERT INTO compose_apps (server_id, owner_user_id, name, job_id, status, deployed, created_at, updated_at) VALUES (1, ?, 'shop', 'aaaaaaaaaaaaaaaa', 'ready', 1, ?, ?)", [$uid, gmdate('c'), gmdate('c')]);
+        } elseif (str_starts_with($path, '/containers')) {
             $uid = (int) $this->app->container->get(\NimVor\Database\Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'");
             $this->app->container->get(\NimVor\Database\Connection::class)->run("INSERT INTO containers (server_id, owner_user_id, runtime, name, image, job_id, status, created_at, updated_at) VALUES (1, ?, 'docker', 'web1', 'nginx:1.27', 'aaaaaaaaaaaaaaaa', 'ready', ?, ?)", [$uid, gmdate('c'), gmdate('c')]);
         }

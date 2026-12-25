@@ -105,6 +105,16 @@ paths:
               - components.remove
               - components.remove_plan
               - components.status
+              - compose.deploy
+              - compose.list
+              - compose.logs
+              - compose.remove
+              - compose.restart
+              - compose.start
+              - compose.status
+              - compose.stop
+              - compose.update
+              - compose.validate
               - container.create
               - container.inspect
               - container.list
@@ -856,6 +866,16 @@ x-nimvor-actions:
   components.remove: { mutating: true, description: "Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails." }
   components.remove_plan: { mutating: false, description: "What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing." }
   components.status: { mutating: false, description: "Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only)." }
+  compose.deploy: { mutating: true, description: "Check, write and start a Compose application (a job); an update that fails goes back to the previous version." }
+  compose.list: { mutating: false, description: "The Compose applications, with how many of their services run." }
+  compose.logs: { mutating: false, description: "The last lines of a Compose application's output." }
+  compose.remove: { mutating: true, description: "Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set." }
+  compose.restart: { mutating: true, description: "Compose application: restart (a job)." }
+  compose.start: { mutating: true, description: "Compose application: start (a job)." }
+  compose.status: { mutating: false, description: "One Compose application: its file, the names of its environment variables (never the values) and its services." }
+  compose.stop: { mutating: true, description: "Compose application: stop (a job)." }
+  compose.update: { mutating: true, description: "Compose application: update (a job)." }
+  compose.validate: { mutating: false, description: "Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host." }
   container.create: { mutating: true, description: "Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job)." }
   container.inspect: { mutating: false, description: "One NimVor container in detail (environment variable names, mounts, published ports, health)." }
   container.list: { mutating: false, description: "The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included." }

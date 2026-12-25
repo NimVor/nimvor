@@ -122,7 +122,7 @@ image pull, compose deploy, backup) are jobs (`jobs.Manager`) with a log and a r
 | 4 | Image management | list, search, pull (job), remove, prune, usage (done); update with rollback and import/export follow with recreate |
 | 5 | Volumes and networks | create, list, inspect, remove, backup and restore, connect and disconnect (done) |
 | 6 | Creation wizard | steps, review with a server-side plan, copy, recreate with rollback (done) |
-| 7 | Compose | validate, deploy, status, logs, update, remove |
+| 7 | Compose | validate, deploy with rollback, status, logs, update, remove; Docker only (done) |
 | 8 | Application templates | the catalog and one-click deployment |
 | 9 | Website and proxy integration | upstream mapping, ports, SSL, rollback |
 | 10 | Monitoring, logs, jobs | live logs, stats, history, health, restart count |
