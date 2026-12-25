@@ -30,6 +30,10 @@ else
     php=$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')
 fi
 echo "$php" > /etc/nimvor-ci-php
+# A container runtime for the container module's real-host test (the distribution's own docker.io, as NimVor installs it).
+# Its own line so a missing package does not stop the rest (the test then reports it as skipped).
+apt-get install -y -q --no-install-recommends docker.io || echo 'docker.io is not available'
+systemctl enable --now docker || true
 apt-get install -y -q --no-install-recommends python3 python3-venv
 
 echo "postfix postfix/main_mailer_type select Internet Site" | debconf-set-selections

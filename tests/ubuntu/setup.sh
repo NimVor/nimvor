@@ -45,6 +45,10 @@ apt-get install -y -q --no-install-recommends \
 # test has nothing to check where it is missing).
 apt-get install -y -q --no-install-recommends libnginx-mod-http-modsecurity modsecurity-crs \
     || echo "ModSecurity for Nginx is not packaged here"
+# A container runtime for the container module's real-host test (the distribution's own docker.io, as NimVor installs it).
+# Its own line so a missing package does not stop the rest (the test then reports it as skipped).
+apt-get install -y -q --no-install-recommends docker.io || echo 'docker.io is not available'
+systemctl enable --now docker || true
 # The panel's CLI is PHP >= 8.3 (on 22.04 the PPA's version).
 update-alternatives --set php "/usr/bin/php${php}" 2>/dev/null || true
 command -v composer >/dev/null || curl -fsSL https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer

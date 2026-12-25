@@ -39,6 +39,7 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 	if engine == "" {
 		t.Skip("no container runtime answers here")
 	}
+	t.Logf("container runtime under test: %s", engine)
 	root := filesystem.Host()
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	jm, _ := jobs.NewManager(t.TempDir(), 1, time.Minute, log)
