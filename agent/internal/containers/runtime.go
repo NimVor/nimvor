@@ -113,6 +113,7 @@ type infoJSON struct {
 	CgroupVersion   string   `json:"CgroupVersion"`
 	SecurityOptions []string `json:"SecurityOptions"`
 	LiveRestore     bool     `json:"LiveRestoreEnabled"`
+	DockerRootDir   string   `json:"DockerRootDir"`
 	// Podman
 	Host struct {
 		CgroupManager string `json:"cgroupManager"`
@@ -123,6 +124,7 @@ type infoJSON struct {
 	} `json:"host"`
 	Store struct {
 		GraphDriverName string `json:"graphDriverName"`
+		VolumePath      string `json:"volumePath"`
 	} `json:"store"`
 	Version struct {
 		Version string `json:"Version"`

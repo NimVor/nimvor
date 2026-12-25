@@ -239,6 +239,73 @@ func imageShape(a []string) bool {
 	return false
 }
 
+var ctrCIDR = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$`)
+
+// volumeShape: create a labelled volume, list and inspect, remove one by name (never forced).
+func volumeShape(a []string) bool {
+	if len(a) == 0 {
+		return false
+	}
+	switch a[0] {
+	case "create":
+		return len(a) == 5 && a[1] == "--label" && a[2] == ManagedLabel && a[3] == "--" && ctrVolume.MatchString(a[4])
+	case "ls":
+		return strings.Join(a, " ") == "ls --filter label="+ManagedLabel+" --format {{.Name}}"
+	case "inspect":
+		return len(a) >= 5 && a[1] == "--format" && a[2] == "{{json .}}" && a[3] == "--" && volumeNames(a[4:], 100)
+	case "rm":
+		return len(a) == 3 && a[1] == "--" && ctrVolume.MatchString(a[2])
+	}
+	return false
+}
+
+func volumeNames(a []string, max int) bool {
+	if len(a) < 1 || len(a) > max {
+		return false
+	}
+	for _, n := range a {
+		if !ctrVolume.MatchString(n) {
+			return false
+		}
+	}
+	return true
+}
+
+// networkShape: bridge networks only (optionally internal, with a subnet), always labelled; connect, disconnect and
+// remove by name.
+func networkShape(a []string) bool {
+	if len(a) == 0 {
+		return false
+	}
+	switch a[0] {
+	case "create":
+		i := 1
+		if len(a) < 6 || a[i] != "--driver" || a[i+1] != "bridge" {
+			return false
+		}
+		i += 2
+		if i < len(a) && a[i] == "--internal" {
+			i++
+		}
+		if i+1 < len(a) && a[i] == "--subnet" {
+			if !ctrCIDR.MatchString(a[i+1]) {
+				return false
+			}
+			i += 2
+		}
+		return len(a) == i+4 && a[i] == "--label" && a[i+1] == ManagedLabel && a[i+2] == "--" && ctrName.MatchString(a[i+3])
+	case "ls":
+		return strings.Join(a, " ") == "ls --filter label="+ManagedLabel+" --format {{.Name}}"
+	case "inspect":
+		return len(a) >= 5 && a[1] == "--format" && a[2] == "{{json .}}" && a[3] == "--" && containerNames(a[4:], 1, 100)
+	case "connect", "disconnect":
+		return len(a) == 4 && a[1] == "--" && containerNames(a[2:], 2, 2)
+	case "rm":
+		return len(a) == 3 && a[1] == "--" && containerNames(a[2:], 1, 1)
+	}
+	return false
+}
+
 func containerShape(args []string) bool {
 	if len(args) == 0 {
 		return false
@@ -263,6 +330,13 @@ func containerShape(args []string) bool {
 		return len(args) == 6 && args[1] == "--limit" && ctrTail.MatchString(args[2]) && args[3] == "--format" && args[4] == "{{json .}}" && ctrSearch.MatchString(args[5])
 	case "image":
 		return imageShape(args[1:])
+	case "volume":
+		return volumeShape(args[1:])
+	case "network":
+		return networkShape(args[1:])
+	case "cp":
+		// A tar stream from standard input into the folder a restore helper container has the volume at.
+		return len(args) == 3 && args[1] == "-" && strings.HasPrefix(args[2], "nimvor-restore-") && strings.HasSuffix(args[2], ":/restore") && ctrName.MatchString(strings.TrimSuffix(args[2], ":/restore"))
 	case "logs":
 		return len(args) == 6 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--" && containerNames(args[5:], 1, 1)
 	}

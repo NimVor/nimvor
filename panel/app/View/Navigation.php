@@ -102,6 +102,8 @@ final class Navigation
                     ['Containers', 'containers', P::CONTAINERS_VIEW],
                     ['Create container', 'containers.create', P::CONTAINERS_MANAGE],
                     ['Images', 'containers.images', P::CONTAINERS_VIEW],
+                    ['Volumes', 'containers.volumes', P::CONTAINERS_VIEW],
+                    ['Networks', 'containers.networks', P::CONTAINERS_VIEW],
                     ['Runtime', 'containers.runtime', P::SERVER_VIEW],
                 ]],
             ],

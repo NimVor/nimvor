@@ -550,6 +550,16 @@ return static function (Router $r): void {
     $r->post('/containers/images/pull', [\NimVor\Http\Controllers\ContainerImagesController::class, 'pull'], ['name' => 'containers.images.pull', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/images/remove', [\NimVor\Http\Controllers\ContainerImagesController::class, 'remove'], ['name' => 'containers.images.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/images/prune', [\NimVor\Http\Controllers\ContainerImagesController::class, 'prune'], ['name' => 'containers.images.prune', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/volumes', [\NimVor\Http\Controllers\ContainerVolumesController::class, 'index'], ['name' => 'containers.volumes', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/volumes/create', [\NimVor\Http\Controllers\ContainerVolumesController::class, 'create'], ['name' => 'containers.volumes.create', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/volumes/remove', [\NimVor\Http\Controllers\ContainerVolumesController::class, 'remove'], ['name' => 'containers.volumes.remove', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/volumes/backup', [\NimVor\Http\Controllers\ContainerVolumesController::class, 'backup'], ['name' => 'containers.volumes.backup', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/volumes/restore', [\NimVor\Http\Controllers\ContainerVolumesController::class, 'restore'], ['name' => 'containers.volumes.restore', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/volumes/backup/delete', [\NimVor\Http\Controllers\ContainerVolumesController::class, 'deleteBackup'], ['name' => 'containers.volumes.backup_delete', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/networks', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'index'], ['name' => 'containers.networks', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/networks/create', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'create'], ['name' => 'containers.networks.create', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/networks/remove', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'remove'], ['name' => 'containers.networks.remove', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/networks/{verb}', [\NimVor\Http\Controllers\ContainerNetworksController::class, 'attach'], ['name' => 'containers.networks.attach', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}', [\NimVor\Http\Controllers\ContainersController::class, 'show'], ['name' => 'containers.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/{id}/rename', [\NimVor\Http\Controllers\ContainersController::class, 'rename'], ['name' => 'containers.rename', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/remove', [\NimVor\Http\Controllers\ContainersController::class, 'remove'], ['name' => 'containers.remove', 'permission' => P::CONTAINERS_MANAGE]);

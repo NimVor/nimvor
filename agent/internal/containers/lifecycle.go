@@ -339,6 +339,12 @@ func Create(ctx context.Context, env *host.Env, e Engine, r CreateRequest, log i
 			return nil, err
 		}
 	}
+	if err := ensureVolumes(ctx, env, e, r); err != nil {
+		return nil, err
+	}
+	if err := checkNetwork(ctx, env, e, r.Network); err != nil {
+		return nil, err
+	}
 	// Folders NimVor keeps for the container are made before it exists, so a failure leaves nothing running.
 	for _, m := range r.Mounts {
 		if sub, ok := strings.CutPrefix(m.Source, "data:"); ok {

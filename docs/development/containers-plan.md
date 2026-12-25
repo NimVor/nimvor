@@ -120,7 +120,7 @@ image pull, compose deploy, backup) are jobs (`jobs.Manager`) with a log and a r
 | 2 | Runtime detection and management | detect, status, install, start/stop/restart, enable on boot, panel runtime settings page, tests |
 | 3 | Container lifecycle | list, create, start, stop, restart, pause, rename, remove, inspect |
 | 4 | Image management | list, search, pull (job), remove, prune, usage (done); update with rollback and import/export follow with recreate |
-| 5 | Volumes and networks | create, list, inspect, remove, backup/restore, connect/disconnect |
+| 5 | Volumes and networks | create, list, inspect, remove, backup and restore, connect and disconnect (done) |
 | 6 | Creation wizard | the multi-step panel form, validation, summary, advanced mode |
 | 7 | Compose | validate, deploy, status, logs, update, remove |
 | 8 | Application templates | the catalog and one-click deployment |

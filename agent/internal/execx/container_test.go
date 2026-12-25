@@ -214,3 +214,54 @@ func TestImageCommandsAreLimitedToTheirShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestVolumeAndNetworkCommandsAreLimitedToTheirShapes(t *testing.T) {
+	ok := [][]string{
+		{"volume", "create", "--label", "nimvor.managed=true", "--", "data1"},
+		{"volume", "ls", "--filter", "label=nimvor.managed=true", "--format", "{{.Name}}"},
+		{"volume", "inspect", "--format", "{{json .}}", "--", "data1", "data2"},
+		{"volume", "rm", "--", "data1"},
+		{"network", "create", "--driver", "bridge", "--label", "nimvor.managed=true", "--", "appnet"},
+		{"network", "create", "--driver", "bridge", "--internal", "--subnet", "10.77.0.0/24", "--label", "nimvor.managed=true", "--", "appnet"},
+		{"network", "ls", "--filter", "label=nimvor.managed=true", "--format", "{{.Name}}"},
+		{"network", "inspect", "--format", "{{json .}}", "--", "appnet", "bridge"},
+		{"network", "connect", "--", "appnet", "web1"},
+		{"network", "disconnect", "--", "appnet", "web1"},
+		{"network", "rm", "--", "appnet"},
+		{"cp", "-", "nimvor-restore-ab12cd34:/restore"},
+	}
+	bad := [][]string{
+		{"volume", "create", "--driver", "local", "--opt", "device=/etc", "--opt", "o=bind", "--", "x"},
+		{"volume", "create", "--", "x"},
+		{"volume", "create", "--label", "nimvor.managed=true", "--opt", "device=/etc", "--", "x"},
+		{"volume", "rm", "-f", "--", "x"},
+		{"volume", "prune", "-f"},
+		{"volume", "inspect", "--", "x"},
+		{"network", "create", "--driver", "host", "--label", "nimvor.managed=true", "--", "x"},
+		{"network", "create", "--driver", "macvlan", "--label", "nimvor.managed=true", "--", "x"},
+		{"network", "create", "--driver", "bridge", "--subnet", "10.0.0.0/8;id", "--label", "nimvor.managed=true", "--", "x"},
+		{"network", "create", "--driver", "bridge", "--opt", "com.docker.network.bridge.host_binding_ipv4=0.0.0.0", "--label", "nimvor.managed=true", "--", "x"},
+		{"network", "create", "--driver", "bridge", "--", "x"},
+		{"network", "connect", "--ip", "10.0.0.5", "--", "a", "b"},
+		{"network", "connect", "--", "a"},
+		{"network", "prune", "-f"},
+		{"network", "rm", "-f", "--", "a"},
+		{"cp", "-", "web1:/etc"},
+		{"cp", "-", "nimvor-restore-ab12:/etc"},
+		{"cp", "/etc/shadow", "nimvor-restore-ab12cd34:/restore"},
+		{"cp", "nimvor-restore-ab12cd34:/restore", "-"},
+		{"cp", "-L", "-", "nimvor-restore-ab12cd34:/restore"},
+	}
+	for _, id := range []string{"docker", "podman"} {
+		for _, a := range ok {
+			if err := checkArgs(id, Opts{}, a); err != nil {
+				t.Errorf("%s %v refused: %v", id, a, err)
+			}
+		}
+		for _, a := range bad {
+			if err := checkArgs(id, Opts{}, a); !errors.Is(err, ErrNotAllowed) {
+				t.Errorf("%s %v allowed (%v)", id, a, err)
+			}
+		}
+	}
+}

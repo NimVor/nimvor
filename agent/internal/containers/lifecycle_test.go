@@ -171,7 +171,8 @@ func create(over map[string]any) map[string]any {
 }
 
 func TestCreateBuildsASafeContainerAndKeepsSecretsOffTheCommandLine(t *testing.T) {
-	f, d := lifecycle(t)
+	f, d, _, vn := volnetFx(t)
+	vn.nets["appnet"] = &netState{managed: true, containers: map[string]string{}}
 	port := freeTCPPort(t)
 	res, err := f.createJob(create(map[string]any{
 		"ports":  []map[string]any{{"host_port": port, "container_port": 80}},

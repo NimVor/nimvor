@@ -14,7 +14,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/testhost"
 )
 
-const dockerInfo = `{"ServerVersion":"27.3.1","Driver":"overlay2","CgroupDriver":"systemd","CgroupVersion":"2","SecurityOptions":["name=seccomp,profile=builtin","name=cgroupns"],"LiveRestoreEnabled":false}`
+const dockerInfo = `{"ServerVersion":"27.3.1","DockerRootDir":"/var/lib/docker","Driver":"overlay2","CgroupDriver":"systemd","CgroupVersion":"2","SecurityOptions":["name=seccomp,profile=builtin","name=cgroupns"],"LiveRestoreEnabled":false}`
 const podmanInfo = `{"host":{"cgroupManager":"systemd","cgroupVersion":"v2","security":{"rootless":false}},"store":{"graphDriverName":"overlay"},"version":{"Version":"4.9.3"}}`
 
 type fx struct {

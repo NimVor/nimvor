@@ -63,3 +63,18 @@ Compose, templates, and attaching a container to a website come in the next phas
 - **Clean up unnamed images** removes only images that have no name and no container (what a re-downloaded tag leaves behind). Named images are never removed this way.
 
 Images are shared by the whole server, so this page is for people with whole-server access. Not available yet: private registries that need a login, listing a repository's tags, importing and exporting images, and updating a container to a newer image with rollback (that needs recreating containers, which comes with the creation wizard).
+
+## Volumes
+
+**Containers → Volumes** lists the volumes NimVor created (including the ones it creates for a container's storage, which carry NimVor's label) and which containers use each.
+
+- **Create** an empty volume. Volumes that exist but were not created by NimVor are not shown and are never mounted into NimVor's containers.
+- **Delete** a volume and its data: only when no container uses it, and only after you type its name. Backups of it are kept.
+- **Back up** copies a volume's files into a compressed archive in `/var/lib/nimvor-containers/backups`, readable by root only (a job). Symbolic links are stored as links, not followed. Stop a database's container first for a consistent copy; NimVor warns but does not stop anything itself. Backups use disk space on this server: copy them elsewhere for a real safety net (the panel does not offer downloads yet).
+- **Restore** unpacks a backup into a new volume, or into an existing one if you confirm. Files with the same name are overwritten and other files stay. A volume that a running container uses is refused. The archive is checked first (no paths outside the volume, no devices, no hard links) and the copy goes through a short-lived helper container so file owners are kept; a small image must be on the server (download `alpine:3.20` under Images). A failed restore removes the volume it created.
+
+Backing up and restoring read the runtime's own volume folder, so they need a rootful runtime; rootless Podman is not supported for them yet.
+
+## Networks
+
+**Containers → Networks** shows the runtime's networks. The ones NimVor creates are bridge networks, optionally **internal** (no way out to the internet) and with a **private subnet** (10.x, 172.16–31.x or 192.168.x). A new container can join the default network or one NimVor created, nothing else. You can connect and disconnect NimVor's containers, and remove a network when nothing is attached. The runtime's own networks and networks other tools created are shown, never changed. The host network cannot be used.

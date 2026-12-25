@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **625 actions**: 245 read-only and 380 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **639 actions**: 250 read-only and 389 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -581,6 +581,17 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `netmode.reconcile` | write | In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address. |
 | `netmode.status` | read | How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing. |
 
+## network
+
+| Action | Type | What it does |
+|---|---|---|
+| `network.connect` | write | Connect a NimVor container to a NimVor network. |
+| `network.create` | write | Create a bridge network (optionally internal, with a private subnet) labelled as NimVor's. |
+| `network.disconnect` | write | Disconnect a NimVor container from a NimVor network. |
+| `network.inspect` | read | One network with the containers on it. |
+| `network.list` | read | The runtime's networks; the ones NimVor created are marked. |
+| `network.remove` | write | Remove a NimVor network when no container is attached. |
+
 ## nginx
 
 | Action | Type | What it does |
@@ -970,6 +981,19 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `tomcat.restrict_to_loopback` | write | Make Tomcat's connectors listen on 127.0.0.1 only: server.xml is changed in one validated step and Tomcat restarted; the previous file is put back if it does not come up. |
 | `tomcat.status` | read | Apache Tomcat (the Java runtime behind a reverse proxy): installed, running, its connector ports and whether any is reachable from outside the host. |
 | `tomcat.undeploy` | write | Remove an application that was deployed from a web archive: its .war and the folder Tomcat unpacked from it. |
+
+## volume
+
+| Action | Type | What it does |
+|---|---|---|
+| `volume.backup` | write | Archive a volume's files into a root-only backup (a job). |
+| `volume.backup_remove` | write | Delete one volume backup file. |
+| `volume.backups` | read | The volume backups on this server. |
+| `volume.create` | write | Create an empty volume labelled as NimVor's. |
+| `volume.inspect` | read | One volume with its size. |
+| `volume.list` | read | The volumes NimVor created, with the containers that use each and how many backups exist. |
+| `volume.remove` | write | Delete a volume NimVor created and its data, when no container uses it. |
+| `volume.restore` | write | Unpack a backup into a new volume, or an existing one when overwriting is confirmed (a job). |
 
 ## webreport
 
