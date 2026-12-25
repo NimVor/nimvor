@@ -1,6 +1,8 @@
 module github.com/NimVor/nimvor/agent
 
-go 1.24
+go 1.24.0
+
+toolchain go1.24.7
 
 require github.com/jackc/pgx/v5 v5.7.2
 
