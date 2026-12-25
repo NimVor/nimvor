@@ -209,6 +209,10 @@ func body(b *strings.Builder, s Spec, l Layout) {
 		b.WriteString("    location / {\n        try_files $uri $uri/ =404;\n    }\n")
 	case "proxy":
 		fmt.Fprintf(b, "    location / {\n        proxy_pass %s;\n", nginxProxyTarget(s))
+		if strings.HasPrefix(s.ProxyPass, "https://") {
+			// The application's own HTTPS on this computer: its certificate is its own (often self-signed), so it is not verified.
+			b.WriteString("        proxy_ssl_server_name on;\n        proxy_ssl_verify off;\n")
+		}
 		b.WriteString(nginxProxyRetry(s))
 		b.WriteString(nginxProxyCookiePath(s))
 		b.WriteString("        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n")

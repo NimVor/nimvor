@@ -1044,8 +1044,8 @@ final class WebsiteService
         }
         if ($kind === 'proxy' && $appRuntime === '') {
             $proxy = trim((string) ($input['proxy_pass'] ?? $proxy));
-            if (!preg_match('#^http://(127\.0\.0\.1|\[::1\]|localhost):[0-9]{2,5}(/[A-Za-z0-9._~/-]*)?$#', $proxy)) {
-                $errors['proxy_pass'] = 'Enter a local address such as http://127.0.0.1:3000.';
+            if (!preg_match('#^https?://(127\.0\.0\.1|\[::1\]|localhost):[0-9]{2,5}(/[A-Za-z0-9._~/-]*)?$#', $proxy)) {
+                $errors['proxy_pass'] = 'Enter a local address such as http://127.0.0.1:3000 (https:// for an application that serves HTTPS itself).';
             }
         }
 

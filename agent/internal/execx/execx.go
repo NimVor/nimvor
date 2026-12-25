@@ -108,6 +108,8 @@ func unconfined(id string, args []string) bool {
 		return len(args) == 2 && args[0] == "--register" && livepatchToken.MatchString(args[1])
 	case "kpatch":
 		return len(args) == 1 && args[0] == "list"
+	case "docker", "podman":
+		return containerAllowed(id, args)
 	}
 	return false
 }
@@ -258,25 +260,28 @@ var defaultCandidates = map[string][]string{
 	"apt-get":                {"/usr/bin/apt-get"},
 	"debconf-set-selections": {"/usr/bin/debconf-set-selections"},
 	"dnf":                    {"/usr/bin/dnf"},
-	"rpm":                    {"/usr/bin/rpm"},
-	"needs-restarting":       {"/usr/bin/needs-restarting"},
-	"firewall-cmd":           {"/usr/bin/firewall-cmd"},
-	"firewall-offline-cmd":   {"/usr/bin/firewall-offline-cmd"},
-	"getenforce":             {"/usr/sbin/getenforce"},
-	"restorecon":             {"/usr/sbin/restorecon", "/sbin/restorecon"},
-	"semanage":               {"/usr/sbin/semanage"},
-	"setsebool":              {"/usr/sbin/setsebool"},
-	"getsebool":              {"/usr/sbin/getsebool"},
-	"dpkg-query":             {"/usr/bin/dpkg-query"},
-	"dpkg":                   {"/usr/bin/dpkg"},
-	"phpenmod":               {"/usr/sbin/phpenmod"},
-	"phpdismod":              {"/usr/sbin/phpdismod"},
-	"apt-cache":              {"/usr/bin/apt-cache"},
-	"ufw":                    {"/usr/sbin/ufw"},
-	"fail2ban-client":        {"/usr/bin/fail2ban-client"},
-	"sshd":                   {"/usr/sbin/sshd"},
-	"hostnamectl":            {"/usr/bin/hostnamectl"},
-	"timedatectl":            {"/usr/bin/timedatectl"},
+	// Container runtimes (containers package): only the command lines of containerAllowed.
+	"docker":               {"/usr/bin/docker"},
+	"podman":               {"/usr/bin/podman"},
+	"rpm":                  {"/usr/bin/rpm"},
+	"needs-restarting":     {"/usr/bin/needs-restarting"},
+	"firewall-cmd":         {"/usr/bin/firewall-cmd"},
+	"firewall-offline-cmd": {"/usr/bin/firewall-offline-cmd"},
+	"getenforce":           {"/usr/sbin/getenforce"},
+	"restorecon":           {"/usr/sbin/restorecon", "/sbin/restorecon"},
+	"semanage":             {"/usr/sbin/semanage"},
+	"setsebool":            {"/usr/sbin/setsebool"},
+	"getsebool":            {"/usr/sbin/getsebool"},
+	"dpkg-query":           {"/usr/bin/dpkg-query"},
+	"dpkg":                 {"/usr/bin/dpkg"},
+	"phpenmod":             {"/usr/sbin/phpenmod"},
+	"phpdismod":            {"/usr/sbin/phpdismod"},
+	"apt-cache":            {"/usr/bin/apt-cache"},
+	"ufw":                  {"/usr/sbin/ufw"},
+	"fail2ban-client":      {"/usr/bin/fail2ban-client"},
+	"sshd":                 {"/usr/sbin/sshd"},
+	"hostnamectl":          {"/usr/bin/hostnamectl"},
+	"timedatectl":          {"/usr/bin/timedatectl"},
 	// Swap memory (swapmgr): the file is formatted without privileges, turned on and off with CAP_SYS_ADMIN.
 	"mkswap":            {"/usr/sbin/mkswap", "/sbin/mkswap", "/usr/bin/mkswap"},
 	"swapon":            {"/usr/sbin/swapon", "/sbin/swapon", "/usr/bin/swapon"},
@@ -982,6 +987,9 @@ func checkArgs(id string, o Opts, args []string) error {
 	// unprivileged account.
 	if (id == "sh" || id == "perl" || id == "tar" || id == "clamscan" || id == "make" || id == "chrome") && (o.As == nil || o.As.UID < 1000 || o.As.GID < 1000) {
 		return fmt.Errorf("%w: %s may only run as an unprivileged account", ErrNotAllowed, id)
+	}
+	if (id == "docker" || id == "podman") && !containerAllowed(id, args) {
+		return containerErr(id, args)
 	}
 	if id == "nft" && !nftAllowed(args) {
 		return fmt.Errorf("%w: nft %s", ErrNotAllowed, strings.Join(args, " "))

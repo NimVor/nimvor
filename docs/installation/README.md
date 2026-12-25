@@ -548,6 +548,18 @@ are sure you do not need them — without the key, encrypted backups cannot
 be restored. `/var/lib/nimvor-workers` (the launchers of background
 workers, which keep running) is kept as well.
 
+## Containers (Docker and Podman)
+
+Containers are optional: a normal install does not install a container runtime and no panel
+or agent feature depends on one. When you want them, open **Containers → Runtime** in the
+panel (or ask your administrator): NimVor shows whether Docker or Podman is installed and
+answering, installs one from the system's own package repositories as a queued task, and
+starts, stops and enables it. Nothing is downloaded from outside the distribution for the
+runtime itself. Podman supports containers, images and networks; Compose, the application
+catalog and volume backups need Docker. Containers are for administrators: a role must be
+given the Containers permissions explicitly, and only roles that see all accounts can have
+them. See [Containers](../administration/containers.md) and [Runtime](../administration/containers-runtime.md).
+
 ## Limits and known limitations
 
 Limits (per request or operation): agent request 4 MiB; command output

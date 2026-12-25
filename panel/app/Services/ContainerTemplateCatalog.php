@@ -1,0 +1,641 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NimVor\Services;
+
+/**
+ * One-click container applications. Each template is a Docker Compose file with its fields: what the person is asked,
+ * what is generated for them (passwords, free local ports) and what each field becomes in the application's .env. The
+ * result is deployed like any Compose application, so the same checks apply: ports on 127.0.0.1, no access to the host,
+ * pinned image versions. Images are the publishers' own, from Docker Hub, at a version that was verified to exist.
+ * Logos are shown only where NimVor has one; otherwise an icon.
+ */
+final class ContainerTemplateCatalog
+{
+    public const CATEGORIES = ['web' => 'Websites and content', 'database' => 'Databases and caches', 'tools' => 'Admin tools', 'automation' => 'Automation and monitoring', 'media' => 'Files and media', 'messaging' => 'Messaging'];
+
+    /**
+     * Field types: text, password (generated, 24 letters and digits, shown before deploying), port (a free port on
+     * 127.0.0.1, chosen for you), select.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    public static function all(): array
+    {
+        static $all = null;
+        if ($all !== null) {
+            return $all;
+        }
+        $pw = static fn (string $key, string $label, string $help = ''): array => ['key' => $key, 'label' => $label, 'type' => 'password', 'help' => $help];
+        $port = static fn (string $key, string $label, string $help = ''): array => ['key' => $key, 'label' => $label, 'type' => 'port', 'help' => $help];
+        $text = static fn (string $key, string $label, string $default, string $help = '', string $pattern = '[A-Za-z0-9_.@:/ -]{1,120}'): array => ['key' => $key, 'label' => $label, 'type' => 'text', 'default' => $default, 'help' => $help, 'pattern' => $pattern];
+        $url = static fn (string $key, string $label, string $help): array => ['key' => $key, 'label' => $label, 'type' => 'text', 'default' => 'http://localhost', 'help' => $help, 'pattern' => 'https?://[A-Za-z0-9.:_/-]{1,200}'];
+
+        $all = [
+            'wordpress' => [
+                'title' => 'WordPress', 'category' => 'web', 'logo' => 'apps/wordpress.png', 'icon' => 'wordpress',
+                'description' => 'The blog and website builder, with its own MariaDB database.', 'image' => 'wordpress 7.2, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port', 'The website opens on this port of this computer (127.0.0.1).'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['WordPress files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  wordpress:
+    image: wordpress:7.2-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - wp-data:/var/www/html
+volumes:
+  db-data: {}
+  wp-data: {}
+YAML,
+            ],
+            'nextcloud' => [
+                'title' => 'Nextcloud', 'category' => 'media', 'logo' => 'apps/nextcloud.png', 'icon' => 'cloud',
+                'description' => 'Your own files, calendar and collaboration, with a MariaDB database.', 'image' => 'nextcloud 35, mariadb 11.8', 'needs' => 'About 1 GB of memory, and disk space for your files.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('ADMIN_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $text('TRUSTED_DOMAINS', 'Addresses you will use', 'localhost', 'Space separated host names Nextcloud may be opened with.', '[A-Za-z0-9._: -]{1,200}'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Nextcloud files and data', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    command: ["--transaction-isolation=READ-COMMITTED", "--binlog-format=ROW"]
+    environment:
+      MARIADB_DATABASE: nextcloud
+      MARIADB_USER: nextcloud
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  nextcloud:
+    image: nextcloud:35.0-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MYSQL_HOST: db
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      NEXTCLOUD_ADMIN_USER: ${ADMIN_USER}
+      NEXTCLOUD_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      NEXTCLOUD_TRUSTED_DOMAINS: ${TRUSTED_DOMAINS}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - nextcloud-data:/var/www/html
+volumes:
+  db-data: {}
+  nextcloud-data: {}
+YAML,
+            ],
+            'ghost' => [
+                'title' => 'Ghost', 'category' => 'web', 'icon' => 'newspaper',
+                'description' => 'A publishing platform for blogs and newsletters, with a MySQL database.', 'image' => 'ghost 6, mysql 8.4', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('SITE_URL', 'Address of the site', 'The address people will open it with, for example https://blog.example.com. Ghost builds its links from it.'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Ghost content (themes, images)', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ghost
+      MYSQL_USER: ghost
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  ghost:
+    image: ghost:6.85-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      url: ${SITE_URL}
+      database__client: mysql
+      database__connection__host: db
+      database__connection__user: ghost
+      database__connection__password: ${DB_PASSWORD}
+      database__connection__database: ghost
+    ports:
+      - "127.0.0.1:${WEB_PORT}:2368"
+    volumes:
+      - ghost-content:/var/lib/ghost/content
+volumes:
+  db-data: {}
+  ghost-content: {}
+YAML,
+            ],
+            'gitea' => [
+                'title' => 'Gitea', 'category' => 'tools', 'logo' => 'apps/gitea.png', 'icon' => 'git',
+                'description' => 'A self-hosted Git service with issues and pull requests (SQLite database inside).', 'image' => 'gitea 28.5', 'needs' => 'About 512 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local web port'), $port('SSH_PORT', 'Local SSH port', 'Git over SSH, on 127.0.0.1 only.'), $url('ROOT_URL', 'Address of the site', 'The address people will open it with, for example https://git.example.com/.')],
+                'storage' => ['Repositories and settings'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  gitea:
+    image: gitea/gitea:28.5
+    restart: unless-stopped
+    environment:
+      USER_UID: "1000"
+      USER_GID: "1000"
+      GITEA__database__DB_TYPE: sqlite3
+      GITEA__server__ROOT_URL: ${ROOT_URL}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+      - "127.0.0.1:${SSH_PORT}:22"
+    volumes:
+      - gitea-data:/data
+volumes:
+  gitea-data: {}
+YAML,
+            ],
+            'postgresql' => [
+                'title' => 'PostgreSQL', 'category' => 'database', 'logo' => 'services/postgresql.png', 'icon' => 'database',
+                'description' => 'The PostgreSQL database server for your own applications.', 'image' => 'postgres 17', 'needs' => 'About 256 MB of memory.',
+                'fields' => [$port('DB_PORT', 'Local port', 'Applications on this computer connect to 127.0.0.1 on this port.'), $text('DB_USER', 'Administrator name', 'postgres', '', '[a-z_][a-z0-9_]{0,30}'), $pw('DB_PASSWORD', 'Password')],
+                'storage' => ['Database files'], 'web_port' => null,
+                'compose' => <<<'YAML'
+services:
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT}:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  pg-data: {}
+YAML,
+            ],
+            'mariadb' => [
+                'title' => 'MariaDB', 'category' => 'database', 'logo' => 'services/mariadb.png', 'icon' => 'database',
+                'description' => 'The MariaDB database server (long-term support release).', 'image' => 'mariadb 11.8', 'needs' => 'About 256 MB of memory.',
+                'fields' => [$port('DB_PORT', 'Local port'), $pw('DB_ROOT_PASSWORD', 'Administrator (root) password')],
+                'storage' => ['Database files'], 'web_port' => null,
+                'compose' => <<<'YAML'
+services:
+  mariadb:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT}:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  db-data: {}
+YAML,
+            ],
+            'mysql' => [
+                'title' => 'MySQL', 'category' => 'database', 'icon' => 'database',
+                'description' => 'The MySQL database server (long-term support release).', 'image' => 'mysql 8.4', 'needs' => 'About 512 MB of memory.',
+                'fields' => [$port('DB_PORT', 'Local port'), $pw('DB_ROOT_PASSWORD', 'Administrator (root) password')],
+                'storage' => ['Database files'], 'web_port' => null,
+                'compose' => <<<'YAML'
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT}:3306"
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  db-data: {}
+YAML,
+            ],
+            'redis' => [
+                'title' => 'Redis', 'category' => 'database', 'logo' => 'services/redis.png', 'icon' => 'lightning',
+                'description' => 'An in-memory cache and message broker, protected by a password and saved to disk.', 'image' => 'redis 8.8', 'needs' => 'Memory as large as your data.',
+                'fields' => [$port('REDIS_PORT', 'Local port'), $pw('REDIS_PASSWORD', 'Password')],
+                'storage' => ['Saved data'], 'web_port' => null,
+                'compose' => <<<'YAML'
+services:
+  redis:
+    image: redis:8.8-alpine
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDIS_PASSWORD\""]
+    ports:
+      - "127.0.0.1:${REDIS_PORT}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+volumes:
+  redis-data: {}
+YAML,
+            ],
+            'mongodb' => [
+                'title' => 'MongoDB', 'category' => 'database', 'logo' => 'services/mongodb.png', 'icon' => 'database',
+                'description' => 'The MongoDB document database, with an administrator account.', 'image' => 'mongo 8.0', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('DB_PORT', 'Local port'), $text('DB_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('DB_PASSWORD', 'Password')],
+                'storage' => ['Database files'], 'web_port' => null,
+                'compose' => <<<'YAML'
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${DB_USER}
+      MONGO_INITDB_ROOT_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${DB_PORT}:27017"
+    volumes:
+      - mongo-data:/data/db
+volumes:
+  mongo-data: {}
+YAML,
+            ],
+            'adminer' => [
+                'title' => 'Adminer', 'category' => 'tools', 'icon' => 'table',
+                'description' => 'A small web page to look at and edit databases (MySQL, MariaDB, PostgreSQL and more).', 'image' => 'adminer 5.5', 'needs' => 'Almost nothing.',
+                'fields' => [$port('WEB_PORT', 'Local port')],
+                'storage' => [], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  adminer:
+    image: adminer:5.5.1
+    restart: unless-stopped
+    command: ["php", "-S", "0.0.0.0:8080", "-t", "/var/www/html"]
+    ports:
+      - "127.0.0.1:${WEB_PORT}:8080"
+YAML,
+            ],
+            'phpmyadmin' => [
+                'title' => 'phpMyAdmin', 'category' => 'tools', 'icon' => 'table',
+                'description' => 'A web page to manage a MySQL or MariaDB server.', 'image' => 'phpmyadmin 5.2', 'needs' => 'About 128 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('DB_HOST', 'Database server', '', 'The MySQL or MariaDB server to manage: a host name or address it can reach from inside a container (a database published only on 127.0.0.1 of this computer cannot be reached that way).', '[A-Za-z0-9._-]{1,120}'), $text('DB_SERVER_PORT', 'Database port', '3306', '', '[0-9]{1,5}')],
+                'storage' => [], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    restart: unless-stopped
+    environment:
+      PMA_HOST: ${DB_HOST}
+      PMA_PORT: ${DB_SERVER_PORT}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+YAML,
+            ],
+            'n8n' => [
+                'title' => 'n8n', 'category' => 'automation', 'icon' => 'diagram-3',
+                'description' => 'Workflow automation: connect services and build automations with a visual editor.', 'image' => 'n8n 3.8', 'needs' => 'About 512 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('WEBHOOK_URL', 'Address of the site', 'The address people and other services will use, for example https://n8n.example.com/. Webhooks are built from it.'), $pw('ENCRYPTION_KEY', 'Encryption key', 'Protects the credentials n8n stores. Keep a copy: without it they cannot be read.')],
+                'storage' => ['Workflows and credentials'], 'web_port' => 'WEB_PORT', 'websocket' => true,
+                'compose' => <<<'YAML'
+services:
+  n8n:
+    image: n8nio/n8n:3.8.2
+    restart: unless-stopped
+    environment:
+      N8N_ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      WEBHOOK_URL: ${WEBHOOK_URL}
+      N8N_SECURE_COOKIE: "false"
+    ports:
+      - "127.0.0.1:${WEB_PORT}:5678"
+    volumes:
+      - n8n-data:/home/node/.n8n
+volumes:
+  n8n-data: {}
+YAML,
+            ],
+            'uptime-kuma' => [
+                'title' => 'Uptime Kuma', 'category' => 'automation', 'icon' => 'activity',
+                'description' => 'Watches your websites and services and tells you when one is down.', 'image' => 'uptime-kuma 2.5', 'needs' => 'About 256 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port')],
+                'storage' => ['Monitors and history'], 'web_port' => 'WEB_PORT', 'websocket' => true,
+                'compose' => <<<'YAML'
+services:
+  uptime-kuma:
+    image: louislam/uptime-kuma:2.5.13
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3001"
+    volumes:
+      - kuma-data:/app/data
+volumes:
+  kuma-data: {}
+YAML,
+            ],
+            'grafana' => [
+                'title' => 'Grafana', 'category' => 'automation', 'icon' => 'graph-up',
+                'description' => 'Dashboards and graphs for metrics and logs.', 'image' => 'grafana-oss 13.0', 'needs' => 'About 512 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('ADMIN_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password')],
+                'storage' => ['Dashboards and settings'], 'web_port' => 'WEB_PORT', 'websocket' => true,
+                'compose' => <<<'YAML'
+services:
+  grafana:
+    image: grafana/grafana-oss:13.0.2
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+    volumes:
+      - grafana-data:/var/lib/grafana
+volumes:
+  grafana-data: {}
+YAML,
+            ],
+            'prometheus' => [
+                'title' => 'Prometheus', 'category' => 'automation', 'icon' => 'speedometer2',
+                'description' => 'Collects and stores metrics. It starts with its default settings and monitors itself.', 'image' => 'prometheus 3.17', 'needs' => 'About 512 MB of memory, growing with what you monitor.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('RETENTION', 'Keep data for', '15d', 'For example 15d or 6h.', '[0-9]{1,4}[hdwy]')],
+                'storage' => ['Metrics'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--storage.tsdb.retention.time=${RETENTION}"]
+    ports:
+      - "127.0.0.1:${WEB_PORT}:9090"
+    volumes:
+      - prometheus-data:/prometheus
+volumes:
+  prometheus-data: {}
+YAML,
+            ],
+            'jellyfin' => [
+                'title' => 'Jellyfin', 'category' => 'media', 'icon' => 'play-circle',
+                'description' => 'A media server for your own films, music and photos.', 'image' => 'jellyfin 12.4', 'needs' => 'About 1 GB of memory; more to convert video.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('PUBLIC_URL', 'Address of the site', 'The address people will open it with, shown to apps that look for the server.')],
+                'storage' => ['Settings', 'Cache', 'Media (a volume named media; copy your files into it)'], 'web_port' => 'WEB_PORT', 'websocket' => true,
+                'compose' => <<<'YAML'
+services:
+  jellyfin:
+    image: jellyfin/jellyfin:12.4
+    restart: unless-stopped
+    environment:
+      JELLYFIN_PublishedServerUrl: ${PUBLIC_URL}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:8096"
+    volumes:
+      - jellyfin-config:/config
+      - jellyfin-cache:/cache
+      - media:/media
+volumes:
+  jellyfin-config: {}
+  jellyfin-cache: {}
+  media: {}
+YAML,
+            ],
+            'vaultwarden' => [
+                'title' => 'Vaultwarden', 'category' => 'tools', 'icon' => 'shield-lock',
+                'description' => 'A password manager server that works with the Bitwarden apps.', 'image' => 'vaultwarden 1.38', 'needs' => 'About 128 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('DOMAIN', 'Address of the site', 'Use the https:// address you will open it with: the apps need HTTPS.'), ['key' => 'SIGNUPS_ALLOWED', 'label' => 'Anyone can create an account', 'type' => 'select', 'options' => ['false' => 'No (recommended once your account exists)', 'true' => 'Yes'], 'default' => 'true', 'help' => 'Turn it off after you have created your account.'], $pw('ADMIN_TOKEN', 'Administration page token', 'Opens /admin. Keep it private.')],
+                'storage' => ['Vault data'], 'web_port' => 'WEB_PORT', 'websocket' => true,
+                'compose' => <<<'YAML'
+services:
+  vaultwarden:
+    image: vaultwarden/server:1.38.0
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+      SIGNUPS_ALLOWED: ${SIGNUPS_ALLOWED}
+      ADMIN_TOKEN: ${ADMIN_TOKEN}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - vw-data:/data
+volumes:
+  vw-data: {}
+YAML,
+            ],
+            'rabbitmq' => [
+                'title' => 'RabbitMQ', 'category' => 'messaging', 'icon' => 'envelope-arrow-up',
+                'description' => 'A message broker for queues between applications, with its management page.', 'image' => 'rabbitmq 4.3', 'needs' => 'About 512 MB of memory.',
+                'fields' => [$port('AMQP_PORT', 'Local broker port'), $port('WEB_PORT', 'Local management port'), $text('MQ_USER', 'User name', 'nimvor', '', '[A-Za-z0-9_.-]{1,40}'), $pw('MQ_PASSWORD', 'Password')],
+                'storage' => ['Queues'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  rabbitmq:
+    image: rabbitmq:4.3-management
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${MQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${MQ_PASSWORD}
+    ports:
+      - "127.0.0.1:${AMQP_PORT}:5672"
+      - "127.0.0.1:${WEB_PORT}:15672"
+    volumes:
+      - mq-data:/var/lib/rabbitmq
+volumes:
+  mq-data: {}
+YAML,
+            ],
+            'node-red' => [
+                'title' => 'Node-RED', 'category' => 'automation', 'icon' => 'bezier2',
+                'description' => 'Wire devices, services and APIs together with flows you draw.', 'image' => 'node-red 5.0', 'needs' => 'About 256 MB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('TZ', 'Time zone', 'UTC', 'For example Europe/Berlin.', '[A-Za-z0-9_/+-]{1,40}')],
+                'storage' => ['Flows and settings'], 'web_port' => 'WEB_PORT', 'websocket' => true,
+                'compose' => <<<'YAML'
+services:
+  node-red:
+    image: nodered/node-red:5.0.12
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:1880"
+    volumes:
+      - nodered-data:/data
+volumes:
+  nodered-data: {}
+YAML,
+            ],
+            'metabase' => [
+                'title' => 'Metabase', 'category' => 'automation', 'icon' => 'bar-chart',
+                'description' => 'Ask questions of your data and share dashboards, with a PostgreSQL database of its own.', 'image' => 'metabase 0.66, postgres 17', 'needs' => 'About 2 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password')],
+                'storage' => ['Metabase settings and questions (database)'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: metabase
+      POSTGRES_USER: metabase
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U metabase"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  metabase:
+    image: metabase/metabase:v0.66.3
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MB_DB_TYPE: postgres
+      MB_DB_DBNAME: metabase
+      MB_DB_PORT: "5432"
+      MB_DB_USER: metabase
+      MB_DB_PASS: ${DB_PASSWORD}
+      MB_DB_HOST: db
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+volumes:
+  pg-data: {}
+YAML,
+            ],
+        ];
+        foreach ($all as $slug => &$t) {
+            $t['slug'] = $slug;
+            $t['logo'] ??= null;
+            $t['runtimes'] = ['docker'];
+        }
+        unset($t);
+        return $all;
+    }
+
+    /** @return array<string, mixed>|null */
+    public static function find(string $slug): ?array
+    {
+        return self::all()[$slug] ?? null;
+    }
+
+    /**
+     * Templates matching a search word and category, by title.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function search(string $q, string $category): array
+    {
+        $out = [];
+        foreach (self::all() as $t) {
+            if ($category !== '' && $t['category'] !== $category) {
+                continue;
+            }
+            if ($q !== '' && stripos($t['title'] . ' ' . $t['description'] . ' ' . $t['slug'], $q) === false) {
+                continue;
+            }
+            $out[] = $t;
+        }
+        usort($out, static fn (array $a, array $b): int => strcmp($a['title'], $b['title']));
+        return $out;
+    }
+
+    public static function password(): string
+    {
+        $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+        $out = '';
+        for ($i = 0; $i < 24; $i++) {
+            $out .= $chars[random_int(0, strlen($chars) - 1)];
+        }
+        return $out;
+    }
+
+    /**
+     * The .env content for the values given, or the problems with them (field => message).
+     *
+     * @param array<string, mixed> $template
+     * @param array<string, string> $values
+     * @return array{env: string, errors: array<string, string>}
+     */
+    public static function env(array $template, array $values): array
+    {
+        $env = '';
+        $errors = [];
+        foreach ($template['fields'] as $f) {
+            $k = $f['key'];
+            $v = trim((string) ($values[$k] ?? ''));
+            switch ($f['type']) {
+                case 'password':
+                    if (!preg_match('/^[A-Za-z0-9]{12,64}$/', $v)) {
+                        $errors[$k] = 'Use 12 to 64 letters and digits.';
+                    }
+                    break;
+                case 'port':
+                    if (!preg_match('/^[0-9]{2,5}$/', $v) || (int) $v < 1024 || (int) $v > 65535) {
+                        $errors[$k] = 'Use a port from 1024 to 65535.';
+                    }
+                    break;
+                case 'select':
+                    if (!isset($f['options'][$v])) {
+                        $errors[$k] = 'Choose one of the options.';
+                    }
+                    break;
+                default:
+                    if ($v === '' || !preg_match('~^(?:' . $f['pattern'] . ')$~', $v)) {
+                        $errors[$k] = 'That value is not valid here.';
+                    }
+            }
+            $env .= $k . '=' . $v . "\n";
+        }
+        return ['env' => $env, 'errors' => $errors];
+    }
+}

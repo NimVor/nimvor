@@ -7,6 +7,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/backup"
 	"github.com/NimVor/nimvor/agent/internal/componentrm"
 	"github.com/NimVor/nimvor/agent/internal/components"
+	"github.com/NimVor/nimvor/agent/internal/containers"
 	"github.com/NimVor/nimvor/agent/internal/cronmgr"
 	"github.com/NimVor/nimvor/agent/internal/dbmgr"
 	"github.com/NimVor/nimvor/agent/internal/dbtools"
@@ -77,6 +78,7 @@ func All() []Module {
 		localca.Register,
 		localdns.Register,
 		mailcatch.Register,
+		containers.Register,
 		netmode.Register,
 		pyenv.Register,
 		recovery.Register,

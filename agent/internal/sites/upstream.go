@@ -116,6 +116,7 @@ func upstreamName(domain string) string { return siteVar(domain, "up") }
 
 // proxyPathOf is the path part of a proxy target ("http://127.0.0.1:3000/app" → "/app"; none → "").
 func proxyPathOf(target string) string {
+	target = strings.TrimPrefix(target, "https://")
 	i := strings.Index(strings.TrimPrefix(target, "http://"), "/")
 	if i < 0 {
 		return ""

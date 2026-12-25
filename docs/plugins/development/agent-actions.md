@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **600 actions**: 237 read-only and 363 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **654 actions**: 258 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -93,6 +93,55 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `components.remove` | write | Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails. |
 | `components.remove_plan` | read | What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing. |
 | `components.status` | read | Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only). |
+
+## compose
+
+| Action | Type | What it does |
+|---|---|---|
+| `compose.deploy` | write | Check, write and start a Compose application (a job); an update that fails goes back to the previous version. |
+| `compose.list` | read | The Compose applications, with how many of their services run. |
+| `compose.logs` | read | The last lines of a Compose application's output. |
+| `compose.remove` | write | Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set. |
+| `compose.restart` | write | Compose application: restart (a job). |
+| `compose.start` | write | Compose application: start (a job). |
+| `compose.status` | read | One Compose application: its file, the names of its environment variables (never the values) and its services. |
+| `compose.stop` | write | Compose application: stop (a job). |
+| `compose.update` | write | Compose application: update (a job). |
+| `compose.validate` | read | Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host. |
+
+## container
+
+| Action | Type | What it does |
+|---|---|---|
+| `container.create` | write | Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job). |
+| `container.free_ports` | read | Free ports on 127.0.0.1 (from 20000), for applications that need a local port. |
+| `container.inspect` | read | One NimVor container in detail (environment variable names, mounts, published ports, health). |
+| `container.list` | read | The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included. |
+| `container.logs` | read | The last lines of a NimVor container's output. |
+| `container.overview` | read | The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use. |
+| `container.pause` | write | Container pause (only containers NimVor created). |
+| `container.plan` | read | Check what creating a container would do (name, ports, storage, network, image) without changing anything. |
+| `container.recreate` | write | Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job). |
+| `container.remove` | write | Remove a NimVor container. Its volumes and data folders are kept; a running container needs force. |
+| `container.rename` | write | Rename a NimVor container. |
+| `container.restart` | write | Container restart (only containers NimVor created). |
+| `container.start` | write | Container start (only containers NimVor created). |
+| `container.stats` | read | CPU, memory, network and disk use of the running NimVor containers (all, or the names given), sampled once. |
+| `container.stop` | write | Container stop (only containers NimVor created). |
+| `container.unpause` | write | Container unpause (only containers NimVor created). |
+
+## container_runtime
+
+| Action | Type | What it does |
+|---|---|---|
+| `container_runtime.detect` | read | Detect Docker and Podman: installed, version, service state, features. Read-only. |
+| `container_runtime.disable` | write | Disable a container runtime's service. |
+| `container_runtime.enable` | write | Enable a container runtime's service (it starts at boot). |
+| `container_runtime.install` | write | Install Docker or Podman from the system's own package repositories (a job). |
+| `container_runtime.restart` | write | Restart a container runtime's service. |
+| `container_runtime.start` | write | Start a container runtime's service. |
+| `container_runtime.status` | read | One container runtime's status, with counts of containers, images, volumes and networks. |
+| `container_runtime.stop` | write | Stop a container runtime's service. |
 
 ## cron
 
@@ -298,6 +347,17 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `hulk.failures` | read | Brute force protection: login attempts since a Unix time (at most a day back) from the SSH server, Dovecot, Postfix SMTP AUTH, pure-ftpd (journal) and webmail (Roundcube log). Failures, plus successful SSH logins (for root login notifications). |
 | `hulk.status` | read | Brute force protection: whether nftables is available and the table is loaded. |
 | `hulk.sync` | write | Brute force protection: enforce the blocked addresses (login services only, or every port), blacklisted countries' address ranges (login services) and the whitelist with the nftables table inet nimvor_hulk; or remove the table. |
+
+## image
+
+| Action | Type | What it does |
+|---|---|---|
+| `image.inspect` | read | One image: tags, digests, size, architecture and the containers that use it. |
+| `image.list` | read | The images in a container runtime's store, with the NimVor containers that use each. |
+| `image.prune` | write | Remove images that have no name and no container. Named images are never removed. |
+| `image.pull` | write | Download an image (a job). Running containers keep the image they were created from. |
+| `image.remove` | write | Remove one image that no container uses. |
+| `image.search` | read | Search the runtime's default registry for images. |
 
 ## intrusion
 
@@ -540,6 +600,17 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `netmode.plan` | read | What switching the panel to localhost, LAN or public mode would do, worked out without changing anything: the Nginx listen lines, firewall rule, certificate, the addresses to use afterwards, warnings and anything that blocks the change. |
 | `netmode.reconcile` | write | In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address. |
 | `netmode.status` | read | How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing. |
+
+## network
+
+| Action | Type | What it does |
+|---|---|---|
+| `network.connect` | write | Connect a NimVor container to a NimVor network. |
+| `network.create` | write | Create a bridge network (optionally internal, with a private subnet) labelled as NimVor's. |
+| `network.disconnect` | write | Disconnect a NimVor container from a NimVor network. |
+| `network.inspect` | read | One network with the containers on it. |
+| `network.list` | read | The runtime's networks; the ones NimVor created are marked. |
+| `network.remove` | write | Remove a NimVor network when no container is attached. |
 
 ## nginx
 
@@ -930,6 +1001,19 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `tomcat.restrict_to_loopback` | write | Make Tomcat's connectors listen on 127.0.0.1 only: server.xml is changed in one validated step and Tomcat restarted; the previous file is put back if it does not come up. |
 | `tomcat.status` | read | Apache Tomcat (the Java runtime behind a reverse proxy): installed, running, its connector ports and whether any is reachable from outside the host. |
 | `tomcat.undeploy` | write | Remove an application that was deployed from a web archive: its .war and the folder Tomcat unpacked from it. |
+
+## volume
+
+| Action | Type | What it does |
+|---|---|---|
+| `volume.backup` | write | Archive a volume's files into a root-only backup (a job). |
+| `volume.backup_remove` | write | Delete one volume backup file. |
+| `volume.backups` | read | The volume backups on this server. |
+| `volume.create` | write | Create an empty volume labelled as NimVor's. |
+| `volume.inspect` | read | One volume with its size. |
+| `volume.list` | read | The volumes NimVor created, with the containers that use each and how many backups exist. |
+| `volume.remove` | write | Delete a volume NimVor created and its data, when no container uses it. |
+| `volume.restore` | write | Unpack a backup into a new volume, or an existing one when overwriting is confirmed (a job). |
 
 ## webreport
 

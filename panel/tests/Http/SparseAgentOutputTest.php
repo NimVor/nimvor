@@ -24,7 +24,7 @@ use NimVor\Tests\Support\HttpTestCase;
  */
 final class SparseAgentOutputTest extends HttpTestCase
 {
-    private const PACKAGES = ['netmode', 'localdns', 'mailcatch', 'recovery', 'localca'];
+    private const PACKAGES = ['netmode', 'localdns', 'mailcatch', 'recovery', 'localca', 'containers'];
     private const ID = '20260901T120000-00001a1b2c3d';
 
     /** @var list<array<string, bool>>|null every Go struct of the packages: JSON field => may be omitted */
@@ -165,6 +165,21 @@ final class SparseAgentOutputTest extends HttpTestCase
             'mail inbox list' => [['mailcatch.status' => $inbox, 'mailcatch.list' => ['messages' => [$message], 'total' => 1, 'bytes' => 2048]], '/server/mail-inbox', []],
             'mail message' => [['mailcatch.status' => $inbox, 'mailcatch.get' => $message], '/server/mail-inbox/' . self::ID, []],
             'sleep and recovery' => [['recovery.status' => self::fixture(RecoveryTest::class, 'recStatus')], '/server/recovery', []],
+            'container runtime' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker'), self::fixture(ContainerRuntimeTest::class, 'podmanMissing')]]], '/containers/runtime', []],
+            'containers list' => [['container.list' => ['containers' => [self::fixture(ContainersTest::class, 'live')]]], '/containers', []],
+            'container details' => [['container.inspect' => self::fixture(ContainersTest::class, 'live'), 'container.logs' => ['log' => "line\n"]], '/containers/1', []],
+            'container images' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'image.list' => ['images' => [['id' => 'bf8527eb54c3', 'tags' => ['alpine:3.20'], 'size_mb' => 7.4, 'used_by' => ['web1']]]], 'image.search' => ['results' => [['name' => 'wordpress', 'description' => 'CMS', 'stars' => 3, 'official' => true]]]], '/containers/images', ['q' => 'wp']],
+            'container wizard review' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'container.plan' => ['ok' => true]], '/containers/create', []],
+            'compose applications' => [['compose.list' => ['applications' => [['name' => 'shop', 'running' => 1, 'total' => 1, 'services' => [['name' => 'web', 'state' => 'running']]]]]], '/containers/compose', []],
+            'compose application' => [['compose.status' => ['name' => 'shop', 'yaml' => "services: {}\n", 'services' => [['name' => 'web', 'state' => 'running']]], 'compose.logs' => ['log' => 'x']], '/containers/compose/1', []],
+            'catalog' => [[], '/containers/templates', []],
+            'catalog template' => [['container.free_ports' => ['ports' => [20000]]], '/containers/templates/redis', []],
+            'container volumes' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'volume.list' => ['volumes' => [['name' => 'data1', 'used_by' => ['web1'], 'backups' => 1]]], 'volume.backups' => ['backups' => [['file' => 'data1--20260901-120000.tar.gz', 'volume' => 'data1', 'at' => '2026-09-01 12:00:00', 'size_mb' => 1.2]]]], '/containers/volumes', []],
+            'container networks' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'network.list' => ['networks' => [['name' => 'appnet', 'managed' => true, 'internal' => true, 'subnets' => ['10.77.0.0/24'], 'containers' => [['name' => 'web1', 'ip' => '10.77.0.2']]]]], 'container.list' => ['containers' => [['name' => 'web1']]]], '/containers/networks', []],
+            'container overview' => [['container.overview' => ['runtime' => ['engine' => 'docker', 'installed' => true, 'reachable' => true, 'version' => '27'], 'total' => 2, 'running' => 1, 'paused' => 0, 'stopped' => 1, 'restarting' => 0, 'unhealthy' => 0, 'cpu_percent' => 1.5, 'mem_bytes' => 1000, 'net_rx_bytes' => 1, 'net_tx_bytes' => 2, 'disk' => [['type' => 'Images', 'count' => 1, 'active' => 1, 'size_bytes' => 10, 'reclaimable_bytes' => 5]], 'busiest' => [['name' => 'web1', 'cpu_percent' => 1.5, 'mem_bytes' => 1000]]]], '/containers/overview', []],
+            'container stats' => [['container.stats' => ['stats' => [['name' => 'web1', 'cpu_percent' => 1.5, 'mem_bytes' => 1000, 'mem_limit_bytes' => 5000, 'mem_percent' => 20, 'net_rx_bytes' => 1, 'net_tx_bytes' => 2, 'block_read_bytes' => 3, 'block_write_bytes' => 4, 'pids' => 2]]]], '/containers/1/stats', []],
+            'container log' => [['container.logs' => ['log' => "line\n", 'at' => '2026-09-01T12:00:00Z']], '/containers/1/logs', []],
+            'container history' => [[], '/containers/history', []],
             'local ca' => [['localca.status' => self::fixture(LocalCaTest::class, 'caStatus', true, 'trusted')], '/ssl/local', []],
         ];
     }
@@ -174,6 +189,13 @@ final class SparseAgentOutputTest extends HttpTestCase
     {
         self::assertGreaterThan(10, count(self::omittable()), 'the agent sources were not found, so nothing was checked');
         $this->login('admin');
+        if (str_starts_with($path, '/containers/compose')) {
+            $uid = (int) $this->app->container->get(\NimVor\Database\Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'");
+            $this->app->container->get(\NimVor\Database\Connection::class)->run("INSERT INTO compose_apps (server_id, owner_user_id, name, job_id, status, deployed, created_at, updated_at) VALUES (1, ?, 'shop', 'aaaaaaaaaaaaaaaa', 'ready', 1, ?, ?)", [$uid, gmdate('c'), gmdate('c')]);
+        } elseif (str_starts_with($path, '/containers')) {
+            $uid = (int) $this->app->container->get(\NimVor\Database\Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'");
+            $this->app->container->get(\NimVor\Database\Connection::class)->run("INSERT INTO containers (server_id, owner_user_id, runtime, name, image, job_id, status, created_at, updated_at) VALUES (1, ?, 'docker', 'web1', 'nginx:1.27', 'aaaaaaaaaaaaaaaa', 'ready', ?, ?)", [$uid, gmdate('c'), gmdate('c')]);
+        }
 
         $show = function (array $answers) use ($path, $query, $actions): void {
             foreach (array_keys($actions) as $action) {

@@ -105,6 +105,40 @@ paths:
               - components.remove
               - components.remove_plan
               - components.status
+              - compose.deploy
+              - compose.list
+              - compose.logs
+              - compose.remove
+              - compose.restart
+              - compose.start
+              - compose.status
+              - compose.stop
+              - compose.update
+              - compose.validate
+              - container.create
+              - container.free_ports
+              - container.inspect
+              - container.list
+              - container.logs
+              - container.overview
+              - container.pause
+              - container.plan
+              - container.recreate
+              - container.remove
+              - container.rename
+              - container.restart
+              - container.start
+              - container.stats
+              - container.stop
+              - container.unpause
+              - container_runtime.detect
+              - container_runtime.disable
+              - container_runtime.enable
+              - container_runtime.install
+              - container_runtime.restart
+              - container_runtime.start
+              - container_runtime.status
+              - container_runtime.stop
               - cron.apply
               - cron.log
               - cron.run
@@ -235,6 +269,12 @@ paths:
               - hulk.failures
               - hulk.status
               - hulk.sync
+              - image.inspect
+              - image.list
+              - image.prune
+              - image.pull
+              - image.remove
+              - image.search
               - intrusion.blacklist
               - intrusion.configure
               - intrusion.executions
@@ -407,6 +447,12 @@ paths:
               - netmode.plan
               - netmode.reconcile
               - netmode.status
+              - network.connect
+              - network.create
+              - network.disconnect
+              - network.inspect
+              - network.list
+              - network.remove
               - nginx.reload
               - nginx.status
               - nginx.test
@@ -642,6 +688,14 @@ paths:
               - tomcat.restrict_to_loopback
               - tomcat.status
               - tomcat.undeploy
+              - volume.backup
+              - volume.backup_remove
+              - volume.backups
+              - volume.create
+              - volume.inspect
+              - volume.list
+              - volume.remove
+              - volume.restore
               - webreport.site
               - webserver.apache_install
               - webserver.http3
@@ -815,6 +869,40 @@ x-nimvor-actions:
   components.remove: { mutating: true, description: "Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails." }
   components.remove_plan: { mutating: false, description: "What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing." }
   components.status: { mutating: false, description: "Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only)." }
+  compose.deploy: { mutating: true, description: "Check, write and start a Compose application (a job); an update that fails goes back to the previous version." }
+  compose.list: { mutating: false, description: "The Compose applications, with how many of their services run." }
+  compose.logs: { mutating: false, description: "The last lines of a Compose application's output." }
+  compose.remove: { mutating: true, description: "Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set." }
+  compose.restart: { mutating: true, description: "Compose application: restart (a job)." }
+  compose.start: { mutating: true, description: "Compose application: start (a job)." }
+  compose.status: { mutating: false, description: "One Compose application: its file, the names of its environment variables (never the values) and its services." }
+  compose.stop: { mutating: true, description: "Compose application: stop (a job)." }
+  compose.update: { mutating: true, description: "Compose application: update (a job)." }
+  compose.validate: { mutating: false, description: "Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host." }
+  container.create: { mutating: true, description: "Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job)." }
+  container.free_ports: { mutating: false, description: "Free ports on 127.0.0.1 (from 20000), for applications that need a local port." }
+  container.inspect: { mutating: false, description: "One NimVor container in detail (environment variable names, mounts, published ports, health)." }
+  container.list: { mutating: false, description: "The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included." }
+  container.logs: { mutating: false, description: "The last lines of a NimVor container's output." }
+  container.overview: { mutating: false, description: "The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use." }
+  container.pause: { mutating: true, description: "Container pause (only containers NimVor created)." }
+  container.plan: { mutating: false, description: "Check what creating a container would do (name, ports, storage, network, image) without changing anything." }
+  container.recreate: { mutating: true, description: "Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job)." }
+  container.remove: { mutating: true, description: "Remove a NimVor container. Its volumes and data folders are kept; a running container needs force." }
+  container.rename: { mutating: true, description: "Rename a NimVor container." }
+  container.restart: { mutating: true, description: "Container restart (only containers NimVor created)." }
+  container.start: { mutating: true, description: "Container start (only containers NimVor created)." }
+  container.stats: { mutating: false, description: "CPU, memory, network and disk use of the running NimVor containers (all, or the names given), sampled once." }
+  container.stop: { mutating: true, description: "Container stop (only containers NimVor created)." }
+  container.unpause: { mutating: true, description: "Container unpause (only containers NimVor created)." }
+  container_runtime.detect: { mutating: false, description: "Detect Docker and Podman: installed, version, service state, features. Read-only." }
+  container_runtime.disable: { mutating: true, description: "Disable a container runtime's service." }
+  container_runtime.enable: { mutating: true, description: "Enable a container runtime's service (it starts at boot)." }
+  container_runtime.install: { mutating: true, description: "Install Docker or Podman from the system's own package repositories (a job)." }
+  container_runtime.restart: { mutating: true, description: "Restart a container runtime's service." }
+  container_runtime.start: { mutating: true, description: "Start a container runtime's service." }
+  container_runtime.status: { mutating: false, description: "One container runtime's status, with counts of containers, images, volumes and networks." }
+  container_runtime.stop: { mutating: true, description: "Stop a container runtime's service." }
   cron.apply: { mutating: true, description: "Write the complete cron schedule of a website." }
   cron.log: { mutating: false, description: "The end (up to 512 KiB) of a website cron job's log, read confined to the website." }
   cron.run: { mutating: true, description: "Run a cron command now as the website user (job)." }
@@ -945,6 +1033,12 @@ x-nimvor-actions:
   hulk.failures: { mutating: false, description: "Brute force protection: login attempts since a Unix time (at most a day back) from the SSH server, Dovecot, Postfix SMTP AUTH, pure-ftpd (journal) and webmail (Roundcube log). Failures, plus successful SSH logins (for root login notifications)." }
   hulk.status: { mutating: false, description: "Brute force protection: whether nftables is available and the table is loaded." }
   hulk.sync: { mutating: true, description: "Brute force protection: enforce the blocked addresses (login services only, or every port), blacklisted countries' address ranges (login services) and the whitelist with the nftables table inet nimvor_hulk; or remove the table." }
+  image.inspect: { mutating: false, description: "One image: tags, digests, size, architecture and the containers that use it." }
+  image.list: { mutating: false, description: "The images in a container runtime's store, with the NimVor containers that use each." }
+  image.prune: { mutating: true, description: "Remove images that have no name and no container. Named images are never removed." }
+  image.pull: { mutating: true, description: "Download an image (a job). Running containers keep the image they were created from." }
+  image.remove: { mutating: true, description: "Remove one image that no container uses." }
+  image.search: { mutating: false, description: "Search the runtime's default registry for images." }
   intrusion.blacklist: { mutating: true, description: "Replace the program blacklist (names or full paths of programs in the system's program directories). Protected accounts may not run the listed programs; nothing else is restricted." }
   intrusion.configure: { mutating: true, description: "Turn anti-intrusion on or off and set, per account, whether its program starts are logged (audit rules, key nimvor-exec) and whether it is protected (execution of the blacklisted programs denied with ACL entries). Accounts not listed have both off." }
   intrusion.executions: { mutating: false, description: "Programs started by logged accounts (from the audit log), newest first; optionally for one account." }
@@ -1117,6 +1211,12 @@ x-nimvor-actions:
   netmode.plan: { mutating: false, description: "What switching the panel to localhost, LAN or public mode would do, worked out without changing anything: the Nginx listen lines, firewall rule, certificate, the addresses to use afterwards, warnings and anything that blocks the change." }
   netmode.reconcile: { mutating: true, description: "In LAN mode, follow a changed address of the chosen interface (DHCP): bind the panel to the interface's current private address through the same checked change. Does nothing in other modes, when the address is unchanged, or while the interface has no private address." }
   netmode.status: { mutating: false, description: "How the panel is reached: the mode in force and what Nginx really listens on, the network interfaces and their private addresses, mDNS (Avahi) availability, the certificate's names, the firewall's rule for the panel's port, anything else using that port, the local CA's state and the addresses to open the panel at. Changes nothing." }
+  network.connect: { mutating: true, description: "Connect a NimVor container to a NimVor network." }
+  network.create: { mutating: true, description: "Create a bridge network (optionally internal, with a private subnet) labelled as NimVor's." }
+  network.disconnect: { mutating: true, description: "Disconnect a NimVor container from a NimVor network." }
+  network.inspect: { mutating: false, description: "One network with the containers on it." }
+  network.list: { mutating: false, description: "The runtime's networks; the ones NimVor created are marked." }
+  network.remove: { mutating: true, description: "Remove a NimVor network when no container is attached." }
   nginx.reload: { mutating: true, description: "Reload Nginx (after validating the configuration)." }
   nginx.status: { mutating: false, description: "Nginx: installed, running and whether the current configuration is valid." }
   nginx.test: { mutating: false, description: "Validate the Nginx configuration (nginx -t)." }
@@ -1352,6 +1452,14 @@ x-nimvor-actions:
   tomcat.restrict_to_loopback: { mutating: true, description: "Make Tomcat's connectors listen on 127.0.0.1 only: server.xml is changed in one validated step and Tomcat restarted; the previous file is put back if it does not come up." }
   tomcat.status: { mutating: false, description: "Apache Tomcat (the Java runtime behind a reverse proxy): installed, running, its connector ports and whether any is reachable from outside the host." }
   tomcat.undeploy: { mutating: true, description: "Remove an application that was deployed from a web archive: its .war and the folder Tomcat unpacked from it." }
+  volume.backup: { mutating: true, description: "Archive a volume's files into a root-only backup (a job)." }
+  volume.backup_remove: { mutating: true, description: "Delete one volume backup file." }
+  volume.backups: { mutating: false, description: "The volume backups on this server." }
+  volume.create: { mutating: true, description: "Create an empty volume labelled as NimVor's." }
+  volume.inspect: { mutating: false, description: "One volume with its size." }
+  volume.list: { mutating: false, description: "The volumes NimVor created, with the containers that use each and how many backups exist." }
+  volume.remove: { mutating: true, description: "Delete a volume NimVor created and its data, when no container uses it." }
+  volume.restore: { mutating: true, description: "Unpack a backup into a new volume, or an existing one when overwriting is confirmed (a job)." }
   webreport.site: { mutating: false, description: "Summary of a website's access log for a window of up to 7 days: requests over time, status classes, refused requests (403, 429, 444), the busiest and most refused addresses and URLs (without query strings) and the browsers most refused. Reads the website's own access log only." }
   webserver.apache_install: { mutating: true, description: "Install the Apache program and modules without starting any Apache service (a job). Apache never takes port 80 or 443 from this." }
   webserver.http3: { mutating: false, description: "HTTP/3 (QUIC): whether this Nginx can serve it (version and module), whether it is on, how many HTTPS websites carry it, whether Nginx listens on UDP 443 and whether the firewall lets UDP 443 in." }

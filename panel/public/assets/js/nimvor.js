@@ -2916,3 +2916,136 @@
     document.addEventListener('nim:modal-loaded', function (e) { init(e.detail); });
     if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', function () { init(); }); } else { init(); }
 })();
+
+// Containers: the dashboard that refreshes itself, the figures of one container, and a log that can follow itself.
+// Everything is keyed off data-nim-* attributes (the page sends a strict Content-Security-Policy).
+(function () {
+    'use strict';
+    function visible() { return document.visibilityState !== 'hidden'; }
+    function every(seconds, fn) {
+        fn();
+        return window.setInterval(function () { if (visible()) { fn(); } }, seconds * 1000);
+    }
+    function bytes(n) {
+        n = Number(n) || 0;
+        var u = ['B', 'KB', 'MB', 'GB', 'TB'], i = 0;
+        while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+        return (i === 0 ? String(Math.round(n)) : n.toFixed(1)) + ' ' + u[i];
+    }
+
+    // Dashboard fragment: HTML from the panel itself, refreshed while the tab is visible.
+    function initOverview(box) {
+        var url = box.getAttribute('data-nim-overview');
+        function load() {
+            fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error('The overview could not be read.')); })
+                .then(function (html) { box.innerHTML = html; box.removeAttribute('aria-busy'); })
+                .catch(function (e) { box.textContent = e.message; box.removeAttribute('aria-busy'); });
+        }
+        every(30, load);
+    }
+
+    // Figures of one running container.
+    function initStats(box) {
+        var url = box.getAttribute('data-nim-stats');
+        var status = box.querySelector('[data-nim-stats-status]');
+        function put(k, text) { var el = box.querySelector('[data-nim-stat="' + k + '"]'); if (el) { el.textContent = text; } }
+        function load() {
+            NimVor.fetchJson(url).then(function (res) {
+                var s = res.data && res.data.stats;
+                if (!s) { if (status) { status.textContent = 'not running'; } return; }
+                put('cpu', Number(s.cpu_percent || 0).toFixed(1) + ' %');
+                put('mem', bytes(s.mem_bytes) + (s.mem_limit_bytes ? ' of ' + bytes(s.mem_limit_bytes) : ''));
+                put('net', bytes(s.net_rx_bytes) + ' / ' + bytes(s.net_tx_bytes));
+                put('block', bytes(s.block_read_bytes) + ' / ' + bytes(s.block_write_bytes));
+                put('pids', String(s.pids || 0));
+                var m = box.querySelector('[data-nim-stat-meter]');
+                if (m) { m.value = Math.min(100, Number(s.mem_percent || 0)); }
+                if (status) { status.textContent = 'updated ' + new Date().toLocaleTimeString(); }
+            }).catch(function (e) { if (status) { status.textContent = e.message; } });
+        }
+        every(5, load);
+    }
+
+    // A log that follows itself. Lines are kept (at most 2000), new ones are asked for from the last timestamp on, and the
+    // line at the boundary is not added twice. It stops by itself after ten minutes.
+    var TS = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/;
+    function initLog(box) {
+        var out = box.querySelector('[data-nim-livelog-out]');
+        var live = box.querySelector('[data-nim-livelog-live]');
+        var filter = box.querySelector('[data-nim-livelog-filter]');
+        var count = box.querySelector('[data-nim-livelog-lines]');
+        var service = box.querySelector('[data-nim-livelog-service]');
+        var link = box.querySelector('[data-nim-livelog-download]');
+        var status = box.querySelector('[data-nim-livelog-status]');
+        var base = box.getAttribute('data-url');
+        var download = box.getAttribute('data-download');
+        var lines = out.textContent ? out.textContent.replace(/\n$/, '').split('\n') : [];
+        var timer = null, started = 0;
+
+        function stamp(line) { var m = TS.exec(line); return m ? m[0] : ''; }
+        function last() { for (var i = lines.length - 1; i >= 0; i--) { var t = stamp(lines[i]); if (t) { return t; } } return ''; }
+        function query(extra) {
+            var p = ['tail=' + encodeURIComponent(count.value)];
+            if (service && service.value) { p.push('service=' + encodeURIComponent(service.value)); }
+            if (extra) { p.push(extra); }
+            return p.join('&');
+        }
+        function setLink() {
+            var p = ['tail=2000'];
+            if (service && service.value) { p.push('service=' + encodeURIComponent(service.value)); }
+            link.setAttribute('href', download.split('?')[0] + '?' + p.join('&'));
+        }
+        function draw(follow) {
+            var needle = filter.value.toLowerCase();
+            var shown = needle ? lines.filter(function (l) { return l.toLowerCase().indexOf(needle) !== -1; }) : lines;
+            var atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 24;
+            out.textContent = shown.join('\n');
+            if (follow && atEnd) { out.scrollTop = out.scrollHeight; }
+            status.textContent = lines.length === 0 ? 'Nothing written yet.' : (needle ? shown.length + ' of ' + lines.length + ' lines match.' : '');
+        }
+        function reload() {
+            NimVor.fetchJson(base + '?' + query()).then(function (res) {
+                var text = (res.data && res.data.log) || '';
+                lines = text ? text.replace(/\n$/, '').split('\n') : [];
+                draw(true);
+            }).catch(function (e) { status.textContent = e.message; });
+        }
+        function poll() {
+            if (!visible()) { return; }
+            if (Date.now() - started > 10 * 60 * 1000) { live.checked = false; stop(); status.textContent = 'Stopped following after ten minutes. Switch Live on to continue.'; return; }
+            var since = last();
+            if (!since) { reload(); return; }
+            NimVor.fetchJson(base + '?' + query('since=' + encodeURIComponent(since))).then(function (res) {
+                var text = (res.data && res.data.log) || '';
+                if (!text) { return; }
+                // The runtime repeats the line at the boundary; skip what is already shown.
+                var seen = {};
+                for (var i = lines.length - 1; i >= 0 && i > lines.length - 200; i--) { seen[lines[i]] = true; }
+                var added = text.replace(/\n$/, '').split('\n').filter(function (l) { return l !== '' && !seen[l] && stamp(l) >= since; });
+                if (added.length === 0) { return; }
+                lines = lines.concat(added);
+                if (lines.length > 2000) { lines = lines.slice(lines.length - 2000); }
+                draw(true);
+            }).catch(function (e) { status.textContent = e.message; });
+        }
+        function stop() { if (timer) { window.clearInterval(timer); timer = null; } }
+        live.addEventListener('change', function () {
+            stop();
+            if (live.checked) { started = Date.now(); timer = window.setInterval(poll, 3000); poll(); }
+        });
+        filter.addEventListener('input', function () { draw(false); });
+        count.addEventListener('change', reload);
+        if (service) { service.addEventListener('change', function () { setLink(); reload(); }); }
+        out.scrollTop = out.scrollHeight;
+        // Leaving the page (or its being replaced) ends the polling.
+        window.addEventListener('pagehide', stop);
+    }
+
+    function init() {
+        document.querySelectorAll('[data-nim-overview]').forEach(initOverview);
+        document.querySelectorAll('[data-nim-stats]').forEach(initStats);
+        document.querySelectorAll('[data-nim-livelog]').forEach(initLog);
+    }
+    if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', init); } else { init(); }
+})();

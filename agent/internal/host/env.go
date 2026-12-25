@@ -71,6 +71,9 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		"/etc/nginx/nimvor-streams.d",
 		"/etc/nginx/nimvor-streams.d/*",
 		"/etc/nimvor-streams/**",
+		// Containers (containers): data folders, and the short-lived files that hold a new container's environment.
+		"/var/lib/nimvor-containers",
+		"/var/lib/nimvor-containers/**",
 		"/var/lib/nimvor-streams",
 		"/var/lib/nimvor-streams/**",
 		"/opt/nimvor-shoutcast",
