@@ -136,6 +136,8 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 	if !strings.Contains(logs["log"].(string), "hello-from-test") {
 		t.Fatalf("log: %v", logs)
 	}
+	// Restarting starts a new monitor; both it and the first must outlive the command that made them.
+	call("container.restart", map[string]any{"engine": engine, "name": name})
 	call("container.stop", map[string]any{"engine": engine, "name": name})
 	call("container.remove", map[string]any{"engine": engine, "name": name})
 	if out, _ := exec.Command(engine, "ps", "-a", "--filter", "name="+name, "--format", "{{.Names}}").Output(); strings.TrimSpace(string(out)) != "" {

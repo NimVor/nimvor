@@ -48,6 +48,8 @@ type Credential struct {
 	Package bool
 	// Unconfined runs the command as root in a transient unit without NoNewPrivileges (see unconfined).
 	Unconfined bool
+	// KeepChildren (with Unconfined) leaves processes the command started running when it ends (see keepsChildren).
+	KeepChildren bool
 }
 
 // Opts customises a single run.
@@ -532,7 +534,7 @@ func (r *SystemRunner) RunWith(ctx context.Context, id string, o Opts, args ...s
 	var cmd *exec.Cmd
 	switch {
 	case o.As == nil && len(o.Capabilities) == 0 && unconfined(id, args) && r.transient():
-		o.As = &Credential{Home: "/root", Unconfined: true}
+		o.As = &Credential{Home: "/root", Unconfined: true, KeepChildren: keepsChildren(id, args)}
 		return r.runTransient(ctx, bin, dir, env, o, timeout, args)
 	case len(o.Capabilities) > 0 && r.transient():
 		// Through PID 1: the agent keeps its own narrow capability set.
@@ -622,6 +624,18 @@ var transientHardening = []string{
 // unconfinedHardening: only what cannot affect the command (see unconfined).
 var unconfinedHardening = []string{"KillMode=control-group", "TimeoutStopSec=5"}
 
+// detachedHardening is for a command whose job is to leave a process behind: only the command itself is stopped with
+// the unit.
+var detachedHardening = []string{"KillMode=process", "TimeoutStopSec=5"}
+
+// keepsChildren: Podman has no daemon, so starting a container leaves its monitor (conmon) running, in the unit that
+// started it. Ending the unit with KillMode=control-group killed the monitor while the container ran on, and the next
+// stop failed with "conmon process killed" and lost the exit code. Docker's daemon owns its containers, so nothing
+// else needs this.
+func keepsChildren(id string, args []string) bool {
+	return id == "podman" && len(args) > 0 && (args[0] == "start" || args[0] == "restart")
+}
+
 // PrivilegedHardening confines a root command given capabilities (see
 // Opts.Capabilities): only those capabilities, no privilege gain through
 // setuid binaries, and no private mount namespace (a quota remount must
@@ -674,6 +688,9 @@ func TransientArgs(unit, sh, bin, dir string, env []string, as Credential, timeo
 		binds = nil
 	case as.Unconfined:
 		hardening = unconfinedHardening
+		if as.KeepChildren {
+			hardening = detachedHardening
+		}
 		binds = nil
 	case len(as.Capabilities) > 0:
 		hardening = PrivilegedHardening(as.Capabilities)
