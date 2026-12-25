@@ -91,7 +91,32 @@ final class ContainersController extends Controller
             $row['status'] = $this->settle($row, $errors[$row['runtime']] ?? null);
         }
         unset($row);
-        return $this->render('containers/index', ['rows' => $rows, 'errors' => $errors]);
+
+        // Search and filter on the page itself: the list is short and the state comes from the runtime.
+        $q = trim((string) $request->query('q', ''));
+        $state = (string) $request->query('state', '');
+        $total = count($rows);
+        if ($q !== '') {
+            $rows = array_values(array_filter($rows, static fn (array $r): bool => stripos((string) $r['name'], $q) !== false || stripos((string) (($r['live']['image'] ?? null) ?: $r['image']), $q) !== false));
+        }
+        if (in_array($state, ['running', 'stopped', 'paused', 'unhealthy', 'failed'], true)) {
+            $rows = array_values(array_filter($rows, static function (array $r) use ($state): bool {
+                $live = (array) ($r['live'] ?? []);
+                return match ($state) {
+                    'running' => !empty($live['running']) && empty($live['paused']),
+                    'paused' => !empty($live['paused']),
+                    'unhealthy' => ($live['health'] ?? '') === 'unhealthy',
+                    'failed' => in_array($r['status'], ['failed', 'missing'], true),
+                    default => $live !== [] && empty($live['running']),
+                };
+            }));
+        }
+        $perPage = 25;
+        $matched = count($rows);
+        $pages = max(1, (int) ceil($matched / $perPage));
+        $page = max(1, min($pages, (int) $request->query('page', '1')));
+        $rows = array_slice($rows, ($page - 1) * $perPage, $perPage);
+        return $this->render('containers/index', ['rows' => $rows, 'errors' => $errors, 'q' => $q, 'state' => $state, 'page' => $page, 'pages' => $pages, 'matched' => $matched, 'total' => $total, 'showOverview' => $this->ownerFilter($request) === null]);
     }
 
     /**

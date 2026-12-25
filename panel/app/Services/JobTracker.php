@@ -90,6 +90,31 @@ final class JobTracker
     }
 
     /**
+     * The newest jobs on any of the given kinds of target, for everyone or for one user.
+     *
+     * @param list<string> $targetTypes
+     * @return list<array<string, mixed>>
+     */
+    public function recentOfTypes(array $targetTypes, ?int $userId, int $limit = 50): array
+    {
+        if ($targetTypes === []) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($targetTypes), '?'));
+        $params = [$this->server->id(), ...array_values($targetTypes)];
+        $own = '';
+        if ($userId !== null) {
+            $own = ' AND j.user_id = ?';
+            $params[] = $userId;
+        }
+        $params[] = $limit;
+        return $this->db->fetchAll(
+            "SELECT j.*, u.username FROM agent_jobs j LEFT JOIN users u ON u.id = j.user_id WHERE j.server_id = ? AND j.target_type IN ({$in}){$own} ORDER BY j.id DESC LIMIT ?",
+            $params
+        );
+    }
+
+    /**
      * Log since offset, plus status; updates the stored status.
      *
      * @return array<string, mixed>

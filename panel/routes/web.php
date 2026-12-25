@@ -571,9 +571,16 @@ return static function (Router $r): void {
     $r->post('/containers/compose/{id}/deploy', [\NimVor\Http\Controllers\ComposeController::class, 'redeploy'], ['name' => 'containers.compose.redeploy', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/compose/{id}/remove', [\NimVor\Http\Controllers\ComposeController::class, 'remove'], ['name' => 'containers.compose.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/compose/{id}/{verb}', [\NimVor\Http\Controllers\ComposeController::class, 'control'], ['name' => 'containers.compose.control', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/overview', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'overview'], ['name' => 'containers.overview', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/history', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'history'], ['name' => 'containers.history', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/compose/{id}/logs', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'composeLogs'], ['name' => 'containers.compose.logs', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/compose/{id}/logs/download', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'composeLogDownload'], ['name' => 'containers.compose.logs.download', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/templates', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'index'], ['name' => 'containers.templates', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/templates/{slug}', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'show'], ['name' => 'containers.templates.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/templates/{slug}', [\NimVor\Http\Controllers\ContainerTemplatesController::class, 'deploy'], ['name' => 'containers.templates.deploy', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/{id}/stats', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'stats'], ['name' => 'containers.stats', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/{id}/logs', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'containerLogs'], ['name' => 'containers.logs', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/{id}/logs/download', [\NimVor\Http\Controllers\ContainerMonitorController::class, 'containerLogDownload'], ['name' => 'containers.logs.download', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/{id}', [\NimVor\Http\Controllers\ContainersController::class, 'show'], ['name' => 'containers.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/{id}/publish', [\NimVor\Http\Controllers\ContainerSitesController::class, 'container'], ['name' => 'containers.publish', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}/duplicate', [\NimVor\Http\Controllers\ContainersController::class, 'duplicate'], ['name' => 'containers.duplicate', 'permission' => P::CONTAINERS_MANAGE]);

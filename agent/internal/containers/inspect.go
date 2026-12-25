@@ -3,6 +3,7 @@ package containers
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -188,6 +189,8 @@ func (j inspectJSON) container(engine string) Container {
 
 const execxManaged = "nimvor.managed"
 
+var sinceRe = regexp.MustCompile(`^([0-9]{1,5}[smhd]|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z)$`)
+
 // inspectMany reads containers by name. Names the runtime does not know are simply absent from the answer.
 func inspectMany(ctx context.Context, env *host.Env, e Engine, names []string) ([]Container, error) {
 	var out []Container
@@ -313,7 +316,7 @@ func act(ctx context.Context, env *host.Env, e Engine, verb, name string, extra 
 }
 
 // Logs returns the last lines of a container's output (with times).
-func Logs(ctx context.Context, env *host.Env, e Engine, name string, tail int) (map[string]any, error) {
+func Logs(ctx context.Context, env *host.Env, e Engine, name string, tail int, since string) (map[string]any, error) {
 	if tail <= 0 || tail > 2000 {
 		tail = 200
 	}
@@ -323,9 +326,16 @@ func Logs(ctx context.Context, env *host.Env, e Engine, name string, tail int) (
 	if _, err := Inspect(ctx, env, e, name); err != nil {
 		return nil, err
 	}
-	out, err := env.Runner.Run(ctx, e.ID, "logs", "--tail", strconv.Itoa(tail), "--timestamps", "--", name)
+	args := []string{"logs", "--tail", strconv.Itoa(tail), "--timestamps"}
+	if since != "" {
+		if !sinceRe.MatchString(since) {
+			return nil, actions.InvalidParams("Use a period such as 10m or a time as the log shows it.")
+		}
+		args = append(args, "--since", since)
+	}
+	out, err := env.Runner.Run(ctx, e.ID, append(args, "--", name)...)
 	if err != nil && len(out) == 0 {
 		return nil, friendly("Could not read the log.", "", err)
 	}
-	return map[string]any{"name": name, "tail": tail, "log": string(out), "at": time.Now().UTC().Format(time.RFC3339)}, nil
+	return map[string]any{"name": name, "tail": tail, "since": since, "log": string(out), "at": time.Now().UTC().Format(time.RFC3339)}, nil
 }

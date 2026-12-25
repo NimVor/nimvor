@@ -11,11 +11,13 @@ import (
 )
 
 type nameRequest struct {
-	Engine  string `json:"engine"`
-	Name    string `json:"name"`
-	NewName string `json:"new_name"`
-	Tail    int    `json:"tail"`
-	Force   bool   `json:"force"`
+	Engine  string   `json:"engine"`
+	Name    string   `json:"name"`
+	NewName string   `json:"new_name"`
+	Tail    int      `json:"tail"`
+	Since   string   `json:"since"`
+	Names   []string `json:"names"`
+	Force   bool     `json:"force"`
 }
 
 func (r nameRequest) engine() (Engine, error) { return engineRequest{Engine: r.Engine}.engine() }
@@ -84,6 +86,41 @@ func registerLifecycle(r *actions.Registry, env *host.Env) {
 		}
 		return Inspect(ctx, env, e, in.Name)
 	}})
+	r.Register(actions.Action{Name: "container.stats", Description: "CPU, memory, network and disk use of the running NimVor containers (all, or the names given), sampled once.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in nameRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		e, err := in.engine()
+		if err != nil {
+			return nil, err
+		}
+		names := in.Names
+		if in.Name != "" {
+			names = []string{in.Name}
+		}
+		for _, n := range names {
+			if !nameRe.MatchString(n) {
+				return nil, invalid("That is not a container name.")
+			}
+		}
+		st, err := Stats(ctx, env, e, names)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"stats": st}, nil
+	}})
+	r.Register(actions.Action{Name: "container.overview", Description: "The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use.", Timeout: 90 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in nameRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		e, err := in.engine()
+		if err != nil {
+			return nil, err
+		}
+		return BuildOverview(ctx, env, e)
+	}})
 	r.Register(actions.Action{Name: "container.logs", Description: "The last lines of a NimVor container's output.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in nameRequest
 		if err := host.Decode(raw, &in); err != nil {
@@ -93,7 +130,7 @@ func registerLifecycle(r *actions.Registry, env *host.Env) {
 		if err != nil {
 			return nil, err
 		}
-		return Logs(ctx, env, e, in.Name, in.Tail)
+		return Logs(ctx, env, e, in.Name, in.Tail, in.Since)
 	}})
 	r.Register(actions.Action{Name: "container.create", Mutating: true, Description: "Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job).", Timeout: 30 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in CreateRequest

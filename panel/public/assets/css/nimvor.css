@@ -1660,3 +1660,7 @@ form[data-nim-cur="1"] .nim-type-chip { display: none; }
 
 /* Mail inbox: the sandboxed frame that shows a message's HTML part. */
 .nim-mail-frame { height: 480px; }
+
+/* Containers: the live log and the resource meter */
+.nim-livelog { max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-all; padding: .5rem .75rem; border-radius: .4rem; background: var(--bs-tertiary-bg); border: 1px solid var(--nim-card-border); font-size: .75rem; }
+.nim-meter { height: .5rem; accent-color: var(--bs-primary); }

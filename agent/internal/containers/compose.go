@@ -556,7 +556,7 @@ func RemoveCompose(ctx context.Context, env *host.Env, name string, volumes bool
 }
 
 // ComposeLogs returns the last lines of the application's output.
-func ComposeLogs(ctx context.Context, env *host.Env, name, service string, tail int) (any, error) {
+func ComposeLogs(ctx context.Context, env *host.Env, name, service string, tail int, since string) (any, error) {
 	if err := projectOK(name); err != nil {
 		return nil, err
 	}
@@ -571,6 +571,12 @@ func ComposeLogs(ctx context.Context, env *host.Env, name, service string, tail 
 		return nil, err
 	}
 	args := composeArgs(name, false, true, "logs", "--no-color", "--timestamps", "--tail", fmt.Sprint(tail))
+	if since != "" {
+		if !sinceRe.MatchString(since) {
+			return nil, invalid("Use a period such as 10m or a time as the log shows it.")
+		}
+		args = append(args, "--since", since)
+	}
 	if service != "" {
 		args = append(args, service)
 	}

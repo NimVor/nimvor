@@ -69,6 +69,18 @@ $status = (string) $row['status'];
 </div>
 <?php endif; ?>
 
+<?php if ($c !== [] && $running): ?>
+<div class="nim-panel p-3 mb-3" data-nim-stats="<?= e($this->url('containers.stats', ['id' => $id])) ?>">
+    <div class="d-flex justify-content-between mb-2"><div class="fw-semibold"><i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>Resources</div><span class="small nim-muted" data-nim-stats-status role="status">reading…</span></div>
+    <div class="row g-2 text-center">
+        <?php foreach ([['cpu', 'CPU'], ['mem', 'Memory'], ['net', 'Network in / out'], ['block', 'Disk read / write'], ['pids', 'Processes']] as [$k, $label]): ?>
+            <div class="col-6 col-md"><div class="fw-semibold" data-nim-stat="<?= e($k) ?>">–</div><div class="small nim-muted"><?= e($label) ?></div></div>
+        <?php endforeach; ?>
+    </div>
+    <progress class="w-100 mt-2 nim-meter" max="100" value="0" data-nim-stat-meter aria-label="Memory in use"></progress>
+</div>
+<?php endif; ?>
+
 <?php if ($c !== []): ?><?= $this->partial('containers/_sites', ['action' => 'containers.publish', 'routeParams' => ['id' => $id], 'links' => $siteLinks ?? [], 'targets' => $siteTargets ?? [], 'candidates' => $siteCandidates ?? [], 'canManage' => $canManage]) ?><?php endif; ?>
 
 <?php if ($canManage && $c !== []):
@@ -102,10 +114,4 @@ $status = (string) $row['status'];
 </div>
 <?php endif; ?>
 
-<?php if ($log !== null): ?>
-<div class="nim-panel p-3">
-    <div class="d-flex justify-content-between mb-2"><div class="fw-semibold"><i class="bi bi-terminal me-1" aria-hidden="true"></i>Log (last 100 lines)</div><a class="small" href="">Refresh</a></div>
-    <?php if (trim($log) === ''): ?><p class="small nim-muted mb-0">The container has not written anything yet.</p>
-    <?php else: ?><pre class="small mb-0 nim-log" tabindex="0"><?= e($log) ?></pre><?php endif; ?>
-</div>
-<?php endif; ?>
+<?php if ($log !== null): ?><?= $this->partial('containers/_livelog', ['url' => $this->url('containers.logs', ['id' => $id]), 'download' => $this->url('containers.logs.download', ['id' => $id], ['tail' => 2000]), 'log' => $log]) ?><?php endif; ?>

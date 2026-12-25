@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **652 actions**: 256 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **654 actions**: 258 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -118,6 +118,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `container.inspect` | read | One NimVor container in detail (environment variable names, mounts, published ports, health). |
 | `container.list` | read | The containers NimVor created on a runtime, with state, ports and limits. Environment values are never included. |
 | `container.logs` | read | The last lines of a NimVor container's output. |
+| `container.overview` | read | The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use. |
 | `container.pause` | write | Container pause (only containers NimVor created). |
 | `container.plan` | read | Check what creating a container would do (name, ports, storage, network, image) without changing anything. |
 | `container.recreate` | write | Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job). |
@@ -125,6 +126,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `container.rename` | write | Rename a NimVor container. |
 | `container.restart` | write | Container restart (only containers NimVor created). |
 | `container.start` | write | Container start (only containers NimVor created). |
+| `container.stats` | read | CPU, memory, network and disk use of the running NimVor containers (all, or the names given), sampled once. |
 | `container.stop` | write | Container stop (only containers NimVor created). |
 | `container.unpause` | write | Container unpause (only containers NimVor created). |
 

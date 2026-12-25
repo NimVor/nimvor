@@ -15,6 +15,7 @@ type composeNameRequest struct {
 	Service string `json:"service"`
 	Tail    int    `json:"tail"`
 	Volumes bool   `json:"volumes"`
+	Since   string `json:"since"`
 }
 
 func registerCompose(r *actions.Registry, env *host.Env) {
@@ -57,7 +58,7 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
 		}
-		return ComposeLogs(ctx, env, in.Name, in.Service, in.Tail)
+		return ComposeLogs(ctx, env, in.Name, in.Service, in.Tail, in.Since)
 	}})
 	r.Register(actions.Action{Name: "compose.deploy", Mutating: true, Timeout: 30 * time.Second, Description: "Check, write and start a Compose application (a job); an update that fails goes back to the previous version.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in ComposeRequest

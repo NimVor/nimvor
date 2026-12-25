@@ -56,10 +56,9 @@ Removing a container does **not** remove its volumes or data folders. A running 
 the "stop it and remove it" box. A record whose creation failed is removed without touching the
 runtime.
 
-## Not in this phase yet
+## Not provided
 
-Duplicate, recreate and update-image, live CPU and memory graphs, volume and network pages,
-Compose, templates, and attaching a container to a website come in the next phases.
+CPU and memory **graphs over time** (the figures are live, and nothing is stored), and Podman support for Compose, the catalog and volume backups.
 
 ## Images
 
@@ -126,3 +125,21 @@ A container or application that publishes a port is reachable only from this com
 - Several websites can serve different ports of the same application; **unlink** removes the association and keeps the website. Removing a container or application keeps the websites that pointed at it and names them, because they now answer with an error until you change their target or delete them. A website deleted under Websites is forgotten by its container.
 
 The container itself stays on `127.0.0.1`: the website is the only way in, so the firewall and the website's own settings (access lists, ModSecurity, rate limits) apply to it.
+
+## Monitoring
+
+**Containers** opens with a dashboard for each installed runtime: how many containers there are (running, stopped, paused, **unhealthy**), the CPU, memory and network the running ones use together, the disk used by images, containers, volumes and build cache (and how much of it can be freed), and the five busiest containers. It refreshes every 30 seconds while the tab is open and stops while it is hidden. The list below it can be searched by name or image, filtered by state, and is split into pages of 25.
+
+A running container's page has a **Resources** panel (CPU, memory against its limit, network in and out, disk read and write, processes) that refreshes every 5 seconds, next to the restart count, the time it started and its health. All of it is read-only; the figures come from the runtime and are not stored.
+
+The dashboard shows what the NimVor-created containers use; containers that were not created through NimVor are not counted, listed or measured.
+
+## Logs
+
+The log of a container (or of an application, optionally one service) shows the last 100 lines with their timestamps. Choose how many lines to show (up to 2000), type in **Filter lines** to narrow them down in the browser, or switch **Live** on to follow it: new lines are asked for every 3 seconds and added at the end (the view only scrolls down on its own if you are already at the bottom). Following stops by itself after ten minutes and while the tab is hidden. **Download** saves the same lines as a plain text file. The runtime's own log limits still apply: a container that rotates its log keeps only what the runtime kept.
+
+Logs are shown as written. NimVor does not hide secrets a program prints, so do not let applications log passwords.
+
+## History
+
+**Containers → History** lists the long tasks NimVor started (creating and recreating containers, downloading images, deploying and updating applications, backing up and restoring volumes) with who started them, the result and a link to the task's log, and below it the actions recorded in the audit log for containers, applications, images, volumes, networks and runtimes (filter by result). Only people who may see all containers see everyone's entries; the records hold names, never environment values.

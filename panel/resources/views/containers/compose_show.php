@@ -66,7 +66,4 @@ $services = (array) ($info['services'] ?? []);
 </div>
 <?php endif; ?>
 
-<?php if ($log !== null): ?>
-<div class="nim-panel p-3"><div class="d-flex justify-content-between mb-2"><div class="fw-semibold"><i class="bi bi-terminal me-1" aria-hidden="true"></i>Log (last 100 lines)</div><a class="small" href="">Refresh</a></div>
-    <?php if (trim($log) === ''): ?><p class="small nim-muted mb-0">Nothing written yet.</p><?php else: ?><pre class="small mb-0 nim-log" tabindex="0"><?= e($log) ?></pre><?php endif; ?></div>
-<?php endif; ?>
+<?php if ($log !== null): ?><?= $this->partial('containers/_livelog', ['url' => $this->url('containers.compose.logs', ['id' => $id]), 'download' => $this->url('containers.compose.logs.download', ['id' => $id], ['tail' => 2000]), 'log' => $log, 'services' => array_values(array_filter(array_map(static fn ($s): string => (string) (((array) $s)['name'] ?? ''), $services)))]) ?><?php endif; ?>

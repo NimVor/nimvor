@@ -325,3 +325,37 @@ func TestComposeCommandsAreLimitedToTheProjectsOwnFilesAndTheListedVerbs(t *test
 		t.Error("podman compose allowed")
 	}
 }
+
+func TestStatsDiskUsageAndLogsSinceHaveFixedShapes(t *testing.T) {
+	ok := [][]string{
+		{"stats", "--no-stream", "--format", "{{json .}}", "--", "web1", "web2"},
+		{"system", "df", "--format", "{{json .}}"},
+		{"logs", "--tail", "100", "--timestamps", "--since", "10m", "--", "web1"},
+		{"logs", "--tail", "100", "--timestamps", "--since", "2026-09-01T12:00:00.123456789Z", "--", "web1"},
+	}
+	bad := [][]string{
+		{"stats", "--format", "{{json .}}", "--", "web1"},
+		{"stats", "--no-stream", "--format", "{{json .}}"},
+		{"stats", "--no-stream", "--format", "{{json .}}", "--", "-a"},
+		{"stats", "--no-stream", "--all", "--format", "{{json .}}", "--", "a"},
+		{"system", "prune", "-af"},
+		{"system", "df", "-v"},
+		{"system", "df", "--format", "{{.Type}}"},
+		{"logs", "--tail", "100", "--timestamps", "--since", "yesterday", "--", "web1"},
+		{"logs", "--tail", "100", "--timestamps", "--since", "10m;id", "--", "web1"},
+		{"logs", "--tail", "100", "--timestamps", "--until", "10m", "--", "web1"},
+		{"logs", "--tail", "100", "--timestamps", "--follow", "--", "web1"},
+	}
+	for _, id := range []string{"docker", "podman"} {
+		for _, a := range ok {
+			if err := checkArgs(id, Opts{}, a); err != nil {
+				t.Errorf("%s %v refused: %v", id, a, err)
+			}
+		}
+		for _, a := range bad {
+			if err := checkArgs(id, Opts{}, a); !errors.Is(err, ErrNotAllowed) {
+				t.Errorf("%s %v allowed (%v)", id, a, err)
+			}
+		}
+	}
+}

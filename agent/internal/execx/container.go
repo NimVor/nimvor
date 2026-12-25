@@ -285,11 +285,20 @@ func composeShape(a []string) bool {
 	}
 	rest := a[i+2:]
 	// logs --no-color --timestamps --tail N [service]
-	if len(rest) >= 5 && len(rest) <= 6 && rest[0] == "logs" && rest[1] == "--no-color" && rest[2] == "--timestamps" && rest[3] == "--tail" && ctrTail.MatchString(rest[4]) {
-		return len(rest) == 5 || ctrService.MatchString(rest[5])
+	if len(rest) >= 5 && rest[0] == "logs" && rest[1] == "--no-color" && rest[2] == "--timestamps" && rest[3] == "--tail" && ctrTail.MatchString(rest[4]) {
+		rest = rest[5:]
+		if len(rest) >= 2 && rest[0] == "--since" {
+			if !ctrSince.MatchString(rest[1]) {
+				return false
+			}
+			rest = rest[2:]
+		}
+		return len(rest) == 0 || (len(rest) == 1 && ctrService.MatchString(rest[0]))
 	}
 	return false
 }
+
+var ctrSince = regexp.MustCompile(`^([0-9]{1,5}[smhd]|[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z)$`)
 
 var ctrCIDR = regexp.MustCompile(`^[0-9]{1,3}(\.[0-9]{1,3}){3}/[0-9]{1,2}$`)
 
@@ -395,7 +404,15 @@ func containerShape(args []string) bool {
 		// A tar stream from standard input into the folder a restore helper container has the volume at.
 		return len(args) == 3 && args[1] == "-" && strings.HasPrefix(args[2], "nimvor-restore-") && strings.HasSuffix(args[2], ":/restore") && ctrName.MatchString(strings.TrimSuffix(args[2], ":/restore"))
 	case "logs":
-		return len(args) == 6 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--" && containerNames(args[5:], 1, 1)
+		if len(args) == 6 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--" && containerNames(args[5:], 1, 1) {
+			return true
+		}
+		// ... with --since: a period back (10m) or a time as the log shows it (2026-09-01T12:00:00.123456789Z).
+		return len(args) == 8 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--since" && ctrSince.MatchString(args[5]) && args[6] == "--" && containerNames(args[7:], 1, 1)
+	case "stats":
+		return len(args) >= 5 && args[1] == "--no-stream" && args[2] == "--format" && args[3] == "{{json .}}" && args[4] == "--" && containerNames(args[5:], 1, 50)
+	case "system":
+		return len(args) == 4 && args[1] == "df" && args[2] == "--format" && args[3] == "{{json .}}"
 	}
 	return false
 }

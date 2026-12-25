@@ -106,6 +106,7 @@ final class Navigation
                     ['Images', 'containers.images', P::CONTAINERS_VIEW],
                     ['Volumes', 'containers.volumes', P::CONTAINERS_VIEW],
                     ['Networks', 'containers.networks', P::CONTAINERS_VIEW],
+                    ['History', 'containers.history', P::CONTAINERS_VIEW],
                     ['Runtime', 'containers.runtime', P::SERVER_VIEW],
                 ]],
             ],
