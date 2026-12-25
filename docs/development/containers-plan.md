@@ -126,7 +126,7 @@ image pull, compose deploy, backup) are jobs (`jobs.Manager`) with a log and a r
 | 8 | Application templates | 20 templates deployed as Compose applications, generated passwords, free local ports (done) |
 | 9 | Website and proxy integration | publish on a domain (new or existing website), HTTPS upstreams, SSL, links (done) |
 | 10 | Monitoring, logs, jobs | dashboard, per-container resources, live/filtered/downloadable logs, history of jobs and audit (done) |
-| 11 | Testing, docs, release readiness | full suite, real-host runs, docs, report |
+| 11 | Testing, docs, release readiness | full suites, real-host test, readiness report (done) |
 
 Release readiness (phase 11) includes real-host runs with Docker and with Podman on Ubuntu and
 AlmaLinux, in the existing VM matrix. Nothing is merged, tagged or released without the
