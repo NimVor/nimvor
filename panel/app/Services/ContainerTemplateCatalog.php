@@ -21,8 +21,12 @@ final class ContainerTemplateCatalog
         'mariadb' => 'mariadb', 'mysql' => 'mysql', 'redis' => 'redis', 'mongodb' => 'mongo', 'adminer' => 'adminer', 'phpmyadmin' => 'phpmyadmin',
         'n8n' => 'n8nio/n8n', 'uptime-kuma' => 'louislam/uptime-kuma', 'grafana' => 'grafana/grafana-oss', 'prometheus' => 'prom/prometheus',
         'jellyfin' => 'jellyfin/jellyfin', 'vaultwarden' => 'vaultwarden/server', 'rabbitmq' => 'rabbitmq', 'node-red' => 'nodered/node-red',
-        'metabase' => 'metabase/metabase',
+        'metabase' => 'metabase/metabase', 'joomla' => 'joomla', 'drupal' => 'drupal', 'matomo' => 'matomo', 'wikijs' => 'requarks/wiki',
+        'paperless-ngx' => 'paperlessngx/paperless-ngx',
     ];
+
+    /** Memory for each container that a template needs, where the usual 512 MB is too little. */
+    public const MEMORY_MB = ['metabase' => 2048, 'wordpress' => 768, 'nextcloud' => 768, 'ghost' => 768, 'joomla' => 768, 'drupal' => 768, 'matomo' => 768, 'wikijs' => 768, 'paperless-ngx' => 768, 'n8n' => 768];
 
     /** Why a template is never offered to hosting accounts. */
     public const NOT_FOR_ACCOUNTS = [
@@ -49,6 +53,9 @@ final class ContainerTemplateCatalog
         'jellyfin' => 'The first visitor completes the setup. Video conversion uses much processor time.',
         'vaultwarden' => 'Sign-ups are open until the owner turns them off.',
         'metabase' => 'The first visitor completes the setup; it can connect to any database it reaches.',
+        'drupal' => 'The first visitor completes the installation and becomes the administrator: open it as soon as it is published.',
+        'matomo' => 'The first visitor completes the installation and becomes the administrator: open it as soon as it is published.',
+        'wikijs' => 'The first visitor creates the administrator: open it as soon as it is published.',
     ];
 
     /** The template's compose file with the application's image at another tag. */
@@ -197,6 +204,7 @@ services:
         condition: service_healthy
     environment:
       url: ${SITE_URL}
+      server__host: 0.0.0.0
       database__client: mysql
       database__connection__host: db
       database__connection__user: ghost
@@ -233,6 +241,214 @@ services:
       - gitea-data:/data
 volumes:
   gitea-data: {}
+YAML,
+            ],
+            'joomla' => [
+                'title' => 'Joomla', 'category' => 'web', 'icon' => 'window-stack',
+                'description' => 'A content management system for websites, with its own MariaDB database. It is installed with the administrator you name.', 'image' => 'joomla 5.4, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('SITE_NAME', 'Name of the site', 'My site', '', '[A-Za-z0-9 ._-]{1,60}'), $text('ADMIN_USER', 'Administrator user name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $text('ADMIN_EMAIL', 'Administrator email', 'admin@example.com', '', '[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+'), $pw('ADMIN_PASSWORD', 'Administrator password'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Joomla files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: joomla
+      MARIADB_USER: joomla
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  joomla:
+    image: joomla:5.4-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JOOMLA_DB_HOST: db
+      JOOMLA_DB_USER: joomla
+      JOOMLA_DB_PASSWORD: ${DB_PASSWORD}
+      JOOMLA_DB_NAME: joomla
+      JOOMLA_SITE_NAME: ${SITE_NAME}
+      JOOMLA_ADMIN_USER: ${ADMIN_USER}
+      JOOMLA_ADMIN_USERNAME: ${ADMIN_USER}
+      JOOMLA_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      JOOMLA_ADMIN_EMAIL: ${ADMIN_EMAIL}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - joomla-data:/var/www/html
+volumes:
+  db-data: {}
+  joomla-data: {}
+YAML,
+            ],
+            'drupal' => [
+                'title' => 'Drupal', 'category' => 'web', 'icon' => 'droplet',
+                'description' => 'A content management system, with its own MariaDB database. You finish the installation in the browser (database host: db).', 'image' => 'drupal 11, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Drupal sites and files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: drupal
+      MARIADB_USER: drupal
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  drupal:
+    image: drupal:11.2-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - drupal-modules:/var/www/html/modules
+      - drupal-profiles:/var/www/html/profiles
+      - drupal-themes:/var/www/html/themes
+      - drupal-sites:/var/www/html/sites
+volumes:
+  db-data: {}
+  drupal-modules: {}
+  drupal-profiles: {}
+  drupal-themes: {}
+  drupal-sites: {}
+YAML,
+            ],
+            'matomo' => [
+                'title' => 'Matomo', 'category' => 'web', 'icon' => 'bar-chart-line',
+                'description' => 'Web analytics you host yourself, with its own MariaDB database. You finish the installation in the browser.', 'image' => 'matomo 5, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Matomo files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: matomo
+      MARIADB_USER: matomo
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  matomo:
+    image: matomo:5.4-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MATOMO_DATABASE_HOST: db
+      MATOMO_DATABASE_USERNAME: matomo
+      MATOMO_DATABASE_PASSWORD: ${DB_PASSWORD}
+      MATOMO_DATABASE_DBNAME: matomo
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - matomo-data:/var/www/html
+volumes:
+  db-data: {}
+  matomo-data: {}
+YAML,
+            ],
+            'wikijs' => [
+                'title' => 'Wiki.js', 'category' => 'tools', 'icon' => 'journal-text',
+                'description' => 'A wiki with a visual and Markdown editor, with its own PostgreSQL database. You create the administrator in the browser.', 'image' => 'wiki 2.5, postgres 17', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password')],
+                'storage' => ['Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wiki
+      POSTGRES_USER: wiki
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wiki"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  wiki:
+    image: requarks/wiki:2.5
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgres
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: wiki
+      DB_PASS: ${DB_PASSWORD}
+      DB_NAME: wiki
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+volumes:
+  db-data: {}
+YAML,
+            ],
+            'paperless-ngx' => [
+                'title' => 'Paperless-ngx', 'category' => 'media', 'icon' => 'file-earmark-text',
+                'description' => 'Scans and files your documents and makes them searchable. It is installed with the administrator you name.', 'image' => 'paperless-ngx 2.18, redis 8.8', 'needs' => 'About 1.5 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('PUBLIC_URL', 'Address of the site', 'The address people will open it with, for example https://docs.example.com.'), $text('ADMIN_USER', 'Administrator user name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $pw('SECRET_KEY', 'Secret key')],
+                'storage' => ['Documents', 'Index and database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  broker:
+    image: redis:8.8-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+  web:
+    image: paperlessngx/paperless-ngx:2.18.4
+    restart: unless-stopped
+    depends_on:
+      - broker
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_BIND_ADDR: 0.0.0.0
+      GRANIAN_HOST: 0.0.0.0
+      PAPERLESS_URL: ${PUBLIC_URL}
+      PAPERLESS_ADMIN_USER: ${ADMIN_USER}
+      PAPERLESS_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      PAPERLESS_SECRET_KEY: ${SECRET_KEY}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:8000"
+    volumes:
+      - data:/usr/src/paperless/data
+      - media:/usr/src/paperless/media
+volumes:
+  redis-data: {}
+  data: {}
+  media: {}
 YAML,
             ],
             'postgresql' => [
@@ -401,6 +617,7 @@ services:
     image: n8nio/n8n:3.8.2
     restart: unless-stopped
     environment:
+      N8N_LISTEN_ADDRESS: 0.0.0.0
       N8N_ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       WEBHOOK_URL: ${WEBHOOK_URL}
       N8N_SECURE_COOKIE: "false"

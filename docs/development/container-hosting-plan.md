@@ -74,7 +74,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 | 1 | Data model and quota rules | migration, plan fields, catalog policy, quota reservation, tests |
 | 2 | Agent for tenants | owner check on every tenant action, resource limits and hardening written into each service, loopback access restricted to the web server, suspend (done) |
 | 3 | Administrator controls | accounts view, suspend, transfer, default runtime, account suspension and termination (done) |
-| 4 | Catalog management | enable per application, resources, versions, per-plan availability, deprecation; review of every template for tenant use; evaluate Joomla, Drupal, Matomo, Forgejo, BookStack, Wiki.js, Mealie, Paperless-ngx and Home Assistant |
+| 4 | Catalog management | enable per application, resources, versions, per-plan availability, deprecation, plan allocations; review of every template for tenant use (done) |
 | 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation |
 | 6 | Domains, networking, storage | own domains only, SSL, storage view |
 | 7 | Limits and monitoring | usage against the plan, graphs over time, alerts |
@@ -102,3 +102,17 @@ Still open from this phase:
 
 - **After a reboot** containers may start a few seconds before the agent loads the rules again.
 - **A website that proxies to a local port** is served by the web server, which the rule lets through. The panel must refuse proxy targets (site type, `.htaccess`) pointing at another account's port before customers can deploy; this is now part of phase 5.
+
+## Phase 4: catalog review
+
+**Added after a real deployment:** Joomla, Drupal, Matomo, Wiki.js, Paperless-ngx. All 15 templates that accounts may be offered were deployed with the tenant limits and hardening and answered on their port. Ghost, n8n and Paperless-ngx listen on IPv4 explicitly (they failed on a host without IPv6). Metabase needs 2 GB.
+
+**Not added:**
+
+| Application | Reason |
+|---|---|
+| BookStack, Mealie | they start with a published default password |
+| Home Assistant | needs the host network |
+| Forgejo | its registry could not be reached from the build environment, so nothing could be verified |
+
+**Not built:** icon upload (the panel has no file-upload handling for it) and writing new templates in the panel (decided: templates are reviewed code).

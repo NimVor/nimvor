@@ -23,7 +23,7 @@ final class ContainerCatalogPolicy
     /** @return array<string, mixed> the stored policy, or the defaults */
     public function get(string $slug): array
     {
-        return $this->db->fetch('SELECT * FROM container_catalog WHERE slug = ?', [$slug]) ?? ['slug' => $slug] + self::DEFAULTS;
+        return $this->db->fetch('SELECT * FROM container_catalog WHERE slug = ?', [$slug]) ?? ['slug' => $slug, 'memory_mb' => ContainerTemplateCatalog::MEMORY_MB[$slug] ?? self::DEFAULTS['memory_mb']] + self::DEFAULTS;
     }
 
     /** @return array<string, array<string, mixed>> policies stored, by slug */

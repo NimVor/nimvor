@@ -156,3 +156,11 @@ Logs are shown as written. NimVor does not hide secrets a program prints, so do 
 - **Transfer** gives the application and its data to another active hosting account whose plan offers it and has room. Unlink any website that publishes it first. Its passwords do not change, so the previous owner may still know them.
 - **Suspending an account** stops its applications; resuming the account brings back the ones the suspension stopped.
 - **Terminating an account** removes its applications and their data. An account with applications cannot be deleted any other way.
+
+## Catalog settings and plan allocations
+
+**Containers → Catalog settings** decides, for each application: whether hosting accounts may deploy it, how much CPU and memory each of its containers gets, the name and description shown, the versions you approve (image tags of the application itself; the first is used by default), whether accounts may update it, and whether it is deprecated. Database servers, Adminer, phpMyAdmin, Prometheus, Node-RED and RabbitMQ are never offered to accounts.
+
+Several applications let the first visitor create the administrator. Their settings page says so: whoever publishes one should open it at once.
+
+**Containers → Plan allocations** gives each hosting plan its containers, running containers, CPU, memory and, optionally, a list of applications. For containers, 0 means none.

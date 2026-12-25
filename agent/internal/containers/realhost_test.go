@@ -226,6 +226,15 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 
 		// A tenant application: limited, its port closed to every account but root and the web server.
 		const shop = "nimvor-rh-tenant"
+		// The installer reads a left-over /etc/nimvor as an unfinished installation, and it runs after these tests.
+		_, statErr := os.Stat("/etc/nimvor")
+		hadEtc := statErr == nil
+		t.Cleanup(func() {
+			_ = os.Remove(execx.NftTenantFile)
+			if !hadEtc {
+				_ = os.Remove("/etc/nimvor")
+			}
+		})
 		t.Cleanup(func() {
 			_ = exec.Command("docker", "compose", "-p", shop, "down", "-v").Run()
 			_ = exec.Command("nft", "delete", "table", "inet", "nimvor_tenants").Run()
