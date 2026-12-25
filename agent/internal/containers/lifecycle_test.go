@@ -33,7 +33,7 @@ func (d *fakeDaemon) add(name string, managed bool, running bool) {
 		labels["nimvor.owner"] = "7"
 	}
 	d.c[name] = map[string]any{
-		"Id": "0123456789abcdef0123456789abcdef", "Name": "/" + name, "Created": "2026-09-01T12:00:00Z",
+		"Id": "0123456789abcdef0123456789abcdef", "Image": "sha256:bf8527eb54c3aaaaaaaa", "Name": "/" + name, "Created": "2026-09-01T12:00:00Z",
 		"State":           map[string]any{"Status": map[bool]string{true: "running", false: "exited"}[running], "Running": running},
 		"Config":          map[string]any{"Image": "nginx:1.27", "Labels": labels, "Env": []string{"PATH=/usr/bin", "DB_PASSWORD=hunter2-secret"}, "Cmd": []string{"nginx"}},
 		"HostConfig":      map[string]any{"PortBindings": map[string]any{"80/tcp": []map[string]string{{"HostIp": "127.0.0.1", "HostPort": "18080"}}}, "RestartPolicy": map[string]any{"Name": "unless-stopped"}, "Memory": 536870912, "NanoCpus": 1500000000, "NetworkMode": "bridge"},

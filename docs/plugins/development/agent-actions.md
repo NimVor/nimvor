@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **619 actions**: 242 read-only and 377 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **625 actions**: 245 read-only and 380 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -327,6 +327,17 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `hulk.failures` | read | Brute force protection: login attempts since a Unix time (at most a day back) from the SSH server, Dovecot, Postfix SMTP AUTH, pure-ftpd (journal) and webmail (Roundcube log). Failures, plus successful SSH logins (for root login notifications). |
 | `hulk.status` | read | Brute force protection: whether nftables is available and the table is loaded. |
 | `hulk.sync` | write | Brute force protection: enforce the blocked addresses (login services only, or every port), blacklisted countries' address ranges (login services) and the whitelist with the nftables table inet nimvor_hulk; or remove the table. |
+
+## image
+
+| Action | Type | What it does |
+|---|---|---|
+| `image.inspect` | read | One image: tags, digests, size, architecture and the containers that use it. |
+| `image.list` | read | The images in a container runtime's store, with the NimVor containers that use each. |
+| `image.prune` | write | Remove images that have no name and no container. Named images are never removed. |
+| `image.pull` | write | Download an image (a job). Running containers keep the image they were created from. |
+| `image.remove` | write | Remove one image that no container uses. |
+| `image.search` | read | Search the runtime's default registry for images. |
 
 ## intrusion
 

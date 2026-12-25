@@ -400,6 +400,8 @@ func portFree(p PortMap) error {
 	return nil
 }
 
+func execxOpts(log io.Writer) execx.Opts { return execx.Opts{Output: log, Timeout: -1} }
+
 func logsOf(ctx context.Context, env *host.Env, e Engine, name string, tail int) string {
 	out, _ := env.Runner.Run(ctx, e.ID, "logs", "--tail", strconv.Itoa(tail), "--timestamps", "--", name)
 	return strings.TrimSpace(string(out))

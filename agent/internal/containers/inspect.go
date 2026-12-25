@@ -16,6 +16,7 @@ import (
 // inspectJSON is what Docker and Podman both print for "inspect --format {{json .}}", reduced to what NimVor reads.
 type inspectJSON struct {
 	ID      string `json:"Id"`
+	Image   string `json:"Image"`
 	Name    string `json:"Name"`
 	Created string `json:"Created"`
 	State   struct {
@@ -72,6 +73,7 @@ type Container struct {
 	ID           string            `json:"id"`
 	Name         string            `json:"name"`
 	Image        string            `json:"image"`
+	ImageID      string            `json:"image_id"`
 	State        string            `json:"state"`
 	Running      bool              `json:"running"`
 	Paused       bool              `json:"paused"`
@@ -117,6 +119,7 @@ func (j inspectJSON) container(engine string) Container {
 		c.Restart = "no"
 	}
 	c.ID = j.ID
+	c.ImageID = shortID(j.Image)
 	if len(c.ID) > 12 {
 		c.ID = c.ID[:12]
 	}

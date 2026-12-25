@@ -168,6 +168,7 @@ final class SparseAgentOutputTest extends HttpTestCase
             'container runtime' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker'), self::fixture(ContainerRuntimeTest::class, 'podmanMissing')]]], '/containers/runtime', []],
             'containers list' => [['container.list' => ['containers' => [self::fixture(ContainersTest::class, 'live')]]], '/containers', []],
             'container details' => [['container.inspect' => self::fixture(ContainersTest::class, 'live'), 'container.logs' => ['log' => "line\n"]], '/containers/1', []],
+            'container images' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'image.list' => ['images' => [['id' => 'bf8527eb54c3', 'tags' => ['alpine:3.20'], 'size_mb' => 7.4, 'used_by' => ['web1']]]], 'image.search' => ['results' => [['name' => 'wordpress', 'description' => 'CMS', 'stars' => 3, 'official' => true]]]], '/containers/images', ['q' => 'wp']],
             'local ca' => [['localca.status' => self::fixture(LocalCaTest::class, 'caStatus', true, 'trusted')], '/ssl/local', []],
         ];
     }

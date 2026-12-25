@@ -53,3 +53,13 @@ runtime.
 
 Duplicate, recreate and update-image, live CPU and memory graphs, volume and network pages,
 Compose, templates, and attaching a container to a website come in the next phases.
+
+## Images
+
+**Containers → Images** shows what the runtime has downloaded and which of your containers use each image.
+
+- **Download** an image by name and tag, or search the registry (Docker Hub by default) and download from the results. Anyone can publish an image: prefer official ones. Downloading changes nothing that is running; a container keeps the image it was created from.
+- **Remove** an image no NimVor container uses. If a container NimVor did not create still uses it, the runtime refuses and NimVor says so. Images are never removed by force.
+- **Clean up unnamed images** removes only images that have no name and no container (what a re-downloaded tag leaves behind). Named images are never removed this way.
+
+Images are shared by the whole server, so this page is for people with whole-server access. Not available yet: private registries that need a login, listing a repository's tags, importing and exporting images, and updating a container to a newer image with rollback (that needs recreating containers, which comes with the creation wizard).

@@ -170,3 +170,47 @@ func TestContainerLifecycleCommandsTakeExactlyOneNameAfterTheSeparator(t *testin
 		}
 	}
 }
+
+func TestImageCommandsAreLimitedToTheirShapes(t *testing.T) {
+	ok := [][]string{
+		{"pull", "--", "nginx:1.27"},
+		{"search", "--limit", "25", "--format", "{{json .}}", "wordpress"},
+		{"image", "inspect", "--format", "{{json .}}", "--", "abc123def456", "nginx:1.27"},
+		{"image", "rm", "--", "nginx:1.27"},
+		{"image", "prune", "-f"},
+	}
+	bad := [][]string{
+		{"pull", "-a", "--", "nginx"},
+		{"pull", "--platform", "linux/arm64", "--", "nginx"},
+		{"pull", "--", "-x"},
+		{"pull", "--", "nginx;id"},
+		{"search", "--limit", "25", "--format", "{{json .}}", "-x"},
+		{"search", "wordpress"},
+		{"image", "rm", "-f", "--", "nginx"},
+		{"image", "rm", "--", "a", "b"},
+		{"image", "prune", "-a", "-f"},
+		{"image", "prune", "-af"},
+		{"image", "prune"},
+		{"image", "load"},
+		{"image", "save", "--", "nginx"},
+		{"image", "push", "--", "nginx"},
+		{"image", "inspect", "--", "nginx"},
+		{"image", "tag", "a", "b"},
+		{"rmi", "--", "nginx"},
+		{"save", "nginx"},
+		{"load"},
+		{"login"},
+	}
+	for _, id := range []string{"docker", "podman"} {
+		for _, a := range ok {
+			if err := checkArgs(id, Opts{}, a); err != nil {
+				t.Errorf("%s %v refused: %v", id, a, err)
+			}
+		}
+		for _, a := range bad {
+			if err := checkArgs(id, Opts{}, a); !errors.Is(err, ErrNotAllowed) {
+				t.Errorf("%s %v allowed (%v)", id, a, err)
+			}
+		}
+	}
+}

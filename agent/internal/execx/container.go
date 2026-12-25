@@ -209,6 +209,36 @@ func containerNames(args []string, min, max int) bool {
 	return true
 }
 
+var ctrSearch = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,127}$`)
+
+func imagesRefs(args []string, max int) bool {
+	if len(args) < 1 || len(args) > max {
+		return false
+	}
+	for _, r := range args {
+		if !ctrImage.MatchString(r) {
+			return false
+		}
+	}
+	return true
+}
+
+// imageShape: inspect, remove one image (never forced) and prune only images without a name.
+func imageShape(a []string) bool {
+	if len(a) == 0 {
+		return false
+	}
+	switch a[0] {
+	case "inspect":
+		return len(a) >= 5 && a[1] == "--format" && a[2] == "{{json .}}" && a[3] == "--" && imagesRefs(a[4:], 200)
+	case "rm":
+		return len(a) == 3 && a[1] == "--" && imagesRefs(a[2:], 1)
+	case "prune":
+		return len(a) == 2 && a[1] == "-f"
+	}
+	return false
+}
+
 func containerShape(args []string) bool {
 	if len(args) == 0 {
 		return false
@@ -227,6 +257,12 @@ func containerShape(args []string) bool {
 		return len(args) == 4 && args[1] == "--" && containerNames(args[2:], 2, 2)
 	case "inspect":
 		return len(args) >= 5 && args[1] == "--format" && args[2] == "{{json .}}" && args[3] == "--" && containerNames(args[4:], 1, 200)
+	case "pull":
+		return len(args) == 3 && args[1] == "--" && ctrImage.MatchString(args[2])
+	case "search":
+		return len(args) == 6 && args[1] == "--limit" && ctrTail.MatchString(args[2]) && args[3] == "--format" && args[4] == "{{json .}}" && ctrSearch.MatchString(args[5])
+	case "image":
+		return imageShape(args[1:])
 	case "logs":
 		return len(args) == 6 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--" && containerNames(args[5:], 1, 1)
 	}

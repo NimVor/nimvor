@@ -546,6 +546,10 @@ return static function (Router $r): void {
     $r->get('/containers/runtime', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'show'], ['name' => 'containers.runtime', 'permission' => P::SERVER_VIEW]);
     $r->post('/containers/runtime/install', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'install'], ['name' => 'containers.runtime.install', 'permission' => P::SERVER_MANAGE]);
     $r->post('/containers/runtime/{verb}', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'control'], ['name' => 'containers.runtime.control', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/containers/images', [\NimVor\Http\Controllers\ContainerImagesController::class, 'index'], ['name' => 'containers.images', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/images/pull', [\NimVor\Http\Controllers\ContainerImagesController::class, 'pull'], ['name' => 'containers.images.pull', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/images/remove', [\NimVor\Http\Controllers\ContainerImagesController::class, 'remove'], ['name' => 'containers.images.remove', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/images/prune', [\NimVor\Http\Controllers\ContainerImagesController::class, 'prune'], ['name' => 'containers.images.prune', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/{id}', [\NimVor\Http\Controllers\ContainersController::class, 'show'], ['name' => 'containers.show', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/{id}/rename', [\NimVor\Http\Controllers\ContainersController::class, 'rename'], ['name' => 'containers.rename', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/{id}/remove', [\NimVor\Http\Controllers\ContainersController::class, 'remove'], ['name' => 'containers.remove', 'permission' => P::CONTAINERS_MANAGE]);

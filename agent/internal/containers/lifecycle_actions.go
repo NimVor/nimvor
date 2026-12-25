@@ -130,3 +130,77 @@ func registerLifecycle(r *actions.Registry, env *host.Env) {
 		return act(ctx, env, e, "rm", in.Name)
 	}})
 }
+
+type imageRequest struct {
+	Engine string `json:"engine"`
+	Image  string `json:"image"`
+	Term   string `json:"term"`
+}
+
+func (r imageRequest) engine() (Engine, error) { return engineRequest{Engine: r.Engine}.engine() }
+
+func registerImages(r *actions.Registry, env *host.Env) {
+	get := func(raw json.RawMessage) (imageRequest, Engine, error) {
+		var in imageRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return in, Engine{}, err
+		}
+		e, err := in.engine()
+		return in, e, err
+	}
+	r.Register(actions.Action{Name: "image.list", Description: "The images in a container runtime's store, with the NimVor containers that use each.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		_, e, err := get(raw)
+		if err != nil {
+			return nil, err
+		}
+		l, err := ListImages(ctx, env, e)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"images": l}, nil
+	}})
+	r.Register(actions.Action{Name: "image.inspect", Description: "One image: tags, digests, size, architecture and the containers that use it.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		in, e, err := get(raw)
+		if err != nil {
+			return nil, err
+		}
+		return InspectImage(ctx, env, e, in.Image)
+	}})
+	r.Register(actions.Action{Name: "image.search", Description: "Search the runtime's default registry for images.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		in, e, err := get(raw)
+		if err != nil {
+			return nil, err
+		}
+		return Search(ctx, env, e, in.Term)
+	}})
+	r.Register(actions.Action{Name: "image.pull", Mutating: true, Timeout: 30 * time.Second, Description: "Download an image (a job). Running containers keep the image they were created from.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		in, e, err := get(raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkRef(in.Image); err != nil {
+			return nil, err
+		}
+		if err := ready(ctx, env, e); err != nil {
+			return nil, err
+		}
+		j := env.Jobs.Start("image.pull", "image:"+in.Image, func(ctx context.Context, log io.Writer) (any, error) {
+			return Pull(ctx, env, e, in.Image, log)
+		})
+		return map[string]any{"job_id": j.ID}, nil
+	}})
+	r.Register(actions.Action{Name: "image.remove", Mutating: true, Timeout: 90 * time.Second, Description: "Remove one image that no container uses.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		in, e, err := get(raw)
+		if err != nil {
+			return nil, err
+		}
+		return RemoveImage(ctx, env, e, in.Image)
+	}})
+	r.Register(actions.Action{Name: "image.prune", Mutating: true, Timeout: 120 * time.Second, Description: "Remove images that have no name and no container. Named images are never removed.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		_, e, err := get(raw)
+		if err != nil {
+			return nil, err
+		}
+		return PruneImages(ctx, env, e)
+	}})
+}
