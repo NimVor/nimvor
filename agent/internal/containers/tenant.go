@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -47,6 +48,9 @@ type tenantMarker struct {
 }
 
 const tenantFile = "tenant.json"
+
+// ownerRe: accounts are the panel's user numbers.
+var ownerRe = regexp.MustCompile(`^[1-9][0-9]{0,17}$`)
 
 func readTenant(env *host.Env, project string) (*tenantMarker, error) {
 	s, ok := readProjectFile(env, project, tenantFile)
@@ -275,4 +279,42 @@ func SuspendCompose(ctx context.Context, env *host.Env, name string, suspend boo
 		_ = writeTenant(env, name, *m)
 	}
 	return res, err
+}
+
+// TransferCompose gives a tenant application to another account. Only the record changes: what runs keeps running. The
+// labels file is rewritten so the next start carries the new owner.
+func TransferCompose(env *host.Env, name, owner string) (any, error) {
+	if err := projectOK(name); err != nil {
+		return nil, err
+	}
+	if !ownerRe.MatchString(owner) {
+		return nil, invalid("That is not an account.")
+	}
+	m, err := readTenant(env, name)
+	if err != nil {
+		return nil, err
+	}
+	if m == nil {
+		return nil, actions.NotFound("There is no tenant application named " + name + ".")
+	}
+	for _, j := range env.Jobs.Active() {
+		if j.Target == "compose:"+name {
+			return nil, actions.Conflict("Something is still being done to " + name + ". Wait for it to finish.")
+		}
+	}
+	m.Owner = owner
+	var o struct {
+		Services map[string]any `json:"services"`
+	}
+	text, _ := readProjectFile(env, name, "nimvor-override.yaml")
+	if json.Unmarshal([]byte(text), &o) != nil || len(o.Services) == 0 {
+		return nil, actions.Failed("The application's labels file is damaged, so nothing was changed.", "")
+	}
+	if err := writeTenant(env, name, *m); err != nil {
+		return nil, actions.Failed("Could not record the new owner.", err.Error())
+	}
+	if err := writeOverride(env, name, owner, sortedKeys(o.Services), m); err != nil {
+		return nil, actions.Failed("Could not write the labels file.", err.Error())
+	}
+	return map[string]any{"name": name, "owner": owner}, nil
 }

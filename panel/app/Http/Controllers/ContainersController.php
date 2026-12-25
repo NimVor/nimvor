@@ -37,6 +37,7 @@ final class ContainersController extends Controller
         private readonly ContainerRepository $containers,
         private readonly JobTracker $jobs,
         private readonly \NimVor\Services\ContainerSiteService $sites,
+        private readonly \NimVor\Repositories\SettingRepository $settings,
     ) {
         parent::__construct($view, $session);
     }
@@ -188,7 +189,7 @@ final class ContainersController extends Controller
 
     public function create(Request $request): Response
     {
-        return $this->wizard(1, ['mode' => 'basic']);
+        return $this->wizard(1, ['mode' => 'basic', 'runtime' => (string) ($this->settings->all()['containers_default_runtime'] ?? '')]);
     }
 
     private static function nextStep(int $step, string $mode): int

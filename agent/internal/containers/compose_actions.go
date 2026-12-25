@@ -127,6 +127,16 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})
+	r.Register(actions.Action{Name: "compose.transfer", Mutating: true, Description: "Give a tenant application to another account.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			Name  string `json:"name"`
+			Owner string `json:"owner"`
+		}
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		return TransferCompose(env, in.Name, in.Owner)
+	}})
 	for verb, suspend := range map[string]bool{"suspend": true, "resume": false} {
 		verb, suspend := verb, suspend
 		r.Register(actions.Action{Name: "compose." + verb, Mutating: true, Timeout: 30 * time.Second, Description: "Tenant application: " + verb + " (a job). A suspended application is stopped and its owner cannot start it.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {

@@ -150,6 +150,9 @@ final class UserService
         if ($existing['role_name'] === 'admin' && (int) $existing['is_active'] === 1 && $this->users->countActiveWithRole('admin') <= 1) {
             throw new UserFacingException('The last administrator cannot be deleted.', 'NimVor requires at least one active administrator.', 'Promote another user to Administrator first.');
         }
+        if ($this->users->hasTenantApplications($id)) {
+            throw new UserFacingException('The account still has container applications.', 'Deleting it would leave them running with no owner.', 'Terminate the account, which removes them, or transfer them first.');
+        }
         $this->users->delete($id);
         $this->audit->record('user.delete', 'user', (string) $id, AuditLogger::SUCCESS, ['username' => $existing['username']]);
     }

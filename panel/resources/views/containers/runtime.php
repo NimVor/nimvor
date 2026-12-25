@@ -73,6 +73,14 @@ $canManage = $this->routeAllowed('containers.runtime.install');
 </div>
 
 <div class="nim-panel p-3 mt-3">
+    <form method="post" action="<?= e($this->url('containers.runtime.default')) ?>" class="d-flex flex-wrap align-items-center gap-2" data-nim-busy><?= $this->csrfField() ?>
+        <label class="small fw-semibold mb-0" for="default-runtime">Default runtime for new containers</label>
+        <select class="form-select form-select-sm w-auto" id="default-runtime" name="engine"><?php foreach ($engines as $k => $label): ?><option value="<?= e($k) ?>"<?= ($defaultRuntime ?? 'docker') === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+        <button class="btn btn-sm btn-outline-secondary">Save</button>
+        <span class="small nim-muted">Applications and the catalog always use Docker.</span></form>
+</div>
+
+<div class="nim-panel p-3 mt-3">
     <div class="fw-semibold mb-1"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>How NimVor treats containers</div>
     <ul class="small nim-muted mb-0">
         <li>Only the NimVor agent talks to the runtime, as root, through fixed commands. Website accounts get neither the Docker socket nor the docker group.</li>

@@ -212,3 +212,34 @@ func TestPortRulesAreRestoredWhenTheyDisappearAndGoWithTheApplication(t *testing
 		t.Fatalf("the rules stayed after the last application went: %v", f.h.Runner.Calls)
 	}
 }
+
+func TestTransferMovesTheApplicationToAnotherAccount(t *testing.T) {
+	f, _ := tenantFx(t)
+	if msg, err := deploy(t, f, "shop", "7", small); err != nil || msg != "" {
+		t.Fatal(msg, err)
+	}
+	for _, bad := range []string{"", "0", "8;rm", "-1"} {
+		if _, err := f.call("compose.transfer", map[string]any{"name": "shop", "owner": bad}); err == nil {
+			t.Errorf("owner %q accepted", bad)
+		}
+	}
+	if _, err := f.call("compose.transfer", map[string]any{"name": "shop", "owner": "8"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.call("compose.status", map[string]any{"name": "shop", "tenant_owner": "7"}); err == nil {
+		t.Error("the old owner still reaches it")
+	}
+	if _, err := f.call("compose.status", map[string]any{"name": "shop", "tenant_owner": "8"}); err != nil {
+		t.Error(err)
+	}
+	o := f.h.Read("/var/lib/nimvor-containers/compose/shop/nimvor-override.yaml")
+	if !strings.Contains(o, `"nimvor.owner": "8"`) || !strings.Contains(o, `"mem_limit": "256m"`) {
+		t.Fatal(o)
+	}
+	if msg, err := deploy(t, f, "adminapp", "1", nil); err != nil || msg != "" {
+		t.Fatal(msg, err)
+	}
+	if _, err := f.call("compose.transfer", map[string]any{"name": "adminapp", "owner": "8"}); err == nil {
+		t.Error("an application that is not a tenant one was transferred")
+	}
+}

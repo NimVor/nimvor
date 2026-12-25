@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **657 actions**: 258 read-only and 399 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **658 actions**: 258 read-only and 400 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -108,6 +108,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `compose.status` | read | One Compose application: its file, the names of its environment variables (never the values) and its services. |
 | `compose.stop` | write | Compose application: stop (a job). |
 | `compose.suspend` | write | Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it. |
+| `compose.transfer` | write | Give a tenant application to another account. |
 | `compose.update` | write | Compose application: update (a job). |
 | `compose.validate` | read | Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host. |
 

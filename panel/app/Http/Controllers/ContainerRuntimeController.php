@@ -42,6 +42,7 @@ final class ContainerRuntimeController extends Controller
         private readonly AgentClient $agent,
         private readonly AuditLogger $audit,
         private readonly InstallQueueService $queue,
+        private readonly \NimVor\Repositories\SettingRepository $settings,
     ) {
         parent::__construct($view, $session);
     }
@@ -67,7 +68,22 @@ final class ContainerRuntimeController extends Controller
         } catch (AgentException $e) {
             $error = $e;
         }
-        return $this->render('containers/runtime', ['runtimes' => $runtimes, 'agentError' => $error, 'engines' => self::ENGINES]);
+        return $this->render('containers/runtime', ['runtimes' => $runtimes, 'agentError' => $error, 'engines' => self::ENGINES, 'defaultRuntime' => (string) ($this->settings->all()['containers_default_runtime'] ?? 'docker')]);
+    }
+
+    /** The runtime the create wizard starts with. */
+    public function setDefault(Request $request): Response
+    {
+        if ($r = $this->denied($request)) {
+            return $r;
+        }
+        $engine = $request->string('engine');
+        if (!isset(self::ENGINES[$engine])) {
+            return $this->redirectWithError(self::PAGE, 'Choose Docker or Podman.');
+        }
+        $this->settings->set('containers_default_runtime', $engine, $this->userId($request));
+        $this->audit->record('container_runtime.default', 'container_runtime', $engine, AuditLogger::SUCCESS, []);
+        return $this->redirectWithSuccess(self::PAGE, self::ENGINES[$engine] . ' is now the default runtime.');
     }
 
     public function install(Request $request): Response

@@ -184,4 +184,9 @@ final class UserRepository
     {
         $this->db->run('DELETE FROM users WHERE id = ?', [$id]);
     }
+
+    public function hasTenantApplications(int $id): bool
+    {
+        return (int) $this->db->scalar('SELECT COUNT(*) FROM compose_apps WHERE owner_user_id = ? AND containers > 0', [$id]) > 0;
+    }
 }

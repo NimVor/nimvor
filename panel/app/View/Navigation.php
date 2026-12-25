@@ -103,6 +103,7 @@ final class Navigation
                     ['Create container', 'containers.create', P::CONTAINERS_MANAGE],
                     ['Catalog', 'containers.templates', P::CONTAINERS_VIEW],
                     ['Applications', 'containers.compose', P::CONTAINERS_VIEW],
+                    ['Accounts', 'containers.accounts', P::CONTAINERS_VIEW],
                     ['Images', 'containers.images', P::CONTAINERS_VIEW],
                     ['Volumes', 'containers.volumes', P::CONTAINERS_VIEW],
                     ['Networks', 'containers.networks', P::CONTAINERS_VIEW],

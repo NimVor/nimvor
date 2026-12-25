@@ -147,3 +147,12 @@ Logs are shown as written. NimVor does not hide secrets a program prints, so do 
 ## History
 
 **Containers → History** lists the long tasks NimVor started (creating and recreating containers, downloading images, deploying and updating applications, backing up and restoring volumes) with who started them, the result and a link to the task's log, and below it the actions recorded in the audit log for containers, applications, images, volumes, networks and runtimes (filter by result). Only people who may see all containers see everyone's entries; the records hold names, never environment values.
+
+## Accounts
+
+**Containers → Accounts** (for people who see the whole server) lists the applications hosting accounts run, with each account's use against its plan.
+
+- **Suspend** stops an application and keeps its owner from starting it. **Resume** starts it again if the plan still has room.
+- **Transfer** gives the application and its data to another active hosting account whose plan offers it and has room. Unlink any website that publishes it first. Its passwords do not change, so the previous owner may still know them.
+- **Suspending an account** stops its applications; resuming the account brings back the ones the suspension stopped.
+- **Terminating an account** removes its applications and their data. An account with applications cannot be deleted any other way.

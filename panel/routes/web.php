@@ -545,6 +545,11 @@ return static function (Router $r): void {
     $r->post('/containers/create', [\NimVor\Http\Controllers\ContainersController::class, 'store'], ['name' => 'containers.store', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/runtime', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'show'], ['name' => 'containers.runtime', 'permission' => P::SERVER_VIEW]);
     $r->post('/containers/runtime/install', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'install'], ['name' => 'containers.runtime.install', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/containers/accounts', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'index'], ['name' => 'containers.accounts', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/accounts/{id}/suspend', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'suspend'], ['name' => 'containers.accounts.suspend', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/accounts/{id}/resume', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'resume'], ['name' => 'containers.accounts.resume', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/accounts/{id}/transfer', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'transfer'], ['name' => 'containers.accounts.transfer', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/runtime/default', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'setDefault'], ['name' => 'containers.runtime.default', 'permission' => P::SERVER_MANAGE]);
     $r->post('/containers/runtime/{verb}', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'control'], ['name' => 'containers.runtime.control', 'permission' => P::SERVER_MANAGE]);
     $r->get('/containers/images', [\NimVor\Http\Controllers\ContainerImagesController::class, 'index'], ['name' => 'containers.images', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/images/pull', [\NimVor\Http\Controllers\ContainerImagesController::class, 'pull'], ['name' => 'containers.images.pull', 'permission' => P::CONTAINERS_MANAGE]);

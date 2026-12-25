@@ -73,7 +73,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 |---|---|---|
 | 1 | Data model and quota rules | migration, plan fields, catalog policy, quota reservation, tests |
 | 2 | Agent for tenants | owner check on every tenant action, resource limits and hardening written into each service, loopback access restricted to the web server, suspend (done) |
-| 3 | Administrator controls | dashboard by customer, suspend, transfer, default runtime |
+| 3 | Administrator controls | accounts view, suspend, transfer, default runtime, account suspension and termination (done) |
 | 4 | Catalog management | enable per application, resources, versions, per-plan availability, deprecation; review of every template for tenant use; evaluate Joomla, Drupal, Matomo, Forgejo, BookStack, Wiki.js, Mealie, Paperless-ngx and Home Assistant |
 | 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation |
 | 6 | Domains, networking, storage | own domains only, SSL, storage view |
