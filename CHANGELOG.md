@@ -21,6 +21,9 @@ All notable changes to NimVor are documented here. The format follows
 ### Tests
 - **A page must still show when the agent leaves out its empty fields.** The agent omits every empty JSON field (`omitempty`), which a page's usual test data never does; that is how the Network access page broke on a real server in 2.52.1. A new test takes each new page's usual agent output, removes the fields the agent's Go structures can omit (read from the agent's sources, so new fields are covered by themselves), all at once and one at a time, and fails on any notice, warning or error. It covers Network access, Local domains, Mail inbox, Sleep and recovery and Local CA.
 
+### Fixed
+- **Containers: Podman monitor and Docker Compose.** Starting or restarting a Podman container no longer kills its monitor (conmon), which left the container unmonitored and made stopping it fail. Installing Docker from the panel now also installs Docker Compose version 2 and, on Debian 13, the separate `docker` command, when the system's repositories offer them.
+
 ## [2.52.2] - 2026-12-23
 
 ### Fixed

@@ -200,14 +200,23 @@ jobs:
     name: realhost-vm (${{ matrix.os }} ${{ matrix.version }})
     if: ${{ inputs.vms || contains(github.event.head_commit.message, '[full ci]') }}
     runs-on: ubuntu-24.04
+    needs: [agent, panel]
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         include:
           - { os: alma, version: '9', setup: tests/rhel/setup.sh }
-          - { os: debian, version: '13', setup: tests/debian/setup.sh, force: '--force-unsupported' }
+          - { os: alma, version: '10', setup: tests/rhel/setup.sh }
+          - { os: rocky, version: '9', setup: tests/rhel/setup.sh }
+          - { os: rocky, version: '10', setup: tests/rhel/setup.sh }
           - { os: ubuntu, version: '22.04', setup: tests/ubuntu/setup.sh }
+          - { os: ubuntu, version: '24.04', setup: tests/ubuntu/setup.sh }
+          - { os: ubuntu, version: '26.04', setup: tests/ubuntu/setup.sh }
+          # Debian is not a supported NimVor platform yet: the installer refuses it without --force-unsupported.
+          # These runs show what works and what does not.
+          - { os: debian, version: '12', setup: tests/debian/setup.sh, force: '--force-unsupported' }
+          - { os: debian, version: '13', setup: tests/debian/setup.sh, force: '--force-unsupported' }
     env:
       VM_WORK: ${{ github.workspace }}/.vm
     steps:
