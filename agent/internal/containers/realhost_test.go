@@ -143,4 +143,78 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 	if out, _ := exec.Command(engine, "ps", "-a", "--filter", "name="+name, "--format", "{{.Names}}").Output(); strings.TrimSpace(string(out)) != "" {
 		t.Fatalf("still there: %s", out)
 	}
+
+	// A volume's files go into a backup and come back into a new volume.
+	const vol, copyVol, writer = "nimvor-rh-vol", "nimvor-rh-vol-copy", "nimvor-rh-writer"
+	t.Cleanup(func() {
+		_ = exec.Command(engine, "rm", "-f", writer).Run()
+		_ = exec.Command(engine, "volume", "rm", vol).Run()
+		_ = exec.Command(engine, "volume", "rm", copyVol).Run()
+	})
+	finished := func(started map[string]any) {
+		t.Helper()
+		env.Jobs.Drain()
+		id, _ := started["job_id"].(string)
+		if j, _ := env.Jobs.Get(id); j.Error != "" {
+			out, _, _ := env.Jobs.Log(id, 0)
+			t.Fatalf("job: %s\n%s", j.Error, out)
+		}
+	}
+	const image = "docker.io/library/busybox:1.36"
+	call("volume.create", map[string]any{"engine": engine, "name": vol})
+	call("container.create", map[string]any{"engine": engine, "name": writer, "image": image, "owner": "1", "start": true,
+		"mounts": []map[string]any{{"source": vol, "target": "/data"}}, "command": []string{"sh", "-c", "echo kept-by-backup > /data/note; sleep 300"}})
+	env.Jobs.Drain()
+	time.Sleep(2 * time.Second)
+	call("container.stop", map[string]any{"engine": engine, "name": writer})
+	finished(call("volume.backup", map[string]any{"engine": engine, "name": vol}))
+	list, _ := call("volume.backups", map[string]any{})["backups"].([]any)
+	file := ""
+	for _, b := range list {
+		if m, _ := b.(map[string]any); m["volume"] == vol {
+			file, _ = m["file"].(string)
+		}
+	}
+	if file == "" {
+		t.Fatalf("no backup of %s: %v", vol, list)
+	}
+	t.Cleanup(func() {
+		raw, _ := json.Marshal(map[string]any{"file": file})
+		if a, err := r.Lookup("volume.backup_remove"); err == nil {
+			_, _ = a.Handler(ctx, raw)
+		}
+	})
+	finished(call("volume.restore", map[string]any{"engine": engine, "file": file, "volume": copyVol, "image": image}))
+	out, err := exec.Command(engine, "run", "--rm", "-v", copyVol+":/data", image, "cat", "/data/note").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "kept-by-backup" {
+		t.Fatalf("restored file: %q %v", out, err)
+	}
+
+	// Images are listed, and a private network can be joined, left and removed.
+	images, _ := call("image.list", map[string]any{"engine": engine})["images"].([]any)
+	if b, _ := json.Marshal(images); !strings.Contains(string(b), "busybox:1.36") {
+		t.Fatalf("image list: %s", b)
+	}
+	const network = "nimvor-rh-net"
+	t.Cleanup(func() { _ = exec.Command(engine, "network", "rm", "-f", network).Run() })
+	call("network.create", map[string]any{"engine": engine, "name": network, "internal": true})
+	call("network.connect", map[string]any{"engine": engine, "name": network, "container": writer})
+	call("network.disconnect", map[string]any{"engine": engine, "name": network, "container": writer})
+	call("network.remove", map[string]any{"engine": engine, "name": network})
+
+	// Compose applications are Docker's; Debian 12 has no Compose 2.
+	if engine == "docker" && exec.Command("docker", "compose", "version").Run() == nil {
+		const app = "nimvor-rh-app"
+		t.Cleanup(func() { _ = exec.Command("docker", "compose", "-p", app, "down", "-v").Run() })
+		yaml := "services:\n  web:\n    image: " + image + "\n    command: [\"sleep\", \"300\"]\n    volumes:\n      - data:/data\nvolumes:\n  data: {}\n"
+		finished(call("compose.deploy", map[string]any{"name": app, "yaml": yaml, "owner": "1"}))
+		st, _ := json.Marshal(call("compose.status", map[string]any{"name": app}))
+		if !strings.Contains(string(st), `"state":"running"`) {
+			t.Fatalf("compose status: %s", st)
+		}
+		finished(call("compose.remove", map[string]any{"name": app, "volumes": true}))
+		if out, _ := exec.Command("docker", "ps", "-a", "--filter", "label=com.docker.compose.project="+app, "-q").Output(); strings.TrimSpace(string(out)) != "" {
+			t.Fatalf("compose left containers: %s", out)
+		}
+	}
 }

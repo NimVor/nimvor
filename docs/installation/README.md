@@ -555,8 +555,8 @@ or agent feature depends on one. When you want them, open **Containers → Runti
 panel (or ask your administrator): NimVor shows whether Docker or Podman is installed and
 answering, installs one from the system's own package repositories as a queued task, and
 starts, stops and enables it. Nothing is downloaded from outside the distribution for the
-runtime itself. Podman supports containers, images and networks; Compose, the application
-catalog and volume backups need Docker. Containers are for administrators: other roles need the Containers permissions, which only
+runtime itself. Podman supports containers, images, networks and volume backups; Compose and the
+application catalog need Docker. Containers are for administrators: other roles need the Containers permissions, which only
 roles that see all accounts can be given. See [Containers](../administration/containers.md) and [Runtime](../administration/containers-runtime.md).
 
 ## Limits and known limitations

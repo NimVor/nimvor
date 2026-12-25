@@ -6,6 +6,9 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- **Containers: networks on Podman.** The Networks page showed no subnets and no members for Podman, and Disconnect did nothing: Podman reports both differently from Docker. They are now read correctly.
+
 ### Added
 - **Containers: settling an interrupted replacement.** If the agent stops while a container is being recreated, the earlier container stays as `<name>-old`. The container's page now says so and offers to keep the current one or go back to the earlier one. Environment files (which hold secrets) left behind by such an interruption are removed at the next creation.
 
