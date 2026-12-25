@@ -234,6 +234,59 @@ func TestInstallRunsAsAJobWithTheDistributionsPackages(t *testing.T) {
 	}
 }
 
+// installDocker runs the Docker installation against repositories that offer the given candidate versions and returns
+// the apt-get install lines.
+func installDocker(t *testing.T, candidates map[string]string) []string {
+	t.Helper()
+	f := setup(t, false, false)
+	old := f.h.Respond
+	f.h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "apt-cache" && len(args) >= 2 && args[0] == "policy" {
+			var out strings.Builder
+			for _, n := range args[1:] {
+				if v := candidates[n]; v != "" {
+					out.WriteString(n + ":\n  Installed: (none)\n  Candidate: " + v + "\n")
+				}
+			}
+			return out.String(), nil, true
+		}
+		if id == "apt-get" && len(args) > 0 && args[0] == "install" {
+			f.h.Runner.Unavailable["docker"] = false
+			return "", nil, true
+		}
+		return old(id, args)
+	}
+	m, err := f.call("container_runtime.install", map[string]any{"engine": "docker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h.Env.Jobs.Drain()
+	if j, _ := f.h.Env.Jobs.Get(m["job_id"].(string)); j.Status != "succeeded" && j.Status != "completed" {
+		t.Fatalf("job: %+v", j)
+	}
+	var lines []string
+	for _, c := range f.calls("apt-get install") {
+		lines = append(lines, c[strings.Index(c, " -- ")+4:])
+	}
+	return lines
+}
+
+func TestInstallingDockerAddsComposeAndTheSeparateCommandWhereTheyExist(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		repo map[string]string
+		want []string
+	}{
+		{"ubuntu", map[string]string{"docker.io": "27.5.1", "docker-compose-v2": "2.33.0", "docker-compose": "1.29.2-6"}, []string{"docker.io", "docker-compose-v2"}},
+		{"debian 13", map[string]string{"docker.io": "26.1.5", "docker-cli": "26.1.5", "docker-compose": "2.26.1-4"}, []string{"docker.io", "docker-cli docker-compose"}},
+		{"debian 12", map[string]string{"docker.io": "20.10.24", "docker-compose": "1.29.2-3"}, []string{"docker.io"}},
+	} {
+		if got := installDocker(t, tc.repo); strings.Join(got, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("%s: installed %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 func rhel(t *testing.T, f *fx) {
 	t.Helper()
 	os.MkdirAll(filepath.Join(f.h.Base, "etc"), 0o755)
