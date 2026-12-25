@@ -16,6 +16,8 @@ type composeNameRequest struct {
 	Tail    int    `json:"tail"`
 	Volumes bool   `json:"volumes"`
 	Since   string `json:"since"`
+	// TenantOwner is set on every request made for a hosting account: the application must be that account's.
+	TenantOwner string `json:"tenant_owner"`
 }
 
 func registerCompose(r *actions.Registry, env *host.Env) {
@@ -47,15 +49,26 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		if err := projectOK(in.Name); err != nil {
 			return nil, err
 		}
+		m, err := ownedBy(env, in.Name, in.TenantOwner)
+		if err != nil {
+			return nil, err
+		}
 		e, err := composeEngine(ctx, env)
 		if err != nil {
 			return nil, err
 		}
-		return composeInfo(ctx, env, e, in.Name, true)
+		// A tenant sees the state of their application, not the file NimVor runs it from.
+		return composeInfo(ctx, env, e, in.Name, m == nil || in.TenantOwner == "")
 	}})
 	r.Register(actions.Action{Name: "compose.logs", Description: "The last lines of a Compose application's output.", Timeout: 60 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in composeNameRequest
 		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := projectOK(in.Name); err != nil {
+			return nil, err
+		}
+		if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
 			return nil, err
 		}
 		return ComposeLogs(ctx, env, in.Name, in.Service, in.Tail, in.Since)
@@ -89,8 +102,11 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 			if err := projectOK(in.Name); err != nil {
 				return nil, err
 			}
+			if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+				return nil, err
+			}
 			j := env.Jobs.Start("compose."+verb, "compose:"+in.Name, func(ctx context.Context, log io.Writer) (any, error) {
-				return ControlCompose(ctx, env, in.Name, verb, log)
+				return ControlCompose(ctx, env, in.Name, verb, in.TenantOwner, log)
 			})
 			return map[string]any{"job_id": j.ID}, nil
 		}})
@@ -103,9 +119,31 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		if err := projectOK(in.Name); err != nil {
 			return nil, err
 		}
+		if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+			return nil, err
+		}
 		j := env.Jobs.Start("compose.remove", "compose:"+in.Name, func(ctx context.Context, log io.Writer) (any, error) {
-			return RemoveCompose(ctx, env, in.Name, in.Volumes, log)
+			return RemoveCompose(ctx, env, in.Name, in.Volumes, in.TenantOwner, log)
 		})
 		return map[string]any{"job_id": j.ID}, nil
 	}})
+	for verb, suspend := range map[string]bool{"suspend": true, "resume": false} {
+		verb, suspend := verb, suspend
+		r.Register(actions.Action{Name: "compose." + verb, Mutating: true, Timeout: 30 * time.Second, Description: "Tenant application: " + verb + " (a job). A suspended application is stopped and its owner cannot start it.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in composeNameRequest
+			if err := host.Decode(raw, &in); err != nil {
+				return nil, err
+			}
+			if err := projectOK(in.Name); err != nil {
+				return nil, err
+			}
+			if in.TenantOwner != "" {
+				return nil, actions.Conflict("An account cannot suspend or resume applications.")
+			}
+			j := env.Jobs.Start("compose."+verb, "compose:"+in.Name, func(ctx context.Context, log io.Writer) (any, error) {
+				return SuspendCompose(ctx, env, in.Name, suspend, log)
+			})
+			return map[string]any{"job_id": j.ID}, nil
+		}})
+	}
 }

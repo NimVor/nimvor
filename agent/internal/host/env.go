@@ -88,6 +88,7 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		// credentials NimVor uses to reach MongoDB once authentication is on.
 		"/etc/nimvor",
 		"/etc/nimvor/mongo-admin.uri",
+		"/etc/nimvor/tenants.nft",
 		// PostgreSQL provisioning role (pgmgr): root-only.
 		"/etc/nimvor/pg-admin.json",
 		// PostgreSQL's pg_hba.conf (pgmgr): on the RHEL family it answers 127.0.0.1 with "ident", so NimVor adds one

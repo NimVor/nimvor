@@ -72,7 +72,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 | # | Phase | Delivers |
 |---|---|---|
 | 1 | Data model and quota rules | migration, plan fields, catalog policy, quota reservation, tests |
-| 2 | Agent for tenants | owner check on every tenant action, resource limits and hardening written into each service, loopback access restricted to the web server, suspend |
+| 2 | Agent for tenants | owner check on every tenant action, resource limits and hardening written into each service, loopback access restricted to the web server, suspend (done) |
 | 3 | Administrator controls | dashboard by customer, suspend, transfer, default runtime |
 | 4 | Catalog management | enable per application, resources, versions, per-plan availability, deprecation; review of every template for tenant use; evaluate Joomla, Drupal, Matomo, Forgejo, BookStack, Wiki.js, Mealie, Paperless-ngx and Home Assistant |
 | 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation |
@@ -89,3 +89,16 @@ panel controls their availability and settings).
 
 Each phase is committed on its own with a report. Nothing is merged, tagged or released
 without approval.
+
+## Phase 2: what the agent does for a tenant application
+
+- **Marked on disk.** `tenant.json` in the project folder records the owner, the limits per service and the published ports. An unreadable record stops every action instead of dropping the restrictions.
+- **Owner check.** A request carrying `tenant_owner` sees only that account's applications; others look as if they do not exist.
+- **Limits and hardening** are written into the override file for every service: CPU, memory, 512 processes, `no-new-privileges`, log rotation. The application's own file may not set any of these, replicate services, use outside networks or volumes, or publish anything but a fixed port from 1024 on `127.0.0.1`.
+- **Ports.** nftables rejects connections to a tenant's port from every account except root and the web server's (`www-data`, `nginx`, `apache`). The rules are loaded before the application starts; the agent reloads them within 20 seconds if a firewall reload removes them.
+- **Suspend and resume** are administrator actions; the owner cannot start a suspended application.
+
+Still open from this phase:
+
+- **After a reboot** containers may start a few seconds before the agent loads the rules again.
+- **A website that proxies to a local port** is served by the web server, which the rule lets through. The panel must refuse proxy targets (site type, `.htaccess`) pointing at another account's port before customers can deploy; this is now part of phase 5.

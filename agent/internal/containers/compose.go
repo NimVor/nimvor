@@ -36,6 +36,8 @@ type ComposeRequest struct {
 	Env         string `json:"env"`
 	Owner       string `json:"owner"`
 	AllowPublic bool   `json:"allow_public"`
+	// Tenant, with Owner, makes this a hosting account's application (see tenant.go).
+	Tenant *TenantLimits `json:"tenant,omitempty"`
 }
 
 // ComposeService is one service's state.
@@ -288,14 +290,19 @@ func psServices(ctx context.Context, env *host.Env, e Engine, project string, ov
 	return list, nil
 }
 
-func writeOverride(env *host.Env, project, owner string, services []string) error {
+func writeOverride(env *host.Env, project, owner string, services []string, tenant *tenantMarker) error {
 	labels := map[string]string{"nimvor.managed": "true", "nimvor.compose": project}
 	if owner != "" {
 		labels["nimvor.owner"] = owner
 	}
 	svc := map[string]any{}
 	for _, s := range services {
-		svc[s] = map[string]any{"labels": labels}
+		cfg := map[string]any{}
+		if tenant != nil {
+			cfg = tenantService(tenant.Limits)
+		}
+		cfg["labels"] = labels
+		svc[s] = cfg
 	}
 	b, _ := json.MarshalIndent(map[string]any{"services": svc}, "", "  ")
 	return writePrivate(env, filepath.Join(projectDir(project), "nimvor-override.yaml"), b)
@@ -308,18 +315,58 @@ func DeployCompose(ctx context.Context, env *host.Env, r ComposeRequest, log io.
 	if err != nil {
 		return nil, err
 	}
+	marker, err := readTenant(env, r.Name)
+	if err != nil {
+		return nil, err
+	}
 	stored, existed := readProjectFile(env, r.Name, ".env")
+	if r.Tenant != nil {
+		if r.Owner == "" {
+			return nil, invalid("A tenant application needs its owner.")
+		}
+		if err := r.Tenant.check(); err != nil {
+			return nil, err
+		}
+		if _, had := readProjectFile(env, r.Name, "compose.yaml"); marker == nil && had {
+			return nil, actions.Conflict("An application named " + r.Name + " already exists.")
+		}
+		if marker != nil && marker.Owner != r.Owner {
+			return nil, actions.Conflict("An application named " + r.Name + " already exists.")
+		}
+		if marker != nil && marker.Suspended {
+			return nil, actions.Conflict("The application is suspended.")
+		}
+	}
 	content, names, err := mergeEnv(r.Env, stored)
 	if err != nil {
 		return nil, err
 	}
 	fmt.Fprintf(log, "Checking the file\n")
-	check, _, err := validateCompose(ctx, env, e, r, content)
+	check, cfg, err := validateCompose(ctx, env, e, r, content)
 	if err != nil {
 		return nil, err
 	}
 	if len(check.Errors) > 0 {
 		return nil, actions.Failed("The compose file was not deployed: "+strings.Join(check.Errors, " "), "")
+	}
+	// A tenant application stays one whoever edits it; its owner does not change.
+	var next *tenantMarker
+	if marker != nil {
+		m := *marker
+		next, r.Owner = &m, marker.Owner
+	}
+	if r.Tenant != nil {
+		if next == nil {
+			next = &tenantMarker{Owner: r.Owner}
+		}
+		next.Limits = *r.Tenant
+	}
+	if next != nil {
+		ports := checkTenant(cfg, &check)
+		if len(check.Errors) > 0 {
+			return nil, actions.Failed("The compose file was not deployed: "+strings.Join(check.Errors, " "), "")
+		}
+		next.Ports = ports
 	}
 	dir := projectDir(r.Name)
 	oldYAML, hadYAML := readProjectFile(env, r.Name, "compose.yaml")
@@ -337,8 +384,17 @@ func DeployCompose(ctx context.Context, env *host.Env, r ComposeRequest, log io.
 	if err := writePrivate(env, filepath.Join(dir, ".env"), []byte(content)); err != nil {
 		return nil, actions.Failed("Could not write the environment.", err.Error())
 	}
-	if err := writeOverride(env, r.Name, r.Owner, check.Services); err != nil {
+	if err := writeOverride(env, r.Name, r.Owner, check.Services, next); err != nil {
 		return nil, actions.Failed("Could not write the labels file.", err.Error())
+	}
+	if next != nil {
+		if err := writeTenant(env, r.Name, *next); err != nil {
+			return nil, actions.Failed("Could not record who owns the application.", err.Error())
+		}
+		// The ports are closed to other accounts before anything listens on them.
+		if err := applyGuard(ctx, env); err != nil {
+			return nil, err
+		}
 	}
 	run := func(verb ...string) ([]byte, error) {
 		return env.Runner.RunWith(ctx, e.ID, execx.Opts{Output: log, Timeout: -1}, composeArgs(r.Name, false, true, verb...)...)
@@ -355,7 +411,13 @@ func DeployCompose(ctx context.Context, env *host.Env, r ComposeRequest, log io.
 			cause = verifyErr
 		}
 		fmt.Fprintf(log, "It did not come up: %v\n", cause)
-		return nil, rollbackCompose(ctx, env, e, r, hadYAML, oldYAML, stored, cause, log)
+		if marker != nil {
+			// The previous version's ports and limits come back with its files.
+			if err := writeTenant(env, r.Name, *marker); err == nil {
+				_ = applyGuard(context.Background(), env)
+			}
+		}
+		return nil, rollbackCompose(ctx, env, e, r, hadYAML, oldYAML, stored, marker, cause, log)
 	}
 	svcs, _ := psServices(ctx, env, e, r.Name, true)
 	return map[string]any{"services": svcs, "env_names": names}, nil
@@ -423,7 +485,7 @@ func waitRunning(ctx context.Context, env *host.Env, e Engine, project string, w
 	return fmt.Errorf("%s", problem)
 }
 
-func rollbackCompose(ctx context.Context, env *host.Env, e Engine, r ComposeRequest, had bool, oldYAML, oldEnv string, cause error, log io.Writer) error {
+func rollbackCompose(ctx context.Context, env *host.Env, e Engine, r ComposeRequest, had bool, oldYAML, oldEnv string, tenant *tenantMarker, cause error, log io.Writer) error {
 	bg := context.Background()
 	dir := projectDir(r.Name)
 	tail := ""
@@ -440,7 +502,7 @@ func rollbackCompose(ctx context.Context, env *host.Env, e Engine, r ComposeRequ
 	writePrivate(env, filepath.Join(dir, ".env"), []byte(oldEnv))
 	// The labels file lists the previous services too; Compose ignores services it does not know.
 	if prev, _, err := validateCompose(bg, env, e, ComposeRequest{Name: r.Name, YAML: oldYAML, Owner: r.Owner, AllowPublic: true}, oldEnv); err == nil && len(prev.Services) > 0 {
-		writeOverride(env, r.Name, r.Owner, prev.Services)
+		writeOverride(env, r.Name, r.Owner, prev.Services, tenant)
 	}
 	if out, err := env.Runner.RunWith(bg, e.ID, execx.Opts{Output: log, Timeout: -1}, composeArgs(r.Name, false, true, "up", "-d", "--remove-orphans")...); err != nil {
 		return actions.Failed("The update failed and the previous version could not be started again. Look at the application's services.", shorten(host.Output(out), err)+" | "+cause.Error())
@@ -457,6 +519,8 @@ type ComposeInfo struct {
 	YAML     string           `json:"yaml,omitempty"`
 	EnvNames []string         `json:"env_names"`
 	Owner    string           `json:"owner"`
+	// Tenant applications only.
+	Suspended bool `json:"suspended"`
 }
 
 func composeInfo(ctx context.Context, env *host.Env, e Engine, name string, full bool) (ComposeInfo, error) {
@@ -466,6 +530,9 @@ func composeInfo(ctx context.Context, env *host.Env, e Engine, name string, full
 	}
 	stored, _ := readProjectFile(env, name, ".env")
 	info := ComposeInfo{Name: name, EnvNames: envNames(stored), Services: []ComposeService{}}
+	if m, err := readTenant(env, name); err == nil && m != nil {
+		info.Owner, info.Suspended = m.Owner, m.Suspended
+	}
 	if full {
 		info.YAML = yaml
 	}
@@ -501,9 +568,21 @@ func ListCompose(ctx context.Context, env *host.Env) ([]ComposeInfo, error) {
 }
 
 // ControlCompose starts, stops, restarts or updates an application.
-func ControlCompose(ctx context.Context, env *host.Env, name, verb string, log io.Writer) (any, error) {
+func ControlCompose(ctx context.Context, env *host.Env, name, verb, tenant string, log io.Writer) (any, error) {
 	if err := projectOK(name); err != nil {
 		return nil, err
+	}
+	m, err := ownedBy(env, name, tenant)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil && verb != "stop" {
+		if m.Suspended {
+			return nil, actions.Conflict("The application is suspended.")
+		}
+		if err := applyGuard(ctx, env); err != nil {
+			return nil, err
+		}
 	}
 	e, err := composeEngine(ctx, env)
 	if err != nil {
@@ -540,8 +619,12 @@ func ControlCompose(ctx context.Context, env *host.Env, name, verb string, log i
 
 // RemoveCompose stops and removes an application's containers and networks and deletes its files. Its volumes are kept
 // unless volumes is set.
-func RemoveCompose(ctx context.Context, env *host.Env, name string, volumes bool, log io.Writer) (any, error) {
+func RemoveCompose(ctx context.Context, env *host.Env, name string, volumes bool, tenant string, log io.Writer) (any, error) {
 	if err := projectOK(name); err != nil {
+		return nil, err
+	}
+	m, err := ownedBy(env, name, tenant)
+	if err != nil {
 		return nil, err
 	}
 	e, err := composeEngine(ctx, env)
@@ -559,6 +642,11 @@ func RemoveCompose(ctx context.Context, env *host.Env, name string, volumes bool
 		return nil, friendly("The application could not be removed.", host.Output(out), err)
 	}
 	os.RemoveAll(realPath(env, projectDir(name)))
+	if m != nil {
+		if err := applyGuard(ctx, env); err != nil {
+			fmt.Fprintf(log, "The port rules could not be updated: %v\n", err)
+		}
+	}
 	return map[string]any{"removed": name, "volumes_removed": volumes}, nil
 }
 

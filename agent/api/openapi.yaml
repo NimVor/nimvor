@@ -110,9 +110,11 @@ paths:
               - compose.logs
               - compose.remove
               - compose.restart
+              - compose.resume
               - compose.start
               - compose.status
               - compose.stop
+              - compose.suspend
               - compose.update
               - compose.validate
               - container.create
@@ -875,9 +877,11 @@ x-nimvor-actions:
   compose.logs: { mutating: false, description: "The last lines of a Compose application's output." }
   compose.remove: { mutating: true, description: "Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set." }
   compose.restart: { mutating: true, description: "Compose application: restart (a job)." }
+  compose.resume: { mutating: true, description: "Tenant application: resume (a job). A suspended application is stopped and its owner cannot start it." }
   compose.start: { mutating: true, description: "Compose application: start (a job)." }
   compose.status: { mutating: false, description: "One Compose application: its file, the names of its environment variables (never the values) and its services." }
   compose.stop: { mutating: true, description: "Compose application: stop (a job)." }
+  compose.suspend: { mutating: true, description: "Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it." }
   compose.update: { mutating: true, description: "Compose application: update (a job)." }
   compose.validate: { mutating: false, description: "Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host." }
   container.create: { mutating: true, description: "Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job)." }

@@ -25,6 +25,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/config"
+	"github.com/NimVor/nimvor/agent/internal/containers"
 	"github.com/NimVor/nimvor/agent/internal/discovery"
 	"github.com/NimVor/nimvor/agent/internal/egress"
 	"github.com/NimVor/nimvor/agent/internal/execx"
@@ -205,6 +206,8 @@ func run() int {
 		}
 		// Notices the computer waking from sleep and, only if the administrator turned it on, restarts managed services that crashed.
 		go recovery.For(env).Run(ctx)
+		// Tenant container ports stay closed to other accounts (a reboot or a firewall reload drops the rules).
+		go containers.GuardTenantPorts(ctx, env, 20*time.Second)
 		go (&sites.Manager{Env: env}).WatchPHPConfig(ctx)
 		go (&sites.Manager{Env: env}).WatchApachePageCaches(ctx)
 		// An installation the agent stopped in the middle of was never

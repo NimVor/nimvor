@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **655 actions**: 258 read-only and 397 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **657 actions**: 258 read-only and 399 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -103,9 +103,11 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `compose.logs` | read | The last lines of a Compose application's output. |
 | `compose.remove` | write | Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set. |
 | `compose.restart` | write | Compose application: restart (a job). |
+| `compose.resume` | write | Tenant application: resume (a job). A suspended application is stopped and its owner cannot start it. |
 | `compose.start` | write | Compose application: start (a job). |
 | `compose.status` | read | One Compose application: its file, the names of its environment variables (never the values) and its services. |
 | `compose.stop` | write | Compose application: stop (a job). |
+| `compose.suspend` | write | Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it. |
 | `compose.update` | write | Compose application: update (a job). |
 | `compose.validate` | read | Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host. |
 

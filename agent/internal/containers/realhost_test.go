@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -222,6 +223,38 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 			t.Fatalf("compose status: %s", st)
 		}
 		finished(call("compose.remove", map[string]any{"name": app, "volumes": true}))
+
+		// A tenant application: limited, its port closed to every account but root and the web server.
+		const shop = "nimvor-rh-tenant"
+		t.Cleanup(func() {
+			_ = exec.Command("docker", "compose", "-p", shop, "down", "-v").Run()
+			_ = exec.Command("nft", "delete", "table", "inet", "nimvor_tenants").Run()
+		})
+		port := FreePorts(1)[0]
+		site := fmt.Sprintf("services:\n  web:\n    image: %s\n    command: [\"httpd\", \"-f\", \"-p\", \"8080\", \"-h\", \"/tmp\"]\n    ports:\n      - \"127.0.0.1:%d:8080\"\n", image, port)
+		finished(call("compose.deploy", map[string]any{"name": shop, "yaml": site, "owner": "7", "tenant": map[string]int{"cpu_percent": 50, "memory_mb": 128}}))
+		limits, _ := exec.Command("docker", "inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.HostConfig.PidsLimit}} {{.HostConfig.SecurityOpt}}", shop+"-web-1").Output()
+		if got := strings.TrimSpace(string(limits)); got != "134217728 500000000 512 [no-new-privileges:true]" {
+			t.Fatalf("limits: %s", got)
+		}
+		answer := func(uid string) string {
+			out, _ := exec.Command("setpriv", "--reuid="+uid, "--regid=65534", "--clear-groups", "curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "--max-time", "5", fmt.Sprintf("http://127.0.0.1:%d/", port)).Output()
+			return string(out)
+		}
+		if got := answer("0"); got == "000" || got == "" {
+			t.Fatalf("root cannot reach the application: %q", got)
+		}
+		if got := answer("65534"); got != "000" {
+			t.Fatalf("another account reached a tenant's port: %q", got)
+		}
+		if _, err := func() (any, error) {
+			a, _ := r.Lookup("compose.logs")
+			raw, _ := json.Marshal(map[string]any{"name": shop, "tenant_owner": "8"})
+			return a.Handler(ctx, raw)
+		}(); err == nil {
+			t.Fatal("another account read the log")
+		}
+		finished(call("compose.remove", map[string]any{"name": shop, "volumes": true, "tenant_owner": "7"}))
 		if out, _ := exec.Command("docker", "ps", "-a", "--filter", "label=com.docker.compose.project="+app, "-q").Output(); strings.TrimSpace(string(out)) != "" {
 			t.Fatalf("compose left containers: %s", out)
 		}
