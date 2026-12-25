@@ -213,10 +213,17 @@ func validateCompose(ctx context.Context, env *host.Env, e Engine, r ComposeRequ
 }
 
 // composeMessage keeps what helps the person (Compose's own explanation) and drops paths of the server.
+const composeTooOld = "This server's Docker Compose is too old for NimVor to check a file safely, so Compose applications cannot be deployed here. Install a newer Docker Compose plugin."
+
 func composeMessage(out string, err error) string {
 	m := strings.TrimSpace(out)
 	if m == "" {
 		m = err.Error()
+	}
+	// The option keeps Compose from reading env_file paths before NimVor has checked them, so there is no fallback
+	// without it (Debian 13's Compose 2.26 does not have it).
+	if strings.Contains(m, "unknown flag: --no-env-resolution") {
+		return composeTooOld
 	}
 	m = strings.ReplaceAll(m, execx.ComposeDir+"/", "")
 	if len(m) > 600 {

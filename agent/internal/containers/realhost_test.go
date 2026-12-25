@@ -207,6 +207,15 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		const app = "nimvor-rh-app"
 		t.Cleanup(func() { _ = exec.Command("docker", "compose", "-p", app, "down", "-v").Run() })
 		yaml := "services:\n  web:\n    image: " + image + "\n    command: [\"sleep\", \"300\"]\n    volumes:\n      - data:/data\nvolumes:\n  data: {}\n"
+		// A Compose without the option NimVor checks files with (Debian 13's) must say so and deploy nothing.
+		help, _ := exec.Command("docker", "compose", "config", "--help").CombinedOutput()
+		if !strings.Contains(string(help), "--no-env-resolution") {
+			check, _ := json.Marshal(call("compose.validate", map[string]any{"name": app, "yaml": yaml, "owner": "1"}))
+			if !strings.Contains(string(check), "too old") {
+				t.Fatalf("an unsupported Compose was not named as such: %s", check)
+			}
+			return
+		}
 		finished(call("compose.deploy", map[string]any{"name": app, "yaml": yaml, "owner": "1"}))
 		st, _ := json.Marshal(call("compose.status", map[string]any{"name": app}))
 		if !strings.Contains(string(st), `"state":"running"`) {

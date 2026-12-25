@@ -455,3 +455,13 @@ func TestFreePortsAreFreeAndBounded(t *testing.T) {
 		t.Fatal("count is not bounded")
 	}
 }
+
+func TestAComposeThatCannotBeCheckedSafelyIsRefusedPlainly(t *testing.T) {
+	msg := composeMessage("unknown flag: --no-env-resolution", errors.New("exit status 16"))
+	if msg != composeTooOld {
+		t.Fatal(msg)
+	}
+	if other := composeMessage("yaml: line 2: bad", errors.New("exit status 1")); !strings.Contains(other, "could not read the file: yaml") {
+		t.Fatal(other)
+	}
+}

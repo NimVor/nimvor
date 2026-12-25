@@ -7,6 +7,7 @@ All notable changes to NimVor are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- **Containers: older Docker Compose.** Applications need a Docker Compose that can check a file without reading its `env_file` paths; Debian 13's 2.26 cannot, and now says so instead of failing with "unknown flag". Ubuntu's current Compose (2.40) works.
 - **Containers: networks on Podman.** The Networks page showed no subnets and no members for Podman, and Disconnect did nothing: Podman reports both differently from Docker. They are now read correctly.
 
 ### Added
