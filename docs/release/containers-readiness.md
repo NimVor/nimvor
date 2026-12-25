@@ -1,6 +1,6 @@
 # Container management module: readiness report
 
-Status: **ready for your review. Nothing has been merged, tagged, released or opened as a pull request.**
+Status: **the module is merged into `main`; the fixes found by the VM matrix are on `claude/containers-matrix`, not merged. Nothing has been tagged or released.**
 Branch: `claude/containers`, from `main` at `d3279269`, one commit per phase (1–11).
 
 ## What was built
@@ -34,14 +34,27 @@ Branch: `claude/containers`, from `main` at `d3279269`, one commit per phase (1�
 - Panel: the whole PHPUnit suite passed (1762 tests, 28140 assertions), including per-page checks that survive an agent that omits empty fields, and permission checks for operator and customer roles.
 - `make lint` (gofmt, vet, PHP lint, shell syntax) and the generated OpenAPI and plugin documentation (`--check`).
 - Real Docker 29 and Compose 5 in a sandbox: create, inspect and logs; backup and restore; networks; recreate with a rollback; Compose validate, deploy, a bad update that rolls back, and remove; all 20 catalog templates validated and five deployed; an HTTPS upstream through real Nginx and Apache; stats, overview and disk use.
-- A real-host test (`TestRealHostContainerLifecycle`, tag `realhost`) creates, measures, reads the log of and removes a container through the agent's own actions with the real runner. It skips where no runtime answers. It passed here against a real Docker daemon; it has **not** run in the CI VM matrix.
+- A real-host test (`TestRealHostContainerLifecycle`, tag `realhost`) creates, measures, reads the log of and removes a container through the agent's own actions with the real runner. It skips where no runtime answers (on a CI machine it installs one first). It passed against a real Docker daemon and in the VM matrix below.
 - Page script: the live log, filter, service switch, stats and dashboard were driven in Chromium with mocked requests (not committed).
+
+## VM matrix (Docker and Podman on real systems)
+
+The matrix starts with no runtime; `TestRealHostContainerLifecycle` installs one through the agent's own installer, then creates, measures, reads the log of, restarts, stops and removes a container.
+
+| System | Runtime | Compose | Container test |
+|---|---|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | Docker | 2.40.3 | passed |
+| Debian 13 | Docker | 2.26.1 | passed |
+| Debian 12 (not supported by NimVor) | Docker | none in its repositories | passed; an unrelated security (fail2ban) test fails on this image |
+| AlmaLinux 9, 10; Rocky Linux 9, 10 | Podman | not used with Podman | passed |
+
+Two faults it found, both fixed: Podman's monitor was killed with the unit that started the container, so stopping failed; and installing Docker did not add Compose or, on Debian 13, the `docker` command.
 
 ## Not verified, and why
 
-1. **The real systemd path.** `docker` and `podman` run as root in a transient unit outside the agent's sandbox. The sandbox used here has no systemd, so that path has not been exercised. The VM matrix will, once it runs the real-host test with a runtime installed (this branch does not add a step that installs one, so the test skips there until it does).
-2. **The CI VM matrix** (Ubuntu 22.04/24.04/26.04, AlmaLinux and Rocky 9/10) has not run on this branch.
-3. **Podman** has never run for real. Its output keys are handled and tested against recorded shapes, and Compose, the catalog and volume backups are refused for Podman by design.
+1. **The agent's own sandbox.** The VM tests run on real systemd, so `docker` and `podman` go through the transient unit, but they are started by a test process, not by the sandboxed agent service.
+2. **Compose and the catalog in the VM matrix.** The VM test checks that `docker compose` answers; it does not deploy an application.
+3. **Podman** covers containers only (create, stats, logs, restart, stop, remove). Images, networks and publishing have not run against it. Compose, the catalog and volume backups are refused for Podman by design.
 4. **Rootless runtimes** are not a goal: the agent uses the system runtime, run as root.
 5. **MinIO** is not in the catalog (no verifiable image reachable from the sandbox). Uptime Kuma and Vaultwarden were validated but could not be deployed here (disk).
 
@@ -52,9 +65,7 @@ Branch: `claude/containers`, from `main` at `d3279269`, one commit per phase (1�
 - A `<name>-old` container can be left behind if the agent dies in the middle of a recreate.
 - Container logs are shown as the program wrote them; secrets a program prints are not hidden.
 
-## Before merging
+## Before releasing
 
-1. Let CI run on the branch (agent, panel, smoke, e2e).
-2. Add a step to the VM matrix that installs Docker (and, on one image, Podman) and runs `go test -tags realhost ./internal/containers`.
-3. Try it once on a real server: Containers → Runtime → install, then create a container, publish it on a domain, recreate it.
-4. Decide the version and the release text; the changelog has one line per phase under *Unreleased*.
+1. Try it once on a real server: Containers → Runtime → install, then create a container, publish it on a domain, recreate it.
+2. Decide the version and the release text; the changelog has the entries under *Unreleased*.

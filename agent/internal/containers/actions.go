@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"regexp"
 	"strings"
 	"time"
 
@@ -53,6 +54,9 @@ func Install(ctx context.Context, env *host.Env, e Engine, log io.Writer) (any, 
 	if err := pkgs.Install(ctx, env, log, packagesFor(env, e)); err != nil {
 		return nil, actions.Failed("The "+e.Name+" installation failed. Nothing else on the server was changed.", err.Error())
 	}
+	if e.ID == Docker && env.Platform.PackageManager() != "dnf" {
+		addDockerExtras(ctx, env, log)
+	}
 	// Podman needs no start; Docker's package starts and enables its own service.
 	st := Detect(ctx, env, e.ID)
 	if !st.Installed {
@@ -60,6 +64,47 @@ func Install(ctx context.Context, env *host.Env, e Engine, log io.Writer) (any, 
 	}
 	fmt.Fprintf(log, "%s %s is installed.\n", e.Name, st.Version)
 	return st, nil
+}
+
+// addDockerExtras installs what Debian and Ubuntu split off docker.io: the docker command where it is its own
+// package (docker-cli, Debian 13) and Docker Compose v2 (docker-compose-v2 on Ubuntu; docker-compose on Debian when
+// it is version 2). Each is installed only if the repositories offer it, after docker.io so the package lists are
+// fresh. A failure is reported in the log and does not undo the runtime: Compose applications stay unavailable
+// until it is installed.
+func addDockerExtras(ctx context.Context, env *host.Env, log io.Writer) {
+	var extras []string
+	if candidate(ctx, env, "docker-cli") != "" {
+		extras = append(extras, "docker-cli")
+	}
+	if candidate(ctx, env, "docker-compose-v2") != "" {
+		extras = append(extras, "docker-compose-v2")
+	} else if v := candidate(ctx, env, "docker-compose"); strings.HasPrefix(strings.TrimPrefix(v, "v"), "2.") {
+		extras = append(extras, "docker-compose")
+	} else {
+		fmt.Fprintln(log, "This system's repositories have no Docker Compose version 2, so Compose applications and the catalog are not available.")
+	}
+	if len(extras) == 0 {
+		return
+	}
+	fmt.Fprintf(log, "Installing %s\n", strings.Join(extras, ", "))
+	if err := pkgs.Install(ctx, env, log, extras); err != nil {
+		fmt.Fprintf(log, "Could not install %s: %v\n", strings.Join(extras, ", "), err)
+	}
+}
+
+var candidateRe = regexp.MustCompile(`(?m)^\s+Candidate:\s*(?:[0-9]+:)?(\S+)`)
+
+// candidate is the version apt would install, "" when the repositories offer none.
+func candidate(ctx context.Context, env *host.Env, name string) string {
+	out, err := env.Runner.Run(ctx, "apt-cache", "policy", "--", name)
+	if err != nil {
+		return ""
+	}
+	m := candidateRe.FindStringSubmatch(string(out))
+	if m == nil || m[1] == "(none)" {
+		return ""
+	}
+	return m[1]
 }
 
 // systemctlUnits runs one systemctl verb on the runtime's units.

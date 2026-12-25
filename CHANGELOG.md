@@ -23,6 +23,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ### Fixed
 - **Installing from source with Ubuntu's Go.** On a system with Go 1.21 to 1.23 (Ubuntu 24.04 ships 1.22) the installer stopped at "Building agent from source" with `download go1.24 for linux/amd64: toolchain not available`: `go.mod` now names a full Go version that can be downloaded.
+- **Containers: Podman monitor and Docker Compose.** Starting or restarting a Podman container no longer kills its monitor (conmon), which left the container unmonitored and made stopping it fail. Installing Docker from the panel now also installs Docker Compose version 2 and, on Debian 13, the separate `docker` command, when the system's repositories offer them.
 
 ## [2.52.2] - 2026-12-23
 

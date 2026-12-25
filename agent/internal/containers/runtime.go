@@ -263,7 +263,11 @@ func installable(env *host.Env, e Engine) (bool, string) {
 	if !pkgManagerAvailable(env) {
 		return false, "The package manager is not available."
 	}
-	return true, fmt.Sprintf("Installs %s from this system's package repositories.", strings.Join(packagesFor(env, e), ", "))
+	note := fmt.Sprintf("Installs %s from this system's package repositories.", strings.Join(packagesFor(env, e), ", "))
+	if e.ID == Docker {
+		note = strings.TrimSuffix(note, ".") + ", with Docker Compose when they have it."
+	}
+	return true, note
 }
 
 func packagesFor(env *host.Env, e Engine) []string {

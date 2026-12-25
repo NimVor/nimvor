@@ -305,3 +305,24 @@ func TestTransientUnitDescriptionNeverHoldsArguments(t *testing.T) {
 		}
 	}
 }
+
+func TestStartingAPodmanContainerKeepsItsMonitorRunning(t *testing.T) {
+	for id, args := range map[string][]string{"podman": {"start", "--", "web"}} {
+		if !keepsChildren(id, args) {
+			t.Fatalf("%s %v", id, args)
+		}
+	}
+	if !keepsChildren("podman", []string{"restart", "--", "web"}) || keepsChildren("docker", []string{"start", "--", "web"}) || keepsChildren("podman", []string{"stop", "--", "web"}) {
+		t.Fatal("the wrong commands keep their children")
+	}
+	unit := func(keep bool) string {
+		return strings.Join(TransientArgs("nimvor-run-x.service", "/bin/sh", "/usr/bin/podman", "/", nil,
+			Credential{Unconfined: true, KeepChildren: keep}, 0, "", "/o", "/e", nil, []string{"start", "--", "web"}), " ")
+	}
+	if a := unit(true); !strings.Contains(a, "KillMode=process") || strings.Contains(a, "KillMode=control-group") {
+		t.Fatal(a)
+	}
+	if a := unit(false); !strings.Contains(a, "KillMode=control-group") {
+		t.Fatal(a)
+	}
+}
