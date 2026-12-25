@@ -34,7 +34,7 @@ Branch: `claude/containers`, from `main` at `d3279269`, one commit per phase (1â
 - Panel: the whole PHPUnit suite passed (1762 tests, 28140 assertions), including per-page checks that survive an agent that omits empty fields, and permission checks for operator and customer roles.
 - `make lint` (gofmt, vet, PHP lint, shell syntax) and the generated OpenAPI and plugin documentation (`--check`).
 - Real Docker 29 and Compose 5 in a sandbox: create, inspect and logs; backup and restore; networks; recreate with a rollback; Compose validate, deploy, a bad update that rolls back, and remove; all 20 catalog templates validated and five deployed; an HTTPS upstream through real Nginx and Apache; stats, overview and disk use.
-- A real-host test (`TestRealHostContainerLifecycle`, tag `realhost`) creates, measures, reads the log of and removes a container through the agent's own actions with the real runner. It skips where no runtime answers. It passed here against a real Docker daemon; it has **not** run in the CI VM matrix.
+- A real-host test (`TestRealHostContainerLifecycle`, tag `realhost`) creates, measures, reads the log of and removes a container through the agent's own actions with the real runner. It skips where no runtime answers (on a CI machine it installs one first). It passed against a real Docker daemon and in the VM matrix below.
 - Page script: the live log, filter, service switch, stats and dashboard were driven in Chromium with mocked requests (not committed).
 
 ## VM matrix (Docker and Podman on real systems)
