@@ -51,6 +51,12 @@ final class ContainerCatalogTest extends HttpTestCase
         self::assertStringContainsString('released 7.0.1', $this->request('GET', '/containers/catalog/ghost')->body());
         $this->save('ghost', ['versions' => '7.0-alpine']);
         self::assertStringNotContainsString('new release', $this->request('GET', '/containers/catalog')->body());
+        $this->save('ghost', ['versions' => '6']);
+        $policy = $this->app->container->get(\NimVor\Services\ContainerCatalogPolicy::class);
+        foreach ([1, 2] as $ignored) {
+            $policy->announceReleases($this->app->container->get(\NimVor\Services\AppUpdateService::class), $this->app->container->get(\NimVor\Services\NotificationService::class));
+        }
+        self::assertSame(['A newer release of ghost is out: 7.0.1'], array_column($this->db()->fetchAll("SELECT title FROM notifications WHERE kind = 'container' AND owner_id IS NULL"), 'title'), 'told once, to administrators');
         unlink($file);
     }
 

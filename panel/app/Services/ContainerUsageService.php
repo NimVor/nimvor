@@ -19,6 +19,9 @@ final class ContainerUsageService
     /** Memory above this share of its limit, three samples in a row, is worth a warning. */
     private const MEMORY_PERCENT = 90.0;
 
+    /** The same for the CPU limit. */
+    private const CPU_PERCENT = 90.0;
+
     /** This many restarts between two samples means something is crashing. */
     private const RESTARTS = 3;
 
@@ -113,7 +116,7 @@ final class ContainerUsageService
      */
     private function sample(array $app, array $services, int $now): void
     {
-        $cpu = $mem = $peak = $rx = $tx = $restarts = 0;
+        $cpu = $mem = $peak = $busy = $rx = $tx = $restarts = 0;
         // It should be running and something is not: a container that ended successfully did what it was for.
         $expected = $app['status'] === 'ready' && (int) $app['running'] === 1 && (int) $app['suspended'] === 0;
         $broken = $expected && $services === [] ? 'it has no containers' : '';
@@ -121,6 +124,10 @@ final class ContainerUsageService
             $cpu += (float) ($s['cpu_percent'] ?? 0);
             $mem += (int) ($s['mem_bytes'] ?? 0);
             $peak = max($peak, (float) ($s['mem_percent'] ?? 0));
+            // As a share of what one container may use; an application without a CPU limit has none.
+            if ((int) $app['cpu_percent'] > 0) {
+                $busy = max($busy, (float) ($s['cpu_percent'] ?? 0) * 100 / (int) $app['cpu_percent']);
+            }
             $rx += (int) ($s['net_rx_bytes'] ?? 0);
             $tx += (int) ($s['net_tx_bytes'] ?? 0);
             $restarts += (int) ($s['restarts'] ?? 0);
@@ -130,10 +137,10 @@ final class ContainerUsageService
             }
         }
         $id = (int) $app['id'];
-        $before = $this->db->fetchAll('SELECT down, restarts, mem_peak_percent FROM container_usage WHERE app_id = ? ORDER BY sampled_at DESC LIMIT 2', [$id]);
+        $before = $this->db->fetchAll('SELECT down, restarts, mem_peak_percent, cpu_peak_percent FROM container_usage WHERE app_id = ? ORDER BY sampled_at DESC LIMIT 2', [$id]);
         $this->db->run(
-            'INSERT INTO container_usage (app_id, sampled_at, cpu_percent, mem_bytes, mem_peak_percent, net_rx_bytes, net_tx_bytes, down, restarts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$id, $now, $cpu, $mem, $peak, $rx, $tx, $broken === '' ? 0 : 1, $restarts]
+            'INSERT INTO container_usage (app_id, sampled_at, cpu_percent, mem_bytes, mem_peak_percent, cpu_peak_percent, net_rx_bytes, net_tx_bytes, down, restarts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$id, $now, $cpu, $mem, $peak, $busy, $rx, $tx, $broken === '' ? 0 : 1, $restarts]
         );
         // Twice in a row, so a restart that happens to be sampled is not reported.
         if ($broken !== '' && (int) ($before[0]['down'] ?? 0) === 1) {
@@ -144,6 +151,9 @@ final class ContainerUsageService
         }
         if (count($before) === 2 && min($peak, (float) $before[0]['mem_peak_percent'], (float) $before[1]['mem_peak_percent']) >= self::MEMORY_PERCENT) {
             $this->alert($app, 'memory', $now, "{$app['name']} is close to its memory limit", 'A container that reaches its limit is stopped and started again.');
+        }
+        if (count($before) === 2 && min($busy, (float) $before[0]['cpu_peak_percent'], (float) $before[1]['cpu_peak_percent']) >= self::CPU_PERCENT) {
+            $this->alert($app, 'cpu', $now, "{$app['name']} is using all of its CPU", 'It runs slower than it could. More CPU per container can be chosen on its page, within your plan.');
         }
     }
 

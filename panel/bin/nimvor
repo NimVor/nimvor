@@ -673,6 +673,7 @@ switch ($command) {
                     $n = count($appUpdates->refresh());
                     out('[' . $srv['name'] . '] application update feeds checked (' . $n . ' known)');
                 }
+                $c->get(\NimVor\Services\ContainerCatalogPolicy::class)->announceReleases($appUpdates, $c->get(\NimVor\Services\NotificationService::class));
             }
             // Greylisting: trusted providers' address ranges. Asked in the
             // first ten minutes of every sixth hour; the agent reads them at

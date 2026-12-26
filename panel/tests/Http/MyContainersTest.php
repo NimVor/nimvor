@@ -322,9 +322,9 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame(['Container storage is almost used up', "{$row['name']} is not running properly", "{$row['name']} keeps restarting"], $titles());
         $this->db()->run('DELETE FROM notifications');
         foreach ([120, 90, 60] as $ago) {
-            $pass($ago, ['mem_percent' => 97, 'restarts' => 5]);
+            $pass($ago, ['mem_percent' => 97, 'restarts' => 5, 'cpu_percent' => 1000.0]);
         }
-        self::assertSame(["{$row['name']} is close to its memory limit"], $titles());
+        self::assertSame(["{$row['name']} is close to its memory limit", "{$row['name']} is using all of its CPU"], $titles());
 
         $this->post("/my-containers/{$row['id']}/remove", ['confirm_name' => $row['name']]);
         $this->request('GET', '/my-containers');

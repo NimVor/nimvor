@@ -26,6 +26,27 @@ final class ContainerCatalogPolicy
         return $this->db->fetch('SELECT * FROM container_catalog WHERE slug = ?', [$slug]) ?? ['slug' => $slug, 'memory_mb' => ContainerTemplateCatalog::MEMORY_MB[$slug] ?? self::DEFAULTS['memory_mb']] + self::DEFAULTS;
     }
 
+    /** The upstream release ahead of the newest version accounts can get here, if any. */
+    public function newerRelease(AppUpdateService $releases, string $slug): ?string
+    {
+        return $releases->newerThanTag($slug, self::versions($this->get($slug))[0] ?? ContainerTemplateCatalog::defaultVersion($slug));
+    }
+
+    /**
+     * Tells administrators, once for each version, about releases of the applications offered to accounts.
+     */
+    public function announceReleases(AppUpdateService $releases, NotificationService $notifications): void
+    {
+        foreach ($this->all() as $slug => $policy) {
+            $version = (int) $policy['customer_enabled'] === 1 ? $this->newerRelease($releases, (string) $slug) : null;
+            if ($version !== null) {
+                $notifications->notify("container-release-{$slug}-{$version}", 'container', 'info', "A newer release of {$slug} is out: {$version}", [
+                    'body' => 'Accounts keep the approved versions until you add this one.', 'link' => '/containers/catalog/' . $slug,
+                ]);
+            }
+        }
+    }
+
     /** @return array<string, array<string, mixed>> policies stored, by slug */
     public function all(): array
     {
