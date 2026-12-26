@@ -24,6 +24,18 @@ use NimVor\View\View;
 final class ContainerAccountsController extends Controller
 {
     private const PAGE = '/containers/accounts';
+    private const PER_PAGE = 10;
+    private const STATES = ['running', 'stopped', 'deploying', 'failed', 'suspended'];
+
+    /** @param array<string, mixed> $app */
+    private static function state(array $app): string
+    {
+        return match (true) {
+            (int) $app['suspended'] === 1 => 'suspended',
+            $app['status'] === 'ready' => (int) $app['running'] === 1 ? 'running' : 'stopped',
+            default => (string) $app['status'],
+        };
+    }
 
     public function __construct(
         View $view,
@@ -34,6 +46,7 @@ final class ContainerAccountsController extends Controller
         private readonly Connection $db,
         private readonly ServerContext $server,
         private readonly \NimVor\Services\ContainerUsageService $usage,
+        private readonly \NimVor\Services\ContainerCustomerService $customers,
     ) {
         parent::__construct($view, $session);
     }
@@ -48,8 +61,17 @@ final class ContainerAccountsController extends Controller
         if (($no = $this->denied($request)) !== null) {
             return $no;
         }
+        $q = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $state = (string) $request->query('state', '');
+        $state = in_array($state, self::STATES, true) ? $state : '';
         $accounts = [];
         foreach ($this->tenants->all($this->server->id()) as $app) {
+            if ($q !== '' && mb_stripos($app['name'] . ' ' . $app['template'] . ' ' . ($app['owner_name'] ?? ''), $q) === false) {
+                continue;
+            }
+            if ($state !== '' && self::state($app) !== $state) {
+                continue;
+            }
             $owner = (int) $app['owner_user_id'];
             if (!isset($accounts[$owner])) {
                 $plan = $this->limits->planFor($owner);
@@ -57,8 +79,15 @@ final class ContainerAccountsController extends Controller
             }
             $accounts[$owner]['apps'][] = $app;
         }
+        $pages = max(1, (int) ceil(count($accounts) / self::PER_PAGE));
+        $page = min($pages, max(1, (int) $request->query('page', 1)));
+        $total = count($accounts);
+        $accounts = array_slice($accounts, ($page - 1) * self::PER_PAGE, self::PER_PAGE, true);
         $targets = $this->db->fetchAll("SELECT u.id, u.username FROM users u JOIN roles r ON r.id = u.role_id WHERE r.scope = 'own' AND u.is_active = 1 AND u.suspended_at IS NULL ORDER BY u.username");
-        return $this->render('containers/accounts', ['accounts' => $accounts, 'targets' => $targets, 'latest' => $this->usage->latest()]);
+        return $this->render('containers/accounts', [
+            'accounts' => $accounts, 'targets' => $targets, 'latest' => $this->usage->latest(),
+            'q' => $q, 'state' => $state, 'states' => self::STATES, 'page' => $page, 'pages' => $pages, 'total' => $total,
+        ]);
     }
 
     private function act(Request $request, string $id, callable $fn): Response
@@ -93,6 +122,14 @@ final class ContainerAccountsController extends Controller
         return $this->act($request, $id, function (array $app) use ($request): string {
             $this->tenants->resume($app, $this->userId($request));
             return $app['name'] . ' is being started again.';
+        });
+    }
+
+    public function resources(Request $request, string $id): Response
+    {
+        return $this->act($request, $id, function (array $app) use ($request): string {
+            $this->customers->resize($app, (int) $request->string('cpu_percent'), (int) $request->string('memory_mb'));
+            return 'Applying the new limits to ' . $app['name'] . '. It restarts.';
         });
     }
 

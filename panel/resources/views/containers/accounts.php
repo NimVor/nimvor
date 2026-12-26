@@ -6,6 +6,12 @@
  * @var array<int, array{name: string, plan: array<string, mixed>|null, used: array<string, int>, apps: list<array<string, mixed>>}> $accounts
  * @var list<array<string, mixed>> $targets
  * @var array<int, array<string, mixed>> $latest newest sample by application
+ * @var string $q
+ * @var string $state
+ * @var list<string> $states
+ * @var int $page
+ * @var int $pages
+ * @var int $total
  */
 $canManage = $this->routeAllowed('containers.accounts.suspend');
 $of = static fn (int $used, ?array $plan, string $column): string => $used . ' of ' . ($plan === null || (int) ($plan[$column] ?? 0) <= 0 ? '—' : (string) (int) $plan[$column]);
@@ -15,8 +21,14 @@ $of = static fn (int $used, ?array $plan, string $column): string => $used . ' o
 
 <p class="small nim-muted">What hosting accounts run in containers, against what their plans allocate.</p>
 
+<form method="get" action="<?= e($this->url('containers.accounts')) ?>" class="row g-2 mb-3" role="search">
+    <div class="col-sm-5 col-md-4"><input class="form-control form-control-sm" type="search" name="q" value="<?= e($q) ?>" placeholder="Account or application" aria-label="Search accounts and applications"></div>
+    <div class="col-sm-4 col-md-3"><select class="form-select form-select-sm" name="state" aria-label="State"><option value="">Any state</option><?php foreach ($states as $s): ?><option value="<?= e($s) ?>"<?= $state === $s ? ' selected' : '' ?>><?= e($s) ?></option><?php endforeach; ?></select></div>
+    <div class="col-auto"><button class="btn btn-sm btn-outline-secondary">Filter</button></div>
+</form>
+
 <?php if ($accounts === []): ?>
-    <div class="nim-panel p-4 text-center"><div class="fw-semibold mb-1">No account runs an application</div>
+    <div class="nim-panel p-4 text-center"><div class="fw-semibold mb-1"><?= $q === '' && $state === '' ? 'No account runs an application' : 'Nothing matches' ?></div>
         <p class="small nim-muted mb-0">Applications that hosting accounts deploy appear here.</p></div>
 <?php endif; ?>
 
@@ -40,8 +52,22 @@ $of = static fn (int $used, ?array $plan, string $column): string => $used . ' o
                 <form method="post" action="<?= e($this->url('containers.accounts.transfer', ['id' => $id])) ?>" class="d-flex gap-1" data-nim-busy data-nim-confirm="Give <?= e((string) $app['name']) ?> and its data to the chosen account?"><?= $this->csrfField() ?>
                     <select class="form-select form-select-sm w-auto" name="owner" aria-label="Transfer <?= e((string) $app['name']) ?> to" required><option value="">Transfer to…</option><?php foreach ($targets as $t): if ((int) $t['id'] === (int) $app['owner_user_id']) { continue; } ?><option value="<?= (int) $t['id'] ?>"><?= e((string) $t['username']) ?></option><?php endforeach; ?></select>
                     <button class="btn btn-sm btn-outline-secondary">Transfer</button></form>
+                <?php if (!$suspended && (int) $app['deployed'] === 1): $n = max(1, (int) $app['containers']); ?>
+                <form method="post" action="<?= e($this->url('containers.accounts.resources', ['id' => $id])) ?>" class="d-flex gap-1" data-nim-busy data-nim-confirm="Restart <?= e((string) $app['name']) ?> with these limits for each container?"><?= $this->csrfField() ?>
+                    <input class="form-control form-control-sm w-auto" size="4" type="number" name="cpu_percent" value="<?= intdiv((int) $app['cpu_percent'], $n) ?>" min="5" aria-label="CPU percent per container of <?= e((string) $app['name']) ?>">
+                    <input class="form-control form-control-sm w-auto" size="6" type="number" name="memory_mb" value="<?= intdiv((int) $app['memory_mb'], $n) ?>" min="64" aria-label="Memory MB per container of <?= e((string) $app['name']) ?>">
+                    <button class="btn btn-sm btn-outline-secondary">Limits</button></form>
+                <?php endif; ?>
             </div><?php endif; ?></td>
         </tr>
     <?php endforeach; ?></tbody></table></div>
 </div>
 <?php endforeach; ?>
+<?php if ($pages > 1): ?>
+<nav class="d-flex align-items-center gap-2 small" aria-label="Pages">
+    <?php $link = fn (int $p): string => $this->url('containers.accounts') . '?' . http_build_query(array_filter(['q' => $q, 'state' => $state, 'page' => $p])); ?>
+    <?php if ($page > 1): ?><a class="btn btn-sm btn-outline-secondary" href="<?= e($link($page - 1)) ?>">Previous</a><?php endif; ?>
+    <span class="nim-muted">Page <?= $page ?> of <?= $pages ?> (<?= $total ?> accounts)</span>
+    <?php if ($page < $pages): ?><a class="btn btn-sm btn-outline-secondary" href="<?= e($link($page + 1)) ?>">Next</a><?php endif; ?>
+</nav>
+<?php endif; ?>

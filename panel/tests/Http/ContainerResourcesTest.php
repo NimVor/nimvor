@@ -147,6 +147,29 @@ final class ContainerResourcesTest extends HttpTestCase
         self::assertSame([0, ''], [(int) $this->db()->scalar('SELECT COUNT(*) FROM websites'), $this->row()['pending_domain']]);
     }
 
+    public function testAnAdministratorFindsAccountsPageByPageAndChangesLimits(): void
+    {
+        $this->post('/my-containers/new/vaultwarden', $this->form('vaultwarden'));
+        $id = (int) $this->row()['id'];
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $this->request('GET', "/my-containers/$id");
+        self::assertSame(403, $this->post("/containers/accounts/$id/resources", ['cpu_percent' => '60', 'memory_mb' => '600'])->status());
+        for ($i = 0; $i < 11; $i++) {
+            $u = $this->seedUser("zed$i", 'customer');
+            $this->db()->run("INSERT INTO compose_apps (server_id, owner_user_id, name, job_id, status, template, containers, running, created_at, updated_at) VALUES (1, ?, ?, '', 'failed', 'ghost', 1, 0, 'x', 'x')", [$u, "z$i"]);
+        }
+        $this->login('admin');
+        $first = $this->request('GET', '/containers/accounts')->body();
+        self::assertStringContainsString('Page 1 of 2 (12 accounts)', $first);
+        $found = $this->request('GET', '/containers/accounts', query: ['q' => 'vaultwarden'])->body();
+        self::assertStringNotContainsString('>z1</a>', $found);
+        self::assertStringContainsString('action="/containers/accounts/' . $id . '/resources"', $found);
+        self::assertStringContainsString('Nothing matches', $this->request('GET', '/containers/accounts', query: ['q' => 'ann', 'state' => 'failed'])->body());
+        $this->post("/containers/accounts/$id/resources", ['cpu_percent' => '60', 'memory_mb' => '600']);
+        self::assertSame(['cpu_percent' => 60, 'memory_mb' => 600], $this->lastCall('compose.deploy')['tenant']);
+        self::assertSame((string) $this->ann, $this->lastCall('compose.deploy')['owner']);
+    }
+
     public function testChangingSettingsCannotStartMoreThanThePlanRuns(): void
     {
         $this->post('/my-containers/new/vaultwarden', $this->form('vaultwarden'));
