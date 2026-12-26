@@ -440,6 +440,9 @@ final class BackupService
         if ($this->db->scalar("SELECT COUNT(*) FROM backups WHERE storage_id = ? AND local = 0 AND status = 'completed'", [$id]) > 0) {
             throw new UserFacingException('Some backups are only stored there.', 'Deleting the storage would make them unreachable from NimVor.', 'Delete those backups first.');
         }
+        if ($this->db->scalar('SELECT COUNT(*) FROM container_backup_destinations WHERE storage_id = ?', [$id]) > 0) {
+            throw new UserFacingException('Application backups are copied there.', '', 'Untick it under Containers → Backup destinations first.');
+        }
         $this->db->run('DELETE FROM backup_storages WHERE id = ?', [$id]);
         $this->audit->record('backup.storage_delete', 'backup_storage', (string) $id);
     }

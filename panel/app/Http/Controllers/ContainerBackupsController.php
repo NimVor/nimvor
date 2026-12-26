@@ -23,6 +23,8 @@ use NimVor\View\View;
  */
 final class ContainerBackupsController extends Controller
 {
+    use ContainerBackupDownload;
+
     public function __construct(
         View $view,
         SessionInterface $session,
@@ -31,6 +33,7 @@ final class ContainerBackupsController extends Controller
         private readonly ContainerBackupService $backups,
         private readonly ContainerQuota $quota,
         private readonly ServerContext $server,
+        private readonly \NimVor\Services\ContainerBackupCopies $copies,
     ) {
         parent::__construct($view, $session);
     }
@@ -50,10 +53,11 @@ final class ContainerBackupsController extends Controller
         try {
             foreach ($this->backups->all() as $b) {
                 $name = (string) $b['app'];
-                $held[$name] ??= ['count' => 0, 'bytes' => 0, 'latest' => '', 'owner' => (string) $b['owner']];
+                $held[$name] ??= ['count' => 0, 'bytes' => 0, 'latest' => '', 'owner' => (string) $b['owner'], 'failed' => 0];
                 // A record another owner left behind is not this application's.
                 if ((string) $b['owner'] === $held[$name]['owner']) {
                     $held[$name]['count']++;
+                    $held[$name]['failed'] += count(array_filter((array) ($b['copies'] ?? []), static fn (array $c): bool => !empty($c['error']))) > 0 ? 1 : 0;
                     $held[$name]['bytes'] += (int) $b['bytes'];
                     $held[$name]['latest'] = max($held[$name]['latest'], (string) $b['at']);
                 }
@@ -66,7 +70,7 @@ final class ContainerBackupsController extends Controller
 
     public function show(Request $request, string $id): Response
     {
-        return $this->onApp($request, $id, function (array $app): Response {
+        return $this->onApp($request, $id, function (array $app) use ($request): Response {
             $list = [];
             $error = null;
             try {
@@ -74,7 +78,12 @@ final class ContainerBackupsController extends Controller
             } catch (AgentException $e) {
                 $error = $e->getMessage();
             }
-            return $this->render('containers/my_backups', ['app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps((int) $app['owner_user_id']), 'admin' => true]);
+            $copying = $this->copies->destinations() !== [];
+            return $this->render('containers/my_backups', [
+                'app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps((int) $app['owner_user_id']), 'admin' => true,
+                'copying' => $copying, 'remote' => $copying && $request->query('remote') === '1' ? $this->backups->onlyRemote($app, $list) : null,
+                'may' => ['download' => true, 'delete' => true],
+            ]);
         });
     }
 
@@ -94,13 +103,24 @@ final class ContainerBackupsController extends Controller
             if ($request->input('confirm') !== '1') {
                 throw new UserFacingException('Tick the box to confirm that the current data is replaced.');
             }
-            $this->backups->restore($app, $request->string('file'), $this->userId($request));
+            $from = (int) $request->input('storage_id');
+            $this->backups->restore($app, $request->string('file'), $this->userId($request), $from > 0 ? $from : null);
         }, 'The backup is being restored.'));
     }
 
     public function remove(Request $request, string $id): Response
     {
         return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->remove($app, $request->string('file')), 'The backup was deleted.'));
+    }
+
+    public function copy(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->push($app, $request->string('file'), $this->userId($request)), 'The copy is being made and checked.'));
+    }
+
+    public function download(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, fn (array $app) => $this->sendBackup($this->backups, $app, (string) $request->query('file', ''), '/containers/backups/' . (int) $app['id']));
     }
 
     /** The application as its owner's pages would find it, so that a finished job is taken into account. */

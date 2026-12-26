@@ -4,7 +4,7 @@
  *
  * @var \NimVor\View\View $this
  * @var list<array<string, mixed>> $apps
- * @var array<string, array{count: int, bytes: int, latest: string, owner: string}> $held by application name
+ * @var array<string, array{count: int, bytes: int, latest: string, owner: string, failed: int}> $held by application name
  * @var string|null $error
  */
 use NimVor\Services\ContainerBackupService as Backups;
@@ -28,7 +28,7 @@ use NimVor\Services\ContainerBackupService as Backups;
             <td><?= e(Backups::SCHEDULES[(string) $app['backup_schedule']] ?? 'Off') ?></td>
             <td class="text-end"><?= $mine ? (int) $h['count'] : 0 ?></td>
             <td class="text-end"><?= $mine ? e((string) round($h['bytes'] / 1048576, 1)) . ' MB' : '—' ?></td>
-            <td><?= $mine ? e($h['latest']) : '—' ?></td></tr>
+            <td><?= $mine ? e($h['latest']) : '—' ?><?php if ($mine && $h['failed'] > 0): ?><div class="text-danger"><?= (int) $h['failed'] ?> with a failed copy</div><?php endif; ?></td></tr>
     <?php endforeach; ?>
     </tbody>
 </table></div>

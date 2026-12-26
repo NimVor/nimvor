@@ -23,6 +23,8 @@ use NimVor\View\View;
  */
 final class MyContainersController extends Controller
 {
+    use ContainerBackupDownload;
+
     private const PAGE = '/my-containers';
 
     public function __construct(
@@ -36,6 +38,7 @@ final class MyContainersController extends Controller
         private readonly \NimVor\Services\ContainerUsageService $usageHistory,
         private readonly \NimVor\Services\JobTracker $jobs,
         private readonly \NimVor\Services\ContainerBackupService $backups,
+        private readonly \NimVor\Services\ContainerBackupCopies $copies,
     ) {
         parent::__construct($view, $session);
     }
@@ -254,7 +257,12 @@ final class MyContainersController extends Controller
         } catch (AgentException $e) {
             $error = $e->getMessage();
         }
-        return $this->render('containers/my_backups', ['app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps($this->userId($request))]);
+        $copying = $this->copies->destinations() !== [];
+        return $this->render('containers/my_backups', [
+            'app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps($this->userId($request)),
+            'copying' => $copying, 'remote' => $copying && $request->query('remote') === '1' ? $this->backups->onlyRemote($app, $list) : null,
+            'may' => $this->copies->policy(),
+        ]);
     }
 
     public function backup(Request $request, string $id): Response
@@ -279,14 +287,35 @@ final class MyContainersController extends Controller
             if ($request->input('confirm') !== '1') {
                 throw new UserFacingException('Tick the box to confirm that the current data is replaced.');
             }
-            $this->backups->restore($app, $request->string('file'));
+            $from = (int) $request->input('storage_id');
+            $this->backups->restore($app, $request->string('file'), null, $from > 0 ? $from : null);
             return 'The restore has started. A safety backup of what is there now is taken first.';
         });
+    }
+
+    public function backupCopy(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '/backups', function (array $app) use ($request): string {
+            $this->backups->push($app, $request->string('file'));
+            return 'The copy is being made and checked.';
+        });
+    }
+
+    public function backupDownload(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null || !$this->copies->policy()['download']) {
+            return $this->notFound();
+        }
+        return $this->sendBackup($this->backups, $app, (string) $request->query('file', ''), self::PAGE . '/' . $app['id'] . '/backups');
     }
 
     public function backupRemove(Request $request, string $id): Response
     {
         return $this->onApp($request, $id, '/backups', function (array $app) use ($request): string {
+            if (!$this->copies->policy()['delete']) {
+                throw new UserFacingException('Your provider does not let accounts delete backups.');
+            }
             $this->backups->remove($app, $request->string('file'));
             return 'The backup was deleted.';
         });

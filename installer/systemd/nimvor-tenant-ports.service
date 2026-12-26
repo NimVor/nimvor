@@ -1,0 +1,16 @@
+[Unit]
+Description=NimVor: keep container applications' local ports private before containers start
+Documentation=https://github.com/NimVor/nimvor/tree/main/docs/containers
+# Loaded before a container runtime can start anything that listens. The agent writes the file and keeps the rules in
+# place afterwards. A firewall that empties every table on start is let run first.
+After=nftables.service firewalld.service local-fs.target
+Before=docker.service podman.service podman-restart.service
+ConditionPathExists=/etc/nimvor/tenants.nft
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/sbin/nft -f /etc/nimvor/tenants.nft
+
+[Install]
+WantedBy=multi-user.target

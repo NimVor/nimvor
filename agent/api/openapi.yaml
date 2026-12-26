@@ -106,11 +106,15 @@ paths:
               - components.remove_plan
               - components.status
               - compose.backup
+              - compose.backup_download
+              - compose.backup_push
               - compose.backup_remove
               - compose.backups
               - compose.deploy
               - compose.list
               - compose.logs
+              - compose.recover
+              - compose.remote_backups
               - compose.remove
               - compose.restart
               - compose.restore
@@ -881,11 +885,15 @@ x-nimvor-actions:
   components.remove_plan: { mutating: false, description: "What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing." }
   components.status: { mutating: false, description: "Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only)." }
   compose.backup: { mutating: true, description: "Back up a tenant application: its file, settings and volumes (a job)." }
+  compose.backup_download: { mutating: false, description: "Read a chunk of an application backup (base64)." }
+  compose.backup_push: { mutating: true, description: "Copy one application backup to the backup storages and check each copy (a job)." }
   compose.backup_remove: { mutating: true, description: "Delete one application backup." }
   compose.backups: { mutating: false, description: "The application backups of one application, or of all." }
   compose.deploy: { mutating: true, description: "Check, write and start a Compose application (a job); an update that fails goes back to the previous version." }
   compose.list: { mutating: false, description: "The Compose applications, with how many of their services run." }
   compose.logs: { mutating: false, description: "The last lines of a Compose application's output." }
+  compose.recover: { mutating: true, description: "Create an application this server does not have from a copy in a backup storage (a job). Administrators only." }
+  compose.remote_backups: { mutating: false, description: "The copies of application backups in one storage." }
   compose.remove: { mutating: true, description: "Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set." }
   compose.restart: { mutating: true, description: "Compose application: restart (a job)." }
   compose.restore: { mutating: true, description: "Put a tenant application back as one of its backups has it, with a safety copy first (a job)." }

@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Application backups can be copied off the server (S3-compatible, SFTP, FTPS, Google Drive or a mounted folder): encrypted, read back and checked, with retention per storage. Copies can be restored, and an application a server no longer has can be recovered from one (Containers → Backup destinations and Recovery). Administrators decide whether accounts may download or delete their backups.
+
 ### Fixed
 
 - On a server where certbot had never run, the first certificate got no renewal hook, so Nginx was not reloaded when it renewed.

@@ -28,6 +28,7 @@ final class ContainerBackupService
         private readonly NotificationService $notifications,
         private readonly AuditLogger $audit,
         private readonly ServerContext $server,
+        private readonly ContainerBackupCopies $copies,
     ) {
     }
 
@@ -60,20 +61,97 @@ final class ContainerBackupService
      */
     public function create(array $app, string $kind = 'manual', ?int $actorId = null): void
     {
-        $this->start($app, 'compose.backup', ['kind' => $kind, 'keep' => (int) $app['backup_keep'], 'caps' => $this->caps((int) $app['owner_user_id'])], 'Back up ', 'compose.backup', $actorId);
+        $this->start($app, 'compose.backup', [
+            'kind' => $kind, 'keep' => (int) $app['backup_keep'], 'caps' => $this->caps((int) $app['owner_user_id']),
+            'targets' => $this->copies->targets(), 'meta' => self::meta($app),
+        ], 'Back up ', 'compose.backup', $actorId);
     }
 
-    /** @param array<string, mixed> $app */
-    public function restore(array $app, string $file, ?int $actorId = null): void
+    /**
+     * Sends one backup that is on this server to the storages again.
+     *
+     * @param array<string, mixed> $app
+     */
+    public function push(array $app, string $file, ?int $actorId = null): void
     {
-        $this->start($app, 'compose.restore', ['file' => $file], 'Restore ', 'compose.restore', $actorId);
+        $targets = $this->copies->targets();
+        if ($targets === []) {
+            throw new UserFacingException('No backup storage is set up to receive copies.', '', 'An administrator chooses one under Containers → Backup destinations.');
+        }
+        $this->start($app, 'compose.backup_push', ['file' => $file, 'targets' => $targets], 'Copy a backup of ', 'compose.backup_copy', $actorId);
     }
 
-    /** @param array<string, mixed> $app */
+    /**
+     * @param array<string, mixed> $app
+     * @param ?int                 $storageId where to bring it back from, when it is no longer on this server
+     */
+    public function restore(array $app, string $file, ?int $actorId = null, ?int $storageId = null): void
+    {
+        $from = [];
+        if ($storageId !== null) {
+            if (!isset($this->copies->destinations()[$storageId])) {
+                throw new UserFacingException('That storage does not hold application backups.');
+            }
+            $from = ['targets' => [$this->copies->target($storageId)]];
+        }
+        $this->start($app, 'compose.restore', ['file' => $file] + $from, 'Restore ', 'compose.restore', $actorId);
+    }
+
+    /**
+     * Deletes a backup here and its copies.
+     *
+     * @param array<string, mixed> $app
+     */
     public function remove(array $app, string $file): void
     {
-        $this->agent->call('compose.backup_remove', self::whose($app) + ['file' => $file], 30);
+        $this->agent->call('compose.backup_remove', self::whose($app) + ['file' => $file, 'targets' => $this->copies->chosen()], 300);
         $this->audit->record('compose.backup_remove', 'compose', (string) $app['name'], AuditLogger::SUCCESS, ['file' => $file]);
+    }
+
+    /**
+     * The copies of one application's backups that are no longer on this server.
+     *
+     * @param array<string, mixed>       $app
+     * @param list<array<string, mixed>> $here what list() returned
+     * @return array{copies: list<array<string, mixed>>, errors: list<string>}
+     */
+    public function onlyRemote(array $app, array $here): array
+    {
+        $have = array_column($here, 'file');
+        $found = [];
+        $errors = [];
+        foreach ($this->copies->chosen() as $target) {
+            try {
+                $res = (array) json_decode((string) json_encode($this->agent->call('compose.remote_backups', self::whose($app) + ['targets' => [$target]], 120)), true);
+            } catch (AgentException $e) {
+                $errors[] = $target['name'] . ': ' . $e->getMessage();
+                continue;
+            }
+            foreach ((array) ($res['backups'] ?? []) as $b) {
+                if (!in_array($b['file'], $have, true)) {
+                    $found[] = $b + ['storage_id' => (int) $target['id'], 'storage_name' => $target['name']];
+                    $have[] = $b['file'];
+                }
+            }
+        }
+        usort($found, static fn (array $a, array $b): int => strcmp((string) $b['file'], (string) $a['file']));
+        return ['copies' => $found, 'errors' => $errors];
+    }
+
+    /**
+     * A backup file, in pieces.
+     *
+     * @param array<string, mixed> $app
+     * @return array{0: array<string, mixed>, 1: \Closure(int): array<string, mixed>}
+     * @throws AgentException
+     */
+    public function download(array $app, string $file): array
+    {
+        $params = self::whose($app) + ['file' => $file];
+        $next = fn (int $offset): array => (array) json_decode((string) json_encode($this->agent->call('compose.backup_download', $params + ['offset' => $offset], 120)), true);
+        $first = $next(0);
+        $this->audit->record('compose.backup_download', 'compose', (string) $app['name'], AuditLogger::SUCCESS, ['file' => $file]);
+        return [$first, $next];
     }
 
     /** @param array<string, mixed> $app */
@@ -146,12 +224,28 @@ final class ContainerBackupService
         $res = (array) json_decode((string) json_encode(match ($action) {
             'compose.backup' => $this->agent->call('compose.backup', $all, 60),
             'compose.restore' => $this->agent->call('compose.restore', $all, 60),
+            'compose.backup_push' => $this->agent->call('compose.backup_push', $all, 60),
             default => throw new UserFacingException('That is not something NimVor can do with a backup.'),
         }), true);
         $job = (string) ($res['job_id'] ?? '');
         $this->apps->busy((int) $app['id'], $job);
         $this->jobs->track($job, $title . $app['name'], 'compose', (string) $app['name'], $actorId ?? (int) $app['owner_user_id']);
         $this->audit->record($event, 'compose', (string) $app['name'], AuditLogger::SUCCESS, array_intersect_key($params, ['kind' => 1, 'file' => 1]));
+    }
+
+    /**
+     * What a server that has lost the panel's records needs to take the application back.
+     *
+     * @param array<string, mixed> $app
+     * @return array<string, string>
+     */
+    private static function meta(array $app): array
+    {
+        $meta = [];
+        foreach (['template', 'version', 'containers', 'cpu_percent', 'memory_mb', 'ports', 'backup_schedule', 'backup_keep'] as $k) {
+            $meta[$k] = (string) ($app[$k] ?? '');
+        }
+        return $meta;
     }
 
     /**

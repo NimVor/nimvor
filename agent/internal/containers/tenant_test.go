@@ -326,3 +326,16 @@ func TestStatsAreForTheOwnerOrTheAdministratorOfEveryTenant(t *testing.T) {
 		t.Fatal(all, err)
 	}
 }
+
+// The unit that loads the rules at boot reads the file the agent writes, and runs before the runtimes.
+func TestTheBootUnitLoadsTheRulesBeforeTheRuntimes(t *testing.T) {
+	b, err := os.ReadFile("../../../installer/systemd/nimvor-tenant-ports.service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"ExecStart=/usr/sbin/nft -f " + execx.NftTenantFile, "ConditionPathExists=" + execx.NftTenantFile, "Before=docker.service podman.service podman-restart.service"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("%q missing", want)
+		}
+	}
+}

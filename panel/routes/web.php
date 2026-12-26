@@ -553,6 +553,8 @@ return static function (Router $r): void {
     $r->post('/my-containers/{id}/backups', [\NimVor\Http\Controllers\MyContainersController::class, 'backup'], ['name' => 'mycontainers.backup', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups/schedule', [\NimVor\Http\Controllers\MyContainersController::class, 'backupSchedule'], ['name' => 'mycontainers.backups.schedule', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups/restore', [\NimVor\Http\Controllers\MyContainersController::class, 'restore'], ['name' => 'mycontainers.backups.restore', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/backups/copy', [\NimVor\Http\Controllers\MyContainersController::class, 'backupCopy'], ['name' => 'mycontainers.backups.copy', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}/backups/download', [\NimVor\Http\Controllers\MyContainersController::class, 'backupDownload'], ['name' => 'mycontainers.backups.download', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'backupRemove'], ['name' => 'mycontainers.backups.remove', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/update', [\NimVor\Http\Controllers\MyContainersController::class, 'update'], ['name' => 'mycontainers.update', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/settings', [\NimVor\Http\Controllers\MyContainersController::class, 'settings'], ['name' => 'mycontainers.settings', 'permission' => P::CONTAINERS_OWN]);
@@ -568,6 +570,12 @@ return static function (Router $r): void {
     $r->post('/containers/backups/{id}', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'take'], ['name' => 'containers.backups.take', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/backups/{id}/schedule', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'schedule'], ['name' => 'containers.backups.schedule', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/backups/{id}/restore', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'restore'], ['name' => 'containers.backups.restore', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/backups/{id}/copy', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'copy'], ['name' => 'containers.backups.copy', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/backups/{id}/download', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'download'], ['name' => 'containers.backups.download', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/backup-destinations', [\NimVor\Http\Controllers\ContainerRecoveryController::class, 'destinations'], ['name' => 'containers.destinations', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/backup-destinations', [\NimVor\Http\Controllers\ContainerRecoveryController::class, 'saveDestinations'], ['name' => 'containers.destinations.save', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/recovery', [\NimVor\Http\Controllers\ContainerRecoveryController::class, 'recovery'], ['name' => 'containers.recovery', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/recovery', [\NimVor\Http\Controllers\ContainerRecoveryController::class, 'recover'], ['name' => 'containers.recovery.run', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/backups/{id}/remove', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'remove'], ['name' => 'containers.backups.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/accounts', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'index'], ['name' => 'containers.accounts', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/accounts/{id}/suspend', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'suspend'], ['name' => 'containers.accounts.suspend', 'permission' => P::CONTAINERS_MANAGE]);

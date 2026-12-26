@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **665 actions**: 261 read-only and 404 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **669 actions**: 263 read-only and 406 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -99,11 +99,15 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | Action | Type | What it does |
 |---|---|---|
 | `compose.backup` | write | Back up a tenant application: its file, settings and volumes (a job). |
+| `compose.backup_download` | read | Read a chunk of an application backup (base64). |
+| `compose.backup_push` | write | Copy one application backup to the backup storages and check each copy (a job). |
 | `compose.backup_remove` | write | Delete one application backup. |
 | `compose.backups` | read | The application backups of one application, or of all. |
 | `compose.deploy` | write | Check, write and start a Compose application (a job); an update that fails goes back to the previous version. |
 | `compose.list` | read | The Compose applications, with how many of their services run. |
 | `compose.logs` | read | The last lines of a Compose application's output. |
+| `compose.recover` | write | Create an application this server does not have from a copy in a backup storage (a job). Administrators only. |
+| `compose.remote_backups` | read | The copies of application backups in one storage. |
 | `compose.remove` | write | Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set. |
 | `compose.restart` | write | Compose application: restart (a job). |
 | `compose.restore` | write | Put a tenant application back as one of its backups has it, with a safety copy first (a job). |

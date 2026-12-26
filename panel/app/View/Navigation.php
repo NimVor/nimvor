@@ -106,6 +106,8 @@ final class Navigation
                     ['Applications', 'containers.compose', P::CONTAINERS_VIEW],
                     ['Accounts', 'containers.accounts', P::CONTAINERS_VIEW],
                     ['Account backups', 'containers.backups', P::CONTAINERS_VIEW],
+                    ['Backup destinations', 'containers.destinations', P::CONTAINERS_MANAGE],
+                    ['Recovery', 'containers.recovery', P::CONTAINERS_MANAGE],
                     ['Catalog settings', 'containers.catalog', P::CONTAINERS_MANAGE],
                     ['Plan allocations', 'containers.plans', P::CONTAINERS_MANAGE],
                     ['Images', 'containers.images', P::CONTAINERS_VIEW],
