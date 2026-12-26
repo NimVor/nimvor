@@ -4,6 +4,8 @@ State of the multi-tenant container module against its requirements. Not merged,
 
 ## Verified
 
+- **On an installed server** (Ubuntu 24.04 with systemd, run in a privileged container, installed by `install.sh`): deployment by a customer, publishing with a certificate from a local test authority (Pebble), HTTPS and redirect, WebSocket upgrade, settings change, the plan's domain limit, backup, restore by an administrator, suspend and resume, and a restart of the server, with the port rules back.
+
 - **Isolation:** every `/my-containers/{id}` route is called as another account in a test that reads the route list; all answer "not found" and the agent is not asked anything. The agent checks the owner again.
 - **Quotas:** reserved inside a database transaction that takes the write lock first.
 - **Real hosts (CI virtual machines):** the container lifecycle test passes on all nine supported systems. The part that deploys a tenant application, limits it, backs it up, restores it and undoes a failed update runs only where applications can run: Ubuntu 22.04, 24.04 and 26.04.
@@ -35,7 +37,7 @@ Nextcloud accepts a published domain only if it was entered at deployment.
 
 ## Not tested
 
-- Publishing an application on a domain, with a certificate, end to end on a real web server.
+- Publishing with a certificate from Let's Encrypt itself on a public domain, and a certificate renewal.
 - Scheduled backups and usage alerts over real time (tested against a simulated agent).
 - Truly simultaneous deployments from two processes.
 - Docker's own packages on Debian or the RHEL family.

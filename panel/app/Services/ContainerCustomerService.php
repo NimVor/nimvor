@@ -393,7 +393,10 @@ final class ContainerCustomerService
         $domain = strtolower(trim($domain));
         $this->quota->assertDomainFits((int) $app['owner_user_id']);
         $res = $this->sites->publish($actor, 'compose', (int) $app['id'], (string) $app['name'], [['port' => $port, 'label' => (string) $port, 'service' => '']], $port, 'http', $domain, null, $ssl, (string) ($actor['email'] ?? ''), true);
-        $warning = $res['ssl_error'] === '' ? '' : 'The website works over HTTP, but the certificate could not be issued yet: ' . $res['ssl_error'];
+        // The website exists now, so publishing again is not the way to retry: say what is.
+        $warning = $res['ssl_error'] === '' ? '' : 'The website works over HTTP, but the certificate could not be issued yet: ' . $res['ssl_error']
+            . " To try again, open Websites, choose $domain and issue the certificate on its SSL page."
+            . (isset(ContainerTemplateCatalog::ADDRESS_FIELD[(string) $app['template']]) ? ' Then set the application\'s address to the https:// one under Settings.' : '');
         // Nextcloud reads its trusted domains when it is first installed, never again.
         if ($app['template'] === 'nextcloud') {
             $warning = trim($warning . " Nextcloud only answers on the addresses entered when it was deployed. If $domain was not one of them it will refuse the visit: deploy it again with the domain entered.");

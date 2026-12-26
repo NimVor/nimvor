@@ -64,7 +64,7 @@ func Register(r *actions.Registry, env *host.Env) {
 	registerServices(r, env)
 	host.RefreshCertHook = RefreshHook
 	webserver.RegisterExtraVhosts("hostname", ApacheHostnameVhost)
-	env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, DeployHook)
+	env.Writer.Policy.Patterns = append(env.Writer.Policy.Patterns, DeployHook, filepath.Dir(DeployHook))
 	registerKeys(r, env)
 	registerStore(r, env)
 	registerAccount(r, env)
@@ -336,6 +336,8 @@ func ensureDeployHook(env *host.Env) error {
 		return nil
 	}
 	set := env.Changes("certbot-hook")
+	// certbot only makes this folder when it first runs, and the hook has to be there before that.
+	set.Mkdir(filepath.Dir(DeployHook), 0o755, agentfs.RootOwner)
 	set.Write(DeployHook, []byte(script), 0o755, agentfs.RootOwner)
 	_, err := set.Apply()
 	return err

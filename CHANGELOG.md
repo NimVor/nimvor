@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- On a server where certbot had never run, the first certificate got no renewal hook, so Nginx was not reloaded when it renewed.
+- Publishing a containerised application whose certificate could not be issued now says where to try again.
+
 ### Added — Containers for hosting accounts: readiness
 
 - **My Containers:** accounts can change settings an application reads again, such as its address, after deploying.
