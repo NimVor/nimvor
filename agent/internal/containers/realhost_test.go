@@ -45,6 +45,9 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		return ""
 	}
 	engine := answering()
+	// On the RHEL family both runtimes are installed by the agent and checked in turn: Podman, which the system ships,
+	// and then Docker from Docker's repository beside it, which is what applications need there.
+	rpm := platform.Detect(filesystem.Host()).PackageManager() == "dnf"
 	// The VM matrix starts without a runtime, so the agent's own installer is what gets checked there.
 	install := engine == "" && os.Getenv("CI") != ""
 	if engine == "" && !install {
@@ -58,6 +61,57 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 	env := host.New(cfg, root, platform.Detect(root), execx.NewSystemRunner(120*time.Second), jm, log)
 	r := actions.NewRegistry(true)
 	Register(r, env)
+	ctx := context.Background()
+	installEngine := func(t *testing.T, engine string) {
+		t.Helper()
+		a, err := r.Lookup("container_runtime.install")
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := a.Handler(ctx, json.RawMessage(`{"engine":"`+engine+`"}`))
+		if err != nil {
+			t.Fatalf("container_runtime.install: %v", err)
+		}
+		started, _ := res.(map[string]any)
+		env.Jobs.Drain()
+		id, _ := started["job_id"].(string)
+		if j, _ := env.Jobs.Get(id); j.Error != "" {
+			out, _, _ := env.Jobs.Log(id, 0)
+			t.Log(out)
+			t.Fatalf("installing %s: %s", engine, j.Error)
+		}
+		if out, err := exec.Command(engine, "info").CombinedOutput(); err != nil {
+			t.Fatalf("after installing %s, it does not answer: %s", engine, out)
+		}
+		if engine == "docker" {
+			out, err := exec.Command("docker", "compose", "version").CombinedOutput()
+			t.Logf("docker compose version: %s", strings.TrimSpace(string(out)))
+			// Debian 12 has no Compose 2 in its repositories; everywhere else the installer must have brought it.
+			if err != nil && !strings.Contains(platformID(), "bookworm") {
+				t.Fatalf("Compose is missing after the installation: %v", err)
+			}
+		}
+	}
+	engines := []string{engine}
+	if install {
+		engines = []string{"docker"}
+		if rpm {
+			engines = []string{"podman", "docker"}
+		}
+	}
+	for _, id := range engines {
+		engine = id
+		t.Run(id, func(t *testing.T) {
+			if install {
+				installEngine(t, id)
+			}
+			checkRuntime(t, id, env, r, jm)
+		})
+	}
+}
+
+// checkRuntime drives one installed runtime through the agent's actions.
+func checkRuntime(t *testing.T, engine string, env *host.Env, r *actions.Registry, jm *jobs.Manager) {
 	ctx := context.Background()
 	call := func(name string, in map[string]any) map[string]any {
 		t.Helper()
@@ -79,31 +133,6 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		var m map[string]any
 		_ = json.Unmarshal(b, &m)
 		return m
-	}
-	if install {
-		engine = "docker"
-		if env.Platform.PackageManager() == "dnf" {
-			engine = "podman"
-		}
-		started := call("container_runtime.install", map[string]any{"engine": engine})
-		env.Jobs.Drain()
-		id, _ := started["job_id"].(string)
-		if j, _ := env.Jobs.Get(id); j.Error != "" {
-			out, _, _ := env.Jobs.Log(id, 0)
-			t.Log(out)
-			t.Fatalf("installing %s: %s", engine, j.Error)
-		}
-		if got := answering(); got != engine {
-			t.Fatalf("after installing %s, the runtime that answers is %q", engine, got)
-		}
-		if engine == "docker" {
-			out, err := exec.Command("docker", "compose", "version").CombinedOutput()
-			t.Logf("docker compose version: %s", strings.TrimSpace(string(out)))
-			// Debian 12 has no Compose 2 in its repositories; everywhere else the installer must have brought it.
-			if err != nil && !strings.Contains(platformID(), "bookworm") {
-				t.Fatalf("Compose is missing after the installation: %v", err)
-			}
-		}
 	}
 	t.Logf("container runtime under test: %s", engine)
 	// What the panel is told about deploying applications must match what this Compose can do.

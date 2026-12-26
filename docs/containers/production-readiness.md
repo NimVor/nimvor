@@ -25,7 +25,8 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 | Upload/download progress percentage | FAIL | stages only |
 | Database-aware backup | PASS by stopping the application; no online dumps | |
 | Ubuntu 22.04, 24.04, 26.04 x86_64 | PASS | CI virtual machines |
-| Debian 12/13, AlmaLinux/Rocky 9/10 applications | FAIL | no new enough Compose, or Podman only; shown as unsupported |
+| AlmaLinux/Rocky 9/10 applications, Docker from Docker's repository | NOT TESTED | built; virtual-machine run pending |
+| Debian 12/13 applications | FAIL | no new enough Compose; shown as unsupported |
 | RHEL 9/10 | NOT TESTED | no subscription |
 | ARM64 | NOT TESTED | no ARM64 machine |
 | Podman Compose | FAIL | [why](runtime-management.md) |

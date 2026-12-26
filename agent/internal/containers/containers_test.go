@@ -294,22 +294,36 @@ func rhel(t *testing.T, f *fx) {
 	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
 }
 
-func TestDockerIsNotInstalledOnRHELBecauseItNeedsAThirdPartyRepository(t *testing.T) {
+func TestDockerOnRHELComesFromDockersRepositoryOnlyWhenAsked(t *testing.T) {
 	f := setup(t, false, false)
 	rhel(t, f)
-	m, _ := f.call("container_runtime.status", map[string]any{"engine": "docker"})
-	if m["installable"] != false || !strings.Contains(m["install_note"].(string), "does not add Docker's repository") {
+	for _, id := range []string{"docker", "podman"} {
+		m, _ := f.call("container_runtime.status", map[string]any{"engine": id})
+		if m["installable"] != true {
+			t.Fatalf("%s should be installable: %v", id, m)
+		}
+		if id == "docker" && !strings.Contains(m["install_note"].(string), "download.docker.com") {
+			t.Fatalf("the third-party repository is not named: %v", m)
+		}
+	}
+	if len(f.calls("dnf")) != 0 || f.h.Env.Root.Exists(dockerRepoFile) {
+		t.Fatalf("looking changed something: %v", f.h.Runner.Calls)
+	}
+	repo := dockerRepo(dockerRepoDistro(f.h.Env))
+	for _, want := range []string{"baseurl=https://download.docker.com/linux/centos/$releasever/$basearch/stable", "gpgcheck=1", "gpgkey=https://download.docker.com/linux/centos/gpg"} {
+		if !strings.Contains(repo, want) {
+			t.Fatalf("no %q in %s", want, repo)
+		}
+	}
+}
+
+func TestDockerRepositoryIsNotAddedOnOtherReleases(t *testing.T) {
+	f := setup(t, false, false)
+	rhel(t, f)
+	os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=almalinux\nID_LIKE=\"rhel\"\nVERSION_ID=\"8.10\"\n"), 0o644)
+	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+	if m, _ := f.call("container_runtime.status", map[string]any{"engine": "docker"}); m["installable"] != false {
 		t.Fatalf("%v", m)
-	}
-	if _, err := f.call("container_runtime.install", map[string]any{"engine": "docker"}); err == nil {
-		t.Fatal("docker was installed on RHEL")
-	}
-	m, _ = f.call("container_runtime.status", map[string]any{"engine": "podman"})
-	if m["installable"] != true {
-		t.Fatalf("podman should be installable on RHEL: %v", m)
-	}
-	if len(f.calls("dnf")) != 0 {
-		t.Fatalf("dnf ran: %v", f.h.Runner.Calls)
 	}
 }
 

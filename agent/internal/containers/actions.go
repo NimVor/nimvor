@@ -41,7 +41,7 @@ func DetectAll(ctx context.Context, env *host.Env) map[string]any {
 	return map[string]any{"runtimes": list}
 }
 
-// Install installs a runtime from the system's own repositories.
+// Install installs a runtime; see installable for where its packages come from.
 func Install(ctx context.Context, env *host.Env, e Engine, log io.Writer) (any, error) {
 	if st := Detect(ctx, env, e.ID); st.Installed {
 		return nil, actions.Conflict(e.Name + " is already installed (version " + st.Version + "). NimVor does not change an existing runtime.")
@@ -51,13 +51,17 @@ func Install(ctx context.Context, env *host.Env, e Engine, log io.Writer) (any, 
 		return nil, actions.Failed(why, "")
 	}
 	fmt.Fprintf(log, "Installing %s\n", strings.Join(packagesFor(env, e), ", "))
-	if err := pkgs.Install(ctx, env, log, packagesFor(env, e)); err != nil {
+	if e.ID == Docker && env.Platform.PackageManager() == "dnf" {
+		if err := installDockerCE(ctx, env, e, log); err != nil {
+			return nil, err
+		}
+	} else if err := pkgs.Install(ctx, env, log, packagesFor(env, e)); err != nil {
 		return nil, actions.Failed("The "+e.Name+" installation failed. Nothing else on the server was changed.", err.Error())
 	}
 	if e.ID == Docker && env.Platform.PackageManager() != "dnf" {
 		addDockerExtras(ctx, env, log)
 	}
-	// Podman needs no start; Docker's package starts and enables its own service.
+	// Podman needs no start; Docker's Debian package starts and enables its own service.
 	st := Detect(ctx, env, e.ID)
 	if !st.Installed {
 		return nil, actions.Failed(e.Name+" was installed but is not found afterwards.", "")

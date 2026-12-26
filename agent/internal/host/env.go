@@ -217,6 +217,8 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		"/etc/apt/keyrings/nimvor-google-chrome.asc",
 		"/etc/apt/sources.list.d/nimvor-google-chrome.sources",
 		"/etc/yum.repos.d/nimvor-google-chrome.repo",
+		// Docker's repository on the RHEL family (containers).
+		"/etc/yum.repos.d/nimvor-docker-ce.repo",
 	}
 	return &Env{
 		Cfg: cfg, Root: root, Platform: p, M: m, Runner: r, Jobs: j, Log: log,
