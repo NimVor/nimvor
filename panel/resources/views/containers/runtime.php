@@ -49,6 +49,7 @@ $canManage = $this->routeAllowed('containers.runtime.install');
                 <dt class="col-5 fw-normal nim-muted">Control groups</dt><dd class="col-7"><?= e((string) ($rt['cgroup_driver'] ?? '') ?: 'unknown') ?>, version <?= e((string) ($rt['cgroup_version'] ?? '') ?: 'unknown') ?></dd>
                 <dt class="col-5 fw-normal nim-muted">Mode</dt><dd class="col-7"><?= !empty($caps['rootless']) ? 'rootless' : 'runs as root' ?></dd>
                 <dt class="col-5 fw-normal nim-muted">Compose</dt><dd class="col-7"><?= !empty($caps['compose']) ? e('yes (' . (string) ($caps['compose_tool'] ?? '') . ' ' . (string) ($rt['compose_version'] ?? '') . ')') : 'not available' ?></dd>
+                <?php if (!empty($caps['compose']) && ($caps['compose_checks'] ?? true) === false): ?><dt class="col-5 fw-normal nim-muted">Applications</dt><dd class="col-7"><span class="text-warning-emphasis">This Compose is too old for NimVor to check a file, so no application can be deployed. A newer Docker Compose plugin is needed.</span></dd><?php endif; ?>
                 <dt class="col-5 fw-normal nim-muted">On this server</dt><dd class="col-7"><?= (int) ($rt['containers'] ?? 0) ?> containers (<?= $running ?> running), <?= (int) ($rt['images'] ?? 0) ?> images, <?= (int) ($rt['volumes'] ?? 0) ?> volumes, <?= (int) ($rt['networks'] ?? 0) ?> networks</dd>
                 <?php endif; ?>
             </dl>

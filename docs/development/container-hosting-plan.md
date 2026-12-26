@@ -79,7 +79,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 | 6 | Domains, networking, storage | own domains only, SSL, storage view, plan storage and domain caps (done). Customer-managed networks and extra volumes are not offered: the catalog defines both |
 | 7 | Limits and monitoring | usage against the plan, graphs over time, alerts, output filter, deployment history (done). Network and disk figures are current only, not graphed |
 | 8 | Backups and updates | application backup and restore, schedules, retention, approved updates with rollback (done). Backups stay on the server; logical database dumps are not made, the application is stopped for a whole file copy instead |
-| 9 | Testing and release readiness | cross-tenant tests, real-host runs, documentation, report |
+| 9 | Testing and release readiness | cross-tenant tests, real-host runs, documentation, report (done; see `container-hosting-readiness.md` for what is not built) |
 
 Not planned, with the reason: **MinIO** (no verifiable image to pin), **Podman Compose**
 (a third-party tool NimVor does not install), **volume expansion** (no per-volume size in

@@ -4,6 +4,19 @@
 restart, pause, rename and remove them, and read their log. It works with Docker or Podman
 (see [the runtime page](containers-runtime.md)).
 
+## Which servers can run applications
+
+Single containers work with Docker and Podman. **Compose applications, including everything hosting accounts deploy, need Docker with a Compose plugin that has `config --no-env-resolution`.** With the distribution's own packages:
+
+| System | Applications |
+|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | yes |
+| Debian 13 | no: its Compose 2.26 is too old |
+| Debian 12 | no: there is no Compose 2 package |
+| AlmaLinux and Rocky 9 and 10 | no: they run Podman |
+
+Where applications cannot run, *My Containers* says so and nothing is deployed. Docker's own packages may bring a new enough Compose on the other systems; NimVor does not install them and this has not been tested.
+
 ## Who can use it
 
 Server administrators. Other people need the **View containers** and **Create, start, stop and

@@ -47,7 +47,9 @@ func Lookup(id string) (Engine, bool) {
 // Capabilities are what a runtime can do here; later features ask a
 // capability, never the engine's name.
 type Capabilities struct {
-	Compose       bool   `json:"compose"`
+	Compose bool `json:"compose"`
+	// ComposeChecks: this Compose can check a file without reading what it refers to; NimVor needs that to deploy.
+	ComposeChecks bool   `json:"compose_checks"`
 	ComposeTool   string `json:"compose_tool"`
 	Rootless      bool   `json:"rootless"`
 	CgroupV2      bool   `json:"cgroup_v2"`
@@ -189,6 +191,8 @@ func Detect(ctx context.Context, env *host.Env, id string) Status {
 		if v, err := env.Runner.Run(ctx, Docker, "compose", "version", "--short"); err == nil {
 			if s := strings.TrimSpace(string(v)); s != "" {
 				st.ComposeVer, st.Capabilities.Compose, st.Capabilities.ComposeTool = s, true, "docker compose"
+				help, err := env.Runner.Run(ctx, Docker, "compose", "config", "--help")
+				st.Capabilities.ComposeChecks = err == nil && strings.Contains(string(help), "--no-env-resolution")
 			}
 		}
 	}

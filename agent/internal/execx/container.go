@@ -48,6 +48,10 @@ var containerReadOnly = map[string]bool{
 // containerAllowed reports whether a docker or podman command line is one NimVor runs.
 func containerAllowed(id string, args []string) bool {
 	line := strings.Join(args, " ")
+	// What this Compose can do; only Docker has it.
+	if id == "docker" && line == "compose config --help" {
+		return true
+	}
 	if containerReadOnly[line] {
 		// "compose" is a Docker subcommand; Podman has no such thing built in.
 		return !(id == "podman" && len(args) > 0 && args[0] == "compose")

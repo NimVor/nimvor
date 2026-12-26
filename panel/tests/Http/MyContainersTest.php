@@ -298,7 +298,8 @@ final class MyContainersTest extends HttpTestCase
     {
         $row = $this->running();
         $this->agent->succeed('compose.logs', ['log' => "db | ready\nweb | error boom\n"]);
-        $body = $this->request('GET', "/my-containers/{$row['id']}", ['q' => 'BOOM', 'lines' => '1000'])->body();
+        $body = $this->request('GET', "/my-containers/{$row['id']}", query: ['q' => 'BOOM', 'lines' => '1000', 'range' => '7d'])->body();
+        self::assertSame(1000, $this->lastCall('compose.logs')['tail'] ?? $this->lastCall('compose.logs')['lines'] ?? null);
         self::assertStringContainsString('error boom', $body);
         self::assertStringNotContainsString('db | ready', $body);
         self::assertStringContainsString('Deployment history', $body);
@@ -394,5 +395,54 @@ final class MyContainersTest extends HttpTestCase
         $this->post("$url/update", ['version' => '6.8']);
         $this->request('GET', '/my-containers');
         self::assertSame('6.8', $this->app_()['version']);
+    }
+
+    public function testAServerThatCannotRunApplicationsSaysSoAndDeploysNothing(): void
+    {
+        $this->agent->succeed('container_runtime.status', ['installed' => true, 'reachable' => true, 'capabilities' => ['compose' => true, 'compose_checks' => false]]);
+
+        self::assertStringContainsString('cannot be deployed on this server', $this->request('GET', '/my-containers/new')->body());
+        $this->post('/my-containers/new/wordpress', ['f_DB_PASSWORD' => 'abcdefghijkl1234', 'f_DB_ROOT_PASSWORD' => 'abcdefghijkl5678']);
+        self::assertSame(0, $this->calls('compose.deploy'));
+    }
+
+    /** Every page of one application, taken from the routes so that a new one cannot be forgotten. */
+    public function testEveryRouteOfAnApplicationIsClosedToAnotherAccount(): void
+    {
+        $this->deploy();
+        $app = $this->app_();
+        $this->login('bob');
+        preg_match_all("~->(get|post)\('(/my-containers/\{id\}[^']*)'~", (string) file_get_contents(__DIR__ . '/../../routes/web.php'), $routes, PREG_SET_ORDER);
+        self::assertGreaterThanOrEqual(12, count($routes));
+        $before = count($this->agent->requests);
+        foreach ($routes as [, $method, $route]) {
+            foreach (str_contains($route, '{verb}') ? ['start', 'stop', 'restart'] : ['1'] as $part) {
+                $path = str_replace(['{id}', '{link}', '{verb}'], [(string) $app['id'], '1', $part], $route);
+                $input = ['confirm_name' => $app['name'], 'confirm' => '1', 'file' => 'x', 'version' => '9', 'every' => 'daily', 'keep' => '3', 'domain' => 'bob.test'];
+                $res = $method === 'get' ? $this->request('GET', $path) : $this->post($path, $input);
+                self::assertSame(404, $res->status(), "$method $path");
+            }
+        }
+        self::assertCount($before, $this->agent->requests, 'the agent was not asked anything');
+        self::assertSame($app, $this->app_());
+    }
+
+    public function testHowAnOperationEndedIsInTheAuditLog(): void
+    {
+        $this->agent->succeed('jobs.get', ['status' => 'failed', 'error' => 'the image could not be pulled']);
+        $this->deploy();
+        $this->app->container->get(\NimVor\Services\JobTracker::class)->settlePending();
+        $row = $this->db()->fetch("SELECT * FROM audit_logs WHERE action = 'compose.result'");
+        self::assertNotNull($row);
+        self::assertSame('failure', $row['result']);
+        self::assertStringContainsString('could not be pulled', (string) json_encode($row));
+        self::assertStringContainsString(self::JOB, (string) json_encode($row));
+    }
+
+    public function testTheCatalogCanBeSearched(): void
+    {
+        self::assertStringContainsString('WordPress', $this->request('GET', '/my-containers/new', query: ['q' => 'wordp'])->body());
+        self::assertStringContainsString('No application matches.', $this->request('GET', '/my-containers/new', query: ['q' => 'zzz'])->body());
+        self::assertStringContainsString('No application matches.', $this->request('GET', '/my-containers/new', query: ['category' => 'media'])->body());
     }
 }

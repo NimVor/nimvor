@@ -60,7 +60,14 @@ final class MyContainersController extends Controller
     public function catalog(Request $request): Response
     {
         $uid = $this->userId($request);
-        return $this->render('containers/my_catalog', ['templates' => $this->containers->offered($uid)] + $this->usage($uid));
+        $q = mb_substr(trim((string) $request->query('q', '')), 0, 60);
+        $category = (string) $request->query('category', '');
+        $all = $this->containers->offered($uid);
+        $templates = array_filter($all, static fn (array $t): bool => ($category === '' || (string) $t['category'] === $category)
+            && ($q === '' || mb_stripos($t['title'] . ' ' . $t['description'], $q) !== false));
+        $categories = array_values(array_unique(array_map(static fn (array $t): string => (string) $t['category'], $all)));
+        sort($categories);
+        return $this->render('containers/my_catalog', ['templates' => $templates, 'categories' => $categories, 'q' => $q, 'category' => $category, 'unavailable' => $this->containers->unavailable()] + $this->usage($uid));
     }
 
     /**
@@ -120,9 +127,9 @@ final class MyContainersController extends Controller
         $live = ['services' => [], 'log' => ''];
         $error = null;
         $stats = [];
-        $range = $request->input('range') === '7d' ? '7d' : '24h';
-        $lines = in_array((int) $request->input('lines'), [200, 1000, 2000], true) ? (int) $request->input('lines') : 200;
-        $search = mb_substr(trim($request->string('q')), 0, 100);
+        $range = $request->query('range') === '7d' ? '7d' : '24h';
+        $lines = in_array((int) $request->query('lines'), [200, 1000, 2000], true) ? (int) $request->query('lines') : 200;
+        $search = mb_substr(trim((string) $request->query('q', '')), 0, 100);
         if ($app['status'] !== 'removing') {
             try {
                 $live = $this->containers->live($app, $lines);

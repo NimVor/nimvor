@@ -20,6 +20,7 @@ final class JobTracker
         private readonly DiscoveryService $discovery,
         private readonly NotificationService $notifications,
         private readonly AvService $av,
+        private readonly AuditLogger $audit,
     ) {
     }
 
@@ -189,6 +190,12 @@ final class JobTracker
         )->rowCount();
         if ($done === 0) {
             return; // recorded by another request or pass
+        }
+        // The audit log has who asked; this adds how a container operation ended.
+        if (in_array($job['target_type'], ['compose', 'container', 'volume', 'image'], true)) {
+            $this->audit->record($job['target_type'] . '.result', (string) $job['target_type'], (string) $job['target_id'], $status === 'succeeded' ? AuditLogger::SUCCESS : AuditLogger::FAILURE, [
+                'job' => (string) $job['job_id'], 'operation' => (string) $job['kind'], 'error' => \NimVor\Support\Redactor::redactString(mb_substr($error, 0, 500)),
+            ], $job['user_id'] !== null ? (int) $job['user_id'] : null);
         }
         // Scan-on-extract: when an extract job succeeds, scan the folder it
         // unpacked into for malware (always quarantining). A scanner problem

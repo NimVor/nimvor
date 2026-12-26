@@ -15,7 +15,7 @@
 <?php if (!empty($error)): ?><div class="alert alert-danger small" role="alert"><?= e((string) $error) ?></div><?php endif; ?>
 <form method="post" action="<?= e($this->url('mycontainers.deploy', ['slug' => (string) $t['slug']])) ?>" data-nim-busy class="nim-panel p-3"><?= $this->csrfField() ?>
     <p class="small"><?= e((string) $t['description']) ?></p>
-    <p class="small nim-muted">Uses <?= (int) $t['containers'] ?> container<?= (int) $t['containers'] === 1 ? '' : 's' ?>, <?= (int) $t['memory_mb'] ?> MB of memory and <?= (int) $t['cpu_percent'] ?>% CPU of your plan. It is not reachable from the internet until a website is put in front of it: ask your provider.</p>
+    <p class="small nim-muted">Uses <?= (int) $t['containers'] ?> container<?= (int) $t['containers'] === 1 ? '' : 's' ?>, <?= (int) $t['memory_mb'] ?> MB of memory and <?= (int) $t['cpu_percent'] ?>% CPU of your plan. It is not reachable from the internet until it is published on a domain, which you can do once it is deployed if your plan allows.</p>
     <div class="row g-3">
         <?php if ($versions !== []): ?><div class="col-md-6"><label class="form-label small" for="t-version">Version</label><select class="form-select form-select-sm" id="t-version" name="version"><?php foreach ($versions as $ver): ?><option><?= e($ver) ?></option><?php endforeach; ?></select></div><?php endif; ?>
         <?php foreach ((array) $t['fields'] as $f): if ($f['type'] === 'port') { continue; } $k = (string) $f['key']; $v = (string) ($values[$k] ?? ''); $err = $errors[$k] ?? null; ?>

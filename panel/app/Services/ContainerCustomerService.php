@@ -100,6 +100,9 @@ final class ContainerCustomerService
     public function deploy(int $ownerId, array $template, string $version, array $values): int
     {
         $slug = (string) $template['slug'];
+        if ($this->unavailable() !== null) {
+            throw new UserFacingException('Applications cannot be deployed on this server yet.', '', 'Ask your provider.', 409);
+        }
         if (!isset($this->quota->allowedApps($ownerId)[$slug])) {
             throw new UserFacingException('That application is not available on your plan.', '', 'Choose another application, or ask your provider to add it.', 403);
         }
@@ -226,6 +229,29 @@ final class ContainerCustomerService
         $status = (array) json_decode((string) json_encode($this->agent->call('compose.status', $params, 60)), true);
         $log = (array) json_decode((string) json_encode($this->agent->call('compose.logs', $params + ['tail' => $lines], 60)), true);
         return ['services' => array_values((array) ($status['services'] ?? [])), 'log' => (string) ($log['log'] ?? '')];
+    }
+
+    /**
+     * Why this server cannot run applications for hosting accounts, or null when it can: they need a running Docker
+     * with a Compose new enough for NimVor to check a file. A server that cannot be asked is not called unsupported.
+     */
+    public function unavailable(): ?string
+    {
+        try {
+            $st = (array) json_decode((string) json_encode($this->agent->call('container_runtime.status', ['engine' => 'docker'], 30)), true);
+        } catch (AgentException) {
+            return null;
+        }
+        if (!isset($st['capabilities'])) {
+            return null;
+        }
+        return match (true) {
+            empty($st['installed']) => 'Docker is not installed.',
+            empty($st['reachable']) => 'Docker is not running.',
+            empty($st['capabilities']['compose']) => 'Docker Compose is not installed.',
+            empty($st['capabilities']['compose_checks']) => 'The installed Docker Compose is too old.',
+            default => null,
+        };
     }
 
     /**

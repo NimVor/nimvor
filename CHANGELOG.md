@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added — Containers for hosting accounts: readiness
+
+- The application list of **My Containers** can be searched and filtered by category.
+- On a server whose Docker Compose cannot run applications, **My Containers** and **Containers → Runtime** say so, and nothing is deployed.
+- The audit log records how each container, volume and image operation ended, with its job id.
+
 ### Added — Containers for hosting accounts: backups and updates
 
 - **My Containers → Backups:** back up an application with its data, on demand or daily/weekly with retention, and restore it.

@@ -106,6 +106,14 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		}
 	}
 	t.Logf("container runtime under test: %s", engine)
+	// What the panel is told about deploying applications must match what this Compose can do.
+	if engine == "docker" {
+		help, _ := exec.Command("docker", "compose", "config", "--help").CombinedOutput()
+		st, _ := json.Marshal(call("container_runtime.status", map[string]any{"engine": "docker"}))
+		if want := strings.Contains(string(help), "--no-env-resolution"); strings.Contains(string(st), `"compose_checks":true`) != want {
+			t.Fatalf("compose_checks should be %v: %s", want, st)
+		}
+	}
 	const name = "nimvor-rh-test"
 	t.Cleanup(func() {
 		_ = exec.Command(engine, "rm", "-f", name).Run()
