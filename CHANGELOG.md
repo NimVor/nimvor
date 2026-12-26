@@ -8,6 +8,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ### Added — Containers for hosting accounts: readiness
 
+- **My Containers:** accounts can change settings an application reads again, such as its address, after deploying.
 - **Containers → Account backups:** administrators take, restore, delete and schedule backups of accounts' applications.
 - The application list of **My Containers** can be searched and filtered by category.
 - On a server whose Docker Compose cannot run applications, **My Containers** and **Containers → Runtime** say so, and nothing is deployed.

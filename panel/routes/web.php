@@ -555,6 +555,7 @@ return static function (Router $r): void {
     $r->post('/my-containers/{id}/backups/restore', [\NimVor\Http\Controllers\MyContainersController::class, 'restore'], ['name' => 'mycontainers.backups.restore', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'backupRemove'], ['name' => 'mycontainers.backups.remove', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/update', [\NimVor\Http\Controllers\MyContainersController::class, 'update'], ['name' => 'mycontainers.update', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/settings', [\NimVor\Http\Controllers\MyContainersController::class, 'settings'], ['name' => 'mycontainers.settings', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'remove'], ['name' => 'mycontainers.remove', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/{verb}', [\NimVor\Http\Controllers\MyContainersController::class, 'control'], ['name' => 'mycontainers.control', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/containers', [\NimVor\Http\Controllers\ContainersController::class, 'index'], ['name' => 'containers', 'permission' => P::CONTAINERS_VIEW]);

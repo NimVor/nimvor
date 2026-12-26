@@ -394,12 +394,16 @@ final class ContainerCustomerService
         $this->quota->assertDomainFits((int) $app['owner_user_id']);
         $res = $this->sites->publish($actor, 'compose', (int) $app['id'], (string) $app['name'], [['port' => $port, 'label' => (string) $port, 'service' => '']], $port, 'http', $domain, null, $ssl, (string) ($actor['email'] ?? ''), true);
         $warning = $res['ssl_error'] === '' ? '' : 'The website works over HTTP, but the certificate could not be issued yet: ' . $res['ssl_error'];
+        // Nextcloud reads its trusted domains when it is first installed, never again.
+        if ($app['template'] === 'nextcloud') {
+            $warning = trim($warning . " Nextcloud only answers on the addresses entered when it was deployed. If $domain was not one of them it will refuse the visit: deploy it again with the domain entered.");
+        }
         $setting = ContainerTemplateCatalog::ADDRESS_FIELD[(string) $app['template']] ?? null;
         if ($setting !== null) {
             [$key, $form] = $setting;
             $url = ($ssl && $res['ssl_error'] === '' ? 'https://' : 'http://') . $domain . ($form === 'url/' ? '/' : '');
             try {
-                $this->setVariable($app, $key, $url);
+                $this->setVariables($app, [$key => $url], 'Update address of ');
             } catch (AgentException | UserFacingException $e) {
                 $warning = trim($warning . ' The application could not be told its new address: ' . $e->getMessage());
             }
@@ -408,25 +412,61 @@ final class ContainerCustomerService
     }
 
     /**
-     * Deploys the application again with one value changed and every other value kept, as the job of any deployment:
+     * Changes settings of a deployed application. Blank values are kept as they are.
+     *
+     * @param array<string, mixed>  $app    from find()
+     * @param array<string, string> $values by setting
+     */
+    public function configure(array $app, array $values): void
+    {
+        $this->assertIdle($app);
+        if ((int) $app['suspended'] === 1) {
+            throw new UserFacingException('The application is suspended.', '', 'Contact your provider.', 409);
+        }
+        $changes = [];
+        $errors = [];
+        foreach (ContainerTemplateCatalog::editableFields((string) $app['template']) as $f) {
+            $k = (string) $f['key'];
+            $v = trim($values[$k] ?? '');
+            if ($v === '') {
+                continue;
+            }
+            if ($f['type'] === 'select' ? !isset($f['options'][$v]) : !preg_match('~^(?:' . $f['pattern'] . ')$~D', $v)) {
+                $errors[$k] = $f['label'] . ': that value is not valid here.';
+            }
+            $changes[$k] = $v;
+        }
+        if ($errors !== []) {
+            throw new UserFacingException(implode(' ', $errors));
+        }
+        if ($changes === []) {
+            throw new UserFacingException('Nothing was changed.');
+        }
+        $this->setVariables($app, $changes, 'Change settings of ');
+        $this->audit->record('compose.settings', 'compose', (string) $app['name'], AuditLogger::SUCCESS, ['settings' => array_keys($changes)]);
+    }
+
+    /**
+     * Deploys the application again with some values changed and every other value kept, as the job of any deployment:
      * if it does not stay up, the previous settings are put back.
      *
-     * @param array<string, mixed> $app
+     * @param array<string, mixed>  $app
+     * @param array<string, string> $changes
      */
-    private function setVariable(array $app, string $key, string $value): void
+    private function setVariables(array $app, array $changes, string $title): void
     {
         // The stored file is read and sent back unchanged; the agent keeps the owner and limits of a tenant application.
         $info = (array) json_decode((string) json_encode($this->agent->call('compose.status', ['name' => $app['name']], 60)), true);
         $env = '';
         foreach ((array) ($info['env_names'] ?? []) as $name) {
-            $env .= $name . '=' . ($name === $key ? $value : '*****') . "\n";
+            $env .= $name . '=' . ($changes[$name] ?? '*****') . "\n";
         }
         $res = (array) json_decode((string) json_encode($this->agent->call('compose.deploy', [
             'name' => $app['name'], 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'owner' => (string) $app['owner_user_id'], 'allow_public' => false,
         ], 60)), true);
         $job = (string) ($res['job_id'] ?? '');
         $this->apps->deploying((int) $app['id'], $job, false);
-        $this->jobs->track($job, 'Update address of ' . $app['name'], 'compose', (string) $app['name'], (int) $app['owner_user_id']);
+        $this->jobs->track($job, $title . $app['name'], 'compose', (string) $app['name'], (int) $app['owner_user_id']);
     }
 
     /**

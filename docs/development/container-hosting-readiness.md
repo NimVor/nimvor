@@ -17,7 +17,7 @@ Applications for accounts need Docker with a recent Compose. With distribution p
 
 | Requirement | State |
 |---|---|
-| Customer changes settings (environment variables) after deploying | missing; they are chosen at deployment |
+| Customer changes every setting after deploying | only those the application reads at each start; passwords and names are changed inside the application |
 | Wizard: resource choice, review step, named progress steps, domain during deployment | one form and the job's real log; resources are fixed per application; publishing comes afterwards |
 | Separate *My Containers* menu entries (Storage, Domains, Backups, Usage) | pages of each application instead |
 | Administrator adds applications, edits templates, ports, volumes, dependencies, health checks or registries | templates are reviewed code; the panel sets availability, resources, approved versions and text |
@@ -28,6 +28,10 @@ Applications for accounts need Docker with a recent Compose. With distribution p
 | Expanding a volume | not possible: the runtimes have no per-volume size. Storage is measured and blocks new deployments only |
 | Pagination | long lists are not paginated |
 | Database tables per concept in the requirements | fewer tables; volumes, networks and versions live in the runtime or the templates |
+
+## Known limit of publishing
+
+Nextcloud accepts a published domain only if it was entered at deployment.
 
 ## Not tested
 

@@ -190,6 +190,12 @@ The customer then has **My Containers**: deploy (name, local ports and limits ar
 
 An application listens on 127.0.0.1 only. It is reachable from the internet once a website is put in front of it.
 
+### Settings
+
+**Nextcloud** answers only on the addresses entered in *Addresses you will use* when it is deployed; enter the domain there before publishing it on that domain. It cannot be added from the panel later.
+
+After deploying, an account can change what the application reads at every start: the site's address (Ghost, Gitea, n8n, Paperless-ngx, Jellyfin, Vaultwarden), Vaultwarden's sign-ups and Node-RED's time zone. Passwords and names are only used when the data is first created, so they are changed inside the application.
+
 ### Domains and HTTPS
 
 On a running application's page the customer enters a domain or subdomain of their own and, if the plan includes SSL, asks for a certificate (the domain must already point at the server). NimVor creates a reverse-proxy website for it, so it counts towards the plan's website limit and the usual rules apply: a name another website has, or a name under another account's domain, is refused. Applications with an address setting (Ghost, Gitea, n8n, Paperless-ngx, Jellyfin, Vaultwarden) are deployed again with the new address; if they do not stay up, the previous settings come back. Nextcloud opens only on the names entered when it was deployed.

@@ -221,6 +221,18 @@ final class MyContainersController extends Controller
         return $this->render('containers/my_storage', ['app' => $app, 'storage' => $storage, 'caps' => $this->quota->storageCaps($this->userId($request))]);
     }
 
+    public function settings(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '', function (array $app) use ($request): string {
+            $values = [];
+            foreach (Catalog::editableFields((string) $app['template']) as $f) {
+                $values[(string) $f['key']] = $request->string('f_' . $f['key']);
+            }
+            $this->containers->configure($app, $values);
+            return 'The settings are being applied. The application restarts.';
+        });
+    }
+
     public function update(Request $request, string $id): Response
     {
         return $this->onApp($request, $id, '', function (array $app) use ($request): string {

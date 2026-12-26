@@ -67,6 +67,23 @@ final class ContainerTemplateCatalog
         'jellyfin' => ['PUBLIC_URL', 'url'], 'vaultwarden' => ['DOMAIN', 'url'],
     ];
 
+    /**
+     * The settings an account may change after deploying: those the application reads at every start. Passwords, names
+     * and the like are only used when the data is first created, so changing them later would do nothing or lock the
+     * application out of its own database.
+     */
+    public const EDITABLE = [
+        'ghost' => ['SITE_URL'], 'gitea' => ['ROOT_URL'], 'n8n' => ['WEBHOOK_URL'], 'paperless-ngx' => ['PUBLIC_URL'],
+        'jellyfin' => ['PUBLIC_URL'], 'vaultwarden' => ['DOMAIN', 'SIGNUPS_ALLOWED'], 'node-red' => ['TZ'],
+    ];
+
+    /** @return list<array<string, mixed>> the template's fields an account may change */
+    public static function editableFields(string $slug): array
+    {
+        $keys = self::EDITABLE[$slug] ?? [];
+        return array_values(array_filter((array) (self::find($slug)['fields'] ?? []), static fn (array $f): bool => in_array($f['key'], $keys, true)));
+    }
+
     /** How many containers a template runs. */
     public static function serviceCount(string $compose): int
     {
@@ -155,7 +172,7 @@ YAML,
             'nextcloud' => [
                 'title' => 'Nextcloud', 'category' => 'media', 'logo' => 'apps/nextcloud.png', 'icon' => 'cloud',
                 'description' => 'Your own files, calendar and collaboration, with a MariaDB database.', 'image' => 'nextcloud 35, mariadb 11.8', 'needs' => 'About 1 GB of memory, and disk space for your files.',
-                'fields' => [$port('WEB_PORT', 'Local port'), $text('ADMIN_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $text('TRUSTED_DOMAINS', 'Addresses you will use', 'localhost', 'Space separated host names Nextcloud may be opened with.', '[A-Za-z0-9._: -]{1,200}'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('ADMIN_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $text('TRUSTED_DOMAINS', 'Addresses you will use', 'localhost', 'Space separated host names Nextcloud may be opened with. Include the domain you will publish it on: it cannot be added here later.', '[A-Za-z0-9._: -]{1,200}'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
                 'storage' => ['Nextcloud files and data', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
                 'compose' => <<<'YAML'
 services:

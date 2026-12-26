@@ -63,6 +63,24 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 
 <p class="small"><a class="me-3" href="<?= e($this->url('mycontainers.backups', ['id' => $id])) ?>">Backups</a><a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage used</a></p>
 
+<?php $editable = \NimVor\Services\ContainerTemplateCatalog::editableFields((string) $app['template']); ?>
+<?php if ($editable !== [] && !$suspended && !$busy): ?>
+<div class="nim-panel p-3 mb-3">
+    <h2 class="h6">Settings</h2>
+    <p class="small nim-muted">Leave a setting empty to keep it. The application restarts; if it does not stay up, the previous settings are put back.</p>
+    <form method="post" action="<?= e($this->url('mycontainers.settings', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
+        <?php foreach ($editable as $f): $k = (string) $f['key']; ?>
+        <div class="col-md-6"><label class="form-label small" for="s-<?= e($k) ?>"><?= e((string) $f['label']) ?></label>
+            <?php if ($f['type'] === 'select'): ?><select class="form-select form-select-sm" id="s-<?= e($k) ?>" name="f_<?= e($k) ?>"><option value="">Keep as it is</option><?php foreach ((array) $f['options'] as $ov => $ol): ?><option value="<?= e((string) $ov) ?>"><?= e((string) $ol) ?></option><?php endforeach; ?></select>
+            <?php else: ?><input class="form-control form-control-sm font-monospace" id="s-<?= e($k) ?>" name="f_<?= e($k) ?>" autocomplete="off" spellcheck="false">
+            <?php endif; ?>
+        </div>
+        <?php endforeach; ?>
+        <div class="col-12"><button class="btn btn-sm btn-outline-primary">Apply settings</button></div>
+    </form>
+</div>
+<?php endif; ?>
+
 <?php if ($updates['newer'] !== [] && !$suspended && !$busy): ?>
 <div class="nim-panel p-3 mb-3">
     <h2 class="h6">Update available</h2>

@@ -476,4 +476,26 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame('admin', $who['username'] ?? null);
         self::assertSame(404, $this->request('GET', '/containers/backups/9999')->status());
     }
+
+    public function testOnlySettingsTheApplicationReadsAgainCanBeChanged(): void
+    {
+        $this->db()->run("INSERT INTO container_catalog (slug, customer_enabled, cpu_percent, memory_mb, updated_at) VALUES ('vaultwarden', 1, 50, 256, ?)", [gmdate('c')]);
+        $this->post('/my-containers/new/vaultwarden', ['f_DOMAIN' => 'http://localhost', 'f_SIGNUPS_ALLOWED' => 'false', 'f_ADMIN_TOKEN' => 'abcdefghijkl1234']);
+        $row = $this->app_();
+        $page = "/my-containers/{$row['id']}";
+        $this->agent->succeed('compose.status', ['yaml' => 'services: {}', 'env_names' => ['WEB_PORT', 'DOMAIN', 'SIGNUPS_ALLOWED', 'ADMIN_TOKEN'], 'services' => []]);
+        $body = $this->request('GET', $page)->body();
+        self::assertStringContainsString('name="f_DOMAIN"', $body);
+        self::assertStringNotContainsString('name="f_ADMIN_TOKEN"', $body);
+        $deploys = $this->calls('compose.deploy');
+
+        $this->post("$page/settings", ['f_DOMAIN' => "https://vault.example.com\nADMIN_TOKEN=x"]);
+        self::assertSame($deploys, $this->calls('compose.deploy'), 'a value cannot smuggle in another');
+        $this->post("$page/settings", ['f_ADMIN_TOKEN' => 'zzzzzzzzzzzz']);
+        self::assertSame($deploys, $this->calls('compose.deploy'), 'nothing else can be changed');
+
+        $this->post("$page/settings", ['f_DOMAIN' => 'https://vault.example.com', 'f_SIGNUPS_ALLOWED' => '', 'f_ADMIN_TOKEN' => 'zzzzzzzzzzzz']);
+        self::assertSame("WEB_PORT=*****\nDOMAIN=https://vault.example.com\nSIGNUPS_ALLOWED=*****\nADMIN_TOKEN=*****\n", $this->lastCall('compose.deploy')['env']);
+        self::assertStringNotContainsString('vault.example.com', (string) json_encode($this->db()->fetchAll("SELECT details FROM audit_logs WHERE action = 'compose.settings'")));
+    }
 }
