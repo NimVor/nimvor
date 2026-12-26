@@ -35,6 +35,7 @@ final class MyContainersController extends Controller
         private readonly \NimVor\Services\FeatureService $features,
         private readonly \NimVor\Services\ContainerUsageService $usageHistory,
         private readonly \NimVor\Services\JobTracker $jobs,
+        private readonly \NimVor\Services\ContainerBackupService $backups,
     ) {
         parent::__construct($view, $session);
     }
@@ -143,7 +144,7 @@ final class MyContainersController extends Controller
             'lines' => $lines, 'search' => $search, 'events' => $this->jobs->recentFor('compose', (string) $app['name'], 10),
             'app' => $app, 'title' => (string) ($template['title'] ?? $app['template']), 'live' => $live, 'error' => $error,
             'addresses' => $this->containers->addresses($app), 'webPort' => $this->containers->webPort($app),
-            'canSsl' => $this->features->enabledFor($this->user($request), 'ssl'),
+            'canSsl' => $this->features->enabledFor($this->user($request), 'ssl'), 'updates' => $this->containers->updates($app),
         ]);
     }
 
@@ -211,6 +212,84 @@ final class MyContainersController extends Controller
             return $this->redirectWithFailure(self::PAGE . '/' . $app['id'], $e);
         }
         return $this->render('containers/my_storage', ['app' => $app, 'storage' => $storage, 'caps' => $this->quota->storageCaps($this->userId($request))]);
+    }
+
+    public function update(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '', function (array $app) use ($request): string {
+            $this->containers->update($app, $request->string('version'));
+            return 'The update has started. A safety backup is taken first, and put back if the new version does not stay up.';
+        });
+    }
+
+    public function backups(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $list = [];
+        $error = null;
+        try {
+            $list = $this->backups->list($app);
+        } catch (AgentException $e) {
+            $error = $e->getMessage();
+        }
+        return $this->render('containers/my_backups', ['app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps($this->userId($request))]);
+    }
+
+    public function backup(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '/backups', function (array $app): string {
+            $this->backups->create($app);
+            return 'The backup has started. The application stops while its files are copied.';
+        });
+    }
+
+    public function backupSchedule(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '/backups', function (array $app) use ($request): string {
+            $this->backups->schedule($app, $request->string('every'), (int) $request->input('keep'));
+            return 'The schedule was saved.';
+        });
+    }
+
+    public function restore(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '/backups', function (array $app) use ($request): string {
+            if ($request->input('confirm') !== '1') {
+                throw new UserFacingException('Tick the box to confirm that the current data is replaced.');
+            }
+            $this->backups->restore($app, $request->string('file'));
+            return 'The restore has started. A safety backup of what is there now is taken first.';
+        });
+    }
+
+    public function backupRemove(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '/backups', function (array $app) use ($request): string {
+            $this->backups->remove($app, $request->string('file'));
+            return 'The backup was deleted.';
+        });
+    }
+
+    /**
+     * An action on the account's own application, answered on one of its pages.
+     *
+     * @param callable(array<string, mixed>): string $fn returns what to say
+     */
+    private function onApp(Request $request, string $id, string $page, callable $fn): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $app['id'] . $page;
+        try {
+            return $this->redirectWithSuccess($to, $fn($app));
+        } catch (UserFacingException | AgentException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
     }
 
     public function control(Request $request, string $id, string $verb): Response

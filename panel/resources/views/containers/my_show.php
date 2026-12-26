@@ -15,6 +15,7 @@
  * @var int $since
  * @var int $lines
  * @var string $search
+ * @var array{current: string, newer: list<string>} $updates
  */
 $id = (string) $app['id'];
 $suspended = (int) $app['suspended'] === 1;
@@ -60,7 +61,18 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 </div>
 <?php endif; ?>
 
-<p class="small"><a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage used</a></p>
+<p class="small"><a class="me-3" href="<?= e($this->url('mycontainers.backups', ['id' => $id])) ?>">Backups</a><a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage used</a></p>
+
+<?php if ($updates['newer'] !== [] && !$suspended && !$busy): ?>
+<div class="nim-panel p-3 mb-3">
+    <h2 class="h6">Update available</h2>
+    <p class="small">You run version <?= e($updates['current']) ?>. The application is stopped briefly for a safety backup; if the new version does not stay up, the files and the data are put back as they are now.</p>
+    <form method="post" action="<?= e($this->url('mycontainers.update', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Update <?= e((string) $app['name']) ?>?" class="row g-2"><?= $this->csrfField() ?>
+        <div class="col-auto"><select class="form-select form-select-sm" name="version" aria-label="Version"><?php foreach ($updates['newer'] as $v): ?><option value="<?= e($v) ?>"><?= e($v) ?></option><?php endforeach; ?></select></div>
+        <div class="col-auto"><button class="btn btn-sm btn-primary">Update</button></div>
+    </form>
+</div>
+<?php endif; ?>
 
 <?php if ($live['services'] !== [] && $stats === []): ?>
 <div class="nim-panel table-responsive mb-3"><table class="table table-sm align-middle mb-0">
@@ -112,7 +124,7 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 <?php if (!$suspended && !$busy): ?>
 <div class="nim-panel p-3">
     <h2 class="h6">Delete</h2>
-    <p class="small">Removes the application and all its data. This cannot be undone. Websites published for it stay: delete them under Websites.</p>
+    <p class="small">Removes the application, all its data and its backups. This cannot be undone. Websites published for it stay: delete them under Websites.</p>
     <form method="post" action="<?= e($this->url('mycontainers.remove', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Delete <?= e((string) $app['name']) ?> and all its data?" class="row g-2 align-items-end"><?= $this->csrfField() ?>
         <div class="col-auto"><label class="form-label small" for="confirm-name">Type <span class="font-monospace"><?= e((string) $app['name']) ?></span> to confirm</label><input class="form-control form-control-sm" id="confirm-name" name="confirm_name" required autocomplete="off"></div>
         <div class="col-auto"><button class="btn btn-danger btn-sm">Delete application</button></div>

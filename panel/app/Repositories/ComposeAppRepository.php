@@ -48,10 +48,16 @@ final class ComposeAppRepository
         $this->db->run("UPDATE compose_apps SET status = 'deploying', job_id = ?, public_ports = ?, running = 1, updated_at = ? WHERE id = ?", [$jobId, $publicPorts ? 1 : 0, gmdate('c'), $id]);
     }
 
+    /** A job is working on it (a backup, restore or update); whether it should be running does not change. */
+    public function busy(int $id, string $jobId, string $pendingVersion = ''): void
+    {
+        $this->db->run("UPDATE compose_apps SET status = 'deploying', job_id = ?, pending_version = ?, updated_at = ? WHERE id = ?", [$jobId, $pendingVersion, gmdate('c'), $id]);
+    }
+
     public function settled(int $id, string $status, bool $deployed, string $error): void
     {
         // A first deployment that failed was stopped: it no longer counts as running.
-        $this->db->run("UPDATE compose_apps SET status = ?, deployed = ?, error = ?, running = CASE WHEN ? = 'failed' THEN 0 ELSE running END, updated_at = ? WHERE id = ?", [$status, $deployed ? 1 : 0, mb_substr($error, 0, 800), $status, gmdate('c'), $id]);
+        $this->db->run("UPDATE compose_apps SET status = ?, deployed = ?, error = ?, running = CASE WHEN ? = 'failed' THEN 0 ELSE running END, version = CASE WHEN ? = '' AND pending_version <> '' THEN pending_version ELSE version END, pending_version = '', updated_at = ? WHERE id = ?", [$status, $deployed ? 1 : 0, mb_substr($error, 0, 800), $status, $error, gmdate('c'), $id]);
     }
 
     public function running(int $id, bool $running): void

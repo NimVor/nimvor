@@ -66,10 +66,11 @@ final class ContainerCatalogTest extends HttpTestCase
         $this->db()->run("INSERT INTO plans (name, created_at, updated_at) VALUES ('Apps', ?, ?)", [gmdate('c'), gmdate('c')]);
         $id = $this->db()->lastInsertId();
         self::assertStringContainsString('Apps', $this->request('GET', '/containers/plans')->body());
-        $this->post("/containers/plans/$id", ['max_containers' => '5', 'max_running_containers' => '', 'container_cpu_percent' => '200', 'container_memory_mb' => '2048', 'container_storage_mb' => '5000', 'max_container_domains' => '3', 'apps' => ['ghost', 'adminer', 'nope', 'wordpress']]);
+        $this->post("/containers/plans/$id", ['max_containers' => '5', 'max_running_containers' => '', 'container_cpu_percent' => '200', 'container_memory_mb' => '2048', 'container_storage_mb' => '5000', 'max_container_domains' => '3', 'container_backup_mb' => '900', 'container_updates' => '1', 'apps' => ['ghost', 'adminer', 'nope', 'wordpress']]);
         $plan = $this->db()->fetch('SELECT * FROM plans WHERE id = ?', [$id]);
         self::assertSame(['5', '0', '200', '2048'], array_map('strval', [$plan['max_containers'], $plan['max_running_containers'], $plan['container_cpu_percent'], $plan['container_memory_mb']]));
         self::assertSame(['5000', '3'], array_map('strval', [$plan['container_storage_mb'], $plan['max_container_domains']]));
+        self::assertSame(['900', '1'], array_map('strval', [$plan['container_backup_mb'], $plan['container_updates']]));
         $page = $this->request('GET', '/containers/plans')->body();
         self::assertStringContainsString('name="container_storage_mb" value="5000"', $page);
         self::assertStringContainsString('name="max_container_domains" value="3"', $page);

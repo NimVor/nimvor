@@ -303,4 +303,96 @@ final class MyContainersTest extends HttpTestCase
         self::assertStringNotContainsString('db | ready', $body);
         self::assertStringContainsString('Deployment history', $body);
     }
+
+    private function job(string $action, string $id = 'bbbbbbbbbbbbbbbb'): void
+    {
+        $this->agent->succeed($action, ['job_id' => $id]);
+    }
+
+    public function testBackupsNeedSpaceInThePlanAndBelongToTheOwner(): void
+    {
+        $row = $this->running();
+        $url = "/my-containers/{$row['id']}/backups";
+        $this->job('compose.backup');
+        $this->post($url);
+        self::assertSame(0, $this->calls('compose.backup'), 'no backup space on the plan');
+
+        $this->db()->run('UPDATE plans SET container_backup_mb = 500 WHERE id = ?', [$this->plan]);
+        $this->agent->succeed('jobs.get', ['status' => 'running']);
+        $this->post($url);
+        $sent = $this->lastCall('compose.backup');
+        self::assertSame(['manual', (string) $this->ann, [['mb' => 500, 'owners' => [(string) $this->ann]]]], [$sent['kind'], $sent['tenant_owner'], $sent['caps']]);
+        self::assertSame(['deploying', 1], [$this->app_()['status'], (int) $this->app_()['running']]);
+        $this->post("$url/restore", ['file' => 'x', 'confirm' => '1']);
+        self::assertSame(0, $this->calls('compose.restore'), 'one thing at a time');
+
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $this->agent->succeed('compose.backups', ['backups' => [['file' => '20260101-000000-abcd-manual.tar.gz', 'at' => '2026-01-01 00:00:00', 'kind' => 'manual', 'bytes' => 2097152]]]);
+        $body = $this->request('GET', $url)->body();
+        self::assertStringContainsString('2 MB', $body);
+        $this->job('compose.restore');
+        $this->post("$url/restore", ['file' => '20260101-000000-abcd-manual.tar.gz']);
+        self::assertSame(0, $this->calls('compose.restore'), 'not confirmed');
+        $this->post("$url/restore", ['file' => '20260101-000000-abcd-manual.tar.gz', 'confirm' => '1']);
+        self::assertSame((string) $this->ann, $this->lastCall('compose.restore')['tenant_owner']);
+
+        $this->login('bob');
+        foreach (['', '/schedule', '/restore', '/remove'] as $p) {
+            self::assertSame(404, $this->post($url . $p, ['file' => 'x', 'confirm' => '1', 'every' => 'daily', 'keep' => '1'])->status());
+        }
+        self::assertSame(404, $this->request('GET', $url)->status());
+    }
+
+    public function testScheduledBackupsRunWhenDue(): void
+    {
+        $row = $this->running();
+        $this->db()->run('UPDATE plans SET container_backup_mb = 500 WHERE id = ?', [$this->plan]);
+        $this->post("/my-containers/{$row['id']}/backups/schedule", ['every' => 'daily', 'keep' => '99']);
+        self::assertSame('', $this->app_()['backup_schedule']);
+        $this->post("/my-containers/{$row['id']}/backups/schedule", ['every' => 'daily', 'keep' => '2']);
+        $this->job('compose.backup');
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $svc = $this->app->container->get(\NimVor\Services\ContainerBackupService::class);
+        $now = time();
+        $svc->runDue($now);
+        $this->request('GET', '/my-containers');
+        $svc->runDue($now + 3600);
+        self::assertSame(1, $this->calls('compose.backup'));
+        self::assertSame(['scheduled', 2], [$this->lastCall('compose.backup')['kind'], $this->lastCall('compose.backup')['keep']]);
+        $this->db()->run('UPDATE plans SET container_backup_mb = 0 WHERE id = ?', [$this->plan]);
+        $svc->runDue($now + 90000);
+        self::assertSame(1, $this->calls('compose.backup'));
+        self::assertSame(1, (int) $this->db()->scalar("SELECT COUNT(*) FROM notifications WHERE title LIKE 'The scheduled backup%' AND owner_id = ?", [$this->ann]));
+    }
+
+    public function testOnlyApprovedNewerVersionsAreOfferedAndTheVersionFollowsTheJob(): void
+    {
+        $this->db()->run("UPDATE container_catalog SET versions = '6.7' WHERE slug = 'wordpress'");
+        $row = $this->running();
+        self::assertSame('6.7', $row['version']);
+        $url = "/my-containers/{$row['id']}";
+        self::assertStringNotContainsString('Update available', $this->request('GET', $url)->body());
+        $this->db()->run("UPDATE container_catalog SET versions = ? WHERE slug = 'wordpress'", ["6.7\n6.8\n6.6"]);
+        $body = $this->request('GET', $url)->body();
+        self::assertStringContainsString('<option value="6.8">', $body);
+        self::assertStringNotContainsString('<option value="6.6">', $body);
+
+        $this->job('compose.upgrade');
+        $this->post("$url/update", ['version' => '6.6']);
+        $this->db()->run('UPDATE plans SET container_updates = 0 WHERE id = ?', [$this->plan]);
+        $this->post("$url/update", ['version' => '6.8']);
+        self::assertSame(0, $this->calls('compose.upgrade'));
+        $this->db()->run('UPDATE plans SET container_updates = 1 WHERE id = ?', [$this->plan]);
+
+        $this->agent->succeed('jobs.get', ['status' => 'failed', 'error' => 'The update was not applied']);
+        $this->post("$url/update", ['version' => '6.8']);
+        self::assertStringContainsString(':6.8', $this->lastCall('compose.upgrade')['yaml']);
+        $this->request('GET', '/my-containers');
+        self::assertSame(['6.7', 'ready', ''], [$this->app_()['version'], $this->app_()['status'], $this->app_()['pending_version']]);
+
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $this->post("$url/update", ['version' => '6.8']);
+        $this->request('GET', '/my-containers');
+        self::assertSame('6.8', $this->app_()['version']);
+    }
 }

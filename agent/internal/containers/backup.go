@@ -134,6 +134,18 @@ func BackupVolume(ctx context.Context, env *host.Env, e Engine, name string, log
 func writeArchive(ctx context.Context, w io.Writer, dir string) (int, error) {
 	gz := gzip.NewWriter(w)
 	tw := tar.NewWriter(gz)
+	count, err := tarTree(ctx, tw, dir, "")
+	if err != nil {
+		return count, err
+	}
+	if err := tw.Close(); err != nil {
+		return count, err
+	}
+	return count, gz.Close()
+}
+
+// tarTree adds a folder's contents to an archive under prefix.
+func tarTree(ctx context.Context, tw *tar.Writer, dir, prefix string) (int, error) {
 	count := 0
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -165,7 +177,7 @@ func writeArchive(ctx context.Context, w io.Writer, dir string) (int, error) {
 		if err != nil {
 			return err
 		}
-		h.Name = filepath.ToSlash(rel)
+		h.Name = prefix + filepath.ToSlash(rel)
 		if fi.IsDir() {
 			h.Name += "/"
 		}
@@ -189,13 +201,7 @@ func writeArchive(ctx context.Context, w io.Writer, dir string) (int, error) {
 		count++
 		return nil
 	})
-	if err != nil {
-		return count, err
-	}
-	if err := tw.Close(); err != nil {
-		return count, err
-	}
-	return count, gz.Close()
+	return count, err
 }
 
 // checkArchive reads a backup once to make sure it holds only plain files, folders and links inside the volume.

@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added — Containers for hosting accounts: backups and updates
+
+- **My Containers → Backups:** back up an application with its data, on demand or daily/weekly with retention, and restore it.
+- Updates to versions approved in the catalog, with a safety backup; a version that does not stay up is undone, data included.
+- **Plan allocations:** backup space (0: no backups) and whether accounts may update.
+
 ### Added — Containers for hosting accounts: usage and alerts
 
 - **My Containers:** state, health, restarts and use of each container; CPU and memory over 24 hours or 7 days; use against the plan; deployment history; output filtering.

@@ -80,6 +80,69 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		}
 		return redactTenantLogs(env, in.Name, res), nil
 	}})
+	// One of the application's own jobs: they run one after another.
+	appJob := func(name, description string, fn func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error)) {
+		r.Register(actions.Action{Name: name, Mutating: true, Timeout: 30 * time.Second, Description: description, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+			var in appBackupRequest
+			if err := host.Decode(raw, &in); err != nil {
+				return nil, err
+			}
+			if err := projectOK(in.Name); err != nil {
+				return nil, err
+			}
+			if err := in.check(name); err != nil {
+				return nil, err
+			}
+			if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+				return nil, err
+			}
+			if _, err := composeEngine(ctx, env); err != nil {
+				return nil, err
+			}
+			j := env.Jobs.Start(name, "compose:"+in.Name, func(ctx context.Context, log io.Writer) (any, error) { return fn(ctx, in, log) })
+			return map[string]any{"job_id": j.ID}, nil
+		}})
+	}
+	appJob("compose.backup", "Back up a tenant application: its file, settings and volumes (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
+		return BackupApp(ctx, env, in.Name, in.TenantOwner, in.Kind, in.Keep, in.Caps, log)
+	})
+	appJob("compose.restore", "Put a tenant application back as one of its backups has it, with a safety copy first (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
+		return RestoreApp(ctx, env, in.Name, in.TenantOwner, in.File, log)
+	})
+	appJob("compose.upgrade", "Deploy a new version of a tenant application with a safety copy; files and data are put back if it fails (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
+		return UpgradeApp(ctx, env, in.Name, in.TenantOwner, in.YAML, log)
+	})
+	r.Register(actions.Action{Name: "compose.backups", Description: "The application backups of one application, or of all.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in appBackupRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if in.Name != "" || in.TenantOwner != "" {
+			if err := projectOK(in.Name); err != nil {
+				return nil, err
+			}
+			if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+				return nil, err
+			}
+		}
+		return map[string]any{"backups": ListAppBackups(env, in.Name, in.TenantOwner)}, nil
+	}})
+	r.Register(actions.Action{Name: "compose.backup_remove", Mutating: true, Description: "Delete one application backup.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in appBackupRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := projectOK(in.Name); err != nil {
+			return nil, err
+		}
+		if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+			return nil, err
+		}
+		if err := RemoveAppBackup(env, in.Name, in.TenantOwner, in.File); err != nil {
+			return nil, err
+		}
+		return map[string]any{"removed": in.File}, nil
+	}})
 	r.Register(actions.Action{Name: "compose.stats", Description: "State, health, restarts and use of the containers of one application, or of every tenant application.", Timeout: 90 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in composeNameRequest
 		if err := host.Decode(raw, &in); err != nil {
@@ -196,4 +259,29 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 			return map[string]any{"job_id": j.ID}, nil
 		}})
 	}
+}
+
+type appBackupRequest struct {
+	Name        string      `json:"name"`
+	TenantOwner string      `json:"tenant_owner"`
+	Kind        string      `json:"kind"`
+	Keep        int         `json:"keep"`
+	Caps        []BackupCap `json:"caps"`
+	File        string      `json:"file"`
+	YAML        string      `json:"yaml"`
+}
+
+// check refuses what the action cannot use before a job is started.
+func (r appBackupRequest) check(action string) error {
+	switch {
+	case action == "compose.backup" && r.Kind != backupManual && r.Kind != backupScheduled:
+		return invalid("A backup is manual or scheduled.")
+	case action == "compose.backup" && (r.Keep < 0 || r.Keep > 30 || len(r.Caps) == 0):
+		return invalid("A backup needs the plan's backup space, and keeps at most 30 scheduled copies.")
+	case action == "compose.restore" && !appBackupRe.MatchString(r.File):
+		return invalid("That is not a backup file name.")
+	case action == "compose.upgrade" && (r.YAML == "" || len(r.YAML) > 64<<10):
+		return invalid("The new compose file is missing or too large.")
+	}
+	return nil
 }

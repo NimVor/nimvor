@@ -141,6 +141,34 @@ final class ContainerQuota
     }
 
     /**
+     * The backup space that bounds an account. Unlike storage, 0 means none, at every level.
+     *
+     * @return list<array{0: int, 1: list<int>}> empty when the account may not keep backups
+     */
+    public function backupCaps(int $ownerId): array
+    {
+        $caps = [];
+        foreach ($this->levels($ownerId) as [$plan, $owners]) {
+            if ((int) ($plan['container_backup_mb'] ?? 0) <= 0) {
+                return [];
+            }
+            $caps[] = [(int) $plan['container_backup_mb'], $owners ?: [$ownerId]];
+        }
+        return $caps;
+    }
+
+    /** Whether every plan that bounds the account lets it update its applications. */
+    public function updatesAllowed(int $ownerId): bool
+    {
+        foreach ($this->levels($ownerId) as [$plan]) {
+            if ((int) ($plan['container_updates'] ?? 0) !== 1) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * The storage caps that bound an account, each with the accounts it counts.
      *
      * @return list<array{0: int, 1: list<int>}>

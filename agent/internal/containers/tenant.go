@@ -356,6 +356,8 @@ func TransferCompose(env *host.Env, name, owner string) (any, error) {
 		}
 	}
 	m.Owner = owner
+	// The backups hold the previous owner's data, and count against their plan.
+	defer os.RemoveAll(appBackupDir(env, name))
 	var o struct {
 		Services map[string]any `json:"services"`
 	}

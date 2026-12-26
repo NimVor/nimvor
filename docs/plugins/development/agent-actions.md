@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **660 actions**: 260 read-only and 400 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **665 actions**: 261 read-only and 404 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -98,11 +98,15 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 
 | Action | Type | What it does |
 |---|---|---|
+| `compose.backup` | write | Back up a tenant application: its file, settings and volumes (a job). |
+| `compose.backup_remove` | write | Delete one application backup. |
+| `compose.backups` | read | The application backups of one application, or of all. |
 | `compose.deploy` | write | Check, write and start a Compose application (a job); an update that fails goes back to the previous version. |
 | `compose.list` | read | The Compose applications, with how many of their services run. |
 | `compose.logs` | read | The last lines of a Compose application's output. |
 | `compose.remove` | write | Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set. |
 | `compose.restart` | write | Compose application: restart (a job). |
+| `compose.restore` | write | Put a tenant application back as one of its backups has it, with a safety copy first (a job). |
 | `compose.resume` | write | Tenant application: resume (a job). A suspended application is stopped and its owner cannot start it. |
 | `compose.start` | write | Compose application: start (a job). |
 | `compose.stats` | read | State, health, restarts and use of the containers of one application, or of every tenant application. |
@@ -112,6 +116,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `compose.suspend` | write | Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it. |
 | `compose.transfer` | write | Give a tenant application to another account. |
 | `compose.update` | write | Compose application: update (a job). |
+| `compose.upgrade` | write | Deploy a new version of a tenant application with a safety copy; files and data are put back if it fails (a job). |
 | `compose.validate` | read | Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host. |
 
 ## container

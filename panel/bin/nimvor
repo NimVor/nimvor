@@ -599,6 +599,9 @@ switch ($command) {
                 foreach ($c->get(\NimVor\Services\ContainerUsageService::class)->run() as $line) {
                     out('[' . $srv['name'] . '] ' . $line);
                 }
+                foreach ($c->get(\NimVor\Services\ContainerBackupService::class)->runDue() as $line) {
+                    out('[' . $srv['name'] . '] ' . $line);
+                }
             } catch (\Throwable $e) {
                 out('[' . $srv['name'] . '] container use not checked: ' . $e->getMessage());
             }

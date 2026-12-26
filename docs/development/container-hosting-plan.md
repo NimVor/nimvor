@@ -78,7 +78,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 | 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation; proxy-target guard (done) |
 | 6 | Domains, networking, storage | own domains only, SSL, storage view, plan storage and domain caps (done). Customer-managed networks and extra volumes are not offered: the catalog defines both |
 | 7 | Limits and monitoring | usage against the plan, graphs over time, alerts, output filter, deployment history (done). Network and disk figures are current only, not graphed |
-| 8 | Backups and updates | application backup and restore, schedules, retention, approved updates with rollback |
+| 8 | Backups and updates | application backup and restore, schedules, retention, approved updates with rollback (done). Backups stay on the server; logical database dumps are not made, the application is stopped for a whole file copy instead |
 | 9 | Testing and release readiness | cross-tenant tests, real-host runs, documentation, report |
 
 Not planned, with the reason: **MinIO** (no verifiable image to pin), **Podman Compose**

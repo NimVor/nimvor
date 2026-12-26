@@ -549,6 +549,12 @@ return static function (Router $r): void {
     $r->get('/my-containers/{id}/storage', [\NimVor\Http\Controllers\MyContainersController::class, 'storage'], ['name' => 'mycontainers.storage', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/publish', [\NimVor\Http\Controllers\MyContainersController::class, 'publish'], ['name' => 'mycontainers.publish', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/unpublish/{link}', [\NimVor\Http\Controllers\MyContainersController::class, 'unpublish'], ['name' => 'mycontainers.unpublish', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}/backups', [\NimVor\Http\Controllers\MyContainersController::class, 'backups'], ['name' => 'mycontainers.backups', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/backups', [\NimVor\Http\Controllers\MyContainersController::class, 'backup'], ['name' => 'mycontainers.backup', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/backups/schedule', [\NimVor\Http\Controllers\MyContainersController::class, 'backupSchedule'], ['name' => 'mycontainers.backups.schedule', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/backups/restore', [\NimVor\Http\Controllers\MyContainersController::class, 'restore'], ['name' => 'mycontainers.backups.restore', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/backups/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'backupRemove'], ['name' => 'mycontainers.backups.remove', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/update', [\NimVor\Http\Controllers\MyContainersController::class, 'update'], ['name' => 'mycontainers.update', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'remove'], ['name' => 'mycontainers.remove', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/{verb}', [\NimVor\Http\Controllers\MyContainersController::class, 'control'], ['name' => 'mycontainers.control', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/containers', [\NimVor\Http\Controllers\ContainersController::class, 'index'], ['name' => 'containers', 'permission' => P::CONTAINERS_VIEW]);

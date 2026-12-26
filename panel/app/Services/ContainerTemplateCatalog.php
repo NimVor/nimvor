@@ -75,6 +75,14 @@ final class ContainerTemplateCatalog
     }
 
     /** The template's compose file with the application's image at another tag. */
+    /** The tag the template itself pins for the application's image. */
+    public static function defaultVersion(string $slug): string
+    {
+        $image = self::MAIN_IMAGE[$slug] ?? '';
+        $compose = (string) (self::find($slug)['compose'] ?? '');
+        return $image !== '' && preg_match('/^\s+image:\s*' . preg_quote($image, '/') . ':(\S+)\s*$/m', $compose, $m) === 1 ? $m[1] : '';
+    }
+
     public static function withVersion(string $slug, string $compose, string $tag): string
     {
         $image = self::MAIN_IMAGE[$slug] ?? '';

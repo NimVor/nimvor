@@ -649,6 +649,10 @@ func RemoveCompose(ctx context.Context, env *host.Env, name string, volumes bool
 		return nil, friendly("The application could not be removed.", host.Output(out), err)
 	}
 	os.RemoveAll(realPath(env, projectDir(name)))
+	// The backups of a hosting account's application hold its data: they go when the data goes.
+	if m != nil && volumes {
+		os.RemoveAll(appBackupDir(env, name))
+	}
 	if m != nil {
 		if err := applyGuard(ctx, env); err != nil {
 			fmt.Fprintf(log, "The port rules could not be updated: %v\n", err)

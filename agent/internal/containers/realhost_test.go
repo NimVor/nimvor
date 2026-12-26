@@ -231,6 +231,7 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		hadEtc := statErr == nil
 		t.Cleanup(func() {
 			_ = os.Remove(execx.NftTenantFile)
+			_ = os.RemoveAll(appBackupDir(env, shop))
 			if !hadEtc {
 				_ = os.Remove("/etc/nimvor")
 			}
@@ -287,7 +288,77 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 				t.Fatalf("after the redeploy, no %q: %s", want, after)
 			}
 		}
+		// Backup, restore and a failing update: the files come back with their owners and modes.
+		inside := func(script string) string {
+			t.Helper()
+			var out []byte
+			var err error
+			for range 20 {
+				if out, err = exec.Command("docker", "exec", shop+"-web-1", "sh", "-c", script).CombinedOutput(); err == nil {
+					break
+				}
+				time.Sleep(500 * time.Millisecond)
+			}
+			if err != nil {
+				t.Fatalf("%s: %v %s", script, err, out)
+			}
+			return strings.TrimSpace(string(out))
+		}
+		state := func() string {
+			return inside("cat /data/word; stat -c '%u:%g %a %n' /data /data/sub /data/sub/own")
+		}
+		inside("echo first > /data/word; mkdir -p /data/sub; echo x > /data/sub/own; chown -R 999:998 /data/sub; chmod 700 /data/sub; chmod 600 /data/sub/own; chown 997:996 /data; chmod 750 /data")
+		want := state()
+		caps := []map[string]any{{"mb": 100, "owners": []string{"7"}}}
+		finished(call("compose.backup", map[string]any{"name": shop, "tenant_owner": "7", "kind": "manual", "caps": caps}))
+		list := func() []any {
+			return call("compose.backups", map[string]any{"name": shop, "tenant_owner": "7"})["backups"].([]any)
+		}
+		if len(list()) != 1 {
+			t.Fatalf("backups: %v", list())
+		}
+		file := list()[0].(map[string]any)["file"].(string)
+		inside("echo second > /data/word; rm -r /data/sub; echo new > /data/added")
+		finished(call("compose.restore", map[string]any{"name": shop, "tenant_owner": "7", "file": file}))
+		if got := state(); got != want {
+			t.Fatalf("restored:\n%s\nwanted:\n%s", got, want)
+		}
+		if got := inside("ls /data"); strings.Contains(got, "added") {
+			t.Fatalf("files newer than the backup stayed: %s", got)
+		}
+		// An update whose container changes the data and then dies is undone, data included.
+		bad := strings.Replace(stateful, "exec httpd -f -p 8080 -h /tmp", "echo migrated > /data/word; exit 1", 1)
+		a, _ := r.Lookup("compose.upgrade")
+		raw, _ := json.Marshal(map[string]any{"name": shop, "tenant_owner": "7", "yaml": bad})
+		res, err := a.Handler(ctx, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		jid := res.(map[string]any)["job_id"].(string)
+		for {
+			j, _ := jm.Get(jid)
+			if j.Status == jobs.Failed || j.Status == jobs.Succeeded {
+				if j.Status != jobs.Failed || !strings.Contains(j.Error, "as before") {
+					log, _, _ := jm.Log(jid, 0)
+					t.Fatalf("upgrade: %s %s\n%s", j.Status, j.Error, log)
+				}
+				break
+			}
+			time.Sleep(time.Second)
+		}
+		if got := state(); got != want {
+			t.Fatalf("after the failed update:\n%s\nwanted:\n%s", got, want)
+		}
+		if n := len(list()); n != 3 { // manual, pre-restore, pre-update
+			t.Fatalf("backups: %v", list())
+		}
 		finished(call("compose.remove", map[string]any{"name": shop, "volumes": true, "tenant_owner": "7"}))
+		if left := ListAppBackups(env, shop, ""); len(left) != 0 {
+			t.Fatalf("backups of a removed application stayed: %v", left)
+		}
+		if out, _ := exec.Command("docker", "volume", "ls", "-q", "--filter", "name="+shop).Output(); strings.TrimSpace(string(out)) != "" {
+			t.Fatalf("volumes left: %s", out)
+		}
 		if out, _ := exec.Command("docker", "ps", "-a", "--filter", "label=com.docker.compose.project="+app, "-q").Output(); strings.TrimSpace(string(out)) != "" {
 			t.Fatalf("compose left containers: %s", out)
 		}

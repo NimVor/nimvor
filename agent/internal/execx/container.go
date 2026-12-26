@@ -309,6 +309,12 @@ func volumeShape(a []string) bool {
 	}
 	switch a[0] {
 	case "create":
+		// A plain volume, or one restored for a Compose application with the labels Compose removes it by.
+		if len(a) == 9 {
+			project, ok := strings.CutPrefix(a[4], "com.docker.compose.project=")
+			key, ok2 := strings.CutPrefix(a[6], "com.docker.compose.volume=")
+			return ok && ok2 && a[1] == "--label" && a[2] == ManagedLabel && a[3] == "--label" && a[5] == "--label" && a[7] == "--" && ctrVolume.MatchString(project) && ctrVolume.MatchString(key) && a[8] == project+"_"+key
+		}
 		return len(a) == 5 && a[1] == "--label" && a[2] == ManagedLabel && a[3] == "--" && ctrVolume.MatchString(a[4])
 	case "ls":
 		return strings.Join(a, " ") == "ls --filter label="+ManagedLabel+" --format {{.Name}}"
@@ -401,8 +407,13 @@ func containerShape(args []string) bool {
 	case "network":
 		return networkShape(args[1:])
 	case "cp":
-		// A tar stream from standard input into the folder a restore helper container has the volume at.
-		return len(args) == 3 && args[1] == "-" && strings.HasPrefix(args[2], "nimvor-restore-") && strings.HasSuffix(args[2], ":/restore") && ctrName.MatchString(strings.TrimSuffix(args[2], ":/restore"))
+		// A tar stream from standard input into a restore helper container: into the folder it has the volume at, or
+		// from its root when the stream itself starts with that folder.
+		if len(args) != 3 || args[1] != "-" || !strings.HasPrefix(args[2], "nimvor-restore-") {
+			return false
+		}
+		name, dir, _ := strings.Cut(args[2], ":")
+		return (dir == "/restore" || dir == "/") && ctrName.MatchString(name)
 	case "logs":
 		if len(args) == 6 && args[1] == "--tail" && ctrTail.MatchString(args[2]) && args[3] == "--timestamps" && args[4] == "--" && containerNames(args[5:], 1, 1) {
 			return true

@@ -191,6 +191,16 @@ The application's page lists each container (state, health, up since, restarts, 
 
 The owner (and whoever oversees the account) gets a notification, at most once a day, when an application that should be running is not on two samples in a row, when its containers restart three times or more between samples, or when a container stays at 90% of its memory limit. Volumes are measured once a day, and an account at 90% of its storage is told once a week. **Containers → Accounts** shows administrators what each application is using now.
 
+### Backups and updates
+
+A plan's *Backup space (MB)* turns application backups on for its accounts (0 means none, and for a reseller's customers the reseller's plan needs space too). On **Backups** the customer takes one now, sets a daily or weekly schedule keeping up to 10 copies, restores or deletes. A backup is one archive with the application's compose file, settings (including its passwords) and every volume, kept in `/var/lib/nimvor-containers/app-backups`, readable by root only. The application is stopped while it is copied, so databases are copied whole: expect a short interruption, also for scheduled backups.
+
+*Restore* replaces all the application's data. A safety copy is taken first and put back if the restored application does not stay up.
+
+*Update* is offered when the catalog's approved versions include a newer one than the application runs, and the plan lets accounts update. A safety copy is taken first; if the new version does not stay up, the files **and the data** are put back, so a database migration the new version already ran does not remain. Nothing updates by itself.
+
+One safety copy of each kind (before an update, before a restore) is kept and does not count against the plan. Backups are on this server only; they are not a substitute for the server's off-site backup. They are deleted when the application is deleted with its data, and when it is transferred to another account.
+
 **Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it. Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
 
 Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.

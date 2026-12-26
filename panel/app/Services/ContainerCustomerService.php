@@ -132,7 +132,7 @@ final class ContainerCustomerService
         // Made by NimVor, so it cannot collide with or imitate anyone else's.
         $name = 'u' . $ownerId . '-' . $slug . '-' . bin2hex(random_bytes(3));
         $sid = $this->server->id();
-        $id = $this->quota->reserve($sid, $ownerId, $slug, $version, $name, ContainerTemplateCatalog::serviceCount($compose), $ports);
+        $id = $this->quota->reserve($sid, $ownerId, $slug, $version !== '' ? $version : ContainerTemplateCatalog::defaultVersion($slug), $name, ContainerTemplateCatalog::serviceCount($compose), $ports);
         $resources = $this->quota->allowedApps($ownerId)[$slug];
         try {
             $res = (array) json_decode((string) json_encode($this->agent->call('compose.deploy', [
@@ -226,6 +226,50 @@ final class ContainerCustomerService
         $status = (array) json_decode((string) json_encode($this->agent->call('compose.status', $params, 60)), true);
         $log = (array) json_decode((string) json_encode($this->agent->call('compose.logs', $params + ['tail' => $lines], 60)), true);
         return ['services' => array_values((array) ($status['services'] ?? [])), 'log' => (string) ($log['log'] ?? '')];
+    }
+
+    /**
+     * Newer approved versions of an application, or none when the account may not update it.
+     *
+     * @param array<string, mixed> $app
+     * @return array{current: string, newer: list<string>}
+     */
+    public function updates(array $app): array
+    {
+        $slug = (string) $app['template'];
+        $current = (string) $app['version'] !== '' ? (string) $app['version'] : ContainerTemplateCatalog::defaultVersion($slug);
+        $owner = (int) $app['owner_user_id'];
+        if (!isset($this->quota->allowedApps($owner)[$slug]) || !$this->quota->updatesAllowed($owner)) {
+            return ['current' => $current, 'newer' => []];
+        }
+        // The administrator's list is what is approved; without one, the version NimVor's template pins.
+        $approved = ContainerCatalogPolicy::versions($this->policy->get($slug)) ?: [ContainerTemplateCatalog::defaultVersion($slug)];
+        return ['current' => $current, 'newer' => array_values(array_filter($approved, static fn (string $v): bool => $v !== '' && version_compare($v, $current, '>')))];
+    }
+
+    /**
+     * Updates the application to an approved version: the agent takes a safety backup first and puts the files and the
+     * data back if the new version does not stay up.
+     *
+     * @param array<string, mixed> $app
+     */
+    public function update(array $app, string $version): void
+    {
+        $this->assertIdle($app);
+        if ((int) $app['deployed'] !== 1 || (int) $app['running'] !== 1) {
+            throw new UserFacingException('Start the application before updating it, so NimVor can tell whether the new version works.');
+        }
+        if (!in_array($version, $this->updates($app)['newer'], true)) {
+            throw new UserFacingException('That update is not available.');
+        }
+        $template = (array) ContainerTemplateCatalog::find((string) $app['template']);
+        $res = (array) json_decode((string) json_encode($this->agent->call('compose.upgrade', [
+            'name' => $app['name'], 'tenant_owner' => (string) $app['owner_user_id'], 'yaml' => ContainerTemplateCatalog::withVersion((string) $app['template'], (string) $template['compose'], $version),
+        ], 60)), true);
+        $job = (string) ($res['job_id'] ?? '');
+        $this->apps->busy((int) $app['id'], $job, $version);
+        $this->jobs->track($job, 'Update ' . $app['name'] . ' to ' . $version, 'compose', (string) $app['name'], (int) $app['owner_user_id']);
+        $this->audit->record('compose.upgrade', 'compose', (string) $app['name'], AuditLogger::SUCCESS, ['version' => $version]);
     }
 
     /**

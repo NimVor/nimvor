@@ -105,11 +105,15 @@ paths:
               - components.remove
               - components.remove_plan
               - components.status
+              - compose.backup
+              - compose.backup_remove
+              - compose.backups
               - compose.deploy
               - compose.list
               - compose.logs
               - compose.remove
               - compose.restart
+              - compose.restore
               - compose.resume
               - compose.start
               - compose.stats
@@ -119,6 +123,7 @@ paths:
               - compose.suspend
               - compose.transfer
               - compose.update
+              - compose.upgrade
               - compose.validate
               - container.create
               - container.free_ports
@@ -875,11 +880,15 @@ x-nimvor-actions:
   components.remove: { mutating: true, description: "Remove a service's packages (job). Stops and disables it first; keeps its data and configuration on disk; refuses while it holds databases unless accept_data is true; confirm must be the component's id; refused when other packages need these; starts it again when the removal fails." }
   components.remove_plan: { mutating: false, description: "What removing a service (mongodb, postgresql, database, redis, memcached, ftp, dns, clamav, fail2ban) would do: its packages and services, the databases it holds, what stays on disk, and anything that blocks it. Changes nothing." }
   components.status: { mutating: false, description: "Each part of the server (web, PHP, database, email, DNS, FTP, caches, security) with its steps: installed, set up, running, started at boot, ports open in the firewall (read-only)." }
+  compose.backup: { mutating: true, description: "Back up a tenant application: its file, settings and volumes (a job)." }
+  compose.backup_remove: { mutating: true, description: "Delete one application backup." }
+  compose.backups: { mutating: false, description: "The application backups of one application, or of all." }
   compose.deploy: { mutating: true, description: "Check, write and start a Compose application (a job); an update that fails goes back to the previous version." }
   compose.list: { mutating: false, description: "The Compose applications, with how many of their services run." }
   compose.logs: { mutating: false, description: "The last lines of a Compose application's output." }
   compose.remove: { mutating: true, description: "Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set." }
   compose.restart: { mutating: true, description: "Compose application: restart (a job)." }
+  compose.restore: { mutating: true, description: "Put a tenant application back as one of its backups has it, with a safety copy first (a job)." }
   compose.resume: { mutating: true, description: "Tenant application: resume (a job). A suspended application is stopped and its owner cannot start it." }
   compose.start: { mutating: true, description: "Compose application: start (a job)." }
   compose.stats: { mutating: false, description: "State, health, restarts and use of the containers of one application, or of every tenant application." }
@@ -889,6 +898,7 @@ x-nimvor-actions:
   compose.suspend: { mutating: true, description: "Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it." }
   compose.transfer: { mutating: true, description: "Give a tenant application to another account." }
   compose.update: { mutating: true, description: "Compose application: update (a job)." }
+  compose.upgrade: { mutating: true, description: "Deploy a new version of a tenant application with a safety copy; files and data are put back if it fails (a job)." }
   compose.validate: { mutating: false, description: "Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host." }
   container.create: { mutating: true, description: "Create a container (and start it) from an image: ports on 127.0.0.1 unless public access is approved, no host access, environment through a root-only file (a job)." }
   container.free_ports: { mutating: false, description: "Free ports on 127.0.0.1 (from 20000), for applications that need a local port." }
