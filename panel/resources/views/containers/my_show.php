@@ -16,6 +16,7 @@
  * @var int $lines
  * @var string $search
  * @var array{current: string, newer: list<string>} $updates
+ * @var array{cpu_percent: int, memory_mb: int}|null $least
  */
 $id = (string) $app['id'];
 $suspended = (int) $app['suspended'] === 1;
@@ -62,6 +63,18 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 <?php endif; ?>
 
 <p class="small"><a class="me-3" href="<?= e($this->url('mycontainers.backups', ['id' => $id])) ?>">Backups</a><a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage used</a></p>
+
+<?php if (!$suspended && !$busy && (int) $app['deployed'] === 1): $n = max(1, (int) $app['containers']); $cpu = intdiv((int) $app['cpu_percent'], $n); $mem = intdiv((int) $app['memory_mb'], $n); ?>
+<div class="nim-panel p-3 mb-3">
+    <h2 class="h6">Resources</h2>
+    <p class="small nim-muted">For each of its <?= $n ?> container<?= $n === 1 ? '' : 's' ?>, within your plan. The application restarts; if it does not stay up, the previous limits are put back.</p>
+    <form method="post" action="<?= e($this->url('mycontainers.resize', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
+        <div class="col-6 col-md-3"><label class="form-label small" for="r-cpu">CPU (%)</label><input class="form-control form-control-sm" type="number" id="r-cpu" name="cpu_percent" min="<?= (int) ($least['cpu_percent'] ?? $cpu) ?>" max="6400" value="<?= $cpu ?>" required></div>
+        <div class="col-6 col-md-3"><label class="form-label small" for="r-mem">Memory (MB)</label><input class="form-control form-control-sm" type="number" id="r-mem" name="memory_mb" min="<?= (int) ($least['memory_mb'] ?? $mem) ?>" max="262144" value="<?= $mem ?>" required></div>
+        <div class="col-12"><button class="btn btn-sm btn-outline-primary">Apply limits</button></div>
+    </form>
+</div>
+<?php endif; ?>
 
 <?php $editable = \NimVor\Services\ContainerTemplateCatalog::editableFields((string) $app['template']); ?>
 <?php if ($editable !== [] && !$suspended && !$busy): ?>

@@ -69,17 +69,19 @@ final class ContainerQuota
      *
      * @param int       $services how many containers the template runs; each gets the catalog's CPU and memory
      * @param list<int> $ports    the local ports chosen for it
+     * @param array{cpu_percent?: int, memory_mb?: int} $chosen per container, where the account wants more than the catalog's
      * @return int the new compose_apps row
      */
-    public function reserve(int $serverId, int $ownerId, string $template, string $version, string $name, int $services, array $ports = []): int
+    public function reserve(int $serverId, int $ownerId, string $template, string $version, string $name, int $services, array $ports = [], array $chosen = []): int
     {
-        return $this->db->transaction(function () use ($serverId, $ownerId, $template, $version, $name, $services, $ports): int {
+        return $this->db->transaction(function () use ($serverId, $ownerId, $template, $version, $name, $services, $ports, $chosen): int {
             // Take the write lock before reading what is used.
             $this->db->run('UPDATE users SET id = id WHERE id = ?', [$ownerId]);
             $app = $this->allowedApps($ownerId)[$template] ?? null;
             if ($app === null) {
                 throw new UserFacingException('That application is not available on your plan.', '', 'Choose another application, or ask your provider to add it.', 403);
             }
+            $app = $this->limitsFor($app, $chosen);
             $n = max(1, $services);
             $need = ['containers' => $n, 'running' => $n, 'cpu_percent' => $app['cpu_percent'] * $n, 'memory_mb' => $app['memory_mb'] * $n];
             $this->assertFits($ownerId, $need);
@@ -99,6 +101,64 @@ final class ContainerQuota
             );
             return $this->db->lastInsertId();
         });
+    }
+
+    /**
+     * The limits each container gets: what was asked for, never below what the application needs.
+     *
+     * @param array{cpu_percent: int, memory_mb: int} $least
+     * @param array{cpu_percent?: int, memory_mb?: int} $chosen
+     * @return array{cpu_percent: int, memory_mb: int}
+     */
+    public function limitsFor(array $least, array $chosen): array
+    {
+        $out = $least;
+        foreach (['cpu_percent' => [6400, '% CPU'], 'memory_mb' => [262144, ' MB of memory']] as $k => [$most, $unit]) {
+            $v = (int) ($chosen[$k] ?? 0);
+            if ($v === 0) {
+                continue;
+            }
+            if ($v < $least[$k] || $v > $most) {
+                throw new UserFacingException("Each container of this application needs between {$least[$k]} and {$most}{$unit}.");
+            }
+            $out[$k] = $v;
+        }
+        return $out;
+    }
+
+    /**
+     * Holds room for an application's new limits while they are applied: the larger of old and new stays reserved until
+     * the job says which of the two is real.
+     *
+     * @param array<string, mixed> $app its compose_apps row
+     * @param array{cpu_percent: int, memory_mb: int} $each per container
+     */
+    public function resize(array $app, array $each): void
+    {
+        $owner = (int) $app['owner_user_id'];
+        $this->db->transaction(function () use ($app, $owner, $each): void {
+            $this->db->run('UPDATE users SET id = id WHERE id = ?', [$owner]);
+            $row = (array) $this->db->fetch('SELECT * FROM compose_apps WHERE id = ?', [(int) $app['id']]);
+            if ($row === [] || $row['pending_limits'] !== '' || in_array($row['status'], ['deploying', 'removing'], true)) {
+                throw new UserFacingException('It is still busy.', '', 'Try again when that has finished.', 409);
+            }
+            $n = max(1, (int) $row['containers']);
+            $old = [(int) $row['cpu_percent'], (int) $row['memory_mb']];
+            $new = [$each['cpu_percent'] * $n, $each['memory_mb'] * $n];
+            $this->assertFits($owner, ['cpu_percent' => max(0, $new[0] - $old[0]), 'memory_mb' => max(0, $new[1] - $old[1]), 'running' => (int) $row['running'] === 1 ? 0 : $n]);
+            $this->db->run('UPDATE compose_apps SET cpu_percent = ?, memory_mb = ?, pending_limits = ? WHERE id = ?', [max($old[0], $new[0]), max($old[1], $new[1]), json_encode(['old' => $old, 'new' => $new]), (int) $row['id']]);
+        });
+    }
+
+    /** Ends a resize: the new limits when it worked, the old ones when it did not. */
+    public function resized(int $appId, bool $applied): void
+    {
+        $pending = json_decode((string) $this->db->scalar('SELECT pending_limits FROM compose_apps WHERE id = ?', [$appId]), true);
+        if (!is_array($pending)) {
+            return;
+        }
+        [$cpu, $memory] = $pending[$applied ? 'new' : 'old'];
+        $this->db->run("UPDATE compose_apps SET cpu_percent = ?, memory_mb = ?, pending_limits = '' WHERE id = ?", [(int) $cpu, (int) $memory, $appId]);
     }
 
     /**

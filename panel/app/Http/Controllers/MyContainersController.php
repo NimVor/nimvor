@@ -27,6 +27,11 @@ final class MyContainersController extends Controller
 
     private const PAGE = '/my-containers';
 
+    /** @var array{version: string, cpu_percent: int, memory_mb: int, domain: string, ssl: bool}|null what the deploy form held */
+    private ?array $chosen = null;
+
+    private bool $canSsl = false;
+
     public function __construct(
         View $view,
         SessionInterface $session,
@@ -81,11 +86,28 @@ final class MyContainersController extends Controller
     private function wizard(array $t, array $values, array $errors = [], ?string $error = null, int $status = 200): Response
     {
         $versions = ContainerCatalogPolicy::versions($this->policy->get((string) $t['slug']));
-        return $this->render('containers/my_form', ['t' => $t, 'values' => $values, 'errors' => $errors, 'error' => $error, 'versions' => $versions], $status);
+        return $this->render('containers/my_form', [
+            't' => $t, 'values' => $values, 'errors' => $errors, 'error' => $error, 'versions' => $versions,
+            'chosen' => $this->chosen ?? ['version' => '', 'domain' => '', 'ssl' => true] + self::each($t),
+            'canSsl' => $this->canSsl, 'least' => self::each($t),
+        ], $status);
+    }
+
+    /**
+     * The least each container gets: an offered application carries the totals.
+     *
+     * @param array<string, mixed> $t
+     * @return array{cpu_percent: int, memory_mb: int}
+     */
+    private static function each(array $t): array
+    {
+        $n = max(1, (int) $t['containers']);
+        return ['cpu_percent' => intdiv((int) $t['cpu_percent'], $n), 'memory_mb' => intdiv((int) $t['memory_mb'], $n)];
     }
 
     public function form(Request $request, string $slug): Response
     {
+        $this->canSsl = $this->features->enabledFor($this->user($request), 'ssl');
         $t = $this->containers->offered($this->userId($request))[$slug] ?? null;
         if ($t === null) {
             return $this->notFound();
@@ -111,8 +133,20 @@ final class MyContainersController extends Controller
                 $values[$f['key']] = trim($request->string('f_' . $f['key']));
             }
         }
+        $this->canSsl = $this->features->enabledFor($this->user($request), 'ssl');
+        $hasPage = ($t['web_port'] ?? '') !== '';
+        $this->chosen = [
+            'version' => $request->string('version'),
+            'cpu_percent' => (int) $request->string('cpu_percent') ?: self::each($t)['cpu_percent'],
+            'memory_mb' => (int) $request->string('memory_mb') ?: self::each($t)['memory_mb'],
+            'domain' => $hasPage ? strtolower(trim($request->string('domain'))) : '',
+            'ssl' => $this->canSsl && $request->string('ssl') === '1',
+        ];
+        if ($request->string('review') === '1') {
+            return $this->render('containers/my_review', ['t' => $t, 'values' => $values, 'chosen' => $this->chosen, 'usage' => $this->usage($uid)]);
+        }
         try {
-            $id = $this->containers->deploy($uid, (array) Catalog::find($slug), $request->string('version'), $values);
+            $id = $this->containers->deploy($uid, (array) Catalog::find($slug), $this->chosen['version'], $values, ['cpu_percent' => $this->chosen['cpu_percent'], 'memory_mb' => $this->chosen['memory_mb']], $this->chosen['domain'], $this->chosen['ssl']);
         } catch (ValidationException $e) {
             return $this->wizard($t, $values, $e->errors(), 'Some values need a change.', 422);
         } catch (UserFacingException $e) {
@@ -155,6 +189,7 @@ final class MyContainersController extends Controller
             'app' => $app, 'title' => (string) ($template['title'] ?? $app['template']), 'live' => $live, 'error' => $error,
             'addresses' => $this->containers->addresses($app), 'webPort' => $this->containers->webPort($app),
             'canSsl' => $this->features->enabledFor($this->user($request), 'ssl'), 'updates' => $this->containers->updates($app),
+            'least' => $this->quota->allowedApps($this->userId($request))[(string) $app['template']] ?? null,
         ]);
     }
 
@@ -233,6 +268,14 @@ final class MyContainersController extends Controller
             }
             $this->containers->configure($app, $values);
             return 'The settings are being applied. The application restarts.';
+        });
+    }
+
+    public function resize(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, '', function (array $app) use ($request): string {
+            $this->containers->resize($app, (int) $request->string('cpu_percent'), (int) $request->string('memory_mb'));
+            return 'Applying the new limits. The application restarts.';
         });
     }
 

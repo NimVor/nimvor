@@ -8,6 +8,7 @@ use NimVor\Agent\AgentClient;
 use NimVor\Agent\AgentException;
 use NimVor\Database\Connection;
 use NimVor\Repositories\ComposeAppRepository;
+use NimVor\Repositories\UserRepository;
 use NimVor\Support\UserFacingException;
 use NimVor\Support\ValidationException;
 
@@ -28,6 +29,8 @@ final class ContainerCustomerService
         private readonly JobTracker $jobs,
         private readonly ServerContext $server,
         private readonly AuditLogger $audit,
+        private readonly UserRepository $users,
+        private readonly NotificationService $notifications,
     ) {
     }
 
@@ -97,7 +100,7 @@ final class ContainerCustomerService
      * @throws ValidationException
      * @throws UserFacingException
      */
-    public function deploy(int $ownerId, array $template, string $version, array $values): int
+    public function deploy(int $ownerId, array $template, string $version, array $values, array $limits = [], string $domain = '', bool $ssl = false): int
     {
         $slug = (string) $template['slug'];
         if ($this->unavailable() !== null) {
@@ -112,6 +115,12 @@ final class ContainerCustomerService
         }
         $version = $version !== '' ? $version : ($versions[0] ?? '');
         $compose = $version !== '' ? ContainerTemplateCatalog::withVersion($slug, (string) $template['compose'], $version) : (string) $template['compose'];
+
+        $domain = WebsiteService::normalizeHost($domain);
+        if ($domain !== '') {
+            $this->assertDomainFree($ownerId, $template, $domain);
+            $values = self::withAddress($slug, $values, $domain, $ssl);
+        }
 
         $portKeys = array_column(array_filter($template['fields'], static fn (array $f): bool => $f['type'] === 'port'), 'key');
         $ports = [];
@@ -135,8 +144,8 @@ final class ContainerCustomerService
         // Made by NimVor, so it cannot collide with or imitate anyone else's.
         $name = 'u' . $ownerId . '-' . $slug . '-' . bin2hex(random_bytes(3));
         $sid = $this->server->id();
-        $id = $this->quota->reserve($sid, $ownerId, $slug, $version !== '' ? $version : ContainerTemplateCatalog::defaultVersion($slug), $name, ContainerTemplateCatalog::serviceCount($compose), $ports);
-        $resources = $this->quota->allowedApps($ownerId)[$slug];
+        $resources = $this->quota->limitsFor($this->quota->allowedApps($ownerId)[$slug], $limits);
+        $id = $this->quota->reserve($sid, $ownerId, $slug, $version !== '' ? $version : ContainerTemplateCatalog::defaultVersion($slug), $name, ContainerTemplateCatalog::serviceCount($compose), $ports, $limits);
         try {
             $res = (array) json_decode((string) json_encode($this->agent->call('compose.deploy', [
                 'name' => $name, 'yaml' => $compose, 'env' => $env['env'], 'owner' => (string) $ownerId, 'allow_public' => false, 'tenant' => $resources,
@@ -146,10 +155,82 @@ final class ContainerCustomerService
             throw $e;
         }
         $jobId = (string) ($res['job_id'] ?? '');
-        $this->db->run('UPDATE compose_apps SET job_id = ? WHERE id = ?', [$jobId, $id]);
+        $this->db->run('UPDATE compose_apps SET job_id = ?, pending_domain = ?, pending_ssl = ? WHERE id = ?', [$jobId, $domain, $ssl ? 1 : 0, $id]);
         $this->jobs->track($jobId, 'Deploy ' . $template['title'], 'compose', $name, $ownerId);
         $this->audit->record('compose.deploy', 'compose', $name, AuditLogger::SUCCESS, ['template' => $slug, 'version' => $version, 'account' => $ownerId]);
         return $id;
+    }
+
+    /**
+     * A domain chosen at deployment is checked before anything is made, so a mistake does not cost a deployment.
+     *
+     * @param array<string, mixed> $template
+     */
+    private function assertDomainFree(int $ownerId, array $template, string $domain): void
+    {
+        if (($template['web_port'] ?? '') === '') {
+            throw new ValidationException(['domain' => 'This application has no web page to put on a domain.']);
+        }
+        if (!WebsiteService::validHost($domain)) {
+            throw new ValidationException(['domain' => 'Enter a domain such as app.example.com.']);
+        }
+        if ((int) $this->db->scalar('SELECT COUNT(*) FROM websites WHERE server_id = ? AND domain = ?', [$this->server->id(), $domain]) > 0
+            || (int) $this->db->scalar('SELECT COUNT(*) FROM compose_apps WHERE server_id = ? AND pending_domain = ?', [$this->server->id(), $domain]) > 0) {
+            throw new ValidationException(['domain' => 'That domain is already in use.']);
+        }
+        $this->quota->assertDomainFits($ownerId);
+    }
+
+    /**
+     * Tells an application its address from the start where it has a setting for it. Nextcloud only ever reads this once.
+     *
+     * @param array<string, string> $values
+     * @return array<string, string>
+     */
+    private static function withAddress(string $slug, array $values, string $domain, bool $ssl): array
+    {
+        if ($slug === 'nextcloud') {
+            $listed = preg_split('/\s+/', trim((string) ($values['TRUSTED_DOMAINS'] ?? '')), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+            $values['TRUSTED_DOMAINS'] = implode(' ', array_unique([...$listed, $domain]));
+        }
+        $setting = ContainerTemplateCatalog::ADDRESS_FIELD[$slug] ?? null;
+        if ($setting !== null) {
+            $values[$setting[0]] = ($ssl ? 'https://' : 'http://') . $domain . ($setting[1] === 'url/' ? '/' : '');
+        }
+        return $values;
+    }
+
+    /**
+     * Gives each container of a deployed application new CPU and memory limits, within the plan.
+     *
+     * @param array<string, mixed> $app from find()
+     */
+    public function resize(array $app, int $cpuPercent, int $memoryMb): void
+    {
+        $this->assertIdle($app);
+        if ((int) $app['deployed'] !== 1) {
+            throw new UserFacingException('Only a deployed application can be resized.');
+        }
+        $n = max(1, (int) $app['containers']);
+        $least = $this->quota->allowedApps((int) $app['owner_user_id'])[(string) $app['template']]
+            ?? ['cpu_percent' => intdiv((int) $app['cpu_percent'], $n), 'memory_mb' => intdiv((int) $app['memory_mb'], $n)];
+        $each = $this->quota->limitsFor($least, ['cpu_percent' => $cpuPercent, 'memory_mb' => $memoryMb]);
+        $this->quota->resize($app, $each);
+        try {
+            $this->setVariables($app, [], 'Resize ', $each);
+        } catch (\Throwable $e) {
+            $this->quota->resized((int) $app['id'], false);
+            throw $e;
+        }
+        $this->audit->record('compose.resize', 'compose', (string) $app['name'], AuditLogger::SUCCESS, ['cpu_percent' => $each['cpu_percent'], 'memory_mb' => $each['memory_mb']]);
+    }
+
+    /** Lets every application that waits for a job catch up, so a chosen domain is published without anyone looking. */
+    public function settlePending(): void
+    {
+        foreach ($this->db->fetchAll("SELECT * FROM compose_apps WHERE server_id = ? AND containers > 0 AND status IN ('deploying', 'removing') AND (pending_domain <> '' OR pending_limits <> '')", [$this->server->id()]) as $row) {
+            $this->settle($row);
+        }
     }
 
     /**
@@ -384,9 +465,10 @@ final class ContainerCustomerService
      *
      * @param array<string, mixed> $actor the signed-in account
      * @param array<string, mixed> $app   from find()
+     * @param bool $addressSet the application was deployed already knowing this address
      * @return array{warning: string}
      */
-    public function publish(array $actor, array $app, string $domain, bool $ssl): array
+    public function publish(array $actor, array $app, string $domain, bool $ssl, bool $addressSet = false): array
     {
         $this->assertIdle($app);
         $port = $this->webPort($app);
@@ -401,11 +483,11 @@ final class ContainerCustomerService
             . " To try again, open Websites, choose $domain and issue the certificate on its SSL page."
             . (isset(ContainerTemplateCatalog::ADDRESS_FIELD[(string) $app['template']]) ? ' Then set the application\'s address to the https:// one under Settings.' : '');
         // Nextcloud reads its trusted domains when it is first installed, never again.
-        if ($app['template'] === 'nextcloud') {
+        if ($app['template'] === 'nextcloud' && !$addressSet) {
             $warning = trim($warning . " Nextcloud only answers on the addresses entered when it was deployed. If $domain was not one of them it will refuse the visit: deploy it again with the domain entered.");
         }
         $setting = ContainerTemplateCatalog::ADDRESS_FIELD[(string) $app['template']] ?? null;
-        if ($setting !== null) {
+        if ($setting !== null && (!$addressSet || $res['ssl_error'] !== '')) {
             [$key, $form] = $setting;
             $url = ($ssl && $res['ssl_error'] === '' ? 'https://' : 'http://') . $domain . ($form === 'url/' ? '/' : '');
             try {
@@ -459,8 +541,12 @@ final class ContainerCustomerService
      * @param array<string, mixed>  $app
      * @param array<string, string> $changes
      */
-    private function setVariables(array $app, array $changes, string $title): void
+    private function setVariables(array $app, array $changes, string $title, ?array $limits = null): void
     {
+        // Deploying starts it, so a stopped application has to fit among the running ones first.
+        if ($limits === null && (int) $app['running'] !== 1) {
+            $this->quota->assertFits((int) $app['owner_user_id'], ['running' => (int) $app['containers']]);
+        }
         // The stored file is read and sent back unchanged; the agent keeps the owner and limits of a tenant application.
         $info = (array) json_decode((string) json_encode($this->agent->call('compose.status', ['name' => $app['name']], 60)), true);
         $env = '';
@@ -469,7 +555,7 @@ final class ContainerCustomerService
         }
         $res = (array) json_decode((string) json_encode($this->agent->call('compose.deploy', [
             'name' => $app['name'], 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'owner' => (string) $app['owner_user_id'], 'allow_public' => false,
-        ], 60)), true);
+        ] + ($limits === null ? [] : ['tenant' => $limits]), 60)), true);
         $job = (string) ($res['job_id'] ?? '');
         $this->apps->deploying((int) $app['id'], $job, false);
         $this->jobs->track($job, $title . $app['name'], 'compose', (string) $app['name'], (int) $app['owner_user_id']);
@@ -538,6 +624,9 @@ final class ContainerCustomerService
             $this->forget($row);
             return null;
         }
+        if ($state === 'succeeded' || $state === 'failed') {
+            $this->quota->resized((int) $row['id'], $state === 'succeeded');
+        }
         if ($state === 'succeeded') {
             $this->apps->settled((int) $row['id'], 'ready', true, '');
         } elseif ($state === 'failed') {
@@ -545,6 +634,42 @@ final class ContainerCustomerService
         } else {
             return $row;
         }
+        if ((string) ($row['pending_domain'] ?? '') !== '') {
+            $this->publishPending($row, $state === 'succeeded');
+        }
         return $this->db->fetch('SELECT * FROM compose_apps WHERE id = ?', [(int) $row['id']]);
+    }
+
+    /**
+     * Publishes the domain chosen at deployment, once. A failure is reported to the owner, who can publish again from
+     * the application's page.
+     *
+     * @param array<string, mixed> $row
+     */
+    private function publishPending(array $row, bool $deployed): void
+    {
+        $domain = (string) $row['pending_domain'];
+        // Claimed first, so two page views at once cannot both publish it.
+        if ($this->db->run("UPDATE compose_apps SET pending_domain = '' WHERE id = ? AND pending_domain = ?", [(int) $row['id'], $domain])->rowCount() !== 1 || !$deployed) {
+            return;
+        }
+        $owner = (int) $row['owner_user_id'];
+        $actor = $this->users->find($owner);
+        $app = $this->db->fetch('SELECT * FROM compose_apps WHERE id = ?', [(int) $row['id']]);
+        if ($actor === null || $app === null) {
+            return;
+        }
+        try {
+            $warning = $this->publish($actor, $app, $domain, (int) $row['pending_ssl'] === 1, true)['warning'];
+        } catch (ValidationException $e) {
+            $warning = implode(' ', $e->errors());
+        } catch (UserFacingException | AgentException $e) {
+            $warning = $e->getMessage();
+        }
+        if ($warning !== '') {
+            $this->notifications->notify('container-domain-' . (int) $row['id'] . '-' . $domain, 'container', 'warning', "{$domain} needs your attention", [
+                'owner_id' => $owner, 'body' => $warning, 'link' => '/my-containers/' . (int) $row['id'],
+            ]);
+        }
     }
 }
