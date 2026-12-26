@@ -360,7 +360,25 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		if n := len(list()); n != 3 { // manual, pre-restore, pre-update
 			t.Fatalf("backups: %v", list())
 		}
+		// A copy off the application, then the application lost: it comes back from the copy alone.
+		store := []map[string]any{{"id": "1", "name": "disk", "keep": 3, "remote": map[string]any{"type": "local", "path": "/backup/nv-realhost-" + shop}}}
+		if err := os.MkdirAll("/backup/nv-realhost-"+shop, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		defer os.RemoveAll("/backup/nv-realhost-" + shop)
+		finished(call("compose.backup_push", map[string]any{"name": shop, "tenant_owner": "7", "file": file, "targets": store}))
 		finished(call("compose.remove", map[string]any{"name": shop, "volumes": true, "tenant_owner": "7"}))
+		finished(call("compose.recover", map[string]any{"name": shop, "file": file, "owner": "9", "limits": map[string]int{"cpu_percent": 50, "memory_mb": 128}, "targets": store}))
+		if got := state(); got != want {
+			t.Fatalf("recovered:\n%s\nwanted:\n%s", got, want)
+		}
+		if got := answer("0"); got == "000" || got == "" {
+			t.Fatalf("the recovered application does not answer: %q", got)
+		}
+		if got := answer("65534"); got != "000" {
+			t.Fatalf("the recovered application's port is open to others: %q", got)
+		}
+		finished(call("compose.remove", map[string]any{"name": shop, "volumes": true, "tenant_owner": "9"}))
 		if left := ListAppBackups(env, shop, ""); len(left) != 0 {
 			t.Fatalf("backups of a removed application stayed: %v", left)
 		}

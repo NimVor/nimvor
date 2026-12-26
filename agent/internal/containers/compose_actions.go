@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"strings"
 	"time"
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
@@ -104,14 +105,87 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		}})
 	}
 	appJob("compose.backup", "Back up a tenant application: its file, settings and volumes (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
-		return BackupApp(ctx, env, in.Name, in.TenantOwner, in.Kind, in.Keep, in.Caps, log)
+		b, err := backupApp(ctx, env, in.Name, in.TenantOwner, in.Kind, in.Keep, in.Caps, in.Meta, log)
+		if err != nil || len(in.Targets) == 0 {
+			return b, err
+		}
+		return PushBackup(ctx, env, in.Name, in.TenantOwner, b.File, in.Targets, log)
+	})
+	appJob("compose.backup_push", "Copy one application backup to the backup storages and check each copy (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
+		return PushBackup(ctx, env, in.Name, in.TenantOwner, in.File, in.Targets, log)
 	})
 	appJob("compose.restore", "Put a tenant application back as one of its backups has it, with a safety copy first (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
+		if len(in.Targets) > 0 {
+			// The copy named is brought back first, if it is no longer on this server.
+			if _, err := FetchBackup(ctx, env, in.Targets[0], in.Name, in.TenantOwner, in.File, log); err != nil {
+				return nil, err
+			}
+		}
 		return RestoreApp(ctx, env, in.Name, in.TenantOwner, in.File, log)
 	})
 	appJob("compose.upgrade", "Deploy a new version of a tenant application with a safety copy; files and data are put back if it fails (a job).", func(ctx context.Context, in appBackupRequest, log io.Writer) (any, error) {
 		return UpgradeApp(ctx, env, in.Name, in.TenantOwner, in.YAML, log)
 	})
+	r.Register(actions.Action{Name: "compose.recover", Mutating: true, Timeout: 30 * time.Second, Description: "Create an application this server does not have from a copy in a backup storage (a job). Administrators only.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in appBackupRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := projectOK(in.Name); err != nil {
+			return nil, err
+		}
+		if in.TenantOwner != "" || !ownerRe.MatchString(in.Owner) || in.Limits == nil || !appBackupRe.MatchString(in.File) || len(in.Targets) != 1 {
+			return nil, invalid("Recovery needs a storage, a backup, the account it goes to and its limits.")
+		}
+		if err := in.Targets[0].check(); err != nil {
+			return nil, err
+		}
+		if _, err := composeEngine(ctx, env); err != nil {
+			return nil, err
+		}
+		j := env.Jobs.Start("compose.recover", "compose:"+in.Name, func(ctx context.Context, log io.Writer) (any, error) {
+			return RecoverApp(ctx, env, in.Targets[0], in.Name, in.File, in.Owner, *in.Limits, log)
+		})
+		return map[string]any{"job_id": j.ID}, nil
+	}})
+	r.Register(actions.Action{Name: "compose.remote_backups", Description: "The copies of application backups in one storage.", Timeout: 5 * time.Minute, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in appBackupRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if len(in.Targets) != 1 {
+			return nil, invalid("Choose one storage.")
+		}
+		if err := in.Targets[0].check(); err != nil {
+			return nil, err
+		}
+		if in.Name != "" || in.TenantOwner != "" {
+			if err := projectOK(in.Name); err != nil {
+				return nil, err
+			}
+			if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+				return nil, err
+			}
+		}
+		list, unreadable, err := RemoteBackups(ctx, env, in.Targets[0], in.Name, in.TenantOwner)
+		if err != nil {
+			return nil, actions.Failed("The storage could not be read.", err.Error())
+		}
+		return map[string]any{"backups": list, "unreadable": unreadable}, nil
+	}})
+	r.Register(actions.Action{Name: "compose.backup_download", Description: "Read a chunk of an application backup (base64).", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in appBackupRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := projectOK(in.Name); err != nil {
+			return nil, err
+		}
+		if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+			return nil, err
+		}
+		return ReadAppBackup(env, in.Name, in.TenantOwner, in.File, in.Offset)
+	}})
 	r.Register(actions.Action{Name: "compose.backups", Description: "The application backups of one application, or of all.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in appBackupRequest
 		if err := host.Decode(raw, &in); err != nil {
@@ -138,8 +212,25 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
 			return nil, err
 		}
+		for _, t := range in.Targets {
+			if err := t.check(); err != nil {
+				return nil, err
+			}
+		}
 		if err := RemoveAppBackup(env, in.Name, in.TenantOwner, in.File); err != nil {
-			return nil, err
+			// A copy may outlive the backup on this server: it is removed below if it is the caller's.
+			if len(in.Targets) == 0 {
+				return nil, err
+			}
+		}
+		var left []string
+		for _, t := range in.Targets {
+			if err := removeOwnCopy(ctx, env, t, in.Name, in.TenantOwner, in.File); err != nil {
+				left = append(left, t.Name)
+			}
+		}
+		if len(left) > 0 {
+			return nil, actions.Failed("The backup was deleted here, but its copy could not be removed from: "+strings.Join(left, ", ")+".", "")
 		}
 		return map[string]any{"removed": in.File}, nil
 	}})
@@ -269,11 +360,33 @@ type appBackupRequest struct {
 	Caps        []BackupCap `json:"caps"`
 	File        string      `json:"file"`
 	YAML        string      `json:"yaml"`
+
+	Targets []RemoteTarget    `json:"targets"`
+	Meta    map[string]string `json:"meta"`
+	Offset  int64             `json:"offset"`
+	// Owner and Limits are for recovery: the account the application goes to.
+	Owner  string        `json:"owner"`
+	Limits *TenantLimits `json:"limits"`
 }
 
 // check refuses what the action cannot use before a job is started.
 func (r appBackupRequest) check(action string) error {
+	for _, t := range r.Targets {
+		if err := t.check(); err != nil {
+			return err
+		}
+	}
+	if len(r.Targets) > 5 || len(r.Meta) > 20 {
+		return invalid("Too many backup storages or details.")
+	}
+	for k, v := range r.Meta {
+		if len(k) > 40 || len(v) > 2000 {
+			return invalid("A backup detail is too long.")
+		}
+	}
 	switch {
+	case action == "compose.backup_push" && (!appBackupRe.MatchString(r.File) || len(r.Targets) == 0):
+		return invalid("Choose a backup and where to copy it.")
 	case action == "compose.backup" && r.Kind != backupManual && r.Kind != backupScheduled:
 		return invalid("A backup is manual or scheduled.")
 	case action == "compose.backup" && (r.Keep < 0 || r.Keep > 30 || len(r.Caps) == 0):

@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -47,6 +49,13 @@ type AppBackup struct {
 	Owner  string   `json:"owner"`
 	Bytes  int64    `json:"bytes"`
 	Volume []string `json:"volumes"`
+	// SHA256 is of the archive, to prove a copy brought back from elsewhere is the one that was made.
+	SHA256 string `json:"sha256,omitempty"`
+	// Meta is what the panel needs to take the application back after losing its own records.
+	Meta   map[string]string `json:"meta,omitempty"`
+	Copies []BackupCopy      `json:"copies,omitempty"`
+	// Fetched marks a copy brought back from a storage: it does not count against the plan.
+	Fetched bool `json:"fetched,omitempty"`
 }
 
 // BackupCap is one plan's backup space and the accounts it is shared by.
@@ -169,6 +178,10 @@ func pause(ctx context.Context, env *host.Env, e Engine, name string, log io.Wri
 // BackupApp copies a tenant application (a job). caps bound manual and scheduled backups; keep is how many scheduled
 // ones stay.
 func BackupApp(ctx context.Context, env *host.Env, name, tenant, kind string, keep int, caps []BackupCap, log io.Writer) (AppBackup, error) {
+	return backupApp(ctx, env, name, tenant, kind, keep, caps, nil, log)
+}
+
+func backupApp(ctx context.Context, env *host.Env, name, tenant, kind string, keep int, caps []BackupCap, meta map[string]string, log io.Writer) (AppBackup, error) {
 	none := AppBackup{}
 	m, err := ownedBy(env, name, tenant)
 	if err != nil {
@@ -226,7 +239,7 @@ func BackupApp(ctx context.Context, env *host.Env, name, tenant, kind string, ke
 	}
 
 	now := env.Now().UTC()
-	b := AppBackup{App: name, File: fmt.Sprintf("%s-%s-%s.tar.gz", now.Format("20060102-150405"), randHex(2), kind), Kind: kind, At: now.Format("2006-01-02 15:04:05"), Owner: m.Owner, Volume: slices.Sorted(maps.Keys(dirs))}
+	b := AppBackup{App: name, File: fmt.Sprintf("%s-%s-%s.tar.gz", now.Format("20060102-150405"), randHex(2), kind), Kind: kind, At: now.Format("2006-01-02 15:04:05"), Owner: m.Owner, Volume: slices.Sorted(maps.Keys(dirs)), Meta: meta}
 	tmp := filepath.Join(dst, b.File+".part")
 	defer os.Remove(tmp)
 	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
@@ -278,8 +291,8 @@ func BackupApp(ctx context.Context, env *host.Env, name, tenant, kind string, ke
 	if err := resume(); err != nil {
 		return none, err
 	}
-	if fi, err := os.Stat(tmp); err == nil {
-		b.Bytes = fi.Size()
+	if b.SHA256, b.Bytes, err = sumFile(tmp); err != nil {
+		return none, actions.Failed("The backup could not be read back. Nothing was kept.", err.Error())
 	}
 	if err := keepBackup(env, b, tmp, keep, caps); err != nil {
 		return none, err
@@ -316,7 +329,7 @@ func keepBackup(env *host.Env, b AppBackup, tmp string, keep int, caps []BackupC
 			used := b.Bytes
 			for _, old := range all {
 				counted := (old.Kind == backupManual || old.Kind == backupScheduled) && slices.Contains(c.Owners, old.Owner)
-				if counted && !(old.App == b.App && slices.Contains(drop, old.File)) {
+				if counted && !old.Fetched && !(old.App == b.App && slices.Contains(drop, old.File)) {
 					used += old.Bytes
 				}
 			}
@@ -561,4 +574,15 @@ func UpgradeApp(ctx context.Context, env *host.Env, name, tenant, yaml string, l
 		return nil, undo(ctx, env, e, name, safety, "The update was not applied", err, log)
 	}
 	return res, nil
+}
+
+func sumFile(p string) (string, int64, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := io.Copy(h, f)
+	return hex.EncodeToString(h.Sum(nil)), n, err
 }
