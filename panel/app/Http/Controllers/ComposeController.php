@@ -295,6 +295,9 @@ final class ComposeController extends Controller
         } catch (UserFacingException $e) {
             return $this->redirectWithFailure($to, $e);
         }
+        if ($verb !== 'update') {
+            $this->apps->running((int) $row['id'], $verb !== 'stop');
+        }
         $this->jobs->track((string) ($res['job_id'] ?? ''), ucfirst($verb) . ' application ' . $row['name'], 'compose', (string) $row['name'], $this->userId($request));
         $this->audit->record($action, 'compose', (string) $row['name'], AuditLogger::SUCCESS, []);
         return $this->redirectWithSuccess($to, $row['name'] . ' is being ' . $done . '. Reload this page in a moment.');

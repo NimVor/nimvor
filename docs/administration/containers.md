@@ -164,3 +164,19 @@ Logs are shown as written. NimVor does not hide secrets a program prints, so do 
 Several applications let the first visitor create the administrator. Their settings page says so: whoever publishes one should open it at once.
 
 **Containers → Plan allocations** gives each hosting plan its containers, running containers, CPU, memory and, optionally, a list of applications. For containers, 0 means none.
+
+## My Containers (hosting accounts)
+
+To let a customer run applications:
+
+1. **Plans → Feature Manager:** turn on *Containers (catalog applications)* in the plan's feature list (it is off unless turned on; a reseller's customers need it on the reseller's plan too).
+2. **Containers → Plan allocations:** give the plan containers and memory. 0 means none.
+3. **Containers → Catalog settings:** offer at least one application.
+
+The customer then has **My Containers**: deploy (name, local ports and limits are chosen by NimVor; generated passwords are shown once), start, stop, restart, delete with its data, and read recent output with the application's passwords and keys removed. They cannot choose images, files, volumes, ports or networks, and never see another account's applications.
+
+An application listens on 127.0.0.1 only. Until a website is put in front of it (**Containers → Applications**, an administrator), it is not reachable from the internet.
+
+Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.
+
+If you changed the built-in *Customer* or *Reseller* role, add the permission **Run approved catalog applications** to it under Administration → Roles.

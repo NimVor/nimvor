@@ -67,28 +67,35 @@ final class ContainerQuota
     /**
      * Reserves an application for the account and records it as deploying.
      *
-     * @param int $services how many containers the template runs
+     * @param int       $services how many containers the template runs; each gets the catalog's CPU and memory
+     * @param list<int> $ports    the local ports chosen for it
      * @return int the new compose_apps row
      */
-    public function reserve(int $serverId, int $ownerId, string $template, string $version, string $name, int $services): int
+    public function reserve(int $serverId, int $ownerId, string $template, string $version, string $name, int $services, array $ports = []): int
     {
-        return $this->db->transaction(function () use ($serverId, $ownerId, $template, $version, $name, $services): int {
+        return $this->db->transaction(function () use ($serverId, $ownerId, $template, $version, $name, $services, $ports): int {
             // Take the write lock before reading what is used.
             $this->db->run('UPDATE users SET id = id WHERE id = ?', [$ownerId]);
             $app = $this->allowedApps($ownerId)[$template] ?? null;
             if ($app === null) {
                 throw new UserFacingException('That application is not available on your plan.', '', 'Choose another application, or ask your provider to add it.', 403);
             }
-            $need = ['containers' => max(1, $services), 'running' => max(1, $services), 'cpu_percent' => $app['cpu_percent'], 'memory_mb' => $app['memory_mb']];
+            $n = max(1, $services);
+            $need = ['containers' => $n, 'running' => $n, 'cpu_percent' => $app['cpu_percent'] * $n, 'memory_mb' => $app['memory_mb'] * $n];
             $this->assertFits($ownerId, $need);
             if ($this->db->scalar('SELECT COUNT(*) FROM compose_apps WHERE server_id = ? AND name = ?', [$serverId, $name]) > 0) {
                 throw new UserFacingException('An application with that name already exists.', '', 'Choose another name.', 409);
             }
+            foreach ($ports as $port) {
+                if ((int) $this->db->scalar('SELECT COUNT(*) FROM compose_apps WHERE server_id = ? AND ports LIKE ?', [$serverId, '%,' . (int) $port . ',%']) > 0) {
+                    throw new UserFacingException('Another deployment just took the same local port.', '', 'Deploy again.', 409);
+                }
+            }
             $now = gmdate('c');
             $this->db->run(
-                "INSERT INTO compose_apps (server_id, owner_user_id, name, job_id, status, template, version, containers, cpu_percent, memory_mb, created_at, updated_at)
-                 VALUES (?, ?, ?, '', 'deploying', ?, ?, ?, ?, ?, ?, ?)",
-                [$serverId, $ownerId, $name, $template, $version, $need['containers'], $need['cpu_percent'], $need['memory_mb'], $now, $now]
+                "INSERT INTO compose_apps (server_id, owner_user_id, name, job_id, status, template, version, containers, cpu_percent, memory_mb, ports, created_at, updated_at)
+                 VALUES (?, ?, ?, '', 'deploying', ?, ?, ?, ?, ?, ?, ?, ?)",
+                [$serverId, $ownerId, $name, $template, $version, $need['containers'], $need['cpu_percent'], $need['memory_mb'], $ports === [] ? '' : ',' . implode(',', array_map('intval', $ports)) . ',', $now, $now]
             );
             return $this->db->lastInsertId();
         });

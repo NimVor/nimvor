@@ -14,6 +14,21 @@ final class WebsiteRepository
     }
 
     /**
+     * The first of these local ports that belongs to a container application of an account other than $ownerId.
+     *
+     * @param list<int> $ports
+     */
+    public function otherAccountsPort(int $serverId, array $ports, int $ownerId): ?int
+    {
+        foreach ($ports as $port) {
+            if ((int) $this->db->scalar('SELECT COUNT(*) FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id <> ? AND ports LIKE ?', [$serverId, $ownerId, '%,' . $port . ',%']) > 0) {
+                return $port;
+            }
+        }
+        return null;
+    }
+
+    /**
      * @param array<string, mixed> $user
      * @return list<array<string, mixed>>
      */

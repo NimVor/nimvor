@@ -164,6 +164,15 @@ final class ContainerTenantService
         if ($this->sites->links('compose', (int) $app['id']) !== []) {
             throw new UserFacingException('A website still publishes this application. Unlink it first: the website belongs to the present owner.');
         }
+        foreach (array_filter(explode(',', (string) ($app['ports'] ?? ''))) as $port) {
+            $pointing = (int) $this->db->scalar(
+                'SELECT COUNT(*) FROM websites WHERE server_id = ? AND owner_id IS NOT NULL AND owner_id <> ? AND (proxy_pass LIKE ? OR proxy_pass LIKE ?)',
+                [(int) $app['server_id'], $newOwner, '%:' . (int) $port, '%:' . (int) $port . '/%']
+            );
+            if ($pointing > 0) {
+                throw new UserFacingException('A website of another account points at this application\'s port. Change that website first.');
+            }
+        }
         $this->db->transaction(function () use ($app, $newOwner): void {
             $this->db->run('UPDATE users SET id = id WHERE id = ?', [$newOwner]);
             if (!isset($this->quota->allowedApps($newOwner)[(string) $app['template']])) {

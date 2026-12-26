@@ -243,3 +243,36 @@ func TestTransferMovesTheApplicationToAnotherAccount(t *testing.T) {
 		t.Error("an application that is not a tenant one was transferred")
 	}
 }
+
+func TestTwoApplicationsCannotTakeTheSamePortAndAllocationSkipsIt(t *testing.T) {
+	f, _ := tenantFx(t)
+	if msg, err := deploy(t, f, "shop", "7", small); err != nil || msg != "" {
+		t.Fatal(msg, err)
+	}
+	// Another account asking for the same port is refused, even while nothing listens on it.
+	msg, err := deploy(t, f, "blog", "8", small)
+	if err != nil || !strings.Contains(msg, "20001") {
+		t.Fatalf("%q %v", msg, err)
+	}
+	for _, p := range FreePorts(10, 20000, 20002) {
+		if p == 20000 || p == 20002 {
+			t.Fatalf("an excluded port was offered: %d", p)
+		}
+	}
+	m, err := f.call("container.free_ports", map[string]any{"count": 10, "exclude": []int{20000}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(m["ports"])
+	if s := "," + strings.Trim(string(b), "[]") + ","; strings.Contains(s, ",20000,") || strings.Contains(s, ",20001,") {
+		t.Fatalf("offered %s", b)
+	}
+}
+
+func TestATenantApplicationsSecretsAreNotShownInItsLogs(t *testing.T) {
+	out := redactSecrets("db | using hunter2hunter2 for db\napp | Authorization: Bearer abcdefghijklmnop\napp | site http://example.test",
+		"DB_PASSWORD=hunter2hunter2\nSITE_URL=http://example.test\n")
+	if strings.Contains(out, "hunter2hunter2") || strings.Contains(out, "abcdefghijklmnop") || !strings.Contains(out, "http://example.test") {
+		t.Fatal(out)
+	}
+}

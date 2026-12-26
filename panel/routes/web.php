@@ -540,6 +540,14 @@ return static function (Router $r): void {
     $r->get('/server/recovery', [\NimVor\Http\Controllers\RecoveryController::class, 'show'], ['name' => 'server.recovery', 'permission' => P::SERVER_VIEW]);
     $r->post('/server/recovery/settings', [\NimVor\Http\Controllers\RecoveryController::class, 'settings'], ['name' => 'server.recovery.settings', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/recovery/run', [\NimVor\Http\Controllers\RecoveryController::class, 'run'], ['name' => 'server.recovery.run', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/my-containers', [\NimVor\Http\Controllers\MyContainersController::class, 'index'], ['name' => 'mycontainers', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/new', [\NimVor\Http\Controllers\MyContainersController::class, 'catalog'], ['name' => 'mycontainers.new', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/new/{slug}', [\NimVor\Http\Controllers\MyContainersController::class, 'form'], ['name' => 'mycontainers.form', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/new/{slug}', [\NimVor\Http\Controllers\MyContainersController::class, 'deploy'], ['name' => 'mycontainers.deploy', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}', [\NimVor\Http\Controllers\MyContainersController::class, 'show'], ['name' => 'mycontainers.show', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}/logs', [\NimVor\Http\Controllers\MyContainersController::class, 'logs'], ['name' => 'mycontainers.logs', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'remove'], ['name' => 'mycontainers.remove', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/{verb}', [\NimVor\Http\Controllers\MyContainersController::class, 'control'], ['name' => 'mycontainers.control', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/containers', [\NimVor\Http\Controllers\ContainersController::class, 'index'], ['name' => 'containers', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/create', [\NimVor\Http\Controllers\ContainersController::class, 'create'], ['name' => 'containers.create', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/create', [\NimVor\Http\Controllers\ContainersController::class, 'store'], ['name' => 'containers.store', 'permission' => P::CONTAINERS_MANAGE]);

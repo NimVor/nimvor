@@ -38,6 +38,7 @@ $topHost = (string) ($topStatus['hostname'] ?? '');
                     <span><?= e($panel_name ?? 'NimVor') ?></span>
                 </a>
                 <a class="nim-brandbar-link<?= $this->isActive('/websites') || $this->isActive('/sites') ? ' active' : '' ?>" href="<?= e($this->url('websites')) ?>"><i class="bi bi-globe2 me-1"></i>Websites</a>
+                <?php if ($this->can(\NimVor\Security\Permissions::CONTAINERS_OWN) && $this->routeAllowed('mycontainers')): ?><a class="nim-brandbar-link<?= $this->isActive('/my-containers') ? ' active' : '' ?>" href="<?= e($this->url('mycontainers')) ?>"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>My Containers</a><?php endif; ?>
             </div>
         <?php endif; ?>
         <header class="nim-topbar">

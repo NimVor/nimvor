@@ -45,12 +45,18 @@ final class ComposeAppRepository
 
     public function deploying(int $id, string $jobId, bool $publicPorts): void
     {
-        $this->db->run("UPDATE compose_apps SET status = 'deploying', job_id = ?, public_ports = ?, updated_at = ? WHERE id = ?", [$jobId, $publicPorts ? 1 : 0, gmdate('c'), $id]);
+        $this->db->run("UPDATE compose_apps SET status = 'deploying', job_id = ?, public_ports = ?, running = 1, updated_at = ? WHERE id = ?", [$jobId, $publicPorts ? 1 : 0, gmdate('c'), $id]);
     }
 
     public function settled(int $id, string $status, bool $deployed, string $error): void
     {
-        $this->db->run('UPDATE compose_apps SET status = ?, deployed = ?, error = ?, updated_at = ? WHERE id = ?', [$status, $deployed ? 1 : 0, mb_substr($error, 0, 800), gmdate('c'), $id]);
+        // A first deployment that failed was stopped: it no longer counts as running.
+        $this->db->run("UPDATE compose_apps SET status = ?, deployed = ?, error = ?, running = CASE WHEN ? = 'failed' THEN 0 ELSE running END, updated_at = ? WHERE id = ?", [$status, $deployed ? 1 : 0, mb_substr($error, 0, 800), $status, gmdate('c'), $id]);
+    }
+
+    public function running(int $id, bool $running): void
+    {
+        $this->db->run('UPDATE compose_apps SET running = ?, updated_at = ? WHERE id = ?', [$running ? 1 : 0, gmdate('c'), $id]);
     }
 
     public function delete(int $id): void

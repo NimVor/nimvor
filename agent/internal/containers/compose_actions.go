@@ -24,11 +24,13 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 	r.Register(actions.Action{Name: "container.free_ports", Description: "Free ports on 127.0.0.1 (from 20000), for applications that need a local port.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in struct {
 			Count int `json:"count"`
+			// Exclude lists ports already spoken for, whether or not something listens on them now.
+			Exclude []int `json:"exclude"`
 		}
 		if err := host.Decode(raw, &in); err != nil {
 			return nil, err
 		}
-		return map[string]any{"ports": FreePorts(in.Count)}, nil
+		return map[string]any{"ports": FreePorts(in.Count, append(in.Exclude, tenantPorts(env)...)...)}, nil
 	}})
 	r.Register(actions.Action{Name: "compose.validate", Description: "Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host.", Timeout: 90 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in ComposeRequest
@@ -68,10 +70,15 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		if err := projectOK(in.Name); err != nil {
 			return nil, err
 		}
-		if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+		m, err := ownedBy(env, in.Name, in.TenantOwner)
+		if err != nil {
 			return nil, err
 		}
-		return ComposeLogs(ctx, env, in.Name, in.Service, in.Tail, in.Since)
+		res, err := ComposeLogs(ctx, env, in.Name, in.Service, in.Tail, in.Since)
+		if err != nil || m == nil {
+			return res, err
+		}
+		return redactTenantLogs(env, in.Name, res), nil
 	}})
 	r.Register(actions.Action{Name: "compose.deploy", Mutating: true, Timeout: 30 * time.Second, Description: "Check, write and start a Compose application (a job); an update that fails goes back to the previous version.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in ComposeRequest

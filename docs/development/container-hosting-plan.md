@@ -75,7 +75,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 | 2 | Agent for tenants | owner check on every tenant action, resource limits and hardening written into each service, loopback access restricted to the web server, suspend (done) |
 | 3 | Administrator controls | accounts view, suspend, transfer, default runtime, account suspension and termination (done) |
 | 4 | Catalog management | enable per application, resources, versions, per-plan availability, deprecation, plan allocations; review of every template for tenant use (done) |
-| 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation |
+| 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation; proxy-target guard (done) |
 | 6 | Domains, networking, storage | own domains only, SSL, storage view |
 | 7 | Limits and monitoring | usage against the plan, graphs over time, alerts |
 | 8 | Backups and updates | application backup and restore, schedules, retention, approved updates with rollback |
@@ -101,7 +101,7 @@ without approval.
 Still open from this phase:
 
 - **After a reboot** containers may start a few seconds before the agent loads the rules again.
-- **A website that proxies to a local port** is served by the web server, which the rule lets through. The panel must refuse proxy targets (site type, `.htaccess`) pointing at another account's port before customers can deploy; this is now part of phase 5.
+- **A website that proxies to a local port** is served by the web server, which the rule lets through. Since phase 5 the panel refuses a website of one account whose proxy target or backend is another account's application port, never hands out a port a website already points at, and Apache blocks proxying to local addresses from `.htaccess`.
 
 ## Phase 4: catalog review
 

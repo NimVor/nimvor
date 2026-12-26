@@ -1,0 +1,179 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NimVor\Http\Controllers;
+
+use NimVor\Agent\AgentException;
+use NimVor\Http\Request;
+use NimVor\Http\Response;
+use NimVor\Http\Session\SessionInterface;
+use NimVor\Services\ContainerCatalogPolicy;
+use NimVor\Services\ContainerCustomerService;
+use NimVor\Services\ContainerQuota;
+use NimVor\Services\ContainerTemplateCatalog as Catalog;
+use NimVor\Services\PlanLimits;
+use NimVor\Support\UserFacingException;
+use NimVor\Support\ValidationException;
+use NimVor\View\View;
+
+/**
+ * My Containers: a hosting account's own applications. Every request works on the signed-in account only; there is no
+ * way to name another one.
+ */
+final class MyContainersController extends Controller
+{
+    private const PAGE = '/my-containers';
+
+    public function __construct(
+        View $view,
+        SessionInterface $session,
+        private readonly ContainerCustomerService $containers,
+        private readonly ContainerQuota $quota,
+        private readonly ContainerCatalogPolicy $policy,
+        private readonly PlanLimits $limits,
+    ) {
+        parent::__construct($view, $session);
+    }
+
+    private function notFound(): Response
+    {
+        return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That application does not exist.'], 404);
+    }
+
+    /** @return array{plan: array<string, mixed>, used: array<string, int>} */
+    private function usage(int $userId): array
+    {
+        return ['plan' => (array) $this->limits->planFor($userId), 'used' => $this->quota->used($this->limits->owners($userId))];
+    }
+
+    public function index(Request $request): Response
+    {
+        $uid = $this->userId($request);
+        return $this->render('containers/my_index', ['rows' => $this->containers->all($uid)] + $this->usage($uid));
+    }
+
+    public function catalog(Request $request): Response
+    {
+        $uid = $this->userId($request);
+        return $this->render('containers/my_catalog', ['templates' => $this->containers->offered($uid)] + $this->usage($uid));
+    }
+
+    /**
+     * @param array<string, mixed> $t
+     * @param array<string, string> $values
+     * @param array<string, string> $errors
+     */
+    private function wizard(array $t, array $values, array $errors = [], ?string $error = null, int $status = 200): Response
+    {
+        $versions = ContainerCatalogPolicy::versions($this->policy->get((string) $t['slug']));
+        return $this->render('containers/my_form', ['t' => $t, 'values' => $values, 'errors' => $errors, 'error' => $error, 'versions' => $versions], $status);
+    }
+
+    public function form(Request $request, string $slug): Response
+    {
+        $t = $this->containers->offered($this->userId($request))[$slug] ?? null;
+        if ($t === null) {
+            return $this->notFound();
+        }
+        $values = [];
+        foreach ($t['fields'] as $f) {
+            $values[$f['key']] = $f['type'] === 'password' ? Catalog::password() : (string) ($f['default'] ?? '');
+        }
+        return $this->wizard($t, $values);
+    }
+
+    public function deploy(Request $request, string $slug): Response
+    {
+        $uid = $this->userId($request);
+        $t = $this->containers->offered($uid)[$slug] ?? null;
+        if ($t === null) {
+            return $this->notFound();
+        }
+        $values = [];
+        foreach ($t['fields'] as $f) {
+            // Ports are chosen by NimVor; a posted one is ignored.
+            if ($f['type'] !== 'port') {
+                $values[$f['key']] = trim($request->string('f_' . $f['key']));
+            }
+        }
+        try {
+            $id = $this->containers->deploy($uid, (array) Catalog::find($slug), $request->string('version'), $values);
+        } catch (ValidationException $e) {
+            return $this->wizard($t, $values, $e->errors(), 'Some values need a change.', 422);
+        } catch (UserFacingException $e) {
+            return $this->wizard($t, $values, [], $e->getMessage(), 422);
+        }
+        return $this->redirectWithSuccess(self::PAGE . '/' . $id, 'Deploying ' . $t['title'] . '. New images can take a few minutes to download. Keep the passwords you saw: they are not shown again.');
+    }
+
+    public function show(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $live = ['services' => [], 'log' => ''];
+        $error = null;
+        if ($app['status'] !== 'removing') {
+            try {
+                $live = $this->containers->live($app);
+            } catch (AgentException $e) {
+                // A first deployment that has not written its files yet has nothing to show.
+                if ($app['status'] !== 'deploying') {
+                    $error = $e->getMessage();
+                }
+            }
+        }
+        $template = Catalog::find((string) $app['template']);
+        return $this->render('containers/my_show', ['app' => $app, 'title' => (string) ($template['title'] ?? $app['template']), 'live' => $live, 'error' => $error]);
+    }
+
+    /** The application's recent output as a file. */
+    public function logs(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        try {
+            $log = $this->containers->live($app, 2000)['log'];
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::PAGE . '/' . $app['id'], $e);
+        }
+        return new Response($log, 200, ['Content-Type' => 'text/plain; charset=utf-8', 'Content-Disposition' => 'attachment; filename="' . $app['name'] . '.log"']);
+    }
+
+    public function control(Request $request, string $id, string $verb): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $app['id'];
+        try {
+            $this->containers->control($app, $verb);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        return $this->redirectWithSuccess($to, 'Working on it. Reload this page in a moment.');
+    }
+
+    public function remove(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $app['id'];
+        if (trim($request->string('confirm_name')) !== $app['name']) {
+            return $this->redirectWithError($to, 'Nothing was deleted: type the application\'s name to delete it and its data.');
+        }
+        try {
+            $this->containers->remove($app);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        return $this->redirectWithSuccess(self::PAGE, $app['name'] . ' is being deleted.');
+    }
+}

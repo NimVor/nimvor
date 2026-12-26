@@ -112,7 +112,7 @@ final class ContainerQuotaTest extends DatabaseTestCase
         $u = $this->user('a', $this->plan(10, 100000));
         $this->quota()->reserve(1, $u, 'wordpress', '6.8', 'shop', 2);
         $this->refused(fn () => $this->quota()->reserve(1, $u, 'wordpress', '6.8', 'shop', 2), 'already exists');
-        self::assertSame(['containers' => 2, 'running' => 2, 'cpu_percent' => 50, 'memory_mb' => 100], $this->quota()->used([$u]));
+        self::assertSame(['containers' => 2, 'running' => 2, 'cpu_percent' => 100, 'memory_mb' => 200], $this->quota()->used([$u]));
     }
 
     public function testTheTemplateReviewNamesRealTemplatesAndCoversEveryOne(): void

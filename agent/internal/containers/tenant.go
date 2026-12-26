@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/agentfs"
 	"github.com/NimVor/nimvor/agent/internal/execx"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/logging"
 )
 
 // A tenant application is a Compose project deployed for a hosting account. What makes it one is tenant.json in its
@@ -124,6 +126,57 @@ func tenantService(l TenantLimits) map[string]any {
 		"security_opt": []string{"no-new-privileges:true"},
 		"logging":      map[string]any{"driver": "json-file", "options": map[string]string{"max-size": "10m", "max-file": "3"}},
 	}
+}
+
+// portMu keeps two deployments from taking the same local port.
+var portMu sync.Mutex
+
+// portTaken is the first of ports another tenant application already publishes, or 0.
+func portTaken(env *host.Env, project string, ports []int) int {
+	entries, _ := os.ReadDir(realPath(env, execx.ComposeDir))
+	for _, d := range entries {
+		if !d.IsDir() || d.Name() == project || !projectRe.MatchString(d.Name()) {
+			continue
+		}
+		if m, err := readTenant(env, d.Name()); err == nil && m != nil {
+			for _, p := range m.Ports {
+				if slices.Contains(ports, p) {
+					return p
+				}
+			}
+		}
+	}
+	return 0
+}
+
+// ---- What a tenant application's logs show ---------------------------------
+
+var secretName = regexp.MustCompile(`(?i)(pass|secret|key|token)`)
+
+// redactSecrets removes the application's own secrets (the values of .env names that look like one) and anything that
+// reads as a credential.
+func redactSecrets(text, dotenv string) string {
+	for _, line := range strings.Split(dotenv, "\n") {
+		name, value, ok := strings.Cut(line, "=")
+		value = strings.Trim(strings.TrimSpace(value), `"'`)
+		if ok && len(value) >= 6 && secretName.MatchString(name) {
+			text = strings.ReplaceAll(text, value, logging.Redacted)
+		}
+	}
+	return logging.Redact(text)
+}
+
+func redactTenantLogs(env *host.Env, project string, res any) any {
+	m, ok := res.(map[string]any)
+	if !ok {
+		// An answer of a shape that cannot be redacted is not passed on.
+		return map[string]any{"log": ""}
+	}
+	dotenv, _ := readProjectFile(env, project, ".env")
+	if s, ok := m["log"].(string); ok {
+		m["log"] = redactSecrets(s, dotenv)
+	}
+	return m
 }
 
 // ---- The port guard ------------------------------------------------------

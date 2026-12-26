@@ -58,6 +58,13 @@ final class ContainerTemplateCatalog
         'wikijs' => 'The first visitor creates the administrator: open it as soon as it is published.',
     ];
 
+    /** How many containers a template runs. */
+    public static function serviceCount(string $compose): int
+    {
+        $block = preg_match('/^services:\n((?:(?:[ \t].*)?\n)+)/m', $compose . "\n", $m) ? $m[1] : '';
+        return max(1, (int) preg_match_all('/^  [A-Za-z0-9_.-]+:[ \t]*$/m', $block));
+    }
+
     /** The template's compose file with the application's image at another tag. */
     public static function withVersion(string $slug, string $compose, string $tag): string
     {

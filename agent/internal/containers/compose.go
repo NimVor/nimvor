@@ -367,6 +367,12 @@ func DeployCompose(ctx context.Context, env *host.Env, r ComposeRequest, log io.
 			return nil, actions.Failed("The compose file was not deployed: "+strings.Join(check.Errors, " "), "")
 		}
 		next.Ports = ports
+		// Held until the record is written, so two deployments cannot take the same port.
+		portMu.Lock()
+		defer portMu.Unlock()
+		if p := portTaken(env, r.Name, ports); p != 0 {
+			return nil, actions.Conflict(fmt.Sprintf("Port %d belongs to another application.", p))
+		}
 	}
 	dir := projectDir(r.Name)
 	oldYAML, hadYAML := readProjectFile(env, r.Name, "compose.yaml")
@@ -725,8 +731,13 @@ func portClashes(ctx context.Context, env *host.Env, e Engine, project string, c
 	return out
 }
 
-// FreePorts returns ports on 127.0.0.1 nothing listens on, from a range NimVor keeps for its containers.
-func FreePorts(count int) []int {
+// FreePorts returns ports on 127.0.0.1 nothing listens on and that are not in skip, from a range NimVor keeps for its
+// containers.
+func FreePorts(count int, skip ...int) []int {
+	taken := map[int]bool{}
+	for _, p := range skip {
+		taken[p] = true
+	}
 	if count < 1 {
 		count = 1
 	}
@@ -735,7 +746,7 @@ func FreePorts(count int) []int {
 	}
 	var out []int
 	for p := 20000; p < 30000 && len(out) < count; p++ {
-		if portFree(PortMap{HostIP: "127.0.0.1", HostPort: p, Proto: "tcp"}) == nil {
+		if !taken[p] && portFree(PortMap{HostIP: "127.0.0.1", HostPort: p, Proto: "tcp"}) == nil {
 			out = append(out, p)
 		}
 	}
