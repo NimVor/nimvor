@@ -445,4 +445,35 @@ final class MyContainersTest extends HttpTestCase
         self::assertStringContainsString('No application matches.', $this->request('GET', '/my-containers/new', query: ['q' => 'zzz'])->body());
         self::assertStringContainsString('No application matches.', $this->request('GET', '/my-containers/new', query: ['category' => 'media'])->body());
     }
+
+    public function testAnAdministratorHelpsAnAccountWithItsBackups(): void
+    {
+        $this->db()->run('UPDATE plans SET container_backup_mb = 500 WHERE id = ?', [$this->plan]);
+        $row = $this->running();
+        $record = ['app' => $row['name'], 'file' => $row['name'] . '-1.tar.gz', 'kind' => 'manual', 'at' => '2026-01-01 00:00:00', 'owner' => (string) $this->ann, 'bytes' => 2097152];
+        $this->agent->succeed('compose.backups', ['backups' => [$record]]);
+        $this->job('compose.backup');
+        $page = "/containers/backups/{$row['id']}";
+
+        self::assertSame(403, $this->request('GET', '/containers/backups')->status(), 'an account does not get the administrator pages');
+        self::assertSame(403, $this->request('GET', $page)->status());
+        self::assertSame(403, $this->post("$page/restore", ['file' => $record['file'], 'confirm' => '1'])->status());
+
+        $this->login('admin');
+        $index = $this->request('GET', '/containers/backups')->body();
+        self::assertStringContainsString($row['name'], $index);
+        self::assertStringContainsString('2 MB', $index);
+        $body = $this->request('GET', $page)->body();
+        self::assertStringContainsString("action=\"$page/restore\"", $body);
+        self::assertStringContainsString('owned by ann', $body);
+
+        $this->post("$page/restore", ['file' => $record['file']]);
+        self::assertSame(0, $this->calls('compose.restore'), 'not without the confirmation');
+        $this->job('compose.restore');
+        $this->post("$page/restore", ['file' => $record['file'], 'confirm' => '1']);
+        self::assertSame([$row['name'], (string) $this->ann], [$this->lastCall('compose.restore')['name'], $this->lastCall('compose.restore')['tenant_owner']]);
+        $who = $this->db()->fetch("SELECT username FROM audit_logs WHERE action = 'compose.restore'");
+        self::assertSame('admin', $who['username'] ?? null);
+        self::assertSame(404, $this->request('GET', '/containers/backups/9999')->status());
+    }
 }

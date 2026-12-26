@@ -42,16 +42,31 @@ final class ContainerBackupService
         return array_values((array) ($res['backups'] ?? []));
     }
 
-    /** @param array<string, mixed> $app */
-    public function create(array $app, string $kind = 'manual'): void
+    /**
+     * Every account's backup records on this server, for administrators.
+     *
+     * @return list<array<string, mixed>>
+     * @throws AgentException
+     */
+    public function all(): array
     {
-        $this->start($app, 'compose.backup', ['kind' => $kind, 'keep' => (int) $app['backup_keep'], 'caps' => $this->caps((int) $app['owner_user_id'])], 'Back up ', 'compose.backup');
+        $res = (array) json_decode((string) json_encode($this->agent->call('compose.backups', [], 30)), true);
+        return array_values((array) ($res['backups'] ?? []));
+    }
+
+    /**
+     * @param array<string, mixed> $app
+     * @param ?int                 $actorId who asked, when it was not the owner
+     */
+    public function create(array $app, string $kind = 'manual', ?int $actorId = null): void
+    {
+        $this->start($app, 'compose.backup', ['kind' => $kind, 'keep' => (int) $app['backup_keep'], 'caps' => $this->caps((int) $app['owner_user_id'])], 'Back up ', 'compose.backup', $actorId);
     }
 
     /** @param array<string, mixed> $app */
-    public function restore(array $app, string $file): void
+    public function restore(array $app, string $file, ?int $actorId = null): void
     {
-        $this->start($app, 'compose.restore', ['file' => $file], 'Restore ', 'compose.restore');
+        $this->start($app, 'compose.restore', ['file' => $file], 'Restore ', 'compose.restore', $actorId);
     }
 
     /** @param array<string, mixed> $app */
@@ -119,7 +134,7 @@ final class ContainerBackupService
      * @param array<string, mixed> $app
      * @param array<string, mixed> $params
      */
-    private function start(array $app, string $action, array $params, string $title, string $event): void
+    private function start(array $app, string $action, array $params, string $title, string $event, ?int $actorId): void
     {
         if ((int) $app['suspended'] === 1) {
             throw new UserFacingException('The application is suspended.', '', 'Contact your provider.', 409);
@@ -135,7 +150,7 @@ final class ContainerBackupService
         }), true);
         $job = (string) ($res['job_id'] ?? '');
         $this->apps->busy((int) $app['id'], $job);
-        $this->jobs->track($job, $title . $app['name'], 'compose', (string) $app['name'], (int) $app['owner_user_id']);
+        $this->jobs->track($job, $title . $app['name'], 'compose', (string) $app['name'], $actorId ?? (int) $app['owner_user_id']);
         $this->audit->record($event, 'compose', (string) $app['name'], AuditLogger::SUCCESS, array_intersect_key($params, ['kind' => 1, 'file' => 1]));
     }
 

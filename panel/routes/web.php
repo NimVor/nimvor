@@ -562,6 +562,12 @@ return static function (Router $r): void {
     $r->post('/containers/create', [\NimVor\Http\Controllers\ContainersController::class, 'store'], ['name' => 'containers.store', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/runtime', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'show'], ['name' => 'containers.runtime', 'permission' => P::SERVER_VIEW]);
     $r->post('/containers/runtime/install', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'install'], ['name' => 'containers.runtime.install', 'permission' => P::SERVER_MANAGE]);
+    $r->get('/containers/backups', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'index'], ['name' => 'containers.backups', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/backups/{id}', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'show'], ['name' => 'containers.backups.show', 'permission' => P::CONTAINERS_VIEW]);
+    $r->post('/containers/backups/{id}', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'take'], ['name' => 'containers.backups.take', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/backups/{id}/schedule', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'schedule'], ['name' => 'containers.backups.schedule', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/backups/{id}/restore', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'restore'], ['name' => 'containers.backups.restore', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/backups/{id}/remove', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'remove'], ['name' => 'containers.backups.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/accounts', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'index'], ['name' => 'containers.accounts', 'permission' => P::CONTAINERS_VIEW]);
     $r->post('/containers/accounts/{id}/suspend', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'suspend'], ['name' => 'containers.accounts.suspend', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/accounts/{id}/resume', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'resume'], ['name' => 'containers.accounts.resume', 'permission' => P::CONTAINERS_MANAGE]);

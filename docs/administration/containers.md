@@ -214,6 +214,8 @@ A plan's *Backup space (MB)* turns application backups on for its accounts (0 me
 
 One safety copy of each kind (before an update, before a restore) is kept and does not count against the plan. Backups are on this server only; they are not a substitute for the server's off-site backup. They are deleted when the application is deleted with its data, and when it is transferred to another account.
 
+Administrators reach every account's backups under **Containers → Account backups**, to take, restore, delete or schedule them when an account needs help. The same rules apply: the account's plan bounds the space, and a suspended application must be resumed first.
+
 **Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it. Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
 
 Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.

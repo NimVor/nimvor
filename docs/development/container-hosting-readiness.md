@@ -17,7 +17,6 @@ Applications for accounts need Docker with a recent Compose. With distribution p
 
 | Requirement | State |
 |---|---|
-| Administrator sees and restores accounts' application backups | missing; the panel's container backups are of volumes. Accounts back up and restore their own |
 | Customer changes settings (environment variables) after deploying | missing; they are chosen at deployment |
 | Wizard: resource choice, review step, named progress steps, domain during deployment | one form and the job's real log; resources are fixed per application; publishing comes afterwards |
 | Separate *My Containers* menu entries (Storage, Domains, Backups, Usage) | pages of each application instead |
