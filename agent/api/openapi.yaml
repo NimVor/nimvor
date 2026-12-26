@@ -112,6 +112,7 @@ paths:
               - compose.restart
               - compose.resume
               - compose.start
+              - compose.stats
               - compose.status
               - compose.stop
               - compose.storage
@@ -881,6 +882,7 @@ x-nimvor-actions:
   compose.restart: { mutating: true, description: "Compose application: restart (a job)." }
   compose.resume: { mutating: true, description: "Tenant application: resume (a job). A suspended application is stopped and its owner cannot start it." }
   compose.start: { mutating: true, description: "Compose application: start (a job)." }
+  compose.stats: { mutating: false, description: "State, health, restarts and use of the containers of one application, or of every tenant application." }
   compose.status: { mutating: false, description: "One Compose application: its file, the names of its environment variables (never the values) and its services." }
   compose.stop: { mutating: true, description: "Compose application: stop (a job)." }
   compose.storage: { mutating: false, description: "How much each volume of a Compose application holds." }

@@ -238,4 +238,69 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame(422, $this->deploy()->status());
         self::assertSame(1, $this->calls('compose.deploy'));
     }
+
+    /** @return array<string, mixed> one web container as the agent reports it */
+    private static function web(array $with = []): array
+    {
+        return $with + ['service' => 'web', 'state' => 'running', 'health' => '', 'exit_code' => 0, 'restarts' => 0, 'started_at' => '2026-01-01T00:00:00Z', 'cpu_percent' => 12.5, 'mem_bytes' => 104857600, 'mem_limit_bytes' => 134217728, 'mem_percent' => 40, 'net_rx_bytes' => 0, 'net_tx_bytes' => 0, 'block_read_bytes' => 0, 'block_write_bytes' => 0];
+    }
+
+    public function testUseIsSampledShownAndOldSamplesGo(): void
+    {
+        $row = $this->running();
+        $this->agent->succeed('compose.stats', ['apps' => [['name' => $row['name'], 'services' => [self::web()]], ['name' => 'unknown', 'services' => []]]]);
+        $this->agent->succeed('compose.storage', ['volumes' => [], 'total_mb' => 40.2, 'complete' => true]);
+        $usage = $this->app->container->get(\NimVor\Services\ContainerUsageService::class);
+        $usage->run(time() - 8 * 86400);
+        $usage->run(time() - 600);
+        $usage->run(time() - 300);
+        self::assertSame(2, (int) $this->db()->scalar('SELECT COUNT(*) FROM container_usage'));
+        self::assertSame(2, $this->calls('compose.storage'), 'once a day, not at every pass');
+
+        $body = $this->request('GET', "/my-containers/{$row['id']}")->body();
+        self::assertStringContainsString('12.5%', $body);
+        self::assertStringContainsString('<polyline', $body);
+        self::assertStringContainsString('100 MB of 128 MB', $body);
+        self::assertSame((string) $this->ann, $this->lastCall('compose.stats')['tenant_owner']);
+        $list = $this->request('GET', '/my-containers')->body();
+        self::assertStringContainsString('41 MB', $list);
+        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM notifications WHERE kind = 'container'"));
+    }
+
+    public function testTroubleIsReportedToTheOwnerOnceAndNotForABlip(): void
+    {
+        $row = $this->running();
+        $this->db()->run('UPDATE plans SET container_storage_mb = 100 WHERE id = ?', [$this->plan]);
+        $this->agent->succeed('compose.storage', ['volumes' => [], 'total_mb' => 95, 'complete' => true]);
+        $usage = $this->app->container->get(\NimVor\Services\ContainerUsageService::class);
+        $titles = fn (): array => array_column($this->db()->fetchAll("SELECT title FROM notifications WHERE kind = 'container' AND owner_id = ? ORDER BY title", [$this->ann]), 'title');
+        $pass = function (int $ago, array $service) use ($usage, $row): void {
+            $this->agent->succeed('compose.stats', ['apps' => [['name' => $row['name'], 'services' => [self::web($service)]]]]);
+            $usage->run(time() - $ago);
+        };
+        $pass(900, ['state' => 'exited', 'exit_code' => 1]);
+        self::assertSame(['Container storage is almost used up'], $titles());
+        $pass(600, ['state' => 'exited', 'exit_code' => 1]);
+        $pass(300, ['state' => 'exited', 'exit_code' => 1, 'restarts' => 5]);
+        self::assertSame(['Container storage is almost used up', "{$row['name']} is not running properly", "{$row['name']} keeps restarting"], $titles());
+        $this->db()->run('DELETE FROM notifications');
+        foreach ([120, 90, 60] as $ago) {
+            $pass($ago, ['mem_percent' => 97, 'restarts' => 5]);
+        }
+        self::assertSame(["{$row['name']} is close to its memory limit"], $titles());
+
+        $this->post("/my-containers/{$row['id']}/remove", ['confirm_name' => $row['name']]);
+        $this->request('GET', '/my-containers');
+        self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM container_usage'));
+    }
+
+    public function testTheOutputCanBeFiltered(): void
+    {
+        $row = $this->running();
+        $this->agent->succeed('compose.logs', ['log' => "db | ready\nweb | error boom\n"]);
+        $body = $this->request('GET', "/my-containers/{$row['id']}", ['q' => 'BOOM', 'lines' => '1000'])->body();
+        self::assertStringContainsString('error boom', $body);
+        self::assertStringNotContainsString('db | ready', $body);
+        self::assertStringContainsString('Deployment history', $body);
+    }
 }

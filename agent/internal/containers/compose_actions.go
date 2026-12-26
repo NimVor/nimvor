@@ -80,6 +80,26 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 		}
 		return redactTenantLogs(env, in.Name, res), nil
 	}})
+	r.Register(actions.Action{Name: "compose.stats", Description: "State, health, restarts and use of the containers of one application, or of every tenant application.", Timeout: 90 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in composeNameRequest
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		// Only the administrator's side may ask about all of them.
+		if in.Name != "" || in.TenantOwner != "" {
+			if err := projectOK(in.Name); err != nil {
+				return nil, err
+			}
+			if _, err := ownedBy(env, in.Name, in.TenantOwner); err != nil {
+				return nil, err
+			}
+		}
+		apps, err := ComposeStats(ctx, env, in.Name)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"apps": apps}, nil
+	}})
 	r.Register(actions.Action{Name: "compose.storage", Description: "How much each volume of a Compose application holds.", Timeout: 90 * time.Second, Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
 		var in composeNameRequest
 		if err := host.Decode(raw, &in); err != nil {

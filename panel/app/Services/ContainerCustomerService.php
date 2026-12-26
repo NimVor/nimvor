@@ -229,6 +229,22 @@ final class ContainerCustomerService
     }
 
     /**
+     * Domains and measured storage, beside what the reservations say.
+     *
+     * @param list<int> $owners
+     * @return array{domains: int, storage_mb: int}
+     */
+    public function otherUse(array $owners): array
+    {
+        $in = implode(',', array_map('intval', $owners ?: [0]));
+        $sid = $this->server->id();
+        return [
+            'domains' => (int) $this->db->scalar("SELECT COUNT(*) FROM container_sites s JOIN compose_apps a ON a.id = s.ref_id WHERE s.kind = 'compose' AND a.server_id = ? AND a.owner_user_id IN ({$in})", [$sid]),
+            'storage_mb' => (int) ceil((float) $this->db->scalar("SELECT COALESCE(SUM(storage_mb), 0) FROM compose_apps WHERE server_id = ? AND owner_user_id IN ({$in})", [$sid])),
+        ];
+    }
+
+    /**
      * How much the application's volumes hold.
      *
      * @param array<string, mixed> $app
@@ -237,6 +253,7 @@ final class ContainerCustomerService
     public function storage(array $app): array
     {
         $res = (array) json_decode((string) json_encode($this->agent->call('compose.storage', ['name' => $app['name'], 'tenant_owner' => (string) $app['owner_user_id']], 90)), true);
+        $this->db->run('UPDATE compose_apps SET storage_mb = ?, storage_at = ? WHERE id = ?', [(float) ($res['total_mb'] ?? 0), time(), (int) $app['id']]);
         return ['volumes' => array_values((array) ($res['volumes'] ?? [])), 'total_mb' => (float) ($res['total_mb'] ?? 0), 'complete' => (bool) ($res['complete'] ?? false)];
     }
 
@@ -246,7 +263,7 @@ final class ContainerCustomerService
         foreach ($this->quota->storageCaps($ownerId) as [$cap, $owners]) {
             $in = implode(',', array_map('intval', $owners ?: [0]));
             $used = 0.0;
-            foreach ($this->db->fetchAll("SELECT name, owner_user_id FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id IN ({$in})", [$this->server->id()]) as $app) {
+            foreach ($this->db->fetchAll("SELECT id, name, owner_user_id FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id IN ({$in})", [$this->server->id()]) as $app) {
                 try {
                     $used += $this->storage($app)['total_mb'];
                 } catch (AgentException $e) {

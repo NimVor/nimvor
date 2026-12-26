@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added — Containers for hosting accounts: usage and alerts
+
+- **My Containers:** state, health, restarts and use of each container; CPU and memory over 24 hours or 7 days; use against the plan; deployment history; output filtering.
+- Notifications when an application is down, keeps restarting, is close to its memory limit, or the account's container storage is almost used up.
+- **Containers → Accounts:** what each application is using now.
+
 ### Added — Containers for hosting accounts: domains and storage
 
 - **My Containers:** publish a running application on your own domain, with an HTTPS certificate; see how much storage its volumes use.

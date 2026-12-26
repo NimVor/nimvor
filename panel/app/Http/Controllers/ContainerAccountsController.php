@@ -33,6 +33,7 @@ final class ContainerAccountsController extends Controller
         private readonly PlanLimits $limits,
         private readonly Connection $db,
         private readonly ServerContext $server,
+        private readonly \NimVor\Services\ContainerUsageService $usage,
     ) {
         parent::__construct($view, $session);
     }
@@ -57,7 +58,7 @@ final class ContainerAccountsController extends Controller
             $accounts[$owner]['apps'][] = $app;
         }
         $targets = $this->db->fetchAll("SELECT u.id, u.username FROM users u JOIN roles r ON r.id = u.role_id WHERE r.scope = 'own' AND u.is_active = 1 AND u.suspended_at IS NULL ORDER BY u.username");
-        return $this->render('containers/accounts', ['accounts' => $accounts, 'targets' => $targets]);
+        return $this->render('containers/accounts', ['accounts' => $accounts, 'targets' => $targets, 'latest' => $this->usage->latest()]);
     }
 
     private function act(Request $request, string $id, callable $fn): Response

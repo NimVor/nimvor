@@ -185,6 +185,12 @@ On a running application's page the customer enters a domain or subdomain of the
 
 ### Storage
 
+### Usage and alerts
+
+The application's page lists each container (state, health, up since, restarts, CPU, memory, network and disk), draws CPU and memory over the last 24 hours or 7 days, lists recent deployments, and filters its output. The scheduler samples every few minutes and keeps a week. The list page shows the account's use against its plan.
+
+The owner (and whoever oversees the account) gets a notification, at most once a day, when an application that should be running is not on two samples in a row, when its containers restart three times or more between samples, or when a container stays at 90% of its memory limit. Volumes are measured once a day, and an account at 90% of its storage is told once a week. **Containers → Accounts** shows administrators what each application is using now.
+
 **Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it. Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
 
 Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.

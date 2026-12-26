@@ -61,6 +61,7 @@ final class ComposeAppRepository
 
     public function delete(int $id): void
     {
+        $this->db->run('DELETE FROM container_usage WHERE app_id = ?', [$id]);
         $this->db->run('DELETE FROM compose_apps WHERE id = ?', [$id]);
     }
 }

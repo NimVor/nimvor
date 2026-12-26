@@ -33,6 +33,8 @@ final class MyContainersController extends Controller
         private readonly ContainerCatalogPolicy $policy,
         private readonly PlanLimits $limits,
         private readonly \NimVor\Services\FeatureService $features,
+        private readonly \NimVor\Services\ContainerUsageService $usageHistory,
+        private readonly \NimVor\Services\JobTracker $jobs,
     ) {
         parent::__construct($view, $session);
     }
@@ -42,10 +44,10 @@ final class MyContainersController extends Controller
         return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That application does not exist.'], 404);
     }
 
-    /** @return array{plan: array<string, mixed>, used: array<string, int>} */
+    /** @return array{plan: array<string, mixed>, used: array<string, int|float>} */
     private function usage(int $userId): array
     {
-        return ['plan' => (array) $this->limits->planFor($userId), 'used' => $this->quota->used($this->limits->owners($userId))];
+        return ['plan' => (array) $this->limits->planFor($userId), 'used' => $this->quota->used($this->limits->owners($userId)) + $this->containers->otherUse($this->limits->owners($userId))];
     }
 
     public function index(Request $request): Response
@@ -116,9 +118,14 @@ final class MyContainersController extends Controller
         }
         $live = ['services' => [], 'log' => ''];
         $error = null;
+        $stats = [];
+        $range = $request->input('range') === '7d' ? '7d' : '24h';
+        $lines = in_array((int) $request->input('lines'), [200, 1000, 2000], true) ? (int) $request->input('lines') : 200;
+        $search = mb_substr(trim($request->string('q')), 0, 100);
         if ($app['status'] !== 'removing') {
             try {
-                $live = $this->containers->live($app);
+                $live = $this->containers->live($app, $lines);
+                $stats = $this->usageHistory->live($app);
             } catch (AgentException $e) {
                 // A first deployment that has not written its files yet has nothing to show.
                 if ($app['status'] !== 'deploying') {
@@ -126,8 +133,14 @@ final class MyContainersController extends Controller
                 }
             }
         }
+        if ($search !== '') {
+            $live['log'] = implode("\n", array_filter(explode("\n", $live['log']), static fn (string $l): bool => mb_stripos($l, $search) !== false));
+        }
+        $since = time() - ($range === '7d' ? 7 : 1) * 86400;
         $template = Catalog::find((string) $app['template']);
         return $this->render('containers/my_show', [
+            'stats' => $stats, 'range' => $range, 'since' => $since, 'history' => $this->usageHistory->history((int) $app['id'], $since),
+            'lines' => $lines, 'search' => $search, 'events' => $this->jobs->recentFor('compose', (string) $app['name'], 10),
             'app' => $app, 'title' => (string) ($template['title'] ?? $app['template']), 'live' => $live, 'error' => $error,
             'addresses' => $this->containers->addresses($app), 'webPort' => $this->containers->webPort($app),
             'canSsl' => $this->features->enabledFor($this->user($request), 'ssl'),

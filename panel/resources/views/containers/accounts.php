@@ -5,6 +5,7 @@
  * @var \NimVor\View\View $this
  * @var array<int, array{name: string, plan: array<string, mixed>|null, used: array<string, int>, apps: list<array<string, mixed>>}> $accounts
  * @var list<array<string, mixed>> $targets
+ * @var array<int, array<string, mixed>> $latest newest sample by application
  */
 $canManage = $this->routeAllowed('containers.accounts.suspend');
 $of = static fn (int $used, ?array $plan, string $column): string => $used . ' of ' . ($plan === null || (int) ($plan[$column] ?? 0) <= 0 ? '—' : (string) (int) $plan[$column]);
@@ -25,12 +26,13 @@ $of = static fn (int $used, ?array $plan, string $column): string => $used . ' o
         <div class="fw-semibold"><i class="bi bi-person me-1" aria-hidden="true"></i><?= e($a['name']) ?> <span class="small nim-muted fw-normal"><?= e((string) ($plan['name'] ?? 'no plan')) ?></span></div>
         <div class="small nim-muted">Containers <?= e($of($used['containers'], $plan, 'max_containers')) ?> · memory <?= e($of($used['memory_mb'], $plan, 'container_memory_mb')) ?> MB · CPU <?= (int) $used['cpu_percent'] ?>%</div>
     </div>
-    <div class="table-responsive"><table class="table table-sm align-middle small mb-0"><thead><tr><th>Application</th><th>Containers</th><th>Memory</th><th>State</th><th></th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table table-sm align-middle small mb-0"><thead><tr><th>Application</th><th>Containers</th><th>Memory</th><th>Using now</th><th>State</th><th></th></tr></thead><tbody>
     <?php foreach ($a['apps'] as $app): $id = (string) $app['id']; $suspended = (int) $app['suspended'] === 1; ?>
         <tr>
             <td><a href="<?= e($this->url('containers.compose.show', ['id' => $id])) ?>" class="fw-semibold"><?= e((string) $app['name']) ?></a> <span class="nim-muted"><?= e((string) $app['template']) ?></span></td>
             <td><?= (int) $app['containers'] ?></td>
             <td><?= (int) $app['memory_mb'] ?> MB</td>
+            <td><?php $now = $latest[(int) $app['id']] ?? null; ?><?= $now === null ? '—' : e(round((float) $now['cpu_percent'], 1) . '% CPU · ' . round((int) $now['mem_bytes'] / 1048576) . ' MB') ?></td>
             <td><?php if ($suspended): ?><span class="badge text-bg-warning">suspended<?= $app['suspended_reason'] === 'account' ? ' with the account' : '' ?></span>
                 <?php else: ?><span class="badge text-bg-<?= $app['status'] === 'ready' ? 'success' : ($app['status'] === 'failed' ? 'danger' : 'info') ?>"><?= e((string) $app['status']) ?></span><?php endif; ?></td>
             <td class="text-end"><?php if ($canManage): ?><div class="d-flex flex-wrap justify-content-end gap-2">

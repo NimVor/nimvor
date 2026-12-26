@@ -270,6 +270,16 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		if string(used) != `{"complete":true,"total_mb":2.9,"volumes":[{"name":"data","size_known":true,"size_mb":2.9}]}` {
 			t.Fatalf("storage: %s", used)
 		}
+		st2, _ := json.Marshal(call("compose.stats", map[string]any{"name": shop, "tenant_owner": "7"}))
+		var seen struct {
+			Apps []AppStat `json:"apps"`
+		}
+		if json.Unmarshal(st2, &seen) != nil || len(seen.Apps) != 1 || len(seen.Apps[0].Services) != 1 {
+			t.Fatalf("stats: %s", st2)
+		}
+		if w := seen.Apps[0].Services[0]; w.Service != "web" || w.State != "running" || w.MemBytes <= 0 || w.MemLimit != 134217728 || w.StartedAt == "" {
+			t.Fatalf("stats: %s", st2)
+		}
 		finished(call("compose.deploy", map[string]any{"name": shop, "yaml": stateful, "env": "SITE=https://shop.example.test\nPASS=*****\n", "owner": "7"}))
 		after, _ := exec.Command("docker", "inspect", "--format", "{{.HostConfig.Memory}} {{.Config.Env}}", shop+"-web-1").Output()
 		for _, want := range []string{"134217728 ", "SITE=https://shop.example.test", "PASS=kept-value-123"} {

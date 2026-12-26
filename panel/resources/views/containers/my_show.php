@@ -8,6 +8,13 @@
  * @var list<array<string, mixed>> $addresses
  * @var int|null $webPort
  * @var bool $canSsl
+ * @var list<array<string, mixed>> $stats
+ * @var list<array{t: int, cpu: float, mem_mb: float}> $history
+ * @var list<array<string, mixed>> $events
+ * @var string $range
+ * @var int $since
+ * @var int $lines
+ * @var string $search
  */
 $id = (string) $app['id'];
 $suspended = (int) $app['suspended'] === 1;
@@ -55,17 +62,50 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 
 <p class="small"><a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage used</a></p>
 
-<?php if ($live['services'] !== []): ?>
+<?php if ($live['services'] !== [] && $stats === []): ?>
 <div class="nim-panel table-responsive mb-3"><table class="table table-sm align-middle mb-0">
     <thead><tr><th scope="col">Service</th><th scope="col">State</th></tr></thead>
     <tbody><?php foreach ($live['services'] as $s): ?><tr><td><?= e((string) ($s['name'] ?? '')) ?></td><td><?= e((string) ($s['state'] ?? '')) ?></td></tr><?php endforeach; ?></tbody>
 </table></div>
 <?php endif; ?>
 
-<?php if ($live['log'] !== ''): ?>
+<?php if ($stats !== []): ?>
+<div class="nim-panel p-3 mb-3 table-responsive">
+    <h2 class="h6">Containers</h2>
+    <table class="table table-sm small align-middle mb-0"><thead><tr><th>Service</th><th>State</th><th>Up since</th><th>Restarts</th><th>CPU</th><th>Memory</th><th>Network in / out</th><th>Disk read / written</th></tr></thead><tbody>
+    <?php $mb = static fn (mixed $b): string => round((int) $b / 1048576, 1) . ' MB'; foreach ($stats as $s): $on = $s['state'] === 'running'; ?>
+        <tr><td><?= e((string) $s['service']) ?></td><td><?= e((string) $s['state']) ?><?= ($s['health'] ?? '') !== '' ? ' · ' . e((string) $s['health']) : '' ?></td>
+            <td><?= $on ? e(gmdate('Y-m-d H:i', (int) strtotime((string) $s['started_at'])) . ' UTC') : '—' ?></td><td><?= (int) $s['restarts'] ?></td>
+            <td><?= $on ? e(round((float) $s['cpu_percent'], 1) . '%') : '—' ?></td><td><?= $on ? e($mb($s['mem_bytes']) . ' of ' . $mb($s['mem_limit_bytes'])) : '—' ?></td>
+            <td><?= $on ? e($mb($s['net_rx_bytes']) . ' / ' . $mb($s['net_tx_bytes'])) : '—' ?></td><td><?= $on ? e($mb($s['block_read_bytes']) . ' / ' . $mb($s['block_write_bytes'])) : '—' ?></td></tr>
+    <?php endforeach; ?></tbody></table>
+</div>
+<?php endif; ?>
+
+<div class="nim-panel p-3 mb-3">
+    <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">Use over time</h2><span class="small">
+        <?php foreach (['24h' => '24 hours', '7d' => '7 days'] as $k => $label): ?><a class="ms-2<?= $range === $k ? ' fw-semibold' : '' ?>" href="?range=<?= e($k) ?>"><?= e($label) ?></a><?php endforeach; ?></span></div>
+    <?php if ($history === []): ?><p class="small nim-muted mb-0">No measurement yet. The server takes one every few minutes.</p>
+    <?php else: ?>
+        <?= $this->partial('containers/_chart', ['label' => 'CPU', 'unit' => '%', 'since' => $since, 'points' => array_map(static fn (array $h): array => ['t' => $h['t'], 'v' => $h['cpu']], $history)]) ?>
+        <?= $this->partial('containers/_chart', ['label' => 'Memory', 'unit' => ' MB', 'since' => $since, 'points' => array_map(static fn (array $h): array => ['t' => $h['t'], 'v' => $h['mem_mb']], $history)]) ?>
+    <?php endif; ?>
+</div>
+
+<?php if ($events !== []): ?>
+<div class="nim-panel p-3 mb-3"><h2 class="h6">Deployment history</h2>
+    <ul class="list-unstyled small mb-0"><?php foreach ($events as $ev): ?><li><?= e(gmdate('Y-m-d H:i', (int) strtotime((string) $ev['created_at']))) ?> UTC · <?= e((string) $ev['kind']) ?> · <?= e((string) ($ev['status'] ?? '') !== '' ? (string) $ev['status'] : 'running') ?></li><?php endforeach; ?></ul>
+</div>
+<?php endif; ?>
+
+<?php if ($live['log'] !== '' || $search !== ''): ?>
 <div class="nim-panel p-3 mb-3">
     <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">Recent output</h2><a class="small" href="<?= e($this->url('mycontainers.logs', ['id' => $id])) ?>">Download</a></div>
-    <pre class="nim-pre nim-joblog mb-0" tabindex="0" aria-label="Recent output"><?= e($live['log']) ?></pre>
+    <form method="get" class="row g-2 mb-2"><input type="hidden" name="range" value="<?= e($range) ?>">
+        <div class="col-auto"><input class="form-control form-control-sm" type="search" name="q" value="<?= e($search) ?>" maxlength="100" placeholder="Only lines containing…" aria-label="Filter output"></div>
+        <div class="col-auto"><select class="form-select form-select-sm" name="lines" aria-label="How many lines"><?php foreach ([200, 1000, 2000] as $n): ?><option value="<?= $n ?>"<?= $n === $lines ? ' selected' : '' ?>>last <?= $n ?> lines</option><?php endforeach; ?></select></div>
+        <div class="col-auto"><button class="btn btn-sm btn-outline-secondary">Show</button></div></form>
+    <pre class="nim-pre nim-joblog mb-0" tabindex="0" aria-label="Recent output"><?= e($live['log'] !== '' ? $live['log'] : 'No line contains that.') ?></pre>
 </div>
 <?php endif; ?>
 

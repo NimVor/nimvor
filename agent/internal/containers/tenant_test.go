@@ -299,3 +299,30 @@ func TestStorageCountsTheApplicationsOwnVolumesAndOnlyForItsOwner(t *testing.T) 
 		t.Fatal("another account measured it")
 	}
 }
+
+func TestStatsAreForTheOwnerOrTheAdministratorOfEveryTenant(t *testing.T) {
+	f, _ := tenantFx(t)
+	if msg, err := deploy(t, f, "shop", "7", small); err != nil || msg != "" {
+		t.Fatal(msg, err)
+	}
+	m, err := f.call("compose.stats", map[string]any{"name": "shop", "tenant_owner": "7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if apps := m["apps"].([]any); len(apps) != 1 || apps[0].(map[string]any)["name"] != "shop" {
+		t.Fatalf("%v", m)
+	}
+	for name, in := range map[string]map[string]any{
+		"another account":    {"name": "shop", "tenant_owner": "8"},
+		"all, by an account": {"tenant_owner": "7"},
+		"unknown":            {"name": "nothing"},
+	} {
+		if _, err := f.call("compose.stats", in); err == nil {
+			t.Error(name)
+		}
+	}
+	all, err := f.call("compose.stats", map[string]any{})
+	if err != nil || len(all["apps"].([]any)) != 1 {
+		t.Fatal(all, err)
+	}
+}
