@@ -296,6 +296,14 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 				t.Fatalf("after the redeploy, no %q: %s", want, after)
 			}
 		}
+		// New limits on a running application reach its containers, and the settings stay.
+		for _, mb := range []int{256, 128} {
+			finished(call("compose.deploy", map[string]any{"name": shop, "yaml": stateful, "env": "SITE=*****\nPASS=*****\n", "owner": "7", "tenant": map[string]int{"cpu_percent": 100, "memory_mb": mb}}))
+			got, _ := exec.Command("docker", "inspect", "--format", "{{.HostConfig.Memory}} {{.HostConfig.NanoCpus}} {{.Config.Env}}", shop+"-web-1").Output()
+			if want := fmt.Sprintf("%d 1000000000 ", mb<<20); !strings.HasPrefix(string(got), want) || !strings.Contains(string(got), "PASS=kept-value-123") {
+				t.Fatalf("after resizing to %d MB: %s", mb, got)
+			}
+		}
 		// Backup, restore and a failing update: the files come back with their owners and modes.
 		inside := func(script string) string {
 			t.Helper()
