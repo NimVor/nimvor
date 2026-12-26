@@ -1,0 +1,79 @@
+# Container hosting: production readiness
+
+Against the completion programme's 19 areas. **PASS**: built and covered by an automated test or a stated run.
+**FAIL**: required and not built. **NOT TESTED**: built, never run that way. **BLOCKED**: could not be done here,
+with the reason. Nothing here has been merged or released.
+
+## Verdict
+
+**Not ready to be called production-ready.** The data-safety and isolation items are in place and tested. Before
+offering it to paying customers, at least: run application backups against a real S3 and SFTP service and recover on a
+second server; publish with Let's Encrypt on a public domain; and reboot an installed server.
+
+## 1–3. Audit, backups and disaster recovery, operating systems
+
+| Requirement | Result | Evidence or gap |
+|---|---|---|
+| Repository audit | PASS | [implementation-audit.md](implementation-audit.md) |
+| Copies to a mounted-folder destination; encrypt, read back, list, retention, tamper refusal, owner isolation | PASS | agent tests; real-Docker back up and recover |
+| S3, R2, B2, Wasabi, SFTP destinations | NOT TESTED | the clients website backups use; no application backup sent to a real service |
+| Several destinations, retention, retries (3), manual "copy again", failure notification, restore from storage | PASS | agent and panel tests |
+| Recovery onto a server that lost the application | PASS on one machine; NOT TESTED on a second real server | |
+| Customer view, restore, delete, download (the last two set by the administrator) | PASS | panel tests |
+| Scheduled backups over real time | NOT TESTED | |
+| Domain configuration in the backup | FAIL | publish again after recovery |
+| Upload/download progress percentage | FAIL | stages only |
+| Database-aware backup | PASS by stopping the application; no online dumps | |
+| Ubuntu 22.04, 24.04, 26.04 x86_64 | PASS | CI virtual machines |
+| Debian 12/13, AlmaLinux/Rocky 9/10 applications | FAIL | no new enough Compose, or Podman only; shown as unsupported |
+| RHEL 9/10 | NOT TESTED | no subscription |
+| ARM64 | NOT TESTED | no ARM64 machine |
+| Podman Compose | FAIL | [why](runtime-management.md) |
+
+## 4–8. Resources, catalog, wizard, admin and customer panels
+
+| Requirement | Result | Gap |
+|---|---|---|
+| Choose CPU and memory, change later, within the plan | PASS | containers, storage and bandwidth are not chosen per application |
+| Simultaneous requests cannot pass quotas or share a port | PASS | separate-process test |
+| Bandwidth limits | FAIL | |
+| Administrator enables apps, resources, versions, text, deprecation, package restrictions | PASS | |
+| Administrator creates or edits templates, icons, categories, variables, volumes, health checks, ports | FAIL | templates are reviewed code |
+| Catalog applications | PASS for 16 offerable; BookStack added and run on real Docker | Forgejo, Mealie BLOCKED (their registries are not reachable from the build environment); Home Assistant FAIL (needs host network) |
+| Wizard: configuration, resources, domain with SSL, review | PASS | no domain ownership check beyond the panel's website rules |
+| Named progress stages | FAIL | the job's real log |
+| Administrator navigation | PARTIAL → FAIL | accounts, backups, destinations, recovery, runtime, history exist; no "Deployment History", "Permissions" pages as listed; editing a tenant's variables or domains is not offered |
+| Customer "My Containers" sections and application tabs | FAIL | one application page with links to Backups and Storage |
+
+## 9–12. Configuration, storage, updates, domains
+
+| Requirement | Result | Gap |
+|---|---|---|
+| Change address-type settings and resources with rollback | PASS | restart policy, health checks, ports not editable |
+| Volume create/attach/expand/delete by accounts | FAIL | volumes come from the template |
+| Storage warnings 70/85/95/100%, optional stop, never delete | PASS | hard volume quotas are not possible with these runtimes |
+| Update to approved versions with safety backup and rollback | PASS | database migrations are undone only by the restored data |
+| Automatic update policies, release notes, update history page | FAIL | |
+| Publish, unpublish, HTTPS redirect, WebSocket | PASS with a local CA | |
+| Let's Encrypt on a public domain; renewal | BLOCKED | needs a public server and domain |
+| Nextcloud domain | PASS when chosen at deployment; FAIL for adding one later | |
+
+## 13–16. Reliability, monitoring, isolation, lists
+
+| Requirement | Result | Gap |
+|---|---|---|
+| Port rules before the runtime starts | NOT TESTED on a reboot | unit and file checked; the file loads on an empty network namespace |
+| Power loss, runtime failure | NOT TESTED | |
+| Alerts: stopped, unhealthy, restarting, memory, storage, failed job (backup) | PASS | CPU alerts, configurable thresholds, SSL-renewal and runtime-unavailable alerts FAIL |
+| Owner checks in panel and agent, no runtime or host access, audit without secrets | PASS | route-sweep test; no review by anyone but the author |
+| Server-side search, filter and pages | PASS on Containers and Accounts | FAIL on other lists; no sorting |
+| Usage charts | PASS (CPU, memory) | |
+
+## 17–19. Tests and documents
+
+| Requirement | Result |
+|---|---|
+| PHP and Go tests; real Docker lifecycle | PASS |
+| Real Podman for applications | FAIL (not supported) |
+| Reboot, public SSL tests | NOT TESTED |
+| Documents | PASS: [overview](overview.md) |

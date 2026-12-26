@@ -1,5 +1,7 @@
 # Container hosting: readiness
 
+**Superseded by [docs/containers/production-readiness.md](../containers/production-readiness.md).** Kept as the record of the first real-server run.
+
 State of the multi-tenant container module against its requirements. Not merged, not released.
 
 ## Verified

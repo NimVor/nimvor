@@ -118,7 +118,7 @@ Back up an application's data with Volumes → Back up (its volumes are named `<
 
 ## Catalog (one-click applications)
 
-**Containers → Catalog** has ready-made applications that run in containers: **WordPress, Nextcloud, Ghost, Gitea, PostgreSQL, MariaDB, MySQL, Redis, MongoDB, Adminer, phpMyAdmin, n8n, Uptime Kuma, Grafana, Prometheus, Jellyfin, Vaultwarden, RabbitMQ, Node-RED and Metabase.** Search by name or filter by category.
+**Containers → Catalog** has ready-made applications that run in containers: **WordPress, Nextcloud, Ghost, Gitea, BookStack, Joomla, Drupal, Matomo, Wiki.js, Paperless-ngx, Jellyfin, PostgreSQL, MariaDB, MySQL, Redis, MongoDB, Adminer, phpMyAdmin, n8n, Uptime Kuma, Grafana, Prometheus, Vaultwarden, RabbitMQ, Node-RED and Metabase.** Search by name or filter by category.
 
 Each template shows what it is, the images and their pinned versions, what it needs, what it keeps in volumes, and a short form with only what that application needs. NimVor fills in the rest:
 
@@ -186,13 +186,17 @@ To let a customer run applications:
 2. **Containers → Plan allocations:** give the plan containers and memory. 0 means none.
 3. **Containers → Catalog settings:** offer at least one application.
 
-The customer then has **My Containers**: deploy (name, local ports and limits are chosen by NimVor; generated passwords are shown once), start, stop, restart, delete with its data, and read recent output with the application's passwords and keys removed. They cannot choose images, files, volumes, ports or networks, and never see another account's applications.
+The customer then has **My Containers**: deploy (name and local ports are chosen by NimVor; CPU and memory per container can be raised within the plan; generated passwords are shown once; a review page shows what will be used), start, stop, restart, delete with its data, and read recent output with the application's passwords and keys removed. They cannot choose images, files, volumes, ports or networks, and never see another account's applications.
 
 An application listens on 127.0.0.1 only. It is reachable from the internet once a website is put in front of it.
 
 ### Settings
 
-**Nextcloud** answers only on the addresses entered in *Addresses you will use* when it is deployed; enter the domain there before publishing it on that domain. It cannot be added from the panel later.
+A **domain** can be chosen while deploying. It is checked first, published when the application is up (with a certificate if asked), and reported to the owner if that fails.
+
+**Resources** can be changed later on the application's page (and by an administrator under Containers → Accounts). The application restarts; if it does not stay up, the previous limits return.
+
+**Nextcloud** answers only on the addresses entered when it is deployed. A domain chosen in the deploy form is added for you; a domain first thought of later cannot be added from the panel.
 
 After deploying, an account can change what the application reads at every start: the site's address (Ghost, Gitea, n8n, Paperless-ngx, Jellyfin, Vaultwarden), Vaultwarden's sign-ups and Node-RED's time zone. Passwords and names are only used when the data is first created, so they are changed inside the application.
 
@@ -202,13 +206,11 @@ On a running application's page the customer enters a domain or subdomain of the
 
 *Unpublish* ends the link and leaves the website, which keeps forwarding to the same local port until it is deleted. That port is not given to another account meanwhile. A customer without the reverse-proxy (or Node.js/Python) site types cannot change where a website forwards to.
 
-### Storage
-
 ### Usage and alerts
 
 The application's page lists each container (state, health, up since, restarts, CPU, memory, network and disk), draws CPU and memory over the last 24 hours or 7 days, lists recent deployments, and filters its output. The scheduler samples every few minutes and keeps a week. The list page shows the account's use against its plan.
 
-The owner (and whoever oversees the account) gets a notification, at most once a day, when an application that should be running is not on two samples in a row, when its containers restart three times or more between samples, or when a container stays at 90% of its memory limit. Volumes are measured once a day, and an account at 90% of its storage is told once a week. **Containers → Accounts** shows administrators what each application is using now.
+The owner (and whoever oversees the account) gets a notification, at most once a day, when an application that should be running is not on two samples in a row, when its containers restart three times or more between samples, or when a container stays at 90% of its memory limit. Volumes are measured once a day, and the owner is told when storage passes 70, 85, 95 and 100% of the plan. **Containers → Accounts** shows administrators what each application is using now.
 
 ### Backups and updates
 
@@ -218,11 +220,11 @@ A plan's *Backup space (MB)* turns application backups on for its accounts (0 me
 
 *Update* is offered when the catalog's approved versions include a newer one than the application runs, and the plan lets accounts update. A safety copy is taken first; if the new version does not stay up, the files **and the data** are put back, so a database migration the new version already ran does not remain. Nothing updates by itself.
 
-One safety copy of each kind (before an update, before a restore) is kept and does not count against the plan. Backups are on this server only; they are not a substitute for the server's off-site backup. They are deleted when the application is deleted with its data, and when it is transferred to another account.
+One safety copy of each kind (before an update, before a restore) is kept and does not count against the plan. Backups on this server are deleted when the application is deleted with its data, and when it is transferred. **Copy them off the server:** see [backup and recovery](../containers/backup-recovery.md).
 
 Administrators reach every account's backups under **Containers → Account backups**, to take, restore, delete or schedule them when an account needs help. The same rules apply: the account's plan bounds the space, and a suspended application must be resumed first.
 
-**Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it. Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
+**Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it; *Plan allocations* has a setting that also stops the applications of an account that is over (nothing is deleted). Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
 
 Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.
 
