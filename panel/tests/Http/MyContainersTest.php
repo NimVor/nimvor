@@ -267,6 +267,43 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM notifications WHERE kind = 'container'"));
     }
 
+    public function testStorageWarningsRiseInStepsAndStoppingIsTheAdministratorsChoice(): void
+    {
+        $row = $this->running();
+        $this->db()->run('UPDATE plans SET container_storage_mb = 100 WHERE id = ?', [$this->plan]);
+        $this->agent->succeed('compose.stats', ['apps' => []]);
+        $this->agent->succeed('compose.stop', ['job_id' => '']);
+        $this->agent->succeed('compose.start', ['job_id' => '']);
+        $usage = $this->app->container->get(\NimVor\Services\ContainerUsageService::class);
+        $pass = function (int $mb) use ($usage): string {
+            $this->db()->run('DELETE FROM notifications');
+            $this->db()->run('UPDATE compose_apps SET storage_at = 0');
+            $this->agent->succeed('compose.storage', ['volumes' => [], 'total_mb' => $mb, 'complete' => true]);
+            $usage->run(time());
+            return (string) $this->db()->scalar("SELECT title FROM notifications WHERE kind = 'container'");
+        };
+        self::assertSame('', $pass(60));
+        self::assertSame('Container storage is 70% used', $pass(72));
+        self::assertSame('Container storage is almost used up', $pass(96));
+        self::assertSame('Container storage is full', $pass(120));
+        self::assertSame(0, $this->calls('compose.stop'), 'warning only, unless the administrator says otherwise');
+
+        self::assertSame(403, $this->post('/containers/plans/enforcement', ['stop_over_storage' => '1'])->status());
+        $this->login('admin');
+        $this->post('/containers/plans/enforcement', ['stop_over_storage' => '1']);
+        self::assertStringContainsString('name="stop_over_storage" value="1" id="stop-over" checked', $this->request('GET', '/containers/plans')->body());
+        $pass(120);
+        self::assertSame(1, $this->calls('compose.stop'));
+        self::assertSame(0, (int) $this->app_()['running']);
+
+        $this->login('ann');
+        $this->post("/my-containers/{$row['id']}/start");
+        self::assertSame(0, $this->calls('compose.start'), 'still over');
+        $this->db()->run('UPDATE compose_apps SET storage_mb = 10');
+        $this->post("/my-containers/{$row['id']}/start");
+        self::assertSame(1, $this->calls('compose.start'));
+    }
+
     public function testTroubleIsReportedToTheOwnerOnceAndNotForABlip(): void
     {
         $row = $this->running();

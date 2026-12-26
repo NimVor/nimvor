@@ -184,6 +184,29 @@ final class ContainerQuota
         return $caps;
     }
 
+    /** Whether applications of an account over its storage are stopped, not only kept from growing in number. */
+    public function stopsOverStorage(): bool
+    {
+        return (int) $this->db->scalar('SELECT stop_over_storage FROM container_enforcement WHERE id = 1') === 1;
+    }
+
+    public function setStopOverStorage(bool $stop): void
+    {
+        $this->db->run('INSERT INTO container_enforcement (id, stop_over_storage) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET stop_over_storage = excluded.stop_over_storage', [$stop ? 1 : 0]);
+    }
+
+    /** Whether the last measurements put the account, or its reseller, over the plan's storage. */
+    public function overStorage(int $ownerId, int $serverId): bool
+    {
+        foreach ($this->storageCaps($ownerId) as [$cap, $owners]) {
+            $in = implode(',', array_map('intval', $owners ?: [0]));
+            if ((float) $this->db->scalar("SELECT COALESCE(SUM(storage_mb), 0) FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id IN ({$in})", [$serverId]) >= $cap) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * The plans that bound an account: its own, and its reseller's.
      *

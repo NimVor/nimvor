@@ -162,6 +162,9 @@ final class ContainerCustomerService
         $owner = (int) $app['owner_user_id'];
         $id = (int) $app['id'];
         $was = (int) $app['running'];
+        if ($verb !== 'stop' && $this->quota->stopsOverStorage() && $this->quota->overStorage($owner, $this->server->id())) {
+            throw new UserFacingException("The plan's container storage is used up.", '', 'Remove an application you no longer need, or ask your provider to upgrade the plan.', 403);
+        }
         if ($verb !== 'stop') {
             // Counted before it starts, so two starts at once cannot both fit.
             $this->db->transaction(function () use ($app, $owner, $id): void {

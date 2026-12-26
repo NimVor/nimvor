@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Services\AuditLogger;
 use NimVor\Hosting\Scope;
 use NimVor\Http\Request;
 use NimVor\Http\Response;
 use NimVor\Http\Session\SessionInterface;
 use NimVor\Services\ContainerCatalogPolicy;
+use NimVor\Services\ContainerQuota;
 use NimVor\Services\ContainerTemplateCatalog as Catalog;
 use NimVor\Support\ValidationException;
 use NimVor\View\View;
@@ -16,7 +18,7 @@ use NimVor\View\View;
 /** Containers → Catalog settings and Plan allocations. For people who see the whole server. */
 final class ContainerCatalogController extends Controller
 {
-    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy)
+    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit)
     {
         parent::__construct($view, $session);
     }
@@ -78,7 +80,18 @@ final class ContainerCatalogController extends Controller
             return $no;
         }
         $offered = array_values(array_filter(Catalog::search('', ''), static fn (array $t): bool => !isset(Catalog::NOT_FOR_ACCOUNTS[$t['slug']])));
-        return $this->render('containers/plan_allocations', ['plans' => $this->policy->plans(), 'templates' => $offered, 'policies' => $this->policy->all()]);
+        return $this->render('containers/plan_allocations', ['plans' => $this->policy->plans(), 'templates' => $offered, 'policies' => $this->policy->all(), 'stopOverStorage' => $this->quota->stopsOverStorage()]);
+    }
+
+    public function saveEnforcement(Request $request): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $stop = $request->string('stop_over_storage') === '1';
+        $this->quota->setStopOverStorage($stop);
+        $this->audit->record('compose.enforcement', 'compose', 'storage', AuditLogger::SUCCESS, ['stop_over_storage' => $stop]);
+        return $this->redirectWithSuccess('/containers/plans', 'Saved.');
     }
 
     public function savePlan(Request $request, string $id): Response

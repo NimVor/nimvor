@@ -28,6 +28,7 @@ final class ContainerUsageService
         private readonly ContainerQuota $quota,
         private readonly NotificationService $notifications,
         private readonly ServerContext $server,
+        private readonly AuditLogger $audit,
     ) {
     }
 
@@ -176,14 +177,61 @@ final class ContainerUsageService
         }
         foreach (array_keys($owners) as $owner) {
             foreach ($this->quota->storageCaps($owner) as [$cap, $counted]) {
-                $in = implode(',', array_map('intval', $counted ?: [0]));
-                $used = (float) $this->db->scalar("SELECT COALESCE(SUM(storage_mb), 0) FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id IN ({$in})", [$this->server->id()]);
-                if ($used >= $cap * 0.9) {
-                    $this->notifications->notify("container-storage-{$owner}-{$cap}-" . gmdate('o-W', $now), 'container', 'warning', 'Container storage is almost used up', [
-                        'owner_id' => $owner, 'body' => (int) ceil($used) . " of {$cap} MB. When it is full, nothing new can be deployed.", 'link' => '/my-containers',
-                    ]);
-                }
+                $this->storageWarning($owner, $cap, $counted, $now);
             }
+        }
+        if ($this->quota->stopsOverStorage()) {
+            $this->stopOverStorage($apps, $now);
+        }
+    }
+
+    /** @param list<int> $counted */
+    private function storageWarning(int $owner, int $cap, array $counted, int $now): void
+    {
+        $in = implode(',', array_map('intval', $counted ?: [0]));
+        $used = (float) $this->db->scalar("SELECT COALESCE(SUM(storage_mb), 0) FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id IN ({$in})", [$this->server->id()]);
+        $share = $used * 100 / $cap;
+        // Each step is told once a week.
+        $level = match (true) {
+            $share >= 100 => 100,
+            $share >= 95 => 95,
+            $share >= 85 => 85,
+            $share >= 70 => 70,
+            default => 0,
+        };
+        if ($level === 0) {
+            return;
+        }
+        $title = match ($level) {
+            100 => 'Container storage is full',
+            70 => 'Container storage is 70% used',
+            default => 'Container storage is almost used up',
+        };
+        $this->notifications->notify("container-storage-{$owner}-{$cap}-{$level}-" . gmdate('o-W', $now), 'container', $level === 70 ? 'info' : 'warning', $title, [
+            'owner_id' => $owner, 'body' => (int) ceil($used) . " of {$cap} MB. When it is full, nothing new can be deployed. Nothing is deleted.", 'link' => '/my-containers',
+        ]);
+    }
+
+    /**
+     * The administrator's choice: applications of an account over its storage are stopped. Their data is kept.
+     *
+     * @param list<array<string, mixed>> $apps
+     */
+    private function stopOverStorage(array $apps, int $now): void
+    {
+        foreach ($apps as $app) {
+            $owner = (int) $app['owner_user_id'];
+            if ((int) $app['running'] !== 1 || $app['status'] !== 'ready' || !$this->quota->overStorage($owner, $this->server->id())) {
+                continue;
+            }
+            try {
+                $this->agent->call('compose.stop', ['name' => $app['name'], 'tenant_owner' => (string) $owner], 60);
+            } catch (AgentException) {
+                continue;
+            }
+            $this->db->run('UPDATE compose_apps SET running = 0 WHERE id = ?', [(int) $app['id']]);
+            $this->audit->record('compose.stop', 'compose', (string) $app['name'], AuditLogger::SUCCESS, ['reason' => 'over storage']);
+            $this->alert($app, 'over-storage', $now, "{$app['name']} was stopped: storage is full", 'Its data is kept. Ask your provider for more storage, or remove an application you no longer need.');
         }
     }
 
