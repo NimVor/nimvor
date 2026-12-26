@@ -56,7 +56,10 @@ final class MyContainersController extends Controller
     /** @return array{plan: array<string, mixed>, used: array<string, int|float>} */
     private function usage(int $userId): array
     {
-        return ['plan' => (array) $this->limits->planFor($userId), 'used' => $this->quota->used($this->limits->owners($userId)) + $this->containers->otherUse($this->limits->owners($userId))];
+        $used = $this->quota->used($this->limits->owners($userId)) + $this->containers->otherUse($this->limits->owners($userId));
+        // Traffic reaches an application through its website, so it is the plan's ordinary bandwidth.
+        $used['bandwidth_mb'] = (int) (array_column($this->limits->usage($userId), 'used', 'key')['bandwidth'] ?? 0);
+        return ['plan' => (array) $this->limits->planFor($userId), 'used' => $used];
     }
 
     public function index(Request $request): Response

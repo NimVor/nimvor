@@ -339,7 +339,10 @@ final class MyContainersTest extends HttpTestCase
             self::assertSame(200, $page->status(), $section);
             self::assertStringContainsString('aria-current="page"', $page->body());
         }
-        self::assertStringContainsString($row['name'], $this->request('GET', '/my-containers/usage')->body());
+        $usage = $this->request('GET', '/my-containers/usage')->body();
+        self::assertStringContainsString($row['name'], $usage);
+        self::assertStringContainsString('Bandwidth this month', $usage);
+        self::assertStringContainsString(' left</div>', $usage);
         $body = $this->request('GET', "/my-containers/{$row['id']}")->body();
         foreach (['overview', 'configuration', 'resources', 'domains', 'environment', 'logs', 'updates', 'activity'] as $tab) {
             self::assertStringContainsString('id="' . $tab . '" role="tabpanel"', $body);

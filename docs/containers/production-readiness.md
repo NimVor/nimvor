@@ -7,7 +7,7 @@ with the reason. Nothing here has been merged or released.
 ## Verdict
 
 **Not ready to be called production-ready.** The data-safety and isolation items are in place and tested. Before
-offering it to paying customers, at least: run application backups against a real S3 and SFTP service and recover on a
+offering it to paying customers, at least: recover application backups onto a
 second server; publish with Let's Encrypt on a public domain; and reboot an installed server.
 
 ## 1–3. Audit, backups and disaster recovery, operating systems
@@ -16,7 +16,8 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 |---|---|---|
 | Repository audit | PASS | [implementation-audit.md](implementation-audit.md) |
 | Copies to a mounted-folder destination; encrypt, read back, list, retention, tamper refusal, owner isolation | PASS | agent tests; real-Docker back up and recover |
-| S3, R2, B2, Wasabi, SFTP destinations | NOT TESTED | the clients website backups use; no application backup sent to a real service |
+| S3-compatible and SFTP destinations | PASS | real versitygw and OpenSSH servers, back up and recover ([what was tested](backup-recovery.md#what-disaster-recovery-was-tested-with)) |
+| Amazon S3, R2, B2, Wasabi themselves | NOT TESTED | no accounts |
 | Several destinations, retention, retries (3), manual "copy again", failure notification, restore from storage | PASS | agent and panel tests |
 | Recovery onto a server that lost the application | PASS on one machine; NOT TESTED on a second real server | |
 | Customer view, restore, delete, download (the last two set by the administrator) | PASS | panel tests |
@@ -26,7 +27,7 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 | Database-aware backup | PASS by stopping the application; no online dumps | |
 | Ubuntu 22.04, 24.04, 26.04 x86_64 | PASS | CI virtual machines |
 | AlmaLinux/Rocky 9/10 applications, Docker from Docker's repository | NOT TESTED | built; virtual-machine run pending |
-| Debian 12/13 applications | FAIL | no new enough Compose; shown as unsupported |
+| Debian 12/13 applications, Docker from Docker's repository | NOT TESTED | built; virtual-machine run pending |
 | RHEL 9/10 | NOT TESTED | no subscription |
 | ARM64 | NOT TESTED | no ARM64 machine |
 | Podman Compose | FAIL | [why](runtime-management.md) |
@@ -37,14 +38,14 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 |---|---|---|
 | Choose CPU and memory, change later, within the plan | PASS | containers, storage and bandwidth are not chosen per application |
 | Simultaneous requests cannot pass quotas or share a port | PASS | separate-process test |
-| Bandwidth limits | FAIL | |
+| Bandwidth limits | PASS | a published application's traffic is its website's, counted and limited like any website; not measured with real traffic through a container |
 | Administrator enables apps, resources, versions, text, deprecation, package restrictions | PASS | |
 | Administrator creates or edits templates, icons, categories, variables, volumes, health checks, ports | FAIL | templates are reviewed code |
 | Catalog applications | PASS for 16 offerable; BookStack added and run on real Docker | Forgejo, Mealie BLOCKED (their registries are not reachable from the build environment); Home Assistant FAIL (needs host network) |
 | Wizard: configuration, resources, domain with SSL, review | PASS | no domain ownership check beyond the panel's website rules |
 | Named progress stages | FAIL | the job's real log |
-| Administrator navigation | PARTIAL → FAIL | accounts, backups, destinations, recovery, runtime, history exist; no "Deployment History", "Permissions" pages as listed; editing a tenant's variables or domains is not offered |
-| Customer "My Containers" sections and application tabs | FAIL | one application page with links to Backups and Storage |
+| Administrator navigation | FAIL | accounts, backups, destinations, recovery, runtime, history exist; no "Deployment History" or "Permissions" pages as listed; editing a tenant's variables or domains is not offered |
+| Customer "My Containers" sections and application tabs | PASS | panel tests; Storage and Backups open their own pages from the tab bar; not checked in a browser |
 
 ## 9–12. Configuration, storage, updates, domains
 
@@ -66,7 +67,7 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 |---|---|---|
 | Port rules before the runtime starts | NOT TESTED on a reboot | unit and file checked; the file loads on an empty network namespace |
 | Power loss, runtime failure | NOT TESTED | |
-| Alerts: stopped, unhealthy, restarting, memory, storage, failed job (backup), runtime not answering, expiring certificate | PASS | per-application CPU alerts and configurable container thresholds FAIL |
+| Alerts: stopped, unhealthy, restarting, memory, CPU, storage, failed job (backup), runtime not answering, expiring certificate | PASS | thresholds are not configurable |
 | Owner checks in panel and agent, no runtime or host access, audit without secrets | PASS | route-sweep test; no review by anyone but the author |
 | Server-side search, filter and pages | PASS on Containers and Accounts | FAIL on other lists; no sorting |
 | Usage charts | PASS (CPU, memory) | |

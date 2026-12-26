@@ -59,3 +59,14 @@ Against a real Docker: back up, copy to a folder storage, remove the application
 and the private port intact. Upload, check, listing, retention, tampering and ownership are covered by tests with a
 folder storage. **S3 and SFTP transfers of application backups have not been run against a real service**; they use
 the clients website backups already use.
+
+## What disaster recovery was tested with
+
+`TestRealHostDisasterRecovery` deploys an application, backs it up off the server, destroys its containers, volumes,
+files, local backups and state, and recovers it on a fresh agent state from the remote copy and the exported key. It
+checks a file's checksum, its owner, a secret, the memory limit and an HTTP answer. It passed on real Docker with a
+storage folder, an S3-compatible server (versitygw, including a 200 MB multipart upload) and an OpenSSH SFTP server with
+a pinned host key.
+
+Not tested: Amazon S3, Cloudflare R2, Backblaze B2 and Wasabi themselves, recovery onto a physically separate machine,
+and the panel's recovery pages against a real server.

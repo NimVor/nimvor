@@ -13,3 +13,11 @@ Changing limits keeps the larger of old and new reserved until the server says w
 while an application starts (BookStack's setup) still counts. Nothing is ever deleted to enforce a limit.
 
 There is no separate "expand storage": raise the plan's figure.
+
+## What an account sees
+
+*My Containers* has views across all of an account's applications: deploy, domains, storage, backups, resource use and
+deployment history, with what is used and what is left of the plan. Traffic reaches an application through its website,
+so it counts toward the plan's ordinary monthly bandwidth. Administrators set the least CPU and memory of each
+application under *Catalog settings*, and each plan's totals under *Plan allocations*. There is no separate
+per-container maximum: the plan's total is the most.
