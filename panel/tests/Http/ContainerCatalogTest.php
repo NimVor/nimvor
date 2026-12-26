@@ -42,6 +42,18 @@ final class ContainerCatalogTest extends HttpTestCase
         self::assertSame(404, $this->save('nope')->status());
     }
 
+    public function testANewerReleaseIsPointedOutAgainstTheApprovedVersion(): void
+    {
+        $file = sys_get_temp_dir() . '/nimvor-releases-' . bin2hex(random_bytes(4)) . '.json';
+        file_put_contents($file, json_encode(['checked_at' => time(), 'versions' => ['ghost' => '7.0.1']]));
+        $this->app->container->instance(\NimVor\Services\AppUpdateService::class, new \NimVor\Services\AppUpdateService($file));
+        self::assertStringContainsString('new release 7.0.1', $this->request('GET', '/containers/catalog')->body());
+        self::assertStringContainsString('released 7.0.1', $this->request('GET', '/containers/catalog/ghost')->body());
+        $this->save('ghost', ['versions' => '7.0-alpine']);
+        self::assertStringNotContainsString('new release', $this->request('GET', '/containers/catalog')->body());
+        unlink($file);
+    }
+
     public function testATemplateKeptFromAccountsCannotBeOffered(): void
     {
         self::assertSame(422, $this->save('adminer')->status());

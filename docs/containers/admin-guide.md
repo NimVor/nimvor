@@ -13,3 +13,10 @@
 Day to day: **Containers → Accounts** (search, filter, usage, suspend, resume, transfer, change limits),
 **Account backups**, **Recovery**, **History**. The pages are described in
 [Containers](../administration/containers.md).
+
+## Alerts and new releases
+
+Monitoring raises an alert when Docker or Podman is set to start with the server but does not answer. An expiring
+certificate on a published application is covered by the usual certificate alert. *Containers → Catalog settings* marks an
+application whose project has a newer release than the newest approved version; add it to the approved versions after
+checking it. Database servers, phpMyAdmin and Drupal are not checked.

@@ -5,6 +5,7 @@
  * @var \NimVor\View\View $this
  * @var list<array<string, mixed>> $templates
  * @var array<string, array<string, mixed>> $policies
+ * @var array<string, string> $newer upstream releases ahead of what is approved, by slug
  */
 use NimVor\Services\ContainerTemplateCatalog as Catalog;
 ?>
@@ -23,7 +24,7 @@ use NimVor\Services\ContainerTemplateCatalog as Catalog;
                 <?php elseif ((int) ($p['customer_enabled'] ?? 0) === 1): ?><span class="badge text-bg-success">offered</span>
                 <?php else: ?><span class="badge text-bg-secondary">not offered</span><?php endif; ?></td>
             <td class="small"><?= $p !== null && $never === null ? (int) $p['memory_mb'] . ' MB, ' . (int) $p['cpu_percent'] . '% CPU' : '—' ?></td>
-            <td class="small font-monospace"><?= e($p !== null && (string) $p['versions'] !== '' ? str_replace("\n", ', ', (string) $p['versions']) : (string) $t['image']) ?></td>
+            <td class="small font-monospace"><?= e($p !== null && (string) $p['versions'] !== '' ? str_replace("\n", ', ', (string) $p['versions']) : (string) $t['image']) ?><?php if (isset($newer[$slug])): ?> <span class="badge text-bg-info">new release <?= e($newer[$slug]) ?></span><?php endif; ?></td>
             <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="<?= e($this->url('containers.catalog.edit', ['slug' => $slug])) ?>">Settings</a></td>
         </tr>
     <?php endforeach; ?></tbody></table></div></div>

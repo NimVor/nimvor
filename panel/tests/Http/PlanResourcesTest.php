@@ -155,4 +155,23 @@ final class PlanResourcesTest extends HttpTestCase
         self::assertMatchesRegularExpression('#data-usage="parked_domains">.*?1 / 1#s', $page);
         self::assertMatchesRegularExpression('#data-usage="ftp_accounts">.*?0 / 1#s', $page);
     }
+
+    public function testARuntimeThatStopsAnsweringRaisesAnAlert(): void
+    {
+        $this->agent->succeed('system.info', ['system' => ['cpu' => ['cores' => 1]]]);
+        $this->agent->succeed('system.metrics', ['cpu_percent' => 1, 'memory' => ['used_percent' => 1], 'load' => ['load1' => 0], 'disks' => [], 'network' => []]);
+        $this->agent->succeed('services.status', []);
+        $this->agent->succeed('discovery.certificates', []);
+        $runtime = static fn (bool $up): array => ['runtimes' => [['engine' => 'docker', 'installed' => true, 'enabled' => true, 'reachable' => $up], ['engine' => 'podman', 'installed' => false, 'enabled' => false, 'reachable' => false]]];
+        $mon = $this->app->container->get(MonitoringService::class);
+        $open = fn (): array => array_column($this->db->fetchAll("SELECT subject FROM alerts WHERE rule = 'service' AND resolved_at IS NULL"), 'subject');
+
+        $this->agent->succeed('container_runtime.detect', $runtime(false));
+        $mon->run();
+        self::assertSame(['Docker'], $open(), 'a runtime that is not installed is not reported');
+
+        $this->agent->succeed('container_runtime.detect', $runtime(true));
+        $mon->run();
+        self::assertSame([], $open());
+    }
 }

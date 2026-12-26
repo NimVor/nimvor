@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- Monitoring alerts when Docker or Podman is set to start with the server but does not answer.
+- The container catalog settings show when an application's project has a newer release than the approved version.
+- Fixed: the BookStack template did not report the version it ships with.
+
 ### Fixed
 
 - Changing a stopped application's settings started it without checking the plan's limit of running containers.

@@ -6,6 +6,7 @@
  * @var array<string, mixed> $t
  * @var array<string, mixed> $p
  * @var array<string, string> $errors
+ * @var ?string $newer
  */
 use NimVor\Services\ContainerTemplateCatalog as Catalog;
 
@@ -25,6 +26,7 @@ $field = static function (string $k, string $label, string $help, string $value,
 
 <p class="small"><a href="<?= e($this->url('containers.catalog')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> Catalog settings</a></p>
 <?php if ($never !== null): ?><div class="alert alert-secondary small">Never offered to hosting accounts. <?= e($never) ?></div><?php endif; ?>
+<?php if ($newer !== null): ?><div class="alert alert-info small">The project has released <?= e($newer) ?>. Check that an image with that version exists and try it before you add it to the approved versions. Nothing changes until you do.</div><?php endif; ?>
 <?php if ($note !== null): ?><div class="alert alert-warning small"><?= e($note) ?></div><?php endif; ?>
 
 <form method="post" action="<?= e($this->url('containers.catalog.save', ['slug' => $slug])) ?>" class="nim-panel p-3" data-nim-busy><?= $this->csrfField() ?>

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Services\AppUpdateService;
 use NimVor\Services\AuditLogger;
 use NimVor\Hosting\Scope;
 use NimVor\Http\Request;
@@ -18,7 +19,7 @@ use NimVor\View\View;
 /** Containers → Catalog settings and Plan allocations. For people who see the whole server. */
 final class ContainerCatalogController extends Controller
 {
-    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit)
+    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases)
     {
         parent::__construct($view, $session);
     }
@@ -33,12 +34,25 @@ final class ContainerCatalogController extends Controller
         return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That template does not exist.'], 404);
     }
 
+    /** The upstream release ahead of the newest version accounts can get here, if any. @param array<string, mixed> $policy */
+    private function newerRelease(string $slug, array $policy): ?string
+    {
+        return $this->releases->newerThanTag($slug, ContainerCatalogPolicy::versions($policy)[0] ?? Catalog::defaultVersion($slug));
+    }
+
     public function index(Request $request): Response
     {
         if (($no = $this->denied($request)) !== null) {
             return $no;
         }
-        return $this->render('containers/catalog_settings', ['templates' => Catalog::search('', ''), 'policies' => $this->policy->all()]);
+        $templates = Catalog::search('', '');
+        $policies = $this->policy->all();
+        $newer = [];
+        foreach ($templates as $t) {
+            $slug = (string) $t['slug'];
+            $newer[$slug] = $this->newerRelease($slug, $policies[$slug] ?? []);
+        }
+        return $this->render('containers/catalog_settings', ['templates' => $templates, 'policies' => $policies, 'newer' => array_filter($newer)]);
     }
 
     public function edit(Request $request, string $slug): Response
@@ -50,7 +64,8 @@ final class ContainerCatalogController extends Controller
         if ($t === null) {
             return $this->notFound();
         }
-        return $this->render('containers/catalog_edit', ['t' => $t, 'p' => $this->policy->get($slug), 'errors' => []]);
+        $p = $this->policy->get($slug);
+        return $this->render('containers/catalog_edit', ['t' => $t, 'p' => $p, 'errors' => [], 'newer' => $this->newerRelease($slug, $p)]);
     }
 
     public function save(Request $request, string $slug): Response
@@ -69,7 +84,7 @@ final class ContainerCatalogController extends Controller
         try {
             $this->policy->save($slug, $input, $this->userId($request));
         } catch (ValidationException $e) {
-            return $this->render('containers/catalog_edit', ['t' => $t, 'p' => $input + ['slug' => $slug], 'errors' => $e->errors()], 422);
+            return $this->render('containers/catalog_edit', ['t' => $t, 'p' => $input + ['slug' => $slug], 'errors' => $e->errors(), 'newer' => null], 422);
         }
         return $this->redirectWithSuccess('/containers/catalog', $t['title'] . ' was saved.');
     }

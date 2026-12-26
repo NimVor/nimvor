@@ -97,7 +97,7 @@ final class ContainerTemplateCatalog
     {
         $image = self::MAIN_IMAGE[$slug] ?? '';
         $compose = (string) (self::find($slug)['compose'] ?? '');
-        return $image !== '' && preg_match('/^\s+image:\s*' . preg_quote($image, '/') . ':(\S+)\s*$/m', $compose, $m) === 1 ? $m[1] : '';
+        return $image !== '' && preg_match('/^\s+image:\s*(?:&\w+\s+)?' . preg_quote($image, '/') . ':(\S+)\s*$/m', $compose, $m) === 1 ? $m[1] : '';
     }
 
     public static function withVersion(string $slug, string $compose, string $tag): string

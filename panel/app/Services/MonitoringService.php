@@ -214,6 +214,9 @@ final class MonitoringService
                     $firing['service:' . $svc['unit']] = ['service', (string) $svc['unit'], 'critical', $svc['unit'] . ' is ' . $svc['active_state'] . '.'];
                 }
             }
+            foreach ($this->runtimesDown() as $a) {
+                $firing[] = $a;
+            }
             foreach ($this->quotas($now) as $q) {
                 $firing[] = $q;
             }
@@ -257,6 +260,34 @@ final class MonitoringService
         $this->db->run('DELETE FROM metric_samples WHERE taken_at < ?', [$now - self::RETENTION_DAYS * 86400]);
         $this->db->run('DELETE FROM alerts WHERE resolved_at IS NOT NULL AND resolved_at < ?', [gmdate('c', $now - 90 * 86400)]);
         return $log;
+    }
+
+    /**
+     * A container runtime that is set to start with the server but does not answer: every application on it is down. Asked of the
+     * runtime itself, since a running service can still be stuck.
+     *
+     * @return list<array{0: string, 1: string, 2: string, 3: string}>
+     */
+    private function runtimesDown(): array
+    {
+        try {
+            $res = (array) json_decode((string) json_encode($this->agent->call('container_runtime.detect', [], 30)), true);
+        } catch (AgentException) {
+            // Not known this time (or an older agent): leave an open alert as it is.
+            return array_map(
+                static fn (array $a): array => ['service', (string) $a['subject'], (string) $a['severity'], (string) $a['message']],
+                $this->db->fetchAll("SELECT * FROM alerts WHERE server_id = ? AND resolved_at IS NULL AND rule = 'service' AND subject IN ('Docker', 'Podman')", [$this->server->id()])
+            );
+        }
+        $down = [];
+        foreach ((array) ($res['runtimes'] ?? []) as $rt) {
+            $rt = (array) $rt;
+            if (!empty($rt['installed']) && !empty($rt['enabled']) && empty($rt['reachable'])) {
+                $name = ($rt['engine'] ?? '') === 'podman' ? 'Podman' : 'Docker';
+                $down[] = ['service', $name, 'critical', $name . ' is not answering: applications in containers on it may be down.'];
+            }
+        }
+        return $down;
     }
 
     /**

@@ -53,6 +53,7 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 | Volume create/attach/expand/delete by accounts | FAIL | volumes come from the template |
 | Storage warnings 70/85/95/100%, optional stop, never delete | PASS | hard volume quotas are not possible with these runtimes |
 | Update to approved versions with safety backup and rollback | PASS | database migrations are undone only by the restored data |
+| Newer-release notice in catalog settings (the existing update check) | PASS | not for database servers, phpMyAdmin or Drupal |
 | Automatic update policies, release notes, update history page | FAIL | |
 | Publish, unpublish, HTTPS redirect, WebSocket | PASS with a local CA | |
 | Let's Encrypt on a public domain; renewal | BLOCKED | needs a public server and domain |
@@ -64,7 +65,7 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 |---|---|---|
 | Port rules before the runtime starts | NOT TESTED on a reboot | unit and file checked; the file loads on an empty network namespace |
 | Power loss, runtime failure | NOT TESTED | |
-| Alerts: stopped, unhealthy, restarting, memory, storage, failed job (backup) | PASS | CPU alerts, configurable thresholds, SSL-renewal and runtime-unavailable alerts FAIL |
+| Alerts: stopped, unhealthy, restarting, memory, storage, failed job (backup), runtime not answering, expiring certificate | PASS | per-application CPU alerts and configurable container thresholds FAIL |
 | Owner checks in panel and agent, no runtime or host access, audit without secrets | PASS | route-sweep test; no review by anyone but the author |
 | Server-side search, filter and pages | PASS on Containers and Accounts | FAIL on other lists; no sorting |
 | Usage charts | PASS (CPU, memory) | |

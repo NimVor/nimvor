@@ -154,4 +154,11 @@ final class ContainerTemplateCatalogTest extends TestCase
         }
         self::assertSame([], C::search('zzzz-nothing', ''));
     }
+
+    public function testEveryTemplateKnowsTheVersionItShipsWith(): void
+    {
+        foreach (\NimVor\Services\ContainerTemplateCatalog::MAIN_IMAGE as $slug => $image) {
+            self::assertNotSame('', \NimVor\Services\ContainerTemplateCatalog::defaultVersion($slug), $slug);
+        }
+    }
 }
