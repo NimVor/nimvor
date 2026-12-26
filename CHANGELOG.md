@@ -6,6 +6,8 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- Containers: installing Docker on AlmaLinux, Rocky Linux and RHEL 10 first adds the kernel modules Docker needs to start.
+
 - Containers: a domain an administrator publishes for an account's application now becomes that account's website and counts against its plan.
 
 - Containers: *My Containers* has views of domains, storage, backups, resource use and deployment history across applications, and an application's page is in tabs.

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -168,6 +169,12 @@ func aptWouldRemove(ctx context.Context, env *host.Env, names []string) ([]strin
 // installDockerCE installs Docker and Compose from Docker's repository and starts them; a repository NimVor added is
 // removed again when the packages do not install.
 func installDockerCE(ctx context.Context, env *host.Env, e Engine, log io.Writer) error {
+	if p := missingKernelModules(env); p != "" {
+		fmt.Fprintf(log, "Docker's networking needs a kernel module this system lacks: installing %s\n", p)
+		if err := pkgs.InstallNative(ctx, env, log, []string{p}); err != nil {
+			return actions.Failed("Docker needs "+p+", which could not be installed, so Docker was not installed. Update the server, restart it and try again.", err.Error())
+		}
+	}
 	undo, err := addDockerRepo(ctx, env, log)
 	if err == nil {
 		err = pkgs.Refresh(ctx, env, log)
@@ -190,7 +197,36 @@ func installDockerCE(ctx context.Context, env *host.Env, e Engine, log io.Writer
 		return actions.Failed("Docker was installed but could not be set to start with the server.", err.Error())
 	}
 	if err := systemctlUnits(ctx, env, "start", e); err != nil {
+		if out, jerr := env.Runner.Run(ctx, "journalctl", "-u", "docker", "-n", "30", "--no-pager"); jerr == nil {
+			fmt.Fprintf(log, "%s\n", out)
+		}
 		return actions.Failed("Docker was installed but did not start.", err.Error())
 	}
 	return nil
+}
+
+// missingKernelModules names the package to install when the running kernel lacks the module Docker's firewall rules
+// match addresses with, or "". The RHEL 10 family keeps it in kernel-modules-extra, which cloud images leave out.
+func missingKernelModules(env *host.Env) string {
+	if env.Platform.PackageManager() != "dnf" || env.Root.Exists("/sys/module/xt_addrtype") {
+		return ""
+	}
+	b, err := env.Root.ReadFile("/proc/sys/kernel/osrelease")
+	release := strings.TrimSpace(string(b))
+	if err != nil || release == "" {
+		return ""
+	}
+	// Without a module index there is nothing to judge by.
+	found := false
+	for _, list := range []string{"modules.dep", "modules.builtin"} {
+		l, err := env.Root.ReadFile(path.Join("/lib/modules", release, list))
+		if err != nil {
+			return ""
+		}
+		found = found || strings.Contains(string(l), "/xt_addrtype.ko")
+	}
+	if found {
+		return ""
+	}
+	return "kernel-modules-extra-" + release
 }

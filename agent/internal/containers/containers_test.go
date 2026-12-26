@@ -456,3 +456,32 @@ func TestDockerOnDebianIsNotInstalledWhenItWouldRemoveAPackage(t *testing.T) {
 		t.Fatal("the repository stayed")
 	}
 }
+
+func TestTheKernelModulesDockerNeedsAreInstalledWhereTheyAreMissing(t *testing.T) {
+	f := setup(t, false, false)
+	rhel(t, f)
+	const release = "6.12.0-124.el10.x86_64"
+	write := func(name, content string) {
+		t.Helper()
+		p := filepath.Join(f.h.Base, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := missingKernelModules(f.h.Env); got != "" {
+		t.Fatalf("nothing to judge by, yet: %q", got)
+	}
+	write("proc/sys/kernel/osrelease", release+"\n")
+	write("lib/modules/"+release+"/modules.builtin", "")
+	write("lib/modules/"+release+"/modules.dep", "kernel/net/netfilter/xt_nat.ko.xz:\n")
+	if got := missingKernelModules(f.h.Env); got != "kernel-modules-extra-"+release {
+		t.Fatalf("%q", got)
+	}
+	write("lib/modules/"+release+"/modules.dep", "kernel/net/netfilter/xt_addrtype.ko.xz:\n")
+	if got := missingKernelModules(f.h.Env); got != "" {
+		t.Fatalf("%q", got)
+	}
+}
