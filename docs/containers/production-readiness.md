@@ -44,7 +44,8 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 | Catalog applications | PASS for 16 offerable; BookStack added and run on real Docker | Forgejo, Mealie BLOCKED (their registries are not reachable from the build environment); Home Assistant FAIL (needs host network) |
 | Wizard: configuration, resources, domain with SSL, review | PASS | no domain ownership check beyond the panel's website rules |
 | Named progress stages | FAIL | the job's real log |
-| Administrator navigation | FAIL | accounts, backups, destinations, recovery, runtime, history exist; no "Deployment History" or "Permissions" pages as listed; editing a tenant's variables or domains is not offered |
+| Administrator actions on an account's application | PASS | start, stop, restart, update images, edit and redeploy (keeps owner and limits), logs, publish, delete on its page; resources, suspend, resume, transfer under Accounts |
+| Administrator navigation | PARTIAL | every area has a page; "Deployment History" is named History, and permissions are set under Plan allocations and Catalog settings |
 | Customer "My Containers" sections and application tabs | PASS | panel tests; Storage and Backups open their own pages from the tab bar; not checked in a browser |
 
 ## 9–12. Configuration, storage, updates, domains

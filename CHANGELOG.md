@@ -6,6 +6,8 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- Containers: a domain an administrator publishes for an account's application now becomes that account's website and counts against its plan.
+
 - Containers: *My Containers* has views of domains, storage, backups, resource use and deployment history across applications, and an application's page is in tabs.
 
 - Containers: owners are told when an application keeps using all of its CPU limit, and administrators are notified of new releases of the applications they offer.

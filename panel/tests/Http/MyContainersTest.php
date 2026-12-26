@@ -355,6 +355,14 @@ final class MyContainersTest extends HttpTestCase
         }
     }
 
+    public function testADomainTheAdministratorPublishesBelongsToTheAccount(): void
+    {
+        $row = $this->running();
+        $this->login('admin');
+        $this->post("/containers/compose/{$row['id']}/publish", ['domain' => 'shop.example.com']);
+        self::assertSame($this->ann, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'shop.example.com'"), (string) $this->flash('error'));
+    }
+
     public function testTheOutputCanBeFiltered(): void
     {
         $row = $this->running();
