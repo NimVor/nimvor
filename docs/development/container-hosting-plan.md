@@ -76,7 +76,7 @@ Later phases add `container_backups` and `container_updates` when they are built
 | 3 | Administrator controls | accounts view, suspend, transfer, default runtime, account suspension and termination (done) |
 | 4 | Catalog management | enable per application, resources, versions, per-plan availability, deprecation, plan allocations; review of every template for tenant use (done) |
 | 5 | Customer panel and wizard | *My Containers*, deploy with real job progress, lifecycle, logs with redaction, delete with confirmation; proxy-target guard (done) |
-| 6 | Domains, networking, storage | own domains only, SSL, storage view |
+| 6 | Domains, networking, storage | own domains only, SSL, storage view, plan storage and domain caps (done). Customer-managed networks and extra volumes are not offered: the catalog defines both |
 | 7 | Limits and monitoring | usage against the plan, graphs over time, alerts |
 | 8 | Backups and updates | application backup and restore, schedules, retention, approved updates with rollback |
 | 9 | Testing and release readiness | cross-tenant tests, real-host runs, documentation, report |

@@ -319,6 +319,10 @@ func DeployCompose(ctx context.Context, env *host.Env, r ComposeRequest, log io.
 	if err != nil {
 		return nil, err
 	}
+	// Deploying starts an application, so a suspended one is refused however the request is made.
+	if marker != nil && marker.Suspended {
+		return nil, actions.Conflict("The application is suspended.")
+	}
 	stored, existed := readProjectFile(env, r.Name, ".env")
 	if r.Tenant != nil {
 		if r.Owner == "" {
@@ -332,9 +336,6 @@ func DeployCompose(ctx context.Context, env *host.Env, r ComposeRequest, log io.
 		}
 		if marker != nil && marker.Owner != r.Owner {
 			return nil, actions.Conflict("An application named " + r.Name + " already exists.")
-		}
-		if marker != nil && marker.Suspended {
-			return nil, actions.Conflict("The application is suspended.")
 		}
 	}
 	content, names, err := mergeEnv(r.Env, stored)

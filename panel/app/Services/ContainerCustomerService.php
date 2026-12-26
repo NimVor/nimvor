@@ -127,6 +127,8 @@ final class ContainerCustomerService
             throw new ValidationException($env['errors']);
         }
 
+        $this->assertStorageFits($ownerId);
+
         // Made by NimVor, so it cannot collide with or imitate anyone else's.
         $name = 'u' . $ownerId . '-' . $slug . '-' . bin2hex(random_bytes(3));
         $sid = $this->server->id();
@@ -224,6 +226,136 @@ final class ContainerCustomerService
         $status = (array) json_decode((string) json_encode($this->agent->call('compose.status', $params, 60)), true);
         $log = (array) json_decode((string) json_encode($this->agent->call('compose.logs', $params + ['tail' => $lines], 60)), true);
         return ['services' => array_values((array) ($status['services'] ?? [])), 'log' => (string) ($log['log'] ?? '')];
+    }
+
+    /**
+     * How much the application's volumes hold.
+     *
+     * @param array<string, mixed> $app
+     * @return array{volumes: list<array<string, mixed>>, total_mb: float, complete: bool}
+     */
+    public function storage(array $app): array
+    {
+        $res = (array) json_decode((string) json_encode($this->agent->call('compose.storage', ['name' => $app['name'], 'tenant_owner' => (string) $app['owner_user_id']], 90)), true);
+        return ['volumes' => array_values((array) ($res['volumes'] ?? [])), 'total_mb' => (float) ($res['total_mb'] ?? 0), 'complete' => (bool) ($res['complete'] ?? false)];
+    }
+
+    /** Volumes cannot be capped by the runtime, so a plan's storage is measured and blocks further deployments. */
+    private function assertStorageFits(int $ownerId): void
+    {
+        foreach ($this->quota->storageCaps($ownerId) as [$cap, $owners]) {
+            $in = implode(',', array_map('intval', $owners ?: [0]));
+            $used = 0.0;
+            foreach ($this->db->fetchAll("SELECT name, owner_user_id FROM compose_apps WHERE server_id = ? AND containers > 0 AND owner_user_id IN ({$in})", [$this->server->id()]) as $app) {
+                try {
+                    $used += $this->storage($app)['total_mb'];
+                } catch (AgentException $e) {
+                    // An application whose files were never written holds nothing; anything else must not count as nothing.
+                    if ($e->errorCode() !== 'not_found') {
+                        throw $e;
+                    }
+                }
+            }
+            if ($used >= $cap) {
+                throw new UserFacingException("The plan's container storage of {$cap} MB is used up (" . (int) ceil($used) . ' MB).', '', 'Remove data or an application, or ask your provider to upgrade the plan.', 403);
+            }
+        }
+    }
+
+    /**
+     * The port a website serves for this application, or null when it has no web page.
+     *
+     * @param array<string, mixed> $app
+     */
+    public function webPort(array $app): ?int
+    {
+        $t = ContainerTemplateCatalog::find((string) $app['template']);
+        if ($t === null || ($t['web_port'] ?? '') === '') {
+            return null;
+        }
+        $keys = array_column(array_values(array_filter($t['fields'], static fn (array $f): bool => $f['type'] === 'port')), 'key');
+        $ports = array_values(array_filter(explode(',', (string) $app['ports'])));
+        $i = array_search($t['web_port'], $keys, true);
+        return $i === false || !isset($ports[$i]) ? null : (int) $ports[$i];
+    }
+
+    /**
+     * @param array<string, mixed> $app
+     * @return list<array<string, mixed>>
+     */
+    public function addresses(array $app): array
+    {
+        return $this->sites->links('compose', (int) $app['id']);
+    }
+
+    /**
+     * Puts a new website on a domain of the account in front of the application, and tells the application its address
+     * when it has a setting for it.
+     *
+     * @param array<string, mixed> $actor the signed-in account
+     * @param array<string, mixed> $app   from find()
+     * @return array{warning: string}
+     */
+    public function publish(array $actor, array $app, string $domain, bool $ssl): array
+    {
+        $this->assertIdle($app);
+        $port = $this->webPort($app);
+        if ($port === null || (int) $app['deployed'] !== 1 || (int) $app['running'] !== 1) {
+            throw new UserFacingException('Only a running application with a web page can be put on a domain.');
+        }
+        $domain = strtolower(trim($domain));
+        $this->quota->assertDomainFits((int) $app['owner_user_id']);
+        $res = $this->sites->publish($actor, 'compose', (int) $app['id'], (string) $app['name'], [['port' => $port, 'label' => (string) $port, 'service' => '']], $port, 'http', $domain, null, $ssl, (string) ($actor['email'] ?? ''), true);
+        $warning = $res['ssl_error'] === '' ? '' : 'The website works over HTTP, but the certificate could not be issued yet: ' . $res['ssl_error'];
+        $setting = ContainerTemplateCatalog::ADDRESS_FIELD[(string) $app['template']] ?? null;
+        if ($setting !== null) {
+            [$key, $form] = $setting;
+            $url = ($ssl && $res['ssl_error'] === '' ? 'https://' : 'http://') . $domain . ($form === 'url/' ? '/' : '');
+            try {
+                $this->setVariable($app, $key, $url);
+            } catch (AgentException | UserFacingException $e) {
+                $warning = trim($warning . ' The application could not be told its new address: ' . $e->getMessage());
+            }
+        }
+        return ['warning' => $warning];
+    }
+
+    /**
+     * Deploys the application again with one value changed and every other value kept, as the job of any deployment:
+     * if it does not stay up, the previous settings are put back.
+     *
+     * @param array<string, mixed> $app
+     */
+    private function setVariable(array $app, string $key, string $value): void
+    {
+        // The stored file is read and sent back unchanged; the agent keeps the owner and limits of a tenant application.
+        $info = (array) json_decode((string) json_encode($this->agent->call('compose.status', ['name' => $app['name']], 60)), true);
+        $env = '';
+        foreach ((array) ($info['env_names'] ?? []) as $name) {
+            $env .= $name . '=' . ($name === $key ? $value : '*****') . "\n";
+        }
+        $res = (array) json_decode((string) json_encode($this->agent->call('compose.deploy', [
+            'name' => $app['name'], 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'owner' => (string) $app['owner_user_id'], 'allow_public' => false,
+        ], 60)), true);
+        $job = (string) ($res['job_id'] ?? '');
+        $this->apps->deploying((int) $app['id'], $job, false);
+        $this->jobs->track($job, 'Update address of ' . $app['name'], 'compose', (string) $app['name'], (int) $app['owner_user_id']);
+    }
+
+    /**
+     * Stops a website belonging to the application. The website stays.
+     *
+     * @param array<string, mixed> $app
+     * @return string its domain
+     */
+    public function unpublish(array $app, int $linkId): string
+    {
+        $link = $this->sites->link($linkId);
+        if ($link === null || $link['kind'] !== 'compose' || (int) $link['ref_id'] !== (int) $app['id']) {
+            throw new UserFacingException('That address does not belong to this application.', '', '', 404);
+        }
+        $this->sites->unlink($linkId, (string) $app['name']);
+        return (string) ($link['domain'] ?? '');
     }
 
     /** @param array<string, mixed> $app */

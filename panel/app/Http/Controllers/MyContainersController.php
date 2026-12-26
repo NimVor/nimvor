@@ -32,6 +32,7 @@ final class MyContainersController extends Controller
         private readonly ContainerQuota $quota,
         private readonly ContainerCatalogPolicy $policy,
         private readonly PlanLimits $limits,
+        private readonly \NimVor\Services\FeatureService $features,
     ) {
         parent::__construct($view, $session);
     }
@@ -126,7 +127,11 @@ final class MyContainersController extends Controller
             }
         }
         $template = Catalog::find((string) $app['template']);
-        return $this->render('containers/my_show', ['app' => $app, 'title' => (string) ($template['title'] ?? $app['template']), 'live' => $live, 'error' => $error]);
+        return $this->render('containers/my_show', [
+            'app' => $app, 'title' => (string) ($template['title'] ?? $app['template']), 'live' => $live, 'error' => $error,
+            'addresses' => $this->containers->addresses($app), 'webPort' => $this->containers->webPort($app),
+            'canSsl' => $this->features->enabledFor($this->user($request), 'ssl'),
+        ]);
     }
 
     /** The application's recent output as a file. */
@@ -142,6 +147,57 @@ final class MyContainersController extends Controller
             return $this->redirectWithFailure(self::PAGE . '/' . $app['id'], $e);
         }
         return new Response($log, 200, ['Content-Type' => 'text/plain; charset=utf-8', 'Content-Disposition' => 'attachment; filename="' . $app['name'] . '.log"']);
+    }
+
+    public function publish(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $app['id'];
+        $user = $this->user($request);
+        $domain = trim($request->string('domain'));
+        try {
+            $res = $this->containers->publish($user, $app, $domain, $request->input('ssl') === '1' && $this->features->enabledFor($user, 'ssl'));
+        } catch (ValidationException $e) {
+            return $this->redirectWithError($to, implode(' ', $e->errors()));
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        if ($res['warning'] !== '') {
+            return $this->redirectWithError($to, $res['warning']);
+        }
+        return $this->redirectWithSuccess($to, strtolower($domain) . ' now serves this application. Point the domain\'s DNS at this server.');
+    }
+
+    public function unpublish(Request $request, string $id, string $link): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null || !ctype_digit($link)) {
+            return $this->notFound();
+        }
+        $to = self::PAGE . '/' . $app['id'];
+        try {
+            $domain = $this->containers->unpublish($app, (int) $link);
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        }
+        return $this->redirectWithSuccess($to, $domain . ' no longer belongs to this application. The website still exists: delete it under Websites.');
+    }
+
+    public function storage(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        try {
+            $storage = $this->containers->storage($app);
+        } catch (AgentException $e) {
+            return $this->redirectWithFailure(self::PAGE . '/' . $app['id'], $e);
+        }
+        return $this->render('containers/my_storage', ['app' => $app, 'storage' => $storage, 'caps' => $this->quota->storageCaps($this->userId($request))]);
     }
 
     public function control(Request $request, string $id, string $verb): Response

@@ -5,6 +5,9 @@
  * @var string $title
  * @var array{services: list<array<string, mixed>>, log: string} $live
  * @var string|null $error
+ * @var list<array<string, mixed>> $addresses
+ * @var int|null $webPort
+ * @var bool $canSsl
  */
 $id = (string) $app['id'];
 $suspended = (int) $app['suspended'] === 1;
@@ -30,6 +33,28 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
     <?php endif; ?>
 </div>
 
+<?php if ($webPort !== null && (int) $app['deployed'] === 1): ?>
+<div class="nim-panel p-3 mb-3">
+    <h2 class="h6">Web address</h2>
+    <?php if ($addresses === []): ?><p class="small">Not reachable from the internet yet.</p><?php else: ?>
+    <ul class="list-unstyled small mb-2"><?php foreach ($addresses as $a): ?>
+        <li class="d-flex gap-2 align-items-center mb-1"><a href="<?= e(((int) $a['https'] === 1 ? 'https://' : 'http://') . $a['domain']) ?>/" target="_blank" rel="noopener noreferrer"><?= e((string) $a['domain']) ?></a><span class="nim-muted"><?= (int) $a['https'] === 1 ? 'HTTPS' : 'HTTP only' ?></span>
+            <form method="post" action="<?= e($this->url('mycontainers.unpublish', ['id' => $id, 'link' => (string) $a['id']])) ?>" data-nim-busy data-nim-confirm="Stop <?= e((string) $a['domain']) ?> belonging to this application?"><?= $this->csrfField() ?><button class="btn btn-link btn-sm p-0">Unpublish</button></form></li>
+    <?php endforeach; ?></ul>
+    <?php endif; ?>
+    <?php if (!$suspended && !$busy && (int) $app['running'] === 1): ?>
+    <form method="post" action="<?= e($this->url('mycontainers.publish', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
+        <div class="col-auto"><label class="form-label small" for="domain">Domain or subdomain of yours</label><input class="form-control form-control-sm" id="domain" name="domain" required maxlength="253" placeholder="app.example.com" autocomplete="off"></div>
+        <?php if ($canSsl): ?><div class="col-auto"><div class="form-check"><input class="form-check-input" type="checkbox" id="ssl" name="ssl" value="1"><label class="form-check-label small" for="ssl">HTTPS certificate (the domain must already point here)</label></div></div><?php endif; ?>
+        <div class="col-auto"><button class="btn btn-primary btn-sm">Publish</button></div>
+    </form>
+    <?php if ($app['template'] === 'nextcloud'): ?><p class="small nim-muted mt-2 mb-0">Nextcloud only opens on the addresses entered under “Addresses you will use” when it was deployed.</p><?php endif; ?>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
+<p class="small"><a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage used</a></p>
+
 <?php if ($live['services'] !== []): ?>
 <div class="nim-panel table-responsive mb-3"><table class="table table-sm align-middle mb-0">
     <thead><tr><th scope="col">Service</th><th scope="col">State</th></tr></thead>
@@ -47,7 +72,7 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 <?php if (!$suspended && !$busy): ?>
 <div class="nim-panel p-3">
     <h2 class="h6">Delete</h2>
-    <p class="small">Removes the application and all its data. This cannot be undone.</p>
+    <p class="small">Removes the application and all its data. This cannot be undone. Websites published for it stay: delete them under Websites.</p>
     <form method="post" action="<?= e($this->url('mycontainers.remove', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Delete <?= e((string) $app['name']) ?> and all its data?" class="row g-2 align-items-end"><?= $this->csrfField() ?>
         <div class="col-auto"><label class="form-label small" for="confirm-name">Type <span class="font-monospace"><?= e((string) $app['name']) ?></span> to confirm</label><input class="form-control form-control-sm" id="confirm-name" name="confirm_name" required autocomplete="off"></div>
         <div class="col-auto"><button class="btn btn-danger btn-sm">Delete application</button></div>

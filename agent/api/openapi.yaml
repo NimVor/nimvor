@@ -114,6 +114,7 @@ paths:
               - compose.start
               - compose.status
               - compose.stop
+              - compose.storage
               - compose.suspend
               - compose.transfer
               - compose.update
@@ -882,6 +883,7 @@ x-nimvor-actions:
   compose.start: { mutating: true, description: "Compose application: start (a job)." }
   compose.status: { mutating: false, description: "One Compose application: its file, the names of its environment variables (never the values) and its services." }
   compose.stop: { mutating: true, description: "Compose application: stop (a job)." }
+  compose.storage: { mutating: false, description: "How much each volume of a Compose application holds." }
   compose.suspend: { mutating: true, description: "Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it." }
   compose.transfer: { mutating: true, description: "Give a tenant application to another account." }
   compose.update: { mutating: true, description: "Compose application: update (a job)." }

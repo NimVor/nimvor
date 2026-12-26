@@ -263,6 +263,20 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		}(); err == nil {
 			t.Fatal("another account read the log")
 		}
+		// Its volume is measured, and a redeploy that changes one value keeps the others, the owner and the limits.
+		stateful := fmt.Sprintf("services:\n  web:\n    image: %s\n    command: [\"sh\", \"-c\", \"head -c 3000000 /dev/zero > /data/blob; exec httpd -f -p 8080 -h /tmp\"]\n    environment:\n      SITE: ${SITE}\n      PASS: ${PASS}\n    ports:\n      - \"127.0.0.1:%d:8080\"\n    volumes:\n      - data:/data\nvolumes:\n  data: {}\n", image, port)
+		finished(call("compose.deploy", map[string]any{"name": shop, "yaml": stateful, "env": "SITE=http://localhost\nPASS=kept-value-123\n", "owner": "7", "tenant": map[string]int{"cpu_percent": 50, "memory_mb": 128}}))
+		used, _ := json.Marshal(call("compose.storage", map[string]any{"name": shop, "tenant_owner": "7"}))
+		if string(used) != `{"complete":true,"total_mb":2.9,"volumes":[{"name":"data","size_known":true,"size_mb":2.9}]}` {
+			t.Fatalf("storage: %s", used)
+		}
+		finished(call("compose.deploy", map[string]any{"name": shop, "yaml": stateful, "env": "SITE=https://shop.example.test\nPASS=*****\n", "owner": "7"}))
+		after, _ := exec.Command("docker", "inspect", "--format", "{{.HostConfig.Memory}} {{.Config.Env}}", shop+"-web-1").Output()
+		for _, want := range []string{"134217728 ", "SITE=https://shop.example.test", "PASS=kept-value-123"} {
+			if !strings.Contains(string(after), want) {
+				t.Fatalf("after the redeploy, no %q: %s", want, after)
+			}
+		}
 		finished(call("compose.remove", map[string]any{"name": shop, "volumes": true, "tenant_owner": "7"}))
 		if out, _ := exec.Command("docker", "ps", "-a", "--filter", "label=com.docker.compose.project="+app, "-q").Output(); strings.TrimSpace(string(out)) != "" {
 			t.Fatalf("compose left containers: %s", out)

@@ -260,7 +260,7 @@ final class WebsiteService
      * @param array<string, mixed> $input
      * @param array<string, mixed> $actor
      */
-    public function create(array $input, array $actor, ?array $parent = null): int
+    public function create(array $input, array $actor, ?array $parent = null, bool $ownApplication = false): int
     {
         // A top-level site's type must be one the account's plan includes
         // (children inherit their parent's kind). Check the requested type
@@ -271,7 +271,8 @@ final class WebsiteService
             $actor = $this->ownerActor($input, $actor);
         }
         $rawKind = (string) ($input['kind'] ?? 'php');
-        if ($parent === null && !$this->kindAllowed($actor, $rawKind)) {
+        // Publishing the account's own container application: NimVor chose the target, so the reverse-proxy site type is not needed.
+        if ($parent === null && !($ownApplication && $rawKind === 'proxy') && !$this->kindAllowed($actor, $rawKind)) {
             $label = self::APP_KINDS[$rawKind] ?? self::KINDS[$rawKind] ?? ($rawKind === 'java' ? 'Java (Tomcat)' : $rawKind);
             throw new ValidationException(['kind' => 'Creating ' . $label . ' websites is not included in your hosting plan.']);
         }
@@ -367,6 +368,9 @@ final class WebsiteService
         if ($actor !== null && !Scope::isAll($actor)) {
             $this->assertNotUnderOthers($data['names'], $site['owner_id'] === null ? null : (int) $site['owner_id']);
         }
+        if ($actor !== null && (string) ($data['row']['proxy_pass'] ?? '') !== (string) ($site['proxy_pass'] ?? '') && (string) ($site['app_runtime'] ?? '') === '' && !$this->mayRetarget($actor)) {
+            throw new ValidationException(['proxy_pass' => 'Where this website forwards to cannot be changed on your plan.']);
+        }
         $this->assertPortsAreTheOwners($data['row'] + $site, $site['owner_id'] === null ? null : (int) $site['owner_id'], (int) $site['server_id']);
         $added = count($data['names']) - 1 - count($site['aliases']);
         if ($added > 0) {
@@ -408,6 +412,17 @@ final class WebsiteService
             throw $e;
         }
         $this->audit->record($auditAction, 'website', (string) $id, AuditLogger::SUCCESS, ['domain' => $site['domain'], 'changes' => $this->diff($site, $fields)]);        $this->events->dispatch('website.updated', ['website' => $this->sites->find((int) $site['server_id'], $id, null)]);
+    }
+
+    /**
+     * Whether the account may point a proxy website at an address of its choosing. Without the reverse-proxy (or
+     * application) site types it may not, even for a website that already proxies, such as a published container.
+     *
+     * @param array<string, mixed> $actor
+     */
+    public function mayRetarget(array $actor): bool
+    {
+        return Scope::isAll($actor) || $this->kindAllowed($actor, 'proxy');
     }
 
     /**

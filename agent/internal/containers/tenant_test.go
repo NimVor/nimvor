@@ -276,3 +276,26 @@ func TestATenantApplicationsSecretsAreNotShownInItsLogs(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestStorageCountsTheApplicationsOwnVolumesAndOnlyForItsOwner(t *testing.T) {
+	f, cf := tenantFx(t)
+	if msg, err := deploy(t, f, "shop", "7", small); err != nil || msg != "" {
+		t.Fatal(msg, err)
+	}
+	cf.config = `{"services":{},"volumes":{"data":{"name":"shop_data"},"never":{"name":"shop_never"},"out":{"name":"other","external":true}}}`
+	if _, err := f.call("volume.create", map[string]any{"engine": "docker", "name": "shop_data"}); err != nil {
+		t.Fatal(err)
+	}
+	f.writeVolumeFile("shop_data", "a.bin", strings.Repeat("x", 2<<20))
+	m, err := f.call("compose.storage", map[string]any{"name": "shop", "tenant_owner": "7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(m)
+	if got := string(b); got != `{"complete":true,"total_mb":2,"volumes":[{"name":"data","size_known":true,"size_mb":2},{"name":"never","size_known":true,"size_mb":0}]}` {
+		t.Fatal(got)
+	}
+	if _, err := f.call("compose.storage", map[string]any{"name": "shop", "tenant_owner": "8"}); err == nil {
+		t.Fatal("another account measured it")
+	}
+}

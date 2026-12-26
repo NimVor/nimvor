@@ -87,7 +87,7 @@ final class ContainerCatalogController extends Controller
             return $no;
         }
         $input = [];
-        foreach (['max_containers', 'max_running_containers', 'container_cpu_percent', 'container_memory_mb'] as $k) {
+        foreach (['max_containers', 'max_running_containers', 'container_cpu_percent', 'container_memory_mb', 'container_storage_mb', 'max_container_domains'] as $k) {
             $input[$k] = trim($request->string($k));
         }
         try {

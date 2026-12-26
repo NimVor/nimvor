@@ -105,7 +105,7 @@ final class ContainerCatalogPolicy
     /** Every plan, with what it allocates to containers and the applications it lists. @return list<array<string, mixed>> */
     public function plans(): array
     {
-        $plans = $this->db->fetchAll('SELECT p.id, p.name, p.max_containers, p.max_running_containers, p.container_cpu_percent, p.container_memory_mb, u.username AS owner_name FROM plans p LEFT JOIN users u ON u.id = p.owner_id ORDER BY u.username IS NOT NULL, u.username, p.name');
+        $plans = $this->db->fetchAll('SELECT p.id, p.name, p.max_containers, p.max_running_containers, p.container_cpu_percent, p.container_memory_mb, p.container_storage_mb, p.max_container_domains, u.username AS owner_name FROM plans p LEFT JOIN users u ON u.id = p.owner_id ORDER BY u.username IS NOT NULL, u.username, p.name');
         foreach ($plans as &$p) {
             $p['apps'] = array_column($this->db->fetchAll('SELECT slug FROM plan_container_apps WHERE plan_id = ? ORDER BY slug', [(int) $p['id']]), 'slug');
         }
@@ -122,7 +122,7 @@ final class ContainerCatalogPolicy
             throw new ValidationException(['plan' => 'That plan no longer exists.']);
         }
         $values = [];
-        foreach (['max_containers' => 1000, 'max_running_containers' => 1000, 'container_cpu_percent' => 100000, 'container_memory_mb' => 2097152] as $k => $max) {
+        foreach (['max_containers' => 1000, 'max_running_containers' => 1000, 'container_cpu_percent' => 100000, 'container_memory_mb' => 2097152, 'container_storage_mb' => 104857600, 'max_container_domains' => 1000] as $k => $max) {
             $v = filter_var(($input[$k] ?? '') === '' ? '0' : $input[$k], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => $max]]);
             if ($v === false) {
                 throw new ValidationException([$k => "Enter a number from 0 to $max."]);
@@ -131,7 +131,7 @@ final class ContainerCatalogPolicy
         }
         $apps = array_values(array_unique(array_filter($apps, static fn ($a): bool => is_string($a) && ContainerTemplateCatalog::find($a) !== null && !isset(ContainerTemplateCatalog::NOT_FOR_ACCOUNTS[$a]))));
         $this->db->transaction(function () use ($planId, $values, $apps): void {
-            $this->db->run('UPDATE plans SET max_containers = ?, max_running_containers = ?, container_cpu_percent = ?, container_memory_mb = ?, updated_at = ? WHERE id = ?', [...array_values($values), gmdate('c'), $planId]);
+            $this->db->run('UPDATE plans SET max_containers = ?, max_running_containers = ?, container_cpu_percent = ?, container_memory_mb = ?, container_storage_mb = ?, max_container_domains = ?, updated_at = ? WHERE id = ?', [...array_values($values), gmdate('c'), $planId]);
             $this->db->run('DELETE FROM plan_container_apps WHERE plan_id = ?', [$planId]);
             foreach ($apps as $slug) {
                 $this->db->run('INSERT INTO plan_container_apps (plan_id, slug) VALUES (?, ?)', [$planId, $slug]);

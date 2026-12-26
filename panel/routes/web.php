@@ -546,6 +546,9 @@ return static function (Router $r): void {
     $r->post('/my-containers/new/{slug}', [\NimVor\Http\Controllers\MyContainersController::class, 'deploy'], ['name' => 'mycontainers.deploy', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/my-containers/{id}', [\NimVor\Http\Controllers\MyContainersController::class, 'show'], ['name' => 'mycontainers.show', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/my-containers/{id}/logs', [\NimVor\Http\Controllers\MyContainersController::class, 'logs'], ['name' => 'mycontainers.logs', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}/storage', [\NimVor\Http\Controllers\MyContainersController::class, 'storage'], ['name' => 'mycontainers.storage', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/publish', [\NimVor\Http\Controllers\MyContainersController::class, 'publish'], ['name' => 'mycontainers.publish', 'permission' => P::CONTAINERS_OWN]);
+    $r->post('/my-containers/{id}/unpublish/{link}', [\NimVor\Http\Controllers\MyContainersController::class, 'unpublish'], ['name' => 'mycontainers.unpublish', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/remove', [\NimVor\Http\Controllers\MyContainersController::class, 'remove'], ['name' => 'mycontainers.remove', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/{verb}', [\NimVor\Http\Controllers\MyContainersController::class, 'control'], ['name' => 'mycontainers.control', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/containers', [\NimVor\Http\Controllers\ContainersController::class, 'index'], ['name' => 'containers', 'permission' => P::CONTAINERS_VIEW]);

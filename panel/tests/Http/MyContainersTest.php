@@ -162,4 +162,80 @@ final class MyContainersTest extends HttpTestCase
         }
         self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM websites'));
     }
+
+    /** @return array<string, mixed> a deployed, running application */
+    private function running(): array
+    {
+        $this->deploy();
+        $this->request('GET', '/my-containers');
+        return $this->app_();
+    }
+
+    public function testPublishingPutsAWebsiteOnTheAccountsDomainAndSetsTheApplicationsAddress(): void
+    {
+        $this->db()->run("INSERT INTO container_catalog (slug, customer_enabled, cpu_percent, memory_mb, updated_at) VALUES ('ghost', 1, 50, 512, ?)", [gmdate('c')]);
+        $this->db()->run("DELETE FROM feature_list_enabled WHERE feature = 'type_proxy'");
+        $this->post('/my-containers/new/ghost', ['f_SITE_URL' => 'http://localhost', 'f_DB_PASSWORD' => 'abcdefghijkl1234', 'f_DB_ROOT_PASSWORD' => 'abcdefghijkl5678']);
+        $this->request('GET', '/my-containers');
+        $row = $this->app_();
+        $this->agent->succeed('website.apply', []);
+        $this->agent->succeed('compose.status', ['yaml' => 'services: {}', 'env_names' => ['SITE_URL', 'DB_PASSWORD', 'WEB_PORT'], 'services' => []]);
+        self::assertStringContainsString('name="domain"', $this->request('GET', "/my-containers/{$row['id']}")->body());
+
+        self::assertSame(303, $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'Blog.Example.test'])->status());
+        $site = (array) $this->db()->fetch('SELECT * FROM websites');
+        self::assertSame(['blog.example.test', 'proxy', 'http://127.0.0.1:20000', $this->ann], [$site['domain'] ?? null, $site['kind'] ?? null, $site['proxy_pass'] ?? null, (int) ($site['owner_id'] ?? 0)], (string) json_encode($this->flash('error')));
+        $sent = $this->lastCall('compose.deploy');
+        self::assertSame("SITE_URL=http://blog.example.test\nDB_PASSWORD=*****\nWEB_PORT=*****\n", $sent['env']);
+        self::assertArrayNotHasKey('tenant', $sent);
+        self::assertSame((string) $this->ann, $sent['owner']);
+
+        // Without the reverse-proxy site type, the website cannot be pointed somewhere else afterwards.
+        $users = $this->app->container->get(\NimVor\Repositories\UserRepository::class);
+        $svc = $this->app->container->get(\NimVor\Services\WebsiteService::class);
+        $repo = $this->app->container->get(\NimVor\Repositories\WebsiteRepository::class);
+        $full = (array) $repo->find((int) $site['server_id'], (int) $site['id'], null);
+        try {
+            $svc->update($full, ['proxy_pass' => 'http://127.0.0.1:3306', 'aliases' => ''], (array) $users->find($this->ann));
+            self::fail('retargeted');
+        } catch (\NimVor\Support\ValidationException $e) {
+            self::assertArrayHasKey('proxy_pass', $e->errors());
+        }
+
+        $link = (int) $this->db()->scalar('SELECT id FROM container_sites');
+        $this->login('bob');
+        self::assertSame(404, $this->post("/my-containers/{$row['id']}/unpublish/$link")->status());
+        self::assertSame(404, $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'x.example.test'])->status());
+        self::assertSame(404, $this->request('GET', "/my-containers/{$row['id']}/storage")->status());
+        $this->login('ann');
+        $this->post("/my-containers/{$row['id']}/unpublish/$link");
+        self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM container_sites'));
+        self::assertSame(1, (int) $this->db()->scalar('SELECT COUNT(*) FROM websites'));
+    }
+
+    public function testThePlanCapsDomainsAndAnUnpublishedPortStaysSpokenFor(): void
+    {
+        $row = $this->running();
+        $this->agent->succeed('website.apply', []);
+        $this->db()->run('UPDATE plans SET max_container_domains = 1 WHERE id = ?', [$this->plan]);
+        $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'one.example.test']);
+        $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'two.example.test']);
+        self::assertSame(['one.example.test'], array_column($this->db()->fetchAll('SELECT domain FROM websites'), 'domain'));
+        $this->post("/my-containers/{$row['id']}/unpublish/" . (int) $this->db()->scalar('SELECT id FROM container_sites'));
+        $this->post("/my-containers/{$row['id']}/remove", ['confirm_name' => $row['name']]);
+        $this->request('GET', '/my-containers');
+        $this->deploy();
+        self::assertContains(20000, $this->lastCall('container.free_ports')['exclude']);
+    }
+
+    public function testStorageIsShownAndAUsedUpPlanDeploysNothingMore(): void
+    {
+        $row = $this->running();
+        $this->agent->succeed('compose.storage', ['volumes' => [['name' => 'db-data', 'size_mb' => 900.5, 'size_known' => true]], 'total_mb' => 900.5, 'complete' => true]);
+        self::assertStringContainsString('900.5 MB', $this->request('GET', "/my-containers/{$row['id']}/storage")->body());
+        self::assertSame((string) $this->ann, $this->lastCall('compose.storage')['tenant_owner']);
+        $this->db()->run('UPDATE plans SET container_storage_mb = 900 WHERE id = ?', [$this->plan]);
+        self::assertSame(422, $this->deploy()->status());
+        self::assertSame(1, $this->calls('compose.deploy'));
+    }
 }

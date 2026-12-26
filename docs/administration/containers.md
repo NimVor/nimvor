@@ -175,7 +175,17 @@ To let a customer run applications:
 
 The customer then has **My Containers**: deploy (name, local ports and limits are chosen by NimVor; generated passwords are shown once), start, stop, restart, delete with its data, and read recent output with the application's passwords and keys removed. They cannot choose images, files, volumes, ports or networks, and never see another account's applications.
 
-An application listens on 127.0.0.1 only. Until a website is put in front of it (**Containers → Applications**, an administrator), it is not reachable from the internet.
+An application listens on 127.0.0.1 only. It is reachable from the internet once a website is put in front of it.
+
+### Domains and HTTPS
+
+On a running application's page the customer enters a domain or subdomain of their own and, if the plan includes SSL, asks for a certificate (the domain must already point at the server). NimVor creates a reverse-proxy website for it, so it counts towards the plan's website limit and the usual rules apply: a name another website has, or a name under another account's domain, is refused. Applications with an address setting (Ghost, Gitea, n8n, Paperless-ngx, Jellyfin, Vaultwarden) are deployed again with the new address; if they do not stay up, the previous settings come back. Nextcloud opens only on the names entered when it was deployed.
+
+*Unpublish* ends the link and leaves the website, which keeps forwarding to the same local port until it is deleted. That port is not given to another account meanwhile. A customer without the reverse-proxy (or Node.js/Python) site types cannot change where a website forwards to.
+
+### Storage
+
+**Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it. Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
 
 Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.
 

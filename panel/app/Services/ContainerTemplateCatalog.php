@@ -58,6 +58,15 @@ final class ContainerTemplateCatalog
         'wikijs' => 'The first visitor creates the administrator: open it as soon as it is published.',
     ];
 
+    /**
+     * The field that holds the address people open an application with, and how it is written: a URL, a URL ending in "/",
+     * or a list of host names. Publishing a domain sets it.
+     */
+    public const ADDRESS_FIELD = [
+        'ghost' => ['SITE_URL', 'url'], 'gitea' => ['ROOT_URL', 'url/'], 'n8n' => ['WEBHOOK_URL', 'url/'], 'paperless-ngx' => ['PUBLIC_URL', 'url'],
+        'jellyfin' => ['PUBLIC_URL', 'url'], 'vaultwarden' => ['DOMAIN', 'url'],
+    ];
+
     /** How many containers a template runs. */
     public static function serviceCount(string $compose): int
     {

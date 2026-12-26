@@ -6,6 +6,16 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Added — Containers for hosting accounts: domains and storage
+
+- **My Containers:** publish a running application on your own domain, with an HTTPS certificate; see how much storage its volumes use.
+- **Plan allocations:** container storage (MB, checked when deploying) and number of application domains.
+
+### Security — Containers
+
+- An account without the reverse-proxy site types cannot change where a proxy website forwards to.
+- A suspended application can no longer be started by deploying it again.
+
 ### Fixed
 - **Containers: older Docker Compose.** Applications need a Docker Compose that can check a file without reading its `env_file` paths; Debian 13's 2.26 cannot, and now says so instead of failing with "unknown flag". Ubuntu's current Compose (2.40) works.
 - **Containers: networks on Podman.** The Networks page showed no subnets and no members for Podman, and Disconnect did nothing: Podman reports both differently from Docker. They are now read correctly.

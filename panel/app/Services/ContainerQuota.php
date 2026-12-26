@@ -127,6 +127,36 @@ final class ContainerQuota
     }
 
     /**
+     * Refuses another website for an application when a plan caps how many there may be (0: no further cap).
+     */
+    public function assertDomainFits(int $ownerId): void
+    {
+        foreach ($this->levels($ownerId) as [$plan, $owners]) {
+            $limit = (int) ($plan['max_container_domains'] ?? 0);
+            $in = implode(',', array_map('intval', $owners ?: [0]));
+            if ($limit > 0 && (int) $this->db->scalar("SELECT COUNT(*) FROM container_sites s JOIN compose_apps a ON a.id = s.ref_id WHERE s.kind = 'compose' AND a.containers > 0 AND a.owner_user_id IN ({$in})") >= $limit) {
+                throw new UserFacingException("The plan allows at most {$limit} application domain(s).", '', 'Unpublish one, or ask your provider to upgrade the plan.', 403);
+            }
+        }
+    }
+
+    /**
+     * The storage caps that bound an account, each with the accounts it counts.
+     *
+     * @return list<array{0: int, 1: list<int>}>
+     */
+    public function storageCaps(int $ownerId): array
+    {
+        $caps = [];
+        foreach ($this->levels($ownerId) as [$plan, $owners]) {
+            if ((int) ($plan['container_storage_mb'] ?? 0) > 0) {
+                $caps[] = [(int) $plan['container_storage_mb'], $owners];
+            }
+        }
+        return $caps;
+    }
+
+    /**
      * The plans that bound an account: its own, and its reseller's.
      *
      * @return list<array{0: array<string, mixed>|null, 1: list<int>, 2: bool}> plan, the accounts it counts, whether it is the account's own

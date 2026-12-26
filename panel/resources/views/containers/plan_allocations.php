@@ -11,14 +11,14 @@
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Plan allocations<?php $this->end('title'); ?>
 
-<p class="small nim-muted">For containers, <strong>0 means none</strong>: a plan gives containers only when it allows at least one and allocates memory. Running and CPU limits of 0 add no further cap. A reseller's plan also bounds their customers together.</p>
+<p class="small nim-muted">For containers, <strong>0 means none</strong>: a plan gives containers only when it allows at least one and allocates memory. Running, CPU, storage and domain limits of 0 add no further cap. Storage is measured when an application is deployed: it blocks new ones, it cannot stop an application from writing. A reseller's plan also bounds their customers together.</p>
 
 <?php if ($plans === []): ?><div class="nim-panel p-4 text-center small nim-muted">No hosting plan exists yet.</div><?php endif; ?>
 <?php foreach ($plans as $p): $id = (int) $p['id']; ?>
 <form method="post" action="<?= e($this->url('containers.plans.save', ['id' => (string) $id])) ?>" class="nim-panel p-3 mb-3" data-nim-busy><?= $this->csrfField() ?>
     <div class="fw-semibold mb-2"><?= e((string) $p['name']) ?><?php if (($p['owner_name'] ?? '') !== null && $p['owner_name'] !== ''): ?> <span class="small nim-muted fw-normal">reseller <?= e((string) $p['owner_name']) ?></span><?php endif; ?></div>
     <div class="row g-2">
-        <?php foreach (['max_containers' => 'Containers', 'max_running_containers' => 'Running at once', 'container_cpu_percent' => 'CPU (%)', 'container_memory_mb' => 'Memory (MB)'] as $k => $label): ?>
+        <?php foreach (['max_containers' => 'Containers', 'max_running_containers' => 'Running at once', 'container_cpu_percent' => 'CPU (%)', 'container_memory_mb' => 'Memory (MB)', 'container_storage_mb' => 'Storage (MB)', 'max_container_domains' => 'Domains'] as $k => $label): ?>
             <div class="col-6 col-md-3"><label class="form-label small" for="p<?= $id ?>-<?= e($k) ?>"><?= e($label) ?></label><input class="form-control form-control-sm" type="number" min="0" id="p<?= $id ?>-<?= e($k) ?>" name="<?= e($k) ?>" value="<?= (int) $p[$k] ?>"></div>
         <?php endforeach; ?>
     </div>
