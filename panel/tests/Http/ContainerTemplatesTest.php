@@ -38,7 +38,7 @@ final class ContainerTemplatesTest extends HttpTestCase
         $out = ['name' => $slug];
         $port = 24100;
         foreach ($t['fields'] as $f) {
-            $out['f_' . $f['key']] = match ($f['type']) { 'password' => 'AbCdEfGhJkLmNpQr23456789', 'port' => (string) $port++, 'select' => (string) array_key_first($f['options']), default => ($f['default'] !== '' ? $f['default'] : 'db.example.com') };
+            $out['f_' . $f['key']] = match ($f['type']) { 'password' => substr('AbCdEfGhJkLmNpQr23456789AbCdEfGh', 0, (int) ($f['length'] ?? 24)), 'port' => (string) $port++, 'select' => (string) array_key_first($f['options']), default => ($f['default'] !== '' ? $f['default'] : 'db.example.com') };
         }
         return $over + $out;
     }

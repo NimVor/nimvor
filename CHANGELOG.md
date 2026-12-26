@@ -13,6 +13,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ### Added
 
+- BookStack in the application catalog. Its published default administrator is replaced with the chosen one before the web application first starts.
 - Deploying an application: choose CPU and memory per container within the plan, pick a domain (with HTTPS) that is published when the deployment finishes, and review everything first. Nextcloud is told the domain when it is installed. CPU and memory can be changed later.
 - Container storage warnings at 70, 85, 95 and 100% of the plan, and an administrator setting (Containers → Plan allocations) that also stops an account's applications while it is over. Nothing is deleted.
 - Application backups can be copied off the server (S3-compatible, SFTP, FTPS, Google Drive or a mounted folder): encrypted, read back and checked, with retention per storage. Copies can be restored, and an application a server no longer has can be recovered from one (Containers → Backup destinations and Recovery). Administrators decide whether accounts may download or delete their backups.

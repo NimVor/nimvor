@@ -114,7 +114,7 @@ final class MyContainersController extends Controller
         }
         $values = [];
         foreach ($t['fields'] as $f) {
-            $values[$f['key']] = $f['type'] === 'password' ? Catalog::password() : (string) ($f['default'] ?? '');
+            $values[$f['key']] = $f['type'] === 'password' ? Catalog::password((int) ($f['length'] ?? 24)) : (string) ($f['default'] ?? '');
         }
         return $this->wizard($t, $values);
     }

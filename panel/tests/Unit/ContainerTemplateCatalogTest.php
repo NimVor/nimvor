@@ -27,7 +27,8 @@ final class ContainerTemplateCatalogTest extends TestCase
     public function testEveryImageIsPinnedToAVersion(): void
     {
         foreach (C::all() as $slug => $t) {
-            preg_match_all('/^\s+image:\s*(\S+)\s*$/m', $t['compose'], $m);
+            // An image may be written once with an anchor and used again by its name; aliases repeat the pinned one.
+            preg_match_all('/^\s+image:\s*(?:&\w+\s+)?([^*\s]\S*)\s*$/m', $t['compose'], $m);
             self::assertNotEmpty($m[1], $slug);
             foreach ($m[1] as $img) {
                 self::assertMatchesRegularExpression('/:[0-9v][A-Za-z0-9._-]*$/', $img, "$slug: $img has no fixed version");
@@ -89,7 +90,10 @@ final class ContainerTemplateCatalogTest extends TestCase
     public function testEveryServiceRestartsAndNoPasswordIsWrittenInTheFile(): void
     {
         foreach (C::all() as $slug => $t) {
-            self::assertSame(substr_count($t['compose'], "\n    image:"), substr_count($t['compose'], "\n    restart: unless-stopped"), "$slug: a service has no restart policy");
+            // A one-time step ends, and is only allowed when another service waits for it to succeed.
+            $once = substr_count($t['compose'], "\n    restart: \"no\"");
+            self::assertSame($once, substr_count($t['compose'], 'condition: service_completed_successfully'), "$slug: a one-time service nothing waits for");
+            self::assertSame(substr_count($t['compose'], "\n    image:"), substr_count($t['compose'], "\n    restart: unless-stopped") + $once, "$slug: a service has no restart policy");
             foreach ($t['fields'] as $f) {
                 if ($f['type'] === 'password') {
                     preg_match_all('/(PASSWORD|PASS|TOKEN|KEY|SECRET)[A-Z_]*:\s*(.+)$/m', $t['compose'], $m);

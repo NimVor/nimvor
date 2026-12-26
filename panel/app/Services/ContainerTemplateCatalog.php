@@ -17,7 +17,7 @@ final class ContainerTemplateCatalog
 
     /** The image that is the application itself (the others are its helpers): approved versions are tags of it. */
     public const MAIN_IMAGE = [
-        'wordpress' => 'wordpress', 'nextcloud' => 'nextcloud', 'ghost' => 'ghost', 'gitea' => 'gitea/gitea', 'postgresql' => 'postgres',
+        'bookstack' => 'linuxserver/bookstack', 'wordpress' => 'wordpress', 'nextcloud' => 'nextcloud', 'ghost' => 'ghost', 'gitea' => 'gitea/gitea', 'postgresql' => 'postgres',
         'mariadb' => 'mariadb', 'mysql' => 'mysql', 'redis' => 'redis', 'mongodb' => 'mongo', 'adminer' => 'adminer', 'phpmyadmin' => 'phpmyadmin',
         'n8n' => 'n8nio/n8n', 'uptime-kuma' => 'louislam/uptime-kuma', 'grafana' => 'grafana/grafana-oss', 'prometheus' => 'prom/prometheus',
         'jellyfin' => 'jellyfin/jellyfin', 'vaultwarden' => 'vaultwarden/server', 'rabbitmq' => 'rabbitmq', 'node-red' => 'nodered/node-red',
@@ -26,7 +26,7 @@ final class ContainerTemplateCatalog
     ];
 
     /** Memory for each container that a template needs, where the usual 512 MB is too little. */
-    public const MEMORY_MB = ['metabase' => 2048, 'wordpress' => 768, 'nextcloud' => 768, 'ghost' => 768, 'joomla' => 768, 'drupal' => 768, 'matomo' => 768, 'wikijs' => 768, 'paperless-ngx' => 768, 'n8n' => 768];
+    public const MEMORY_MB = ['bookstack' => 768, 'metabase' => 2048, 'wordpress' => 768, 'nextcloud' => 768, 'ghost' => 768, 'joomla' => 768, 'drupal' => 768, 'matomo' => 768, 'wikijs' => 768, 'paperless-ngx' => 768, 'n8n' => 768];
 
     /** Why a template is never offered to hosting accounts. */
     public const NOT_FOR_ACCOUNTS = [
@@ -64,7 +64,7 @@ final class ContainerTemplateCatalog
      */
     public const ADDRESS_FIELD = [
         'ghost' => ['SITE_URL', 'url'], 'gitea' => ['ROOT_URL', 'url/'], 'n8n' => ['WEBHOOK_URL', 'url/'], 'paperless-ngx' => ['PUBLIC_URL', 'url'],
-        'jellyfin' => ['PUBLIC_URL', 'url'], 'vaultwarden' => ['DOMAIN', 'url'],
+        'jellyfin' => ['PUBLIC_URL', 'url'], 'vaultwarden' => ['DOMAIN', 'url'], 'bookstack' => ['APP_URL', 'url'],
     ];
 
     /**
@@ -74,7 +74,7 @@ final class ContainerTemplateCatalog
      */
     public const EDITABLE = [
         'ghost' => ['SITE_URL'], 'gitea' => ['ROOT_URL'], 'n8n' => ['WEBHOOK_URL'], 'paperless-ngx' => ['PUBLIC_URL'],
-        'jellyfin' => ['PUBLIC_URL'], 'vaultwarden' => ['DOMAIN', 'SIGNUPS_ALLOWED'], 'node-red' => ['TZ'],
+        'jellyfin' => ['PUBLIC_URL'], 'vaultwarden' => ['DOMAIN', 'SIGNUPS_ALLOWED'], 'bookstack' => ['APP_URL'], 'node-red' => ['TZ'],
     ];
 
     /** @return list<array<string, mixed>> the template's fields an account may change */
@@ -106,7 +106,7 @@ final class ContainerTemplateCatalog
         if ($image === '' || !preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/', $tag)) {
             return $compose;
         }
-        return (string) preg_replace('/^(\s+image:\s*' . preg_quote($image, '/') . '):\S+[ \t]*$/m', '${1}:' . $tag, $compose);
+        return (string) preg_replace('/^(\s+image:\s*(?:&\w+\s+)?' . preg_quote($image, '/') . '):\S+[ \t]*$/m', '${1}:' . $tag, $compose);
     }
 
     /**
@@ -282,6 +282,81 @@ services:
       - gitea-data:/data
 volumes:
   gitea-data: {}
+YAML,
+            ],
+            'bookstack' => [
+                'title' => 'BookStack', 'category' => 'tools', 'icon' => 'book',
+                'description' => 'A wiki arranged as shelves, books and pages, with its own MariaDB database. Its published default administrator is replaced with the one you name.', 'image' => 'bookstack 26.12.1, mariadb 11.8', 'needs' => 'About 1 GB of memory. One of its three containers only runs while it starts.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('APP_URL', 'Address of the site', 'The address people will open it with.'), ['length' => 32] + $pw('APP_KEY', 'Encryption key', 'Keeps stored secrets readable: do not lose it.'), $text('ADMIN_EMAIL', 'Administrator email', 'admin@example.com', '', '[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+'), $pw('ADMIN_PASSWORD', 'Administrator password'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Uploads and settings', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: bookstack
+      MARIADB_USER: bookstack
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 12
+  # Prepares the database and replaces the published default administrator with the one chosen here, then ends.
+  # The web application starts only when this has succeeded.
+  setup:
+    image: &bookstack linuxserver/bookstack:version-v26.12.1
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_KEY: ${APP_KEY}
+      DB_HOST: db
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      DB_PASSWORD: ${DB_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /config/www/uploads /config/www/files /config/www/images /config/www/themes /config/log/bookstack /config/www/framework/cache /config/www/framework/sessions /config/www/framework/views /config/www/framework/purifier
+        cd /app/www
+        php artisan migrate --force
+        code=0
+        php artisan bookstack:create-admin --initial --email="$$ADMIN_EMAIL" --name=Admin --password="$$ADMIN_PASSWORD" || code=$$?
+        # 2: there is no default administrator left to replace.
+        [ $$code -eq 0 ] || [ $$code -eq 2 ]
+    volumes:
+      - bookstack-config:/config
+  bookstack:
+    image: *bookstack
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    environment:
+      APP_URL: ${APP_URL}
+      APP_KEY: ${APP_KEY}
+      DB_HOST: db
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - bookstack-config:/config
+volumes:
+  db-data: {}
+  bookstack-config: {}
 YAML,
             ],
             'joomla' => [
@@ -893,11 +968,11 @@ YAML,
         return $out;
     }
 
-    public static function password(): string
+    public static function password(int $length = 24): string
     {
         $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
         $out = '';
-        for ($i = 0; $i < 24; $i++) {
+        for ($i = 0; $i < $length; $i++) {
             $out .= $chars[random_int(0, strlen($chars) - 1)];
         }
         return $out;
@@ -919,8 +994,9 @@ YAML,
             $v = trim((string) ($values[$k] ?? ''));
             switch ($f['type']) {
                 case 'password':
-                    if (!preg_match('/^[A-Za-z0-9]{12,64}$/', $v)) {
-                        $errors[$k] = 'Use 12 to 64 letters and digits.';
+                    $length = (int) ($f['length'] ?? 0);
+                    if (!preg_match($length > 0 ? '/^[A-Za-z0-9]{' . $length . '}$/' : '/^[A-Za-z0-9]{12,64}$/', $v)) {
+                        $errors[$k] = $length > 0 ? "Use exactly {$length} letters and digits." : 'Use 12 to 64 letters and digits.';
                     }
                     break;
                 case 'port':

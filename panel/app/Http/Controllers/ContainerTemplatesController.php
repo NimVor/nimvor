@@ -70,7 +70,7 @@ final class ContainerTemplatesController extends Controller
         $out = [];
         foreach ($t['fields'] as $f) {
             $out[$f['key']] = match ($f['type']) {
-                'password' => Catalog::password(),
+                'password' => Catalog::password((int) ($f['length'] ?? 24)),
                 'port' => (string) (array_shift($ports) ?? ''),
                 default => (string) ($f['default'] ?? ''),
             };
