@@ -72,7 +72,7 @@ final class ContainerSiteService
         $sid = $this->server->id();
         $this->db->run('DELETE FROM container_sites WHERE server_id = ? AND website_id NOT IN (SELECT id FROM websites WHERE server_id = ?)', [$sid, $sid]);
         return $this->db->fetchAll(
-            'SELECT l.*, w.domain, w.https FROM container_sites l JOIN websites w ON w.id = l.website_id WHERE l.server_id = ? AND l.kind = ? AND l.ref_id = ? ORDER BY w.domain',
+            'SELECT l.*, w.domain, w.https, u.bw_month, u.bw_bytes FROM container_sites l JOIN websites w ON w.id = l.website_id LEFT JOIN website_usage u ON u.website_id = w.id WHERE l.server_id = ? AND l.kind = ? AND l.ref_id = ? ORDER BY w.domain',
             [$sid, $kind, $refId]
         );
     }

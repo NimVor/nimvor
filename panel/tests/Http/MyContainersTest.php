@@ -331,6 +331,27 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame(0, (int) $this->db()->scalar('SELECT COUNT(*) FROM container_usage'));
     }
 
+    public function testEachViewAcrossApplicationsShowsOnlyTheAccountsOwn(): void
+    {
+        $row = $this->running();
+        foreach (['domains', 'storage', 'usage', 'backups', 'history'] as $section) {
+            $page = $this->request('GET', "/my-containers/{$section}");
+            self::assertSame(200, $page->status(), $section);
+            self::assertStringContainsString('aria-current="page"', $page->body());
+        }
+        self::assertStringContainsString($row['name'], $this->request('GET', '/my-containers/usage')->body());
+        $body = $this->request('GET', "/my-containers/{$row['id']}")->body();
+        foreach (['overview', 'configuration', 'resources', 'domains', 'environment', 'logs', 'updates', 'activity'] as $tab) {
+            self::assertStringContainsString('id="' . $tab . '" role="tabpanel"', $body);
+        }
+        $this->seedUser('other', 'customer');
+        $this->db()->run('UPDATE users SET plan_id = ? WHERE username = ?', [$this->plan, 'other']);
+        $this->login('other');
+        foreach (['storage', 'usage', 'backups', 'history'] as $section) {
+            self::assertStringNotContainsString($row['name'], $this->request('GET', "/my-containers/{$section}")->body(), $section);
+        }
+    }
+
     public function testTheOutputCanBeFiltered(): void
     {
         $row = $this->running();

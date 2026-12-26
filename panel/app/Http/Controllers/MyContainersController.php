@@ -65,6 +65,59 @@ final class MyContainersController extends Controller
         return $this->render('containers/my_index', ['rows' => $this->containers->all($uid)] + $this->usage($uid));
     }
 
+    public function domains(Request $request): Response
+    {
+        return $this->section($request, 'domains');
+    }
+
+    public function allStorage(Request $request): Response
+    {
+        return $this->section($request, 'storage');
+    }
+
+    public function usageNow(Request $request): Response
+    {
+        return $this->section($request, 'usage');
+    }
+
+    public function allBackups(Request $request): Response
+    {
+        return $this->section($request, 'backups');
+    }
+
+    public function history(Request $request): Response
+    {
+        return $this->section($request, 'history');
+    }
+
+    /** One view across the account's applications. */
+    private function section(Request $request, string $section): Response
+    {
+        $uid = $this->userId($request);
+        $apps = $this->containers->all($uid);
+        $data = ['section' => $section, 'apps' => $apps, 'addresses' => [], 'latest' => [], 'events' => [], 'caps' => []] + $this->usage($uid);
+        if ($section === 'domains') {
+            foreach ($apps as $app) {
+                foreach ($this->containers->addresses($app) as $a) {
+                    $data['addresses'][] = $a + ['app' => $app];
+                }
+            }
+        } elseif ($section === 'usage') {
+            $data['latest'] = $this->usageHistory->latest();
+        } elseif ($section === 'storage') {
+            $data['caps'] = $this->quota->storageCaps($uid);
+        } elseif ($section === 'history') {
+            foreach ($apps as $app) {
+                foreach ($this->jobs->recentFor('compose', (string) $app['name'], 10) as $ev) {
+                    $data['events'][] = $ev + ['app' => $app];
+                }
+            }
+            usort($data['events'], static fn (array $a, array $b): int => strcmp((string) $b['created_at'], (string) $a['created_at']));
+            $data['events'] = array_slice($data['events'], 0, 50);
+        }
+        return $this->render('containers/my_section', $data);
+    }
+
     public function catalog(Request $request): Response
     {
         $uid = $this->userId($request);

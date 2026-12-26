@@ -541,6 +541,9 @@ return static function (Router $r): void {
     $r->post('/server/recovery/settings', [\NimVor\Http\Controllers\RecoveryController::class, 'settings'], ['name' => 'server.recovery.settings', 'permission' => P::SERVER_MANAGE]);
     $r->post('/server/recovery/run', [\NimVor\Http\Controllers\RecoveryController::class, 'run'], ['name' => 'server.recovery.run', 'permission' => P::SERVER_MANAGE]);
     $r->get('/my-containers', [\NimVor\Http\Controllers\MyContainersController::class, 'index'], ['name' => 'mycontainers', 'permission' => P::CONTAINERS_OWN]);
+    foreach (['domains', 'storage', 'usage', 'backups', 'history'] as $section) {
+        $r->get("/my-containers/{$section}", [\NimVor\Http\Controllers\MyContainersController::class, match ($section) { 'storage' => 'allStorage', 'backups' => 'allBackups', 'usage' => 'usageNow', default => $section }], ['name' => "mycontainers.all.{$section}", 'permission' => P::CONTAINERS_OWN]);
+    }
     $r->get('/my-containers/new', [\NimVor\Http\Controllers\MyContainersController::class, 'catalog'], ['name' => 'mycontainers.new', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/my-containers/new/{slug}', [\NimVor\Http\Controllers\MyContainersController::class, 'form'], ['name' => 'mycontainers.form', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/new/{slug}', [\NimVor\Http\Controllers\MyContainersController::class, 'deploy'], ['name' => 'mycontainers.deploy', 'permission' => P::CONTAINERS_OWN]);

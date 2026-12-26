@@ -6,6 +6,8 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+- Containers: *My Containers* has views of domains, storage, backups, resource use and deployment history across applications, and an application's page is in tabs.
+
 - Containers: owners are told when an application keeps using all of its CPU limit, and administrators are notified of new releases of the applications they offer.
 
 - Containers: on Debian 12 and 13, AlmaLinux, Rocky Linux and RHEL 9 and 10, *Containers → Runtime* can install Docker and Docker Compose from Docker's repository, which applications in containers need there.

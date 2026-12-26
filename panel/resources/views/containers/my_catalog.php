@@ -13,6 +13,8 @@
 <?php $this->start(); ?>My Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>New application<?php $this->end('title'); ?>
 
+<?= $this->partial('containers/_my_nav', ['current' => 'new']) ?>
+
 <p class="small"><a href="<?= e($this->url('mycontainers')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> My Containers</a></p>
 <?= $this->partial('containers/_my_usage', ['plan' => $plan, 'used' => $used]) ?>
 <?php if ($unavailable !== null): ?>
