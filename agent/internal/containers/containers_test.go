@@ -383,3 +383,76 @@ func TestEveryModifyingRuntimeActionIsBehindTheWriteGate(t *testing.T) {
 		}
 	}
 }
+
+func debian(t *testing.T, f *fx, version, codename string) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(f.h.Base, "etc"), 0o755)
+	os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=debian\nVERSION_ID=\""+version+"\"\nVERSION_CODENAME="+codename+"\nNAME=\"Debian\"\n"), 0o644)
+	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+}
+
+// installDebianDocker installs Docker on a Debian 12 whose simulated installation prints sim.
+func installDebianDocker(t *testing.T, sim string) (*fx, string) {
+	t.Helper()
+	before := fetchDockerKey
+	t.Cleanup(func() { fetchDockerKey = before })
+	fetchDockerKey = func(context.Context) ([]byte, error) { return []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"), nil }
+	f := setup(t, false, false)
+	debian(t, f, "12", "bookworm")
+	os.MkdirAll(filepath.Join(f.h.Base, "etc/apt/sources.list.d"), 0o755)
+	old := f.h.Respond
+	f.h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "apt-cache" && len(args) > 1 && args[0] == "policy" {
+			var out strings.Builder
+			for _, n := range args[1:] {
+				if n != "--" {
+					out.WriteString(n + ":\n  Installed: (none)\n  Candidate: 1.0\n")
+				}
+			}
+			return out.String(), nil, true
+		}
+		if id == "apt-get" && len(args) > 0 && args[0] == "-s" {
+			return sim, nil, true
+		}
+		if id == "apt-get" && len(args) > 0 && args[0] == "install" {
+			f.h.Runner.Unavailable["docker"] = false
+			return "", nil, true
+		}
+		return old(id, args)
+	}
+	m, err := f.call("container_runtime.install", map[string]any{"engine": "docker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h.Env.Jobs.Drain()
+	j, _ := f.h.Env.Jobs.Get(m["job_id"].(string))
+	return f, j.Error
+}
+
+func TestDockerOnDebianComesFromDockersRepository(t *testing.T) {
+	f, failed := installDebianDocker(t, "Inst docker-ce (5:27 Docker CE)\n")
+	if failed != "" {
+		t.Fatal(failed)
+	}
+	src, err := f.h.Env.Root.ReadFile(dockerAptSources)
+	if err != nil || !strings.Contains(string(src), "Suites: bookworm") || !strings.Contains(string(src), "Signed-By: "+dockerAptKeyring) {
+		t.Fatalf("%v %s", err, src)
+	}
+	var line string
+	for _, c := range f.calls("apt-get install") {
+		line = c
+	}
+	if !strings.HasSuffix(line, "-- "+strings.Join(dockerCEPackages, " ")) {
+		t.Fatalf("install line: %q", line)
+	}
+}
+
+func TestDockerOnDebianIsNotInstalledWhenItWouldRemoveAPackage(t *testing.T) {
+	f, failed := installDebianDocker(t, "Remv runc [1.1.5]\nInst containerd.io (1.7 Docker CE)\n")
+	if failed == "" || len(f.calls("apt-get install")) != 0 {
+		t.Fatalf("installed anyway: %q %v", failed, f.calls("apt-get install"))
+	}
+	if f.h.Env.Root.Exists(dockerAptSources) || f.h.Env.Root.Exists(dockerAptKeyring) {
+		t.Fatal("the repository stayed")
+	}
+}

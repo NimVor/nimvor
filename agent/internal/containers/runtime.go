@@ -266,16 +266,18 @@ func unitState(ctx context.Context, env *host.Env, unit string) (state string, e
 // installable says whether NimVor can install the runtime here, and how or why not. Packages come from the system's
 // own repositories; Docker on the RHEL family is the exception (docker_repo.go).
 func installable(env *host.Env, e Engine) (bool, string) {
-	// Docker on the RHEL family comes from Docker's repository.
-	rpm := e.ID == Docker && env.Platform.PackageManager() == "dnf"
-	if rpm && dockerRepoDistro(env) == "" && !hasDockerRepo(env) {
+	if e.ID == Docker && env.Platform.PackageManager() == "dnf" && !fromDockerRepo(env) {
 		return false, "Docker is not in this system's own package repositories, and NimVor adds Docker's only on AlmaLinux, Rocky Linux and RHEL 9 and 10. Install Docker CE yourself and NimVor will detect it, or use Podman."
 	}
 	if !pkgManagerAvailable(env) {
 		return false, "The package manager is not available."
 	}
-	if rpm {
-		return true, "Adds Docker Inc.'s signed repository (download.docker.com) and installs Docker Engine and Docker Compose from it. Docker's containerd.io replaces the system's runc and containerd packages; if something installed still needs them, the installation stops."
+	if e.ID == Docker && fromDockerRepo(env) {
+		note := "Adds Docker Inc.'s signed repository (download.docker.com) and installs Docker Engine and Docker Compose from it. "
+		if env.Platform.PackageManager() == "dnf" {
+			return true, note + "Docker's containerd.io replaces the system's runc and containerd packages; if something installed still needs them, the installation stops."
+		}
+		return true, note + "If an installed package would have to be removed for it, nothing is installed."
 	}
 	note := fmt.Sprintf("Installs %s from this system's package repositories.", strings.Join(packagesFor(env, e), ", "))
 	if e.ID == Docker {
@@ -285,7 +287,7 @@ func installable(env *host.Env, e Engine) (bool, string) {
 }
 
 func packagesFor(env *host.Env, e Engine) []string {
-	if e.ID == Docker && env.Platform.PackageManager() == "dnf" {
+	if e.ID == Docker && fromDockerRepo(env) {
 		return dockerCEPackages
 	}
 	if e.ID == Docker {

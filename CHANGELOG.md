@@ -6,7 +6,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
-- Containers: on AlmaLinux, Rocky Linux and RHEL 9 and 10, *Containers → Runtime* can install Docker and Docker Compose from Docker's repository, which applications in containers need there.
+- Containers: on Debian 12 and 13, AlmaLinux, Rocky Linux and RHEL 9 and 10, *Containers → Runtime* can install Docker and Docker Compose from Docker's repository, which applications in containers need there.
 
 - Monitoring alerts when Docker or Podman is set to start with the server but does not answer.
 - The container catalog settings show when an application's project has a newer release than the approved version.

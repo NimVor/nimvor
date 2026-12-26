@@ -11,11 +11,10 @@ Single containers work with Docker and Podman. **Compose applications, including
 | System | Applications |
 |---|---|
 | Ubuntu 22.04, 24.04, 26.04 | yes |
-| Debian 13 | no: its Compose 2.26 is too old |
-| Debian 12 | no: there is no Compose 2 package |
+| Debian 12 and 13 | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
 | AlmaLinux and Rocky 9 and 10 | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
 
-Where applications cannot run, *My Containers* says so and nothing is deployed. On Debian, Docker's own packages may bring a new enough Compose; NimVor does not install them there and this has not been tested.
+Where applications cannot run, *My Containers* says so and nothing is deployed. 
 
 ## Who can use it
 

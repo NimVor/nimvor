@@ -51,14 +51,16 @@ func Install(ctx context.Context, env *host.Env, e Engine, log io.Writer) (any, 
 		return nil, actions.Failed(why, "")
 	}
 	fmt.Fprintf(log, "Installing %s\n", strings.Join(packagesFor(env, e), ", "))
-	if e.ID == Docker && env.Platform.PackageManager() == "dnf" {
+	// Decided before installing: afterwards the repository itself would answer yes.
+	upstream := e.ID == Docker && fromDockerRepo(env)
+	if upstream {
 		if err := installDockerCE(ctx, env, e, log); err != nil {
 			return nil, err
 		}
 	} else if err := pkgs.Install(ctx, env, log, packagesFor(env, e)); err != nil {
 		return nil, actions.Failed("The "+e.Name+" installation failed. Nothing else on the server was changed.", err.Error())
 	}
-	if e.ID == Docker && env.Platform.PackageManager() != "dnf" {
+	if e.ID == Docker && !upstream {
 		addDockerExtras(ctx, env, log)
 	}
 	// Podman needs no start; Docker's Debian package starts and enables its own service.

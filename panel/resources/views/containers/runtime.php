@@ -13,7 +13,7 @@ $canManage = $this->routeAllowed('containers.runtime.install');
 
 <?php if ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?><?php return; endif; ?>
 
-<p class="small nim-muted">NimVor can manage <strong>Docker</strong> and <strong>Podman</strong>. It never installs or changes a runtime that is already on this server unless you ask: an existing one is only detected. A runtime is installed from this system's own package repositories. The one exception is Docker on AlmaLinux, Rocky Linux and RHEL, which comes from Docker's own repository, added only when you install Docker here.</p>
+<p class="small nim-muted">NimVor can manage <strong>Docker</strong> and <strong>Podman</strong>. It never installs or changes a runtime that is already on this server unless you ask: an existing one is only detected. A runtime is installed from this system's own package repositories. The one exception is Docker on Debian, AlmaLinux, Rocky Linux and RHEL, which comes from Docker's own repository, added only when you install Docker here.</p>
 
 <div class="row g-3">
 <?php foreach ($runtimes as $rt): $rt = (array) $rt;

@@ -24,11 +24,6 @@ import (
 	"github.com/NimVor/nimvor/agent/internal/platform"
 )
 
-func platformID() string {
-	b, _ := os.ReadFile("/etc/os-release")
-	return string(b)
-}
-
 // A real Docker (or Podman) daemon: a container is created through the agent's own actions with the real runner,
 // measured, its log read with a period, recreated and removed. Skipped where no runtime answers, so the test
 // machines that have one (the VM matrix installs it first) are the ones that check it.
@@ -86,8 +81,7 @@ func TestRealHostContainerLifecycle(t *testing.T) {
 		if engine == "docker" {
 			out, err := exec.Command("docker", "compose", "version").CombinedOutput()
 			t.Logf("docker compose version: %s", strings.TrimSpace(string(out)))
-			// Debian 12 has no Compose 2 in its repositories; everywhere else the installer must have brought it.
-			if err != nil && !strings.Contains(platformID(), "bookworm") {
+			if err != nil {
 				t.Fatalf("Compose is missing after the installation: %v", err)
 			}
 		}
