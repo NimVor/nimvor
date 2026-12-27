@@ -26,8 +26,7 @@ second server; publish with Let's Encrypt on a public domain; and reboot an inst
 | Upload/download progress percentage | FAIL | stages only |
 | Database-aware backup | PASS by stopping the application; no online dumps | |
 | Ubuntu 22.04, 24.04, 26.04 x86_64 | PASS | CI virtual machines |
-| AlmaLinux/Rocky 9 applications, Docker from Docker's repository | PASS | CI virtual machines |
-| AlmaLinux/Rocky 10 applications, Docker from Docker's repository | NOT TESTED | Docker did not start in the first runs (missing kernel module, then firewalld); fixed, virtual-machine run pending |
+| AlmaLinux/Rocky 9 and 10 applications, Docker from Docker's repository | PASS | CI virtual machines |
 | Debian 12/13 applications, Docker from Docker's repository | PASS | CI virtual machines |
 | RHEL 9/10 | NOT TESTED | no subscription |
 | ARM64 | NOT TESTED | no ARM64 machine |
