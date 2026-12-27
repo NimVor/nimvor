@@ -47,7 +47,9 @@ func Lookup(id string) (Engine, bool) {
 // Capabilities are what a runtime can do here; later features ask a
 // capability, never the engine's name.
 type Capabilities struct {
-	Compose       bool   `json:"compose"`
+	Compose bool `json:"compose"`
+	// ComposeChecks: this Compose can check a file without reading what it refers to; NimVor needs that to deploy.
+	ComposeChecks bool   `json:"compose_checks"`
 	ComposeTool   string `json:"compose_tool"`
 	Rootless      bool   `json:"rootless"`
 	CgroupV2      bool   `json:"cgroup_v2"`
@@ -154,13 +156,19 @@ func Detect(ctx context.Context, env *host.Env, id string) Status {
 	if !env.Runner.Available(e.ID) {
 		return st
 	}
+	out, err := env.Runner.Run(ctx, e.ID, "--version")
+	// podman-docker puts a "docker" command in front of Podman: that is not Docker.
+	if e.ID == Docker && err == nil && strings.Contains(strings.ToLower(string(out)), "podman") {
+		st.Installable, st.InstallNote = false, "The docker command here is Podman's (the podman-docker package). To install Docker, remove that package first; NimVor does not remove it for you."
+		return st
+	}
 	st.Installed = true
-	if out, err := env.Runner.Run(ctx, e.ID, "--version"); err == nil {
+	if err == nil {
 		st.Version = versionOf(string(out))
 	}
 	st.UnitState, st.Enabled = unitState(ctx, env, e.Units[0])
 
-	out, err := env.Runner.Run(ctx, e.ID, "info", "--format", "{{json .}}")
+	out, err = env.Runner.Run(ctx, e.ID, "info", "--format", "{{json .}}")
 	if err != nil {
 		st.Error = shorten(host.Output(out), err)
 		return st
@@ -189,6 +197,8 @@ func Detect(ctx context.Context, env *host.Env, id string) Status {
 		if v, err := env.Runner.Run(ctx, Docker, "compose", "version", "--short"); err == nil {
 			if s := strings.TrimSpace(string(v)); s != "" {
 				st.ComposeVer, st.Capabilities.Compose, st.Capabilities.ComposeTool = s, true, "docker compose"
+				help, err := env.Runner.Run(ctx, Docker, "compose", "config", "--help")
+				st.Capabilities.ComposeChecks = err == nil && strings.Contains(string(help), "--no-env-resolution")
 			}
 		}
 	}
@@ -253,15 +263,21 @@ func unitState(ctx context.Context, env *host.Env, unit string) (state string, e
 	return state, enabled
 }
 
-// installable says whether NimVor can install the runtime from this
-// system's own package repositories, and if not why (it never adds a
-// third-party repository).
+// installable says whether NimVor can install the runtime here, and how or why not. Packages come from the system's
+// own repositories; Docker on the RHEL family is the exception (docker_repo.go).
 func installable(env *host.Env, e Engine) (bool, string) {
-	if e.ID == Docker && env.Platform.PackageManager() == "dnf" {
-		return false, "Docker is not in this system's own package repositories. NimVor does not add Docker's repository for you: install Docker CE yourself and NimVor will detect it, or use Podman, which is."
+	if e.ID == Docker && env.Platform.PackageManager() == "dnf" && !fromDockerRepo(env) {
+		return false, "Docker is not in this system's own package repositories, and NimVor adds Docker's only on AlmaLinux, Rocky Linux and RHEL 9 and 10. Install Docker CE yourself and NimVor will detect it, or use Podman."
 	}
 	if !pkgManagerAvailable(env) {
 		return false, "The package manager is not available."
+	}
+	if e.ID == Docker && fromDockerRepo(env) {
+		note := "Adds Docker Inc.'s signed repository (download.docker.com) and installs Docker Engine and Docker Compose from it. "
+		if env.Platform.PackageManager() == "dnf" {
+			return true, note + "Docker's containerd.io replaces the system's runc and containerd packages; if something installed still needs them, the installation stops."
+		}
+		return true, note + "If an installed package would have to be removed for it, nothing is installed."
 	}
 	note := fmt.Sprintf("Installs %s from this system's package repositories.", strings.Join(packagesFor(env, e), ", "))
 	if e.ID == Docker {
@@ -271,6 +287,9 @@ func installable(env *host.Env, e Engine) (bool, string) {
 }
 
 func packagesFor(env *host.Env, e Engine) []string {
+	if e.ID == Docker && fromDockerRepo(env) {
+		return dockerCEPackages
+	}
 	if e.ID == Docker {
 		return []string{"docker.io"}
 	}

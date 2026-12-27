@@ -15,6 +15,100 @@ final class ContainerTemplateCatalog
 {
     public const CATEGORIES = ['web' => 'Websites and content', 'database' => 'Databases and caches', 'tools' => 'Admin tools', 'automation' => 'Automation and monitoring', 'media' => 'Files and media', 'messaging' => 'Messaging'];
 
+    /** The image that is the application itself (the others are its helpers): approved versions are tags of it. */
+    public const MAIN_IMAGE = [
+        'bookstack' => 'linuxserver/bookstack', 'wordpress' => 'wordpress', 'nextcloud' => 'nextcloud', 'ghost' => 'ghost', 'gitea' => 'gitea/gitea', 'postgresql' => 'postgres',
+        'mariadb' => 'mariadb', 'mysql' => 'mysql', 'redis' => 'redis', 'mongodb' => 'mongo', 'adminer' => 'adminer', 'phpmyadmin' => 'phpmyadmin',
+        'n8n' => 'n8nio/n8n', 'uptime-kuma' => 'louislam/uptime-kuma', 'grafana' => 'grafana/grafana-oss', 'prometheus' => 'prom/prometheus',
+        'jellyfin' => 'jellyfin/jellyfin', 'vaultwarden' => 'vaultwarden/server', 'rabbitmq' => 'rabbitmq', 'node-red' => 'nodered/node-red',
+        'metabase' => 'metabase/metabase', 'joomla' => 'joomla', 'drupal' => 'drupal', 'matomo' => 'matomo', 'wikijs' => 'requarks/wiki',
+        'paperless-ngx' => 'paperlessngx/paperless-ngx',
+    ];
+
+    /** Memory for each container that a template needs, where the usual 512 MB is too little. */
+    public const MEMORY_MB = ['bookstack' => 768, 'metabase' => 2048, 'wordpress' => 768, 'nextcloud' => 768, 'ghost' => 768, 'joomla' => 768, 'drupal' => 768, 'matomo' => 768, 'wikijs' => 768, 'paperless-ngx' => 768, 'n8n' => 768];
+
+    /** Why a template is never offered to hosting accounts. */
+    public const NOT_FOR_ACCOUNTS = [
+        'postgresql' => 'A database server: hosting accounts already have databases, and its port would be one more way in.',
+        'mariadb' => 'A database server: hosting accounts already have databases, and its port would be one more way in.',
+        'mysql' => 'A database server: hosting accounts already have databases, and its port would be one more way in.',
+        'redis' => 'A data server without per-application isolation; websites have their own Redis.',
+        'mongodb' => 'A database server: hosting accounts already have MongoDB databases.',
+        'adminer' => 'It connects to any database server it is told to, including ones this server offers.',
+        'phpmyadmin' => 'It connects to any database server it is told to, including ones this server offers.',
+        'prometheus' => 'It has no login, and can be told to fetch from any address it reaches.',
+        'node-red' => 'It runs code its users write and starts with no login.',
+        'rabbitmq' => 'A message broker for developers, with a management interface that is not meant for hosting.',
+    ];
+
+    /** Things an administrator should know before offering a template to hosting accounts. */
+    public const ACCOUNT_NOTES = [
+        'wordpress' => 'The first visitor completes the installation and becomes the administrator: open it as soon as it is published.',
+        'ghost' => 'The first visitor creates the owner account: open it as soon as it is published.',
+        'gitea' => 'The first visitor completes the installation: open it as soon as it is published.',
+        'n8n' => 'The first visitor creates the owner account, and its workflows can run code inside its container.',
+        'uptime-kuma' => 'The first visitor creates the administrator account. It can be told to check any address it reaches.',
+        'grafana' => 'Its data sources can be pointed at any address the container reaches.',
+        'jellyfin' => 'The first visitor completes the setup. Video conversion uses much processor time.',
+        'vaultwarden' => 'Sign-ups are open until the owner turns them off.',
+        'metabase' => 'The first visitor completes the setup; it can connect to any database it reaches.',
+        'drupal' => 'The first visitor completes the installation and becomes the administrator: open it as soon as it is published.',
+        'matomo' => 'The first visitor completes the installation and becomes the administrator: open it as soon as it is published.',
+        'wikijs' => 'The first visitor creates the administrator: open it as soon as it is published.',
+    ];
+
+    /**
+     * The field that holds the address people open an application with, and how it is written: a URL, a URL ending in "/",
+     * or a list of host names. Publishing a domain sets it.
+     */
+    public const ADDRESS_FIELD = [
+        'ghost' => ['SITE_URL', 'url'], 'gitea' => ['ROOT_URL', 'url/'], 'n8n' => ['WEBHOOK_URL', 'url/'], 'paperless-ngx' => ['PUBLIC_URL', 'url'],
+        'jellyfin' => ['PUBLIC_URL', 'url'], 'vaultwarden' => ['DOMAIN', 'url'], 'bookstack' => ['APP_URL', 'url'],
+    ];
+
+    /**
+     * The settings an account may change after deploying: those the application reads at every start. Passwords, names
+     * and the like are only used when the data is first created, so changing them later would do nothing or lock the
+     * application out of its own database.
+     */
+    public const EDITABLE = [
+        'ghost' => ['SITE_URL'], 'gitea' => ['ROOT_URL'], 'n8n' => ['WEBHOOK_URL'], 'paperless-ngx' => ['PUBLIC_URL'],
+        'jellyfin' => ['PUBLIC_URL'], 'vaultwarden' => ['DOMAIN', 'SIGNUPS_ALLOWED'], 'bookstack' => ['APP_URL'], 'node-red' => ['TZ'],
+    ];
+
+    /** @return list<array<string, mixed>> the template's fields an account may change */
+    public static function editableFields(string $slug): array
+    {
+        $keys = self::EDITABLE[$slug] ?? [];
+        return array_values(array_filter((array) (self::find($slug)['fields'] ?? []), static fn (array $f): bool => in_array($f['key'], $keys, true)));
+    }
+
+    /** How many containers a template runs. */
+    public static function serviceCount(string $compose): int
+    {
+        $block = preg_match('/^services:\n((?:(?:[ \t].*)?\n)+)/m', $compose . "\n", $m) ? $m[1] : '';
+        return max(1, (int) preg_match_all('/^  [A-Za-z0-9_.-]+:[ \t]*$/m', $block));
+    }
+
+    /** The template's compose file with the application's image at another tag. */
+    /** The tag the template itself pins for the application's image. */
+    public static function defaultVersion(string $slug): string
+    {
+        $image = self::MAIN_IMAGE[$slug] ?? '';
+        $compose = (string) (self::find($slug)['compose'] ?? '');
+        return $image !== '' && preg_match('/^\s+image:\s*(?:&\w+\s+)?' . preg_quote($image, '/') . ':(\S+)\s*$/m', $compose, $m) === 1 ? $m[1] : '';
+    }
+
+    public static function withVersion(string $slug, string $compose, string $tag): string
+    {
+        $image = self::MAIN_IMAGE[$slug] ?? '';
+        if ($image === '' || !preg_match('/^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/', $tag)) {
+            return $compose;
+        }
+        return (string) preg_replace('/^(\s+image:\s*(?:&\w+\s+)?' . preg_quote($image, '/') . '):\S+[ \t]*$/m', '${1}:' . $tag, $compose);
+    }
+
     /**
      * Field types: text, password (generated, 24 letters and digits, shown before deploying), port (a free port on
      * 127.0.0.1, chosen for you), select.
@@ -78,7 +172,7 @@ YAML,
             'nextcloud' => [
                 'title' => 'Nextcloud', 'category' => 'media', 'logo' => 'apps/nextcloud.png', 'icon' => 'cloud',
                 'description' => 'Your own files, calendar and collaboration, with a MariaDB database.', 'image' => 'nextcloud 35, mariadb 11.8', 'needs' => 'About 1 GB of memory, and disk space for your files.',
-                'fields' => [$port('WEB_PORT', 'Local port'), $text('ADMIN_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $text('TRUSTED_DOMAINS', 'Addresses you will use', 'localhost', 'Space separated host names Nextcloud may be opened with.', '[A-Za-z0-9._: -]{1,200}'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('ADMIN_USER', 'Administrator name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $text('TRUSTED_DOMAINS', 'Addresses you will use', 'localhost', 'Space separated host names Nextcloud may be opened with. Include the domain you will publish it on: it cannot be added here later.', '[A-Za-z0-9._: -]{1,200}'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
                 'storage' => ['Nextcloud files and data', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
                 'compose' => <<<'YAML'
 services:
@@ -151,6 +245,7 @@ services:
         condition: service_healthy
     environment:
       url: ${SITE_URL}
+      server__host: 0.0.0.0
       database__client: mysql
       database__connection__host: db
       database__connection__user: ghost
@@ -187,6 +282,289 @@ services:
       - gitea-data:/data
 volumes:
   gitea-data: {}
+YAML,
+            ],
+            'bookstack' => [
+                'title' => 'BookStack', 'category' => 'tools', 'icon' => 'book',
+                'description' => 'A wiki arranged as shelves, books and pages, with its own MariaDB database. Its published default administrator is replaced with the one you name.', 'image' => 'bookstack 26.12.1, mariadb 11.8', 'needs' => 'About 1 GB of memory. One of its three containers only runs while it starts.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('APP_URL', 'Address of the site', 'The address people will open it with.'), ['length' => 32] + $pw('APP_KEY', 'Encryption key', 'Keeps stored secrets readable: do not lose it.'), $text('ADMIN_EMAIL', 'Administrator email', 'admin@example.com', '', '[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+'), $pw('ADMIN_PASSWORD', 'Administrator password'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Uploads and settings', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: bookstack
+      MARIADB_USER: bookstack
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      retries: 12
+  # Prepares the database and replaces the published default administrator with the one chosen here, then ends.
+  # The web application starts only when this has succeeded.
+  setup:
+    image: &bookstack linuxserver/bookstack:version-v26.12.1
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      APP_KEY: ${APP_KEY}
+      DB_HOST: db
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      DB_PASSWORD: ${DB_PASSWORD}
+      ADMIN_EMAIL: ${ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /config/www/uploads /config/www/files /config/www/images /config/www/themes /config/log/bookstack /config/www/framework/cache /config/www/framework/sessions /config/www/framework/views /config/www/framework/purifier
+        cd /app/www
+        php artisan migrate --force
+        code=0
+        php artisan bookstack:create-admin --initial --email="$$ADMIN_EMAIL" --name=Admin --password="$$ADMIN_PASSWORD" || code=$$?
+        # 2: there is no default administrator left to replace.
+        [ $$code -eq 0 ] || [ $$code -eq 2 ]
+    volumes:
+      - bookstack-config:/config
+  bookstack:
+    image: *bookstack
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+    environment:
+      APP_URL: ${APP_URL}
+      APP_KEY: ${APP_KEY}
+      DB_HOST: db
+      DB_DATABASE: bookstack
+      DB_USERNAME: bookstack
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - bookstack-config:/config
+volumes:
+  db-data: {}
+  bookstack-config: {}
+YAML,
+            ],
+            'joomla' => [
+                'title' => 'Joomla', 'category' => 'web', 'icon' => 'window-stack',
+                'description' => 'A content management system for websites, with its own MariaDB database. It is installed with the administrator you name.', 'image' => 'joomla 5.4, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $text('SITE_NAME', 'Name of the site', 'My site', '', '[A-Za-z0-9 ._-]{1,60}'), $text('ADMIN_USER', 'Administrator user name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $text('ADMIN_EMAIL', 'Administrator email', 'admin@example.com', '', '[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+'), $pw('ADMIN_PASSWORD', 'Administrator password'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Joomla files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: joomla
+      MARIADB_USER: joomla
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  joomla:
+    image: joomla:5.4-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      JOOMLA_DB_HOST: db
+      JOOMLA_DB_USER: joomla
+      JOOMLA_DB_PASSWORD: ${DB_PASSWORD}
+      JOOMLA_DB_NAME: joomla
+      JOOMLA_SITE_NAME: ${SITE_NAME}
+      JOOMLA_ADMIN_USER: ${ADMIN_USER}
+      JOOMLA_ADMIN_USERNAME: ${ADMIN_USER}
+      JOOMLA_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      JOOMLA_ADMIN_EMAIL: ${ADMIN_EMAIL}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - joomla-data:/var/www/html
+volumes:
+  db-data: {}
+  joomla-data: {}
+YAML,
+            ],
+            'drupal' => [
+                'title' => 'Drupal', 'category' => 'web', 'icon' => 'droplet',
+                'description' => 'A content management system, with its own MariaDB database. You finish the installation in the browser (database host: db).', 'image' => 'drupal 11, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Drupal sites and files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: drupal
+      MARIADB_USER: drupal
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  drupal:
+    image: drupal:11.2-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - drupal-modules:/var/www/html/modules
+      - drupal-profiles:/var/www/html/profiles
+      - drupal-themes:/var/www/html/themes
+      - drupal-sites:/var/www/html/sites
+volumes:
+  db-data: {}
+  drupal-modules: {}
+  drupal-profiles: {}
+  drupal-themes: {}
+  drupal-sites: {}
+YAML,
+            ],
+            'matomo' => [
+                'title' => 'Matomo', 'category' => 'web', 'icon' => 'bar-chart-line',
+                'description' => 'Web analytics you host yourself, with its own MariaDB database. You finish the installation in the browser.', 'image' => 'matomo 5, mariadb 11.8', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password'), $pw('DB_ROOT_PASSWORD', 'Database administrator password')],
+                'storage' => ['Matomo files', 'Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: matomo
+      MARIADB_USER: matomo
+      MARIADB_PASSWORD: ${DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  matomo:
+    image: matomo:5.4-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      MATOMO_DATABASE_HOST: db
+      MATOMO_DATABASE_USERNAME: matomo
+      MATOMO_DATABASE_PASSWORD: ${DB_PASSWORD}
+      MATOMO_DATABASE_DBNAME: matomo
+    ports:
+      - "127.0.0.1:${WEB_PORT}:80"
+    volumes:
+      - matomo-data:/var/www/html
+volumes:
+  db-data: {}
+  matomo-data: {}
+YAML,
+            ],
+            'wikijs' => [
+                'title' => 'Wiki.js', 'category' => 'tools', 'icon' => 'journal-text',
+                'description' => 'A wiki with a visual and Markdown editor, with its own PostgreSQL database. You create the administrator in the browser.', 'image' => 'wiki 2.5, postgres 17', 'needs' => 'About 1 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $pw('DB_PASSWORD', 'Database password')],
+                'storage' => ['Database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: wiki
+      POSTGRES_USER: wiki
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wiki"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+  wiki:
+    image: requarks/wiki:2.5
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_TYPE: postgres
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_USER: wiki
+      DB_PASS: ${DB_PASSWORD}
+      DB_NAME: wiki
+    ports:
+      - "127.0.0.1:${WEB_PORT}:3000"
+volumes:
+  db-data: {}
+YAML,
+            ],
+            'paperless-ngx' => [
+                'title' => 'Paperless-ngx', 'category' => 'media', 'icon' => 'file-earmark-text',
+                'description' => 'Scans and files your documents and makes them searchable. It is installed with the administrator you name.', 'image' => 'paperless-ngx 2.18, redis 8.8', 'needs' => 'About 1.5 GB of memory.',
+                'fields' => [$port('WEB_PORT', 'Local port'), $url('PUBLIC_URL', 'Address of the site', 'The address people will open it with, for example https://docs.example.com.'), $text('ADMIN_USER', 'Administrator user name', 'admin', '', '[A-Za-z0-9_.-]{1,40}'), $pw('ADMIN_PASSWORD', 'Administrator password'), $pw('SECRET_KEY', 'Secret key')],
+                'storage' => ['Documents', 'Index and database'], 'web_port' => 'WEB_PORT', 'websocket' => false,
+                'compose' => <<<'YAML'
+services:
+  broker:
+    image: redis:8.8-alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+  web:
+    image: paperlessngx/paperless-ngx:2.18.4
+    restart: unless-stopped
+    depends_on:
+      - broker
+    environment:
+      PAPERLESS_REDIS: redis://broker:6379
+      PAPERLESS_BIND_ADDR: 0.0.0.0
+      GRANIAN_HOST: 0.0.0.0
+      PAPERLESS_URL: ${PUBLIC_URL}
+      PAPERLESS_ADMIN_USER: ${ADMIN_USER}
+      PAPERLESS_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      PAPERLESS_SECRET_KEY: ${SECRET_KEY}
+    ports:
+      - "127.0.0.1:${WEB_PORT}:8000"
+    volumes:
+      - data:/usr/src/paperless/data
+      - media:/usr/src/paperless/media
+volumes:
+  redis-data: {}
+  data: {}
+  media: {}
 YAML,
             ],
             'postgresql' => [
@@ -355,6 +733,7 @@ services:
     image: n8nio/n8n:3.8.2
     restart: unless-stopped
     environment:
+      N8N_LISTEN_ADDRESS: 0.0.0.0
       N8N_ENCRYPTION_KEY: ${ENCRYPTION_KEY}
       WEBHOOK_URL: ${WEBHOOK_URL}
       N8N_SECURE_COOKIE: "false"
@@ -589,11 +968,11 @@ YAML,
         return $out;
     }
 
-    public static function password(): string
+    public static function password(int $length = 24): string
     {
         $chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
         $out = '';
-        for ($i = 0; $i < 24; $i++) {
+        for ($i = 0; $i < $length; $i++) {
             $out .= $chars[random_int(0, strlen($chars) - 1)];
         }
         return $out;
@@ -615,8 +994,9 @@ YAML,
             $v = trim((string) ($values[$k] ?? ''));
             switch ($f['type']) {
                 case 'password':
-                    if (!preg_match('/^[A-Za-z0-9]{12,64}$/', $v)) {
-                        $errors[$k] = 'Use 12 to 64 letters and digits.';
+                    $length = (int) ($f['length'] ?? 0);
+                    if (!preg_match($length > 0 ? '/^[A-Za-z0-9]{' . $length . '}$/' : '/^[A-Za-z0-9]{12,64}$/', $v)) {
+                        $errors[$k] = $length > 0 ? "Use exactly {$length} letters and digits." : 'Use 12 to 64 letters and digits.';
                     }
                     break;
                 case 'port':

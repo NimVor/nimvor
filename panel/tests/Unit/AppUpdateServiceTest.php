@@ -50,7 +50,7 @@ final class AppUpdateServiceTest extends TestCase
         self::assertNull($svc->newer('wordpress', ''), 'an unknown installed version is neither');
         self::assertSame('1.22.3', $svc->newer('gitea', 'v1.21.0'));
         self::assertNull($svc->newer('cloudreve', '3.0.0'), 'a pre-release is never offered');
-        self::assertNull($svc->newer('joomla', '4.0.0'), 'an application without a feed has no answer');
+        self::assertNull($svc->newer('drupal', '10.0'), 'an application without a feed has no answer');
     }
 
     public function testAFeedThatDoesNotAnswerKeepsTheLastKnownValue(): void
@@ -59,6 +59,17 @@ final class AppUpdateServiceTest extends TestCase
         $down = $this->svc([]);
         $down->refresh();
         self::assertSame('6.6.1', $down->cached()['versions']['wordpress']);
+    }
+
+    public function testAReleaseIsComparedOnlyAsFarAsAnImageTagGoes(): void
+    {
+        $svc = $this->svc(['https://api.github.com/repos/TryGhost/Ghost/releases/latest' => [200, '{"tag_name":"v6.9.2"}']]);
+        $svc->refresh();
+        self::assertNull($svc->newerThanTag('ghost', '6'), '6 already means the newest 6.x');
+        self::assertNull($svc->newerThanTag('ghost', '6.9-alpine'));
+        self::assertSame('6.9.2', $svc->newerThanTag('ghost', '6.8'));
+        self::assertSame('6.9.2', $svc->newerThanTag('ghost', '5'));
+        self::assertNull($svc->newerThanTag('ghost', 'latest'));
     }
 
     public function testVersionTextIsNormalised(): void

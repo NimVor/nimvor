@@ -4,6 +4,18 @@
 restart, pause, rename and remove them, and read their log. It works with Docker or Podman
 (see [the runtime page](containers-runtime.md)).
 
+## Which servers can run applications
+
+Single containers work with Docker and Podman. **Compose applications, including everything hosting accounts deploy, need Docker with a Compose plugin that has `config --no-env-resolution`.** As NimVor installs the runtime:
+
+| System | Applications |
+|---|---|
+| Ubuntu 22.04, 24.04, 26.04 | yes |
+| Debian 12 and 13 | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
+| AlmaLinux and Rocky 9 and 10 | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
+
+Where applications cannot run, *My Containers* says so and nothing is deployed. 
+
 ## Who can use it
 
 Server administrators. Other people need the **View containers** and **Create, start, stop and
@@ -41,6 +53,10 @@ The image is downloaded if needed, which can take minutes, so creation runs as a
 4. only then is the old one removed. If any step fails, the new container is removed, the old one gets its name back and is started again.
 
 The environment is read back inside the agent (values never reach the panel); settings that the image sets by itself are not pinned, so a new image's own defaults apply. A container with storage that NimVor did not set up, or with an unnamed volume (which a new container would not get), is refused rather than recreated. Ports published on public addresses stay as approved at creation; making a port newly public is done by creating a container. If the agent stops during a replacement, a container named `<name>-old` may be left behind; it is refused on the next try until you look at it and remove it.
+
+### If a recreate was interrupted
+
+If the server or the agent stops in the middle of a recreate, the earlier container can stay behind as `<name>-old`. The container's page shows it and offers two choices: **Keep the current one** (the earlier one is removed) or **Go back to the earlier one** (the current one is removed and the earlier one gets its name back and is started, unless its restart policy is *no*). Storage is shared between the two and is not touched.
 
 ## What a container cannot do
 
@@ -87,7 +103,7 @@ Backing up and restoring read the runtime's own volume folder, so they need a ro
 
 ## Applications (Docker Compose)
 
-**Containers → Applications** deploys and manages Docker Compose applications: several containers described by one `compose.yaml`, such as a web application with its database. It needs **Docker with its compose plugin**; Podman has no built-in compose command, so it is not supported here.
+**Containers → Applications** deploys and manages Docker Compose applications: several containers described by one `compose.yaml`, such as a web application with its database. It needs **Docker with a current compose plugin** (Ubuntu's is current; Debian 13's 2.26 is too old, and NimVor says so rather than deploy a file it cannot check safely); Podman has no built-in compose command, so it is not supported here.
 
 **Editing and checking.** Paste or edit the file and the environment (`.env`), then **Check the file**. Docker Compose itself reads the file (so YAML, `${VARIABLES}` and anchors behave exactly as in Compose), and NimVor checks what Compose resolved against a list of what it allows. Anything not on the list is refused, so options Compose adds later are refused until NimVor knows them. Refused: privileged mode, added capabilities, devices, the host's network, process, IPC and user namespaces, any `security_opt` other than `no-new-privileges`, `volumes_from`, `sysctls`, other runtimes, `group_add`, GPUs, `build` (images are never built from the server's files), host folders other than the application's own folder and `/var/lib/nimvor-containers/data/<name>/`, volume and network driver options (they can mount any folder), networks or volumes that other tools created, secrets read from the server's environment, `include`, `extends` and `provider`. Ports must be written with an address, `127.0.0.1:8080:80`; a port on every address needs both confirmation boxes. The project name is the application's name. Warnings are shown for services without a restart policy or without a fixed image version.
 
@@ -101,7 +117,7 @@ Back up an application's data with Volumes → Back up (its volumes are named `<
 
 ## Catalog (one-click applications)
 
-**Containers → Catalog** has ready-made applications that run in containers: **WordPress, Nextcloud, Ghost, Gitea, PostgreSQL, MariaDB, MySQL, Redis, MongoDB, Adminer, phpMyAdmin, n8n, Uptime Kuma, Grafana, Prometheus, Jellyfin, Vaultwarden, RabbitMQ, Node-RED and Metabase.** Search by name or filter by category.
+**Containers → Catalog** has ready-made applications that run in containers: **WordPress, Nextcloud, Ghost, Gitea, BookStack, Joomla, Drupal, Matomo, Wiki.js, Paperless-ngx, Jellyfin, PostgreSQL, MariaDB, MySQL, Redis, MongoDB, Adminer, phpMyAdmin, n8n, Uptime Kuma, Grafana, Prometheus, Vaultwarden, RabbitMQ, Node-RED and Metabase.** Search by name or filter by category.
 
 Each template shows what it is, the images and their pinned versions, what it needs, what it keeps in volumes, and a short form with only what that application needs. NimVor fills in the rest:
 
@@ -143,3 +159,72 @@ Logs are shown as written. NimVor does not hide secrets a program prints, so do 
 ## History
 
 **Containers → History** lists the long tasks NimVor started (creating and recreating containers, downloading images, deploying and updating applications, backing up and restoring volumes) with who started them, the result and a link to the task's log, and below it the actions recorded in the audit log for containers, applications, images, volumes, networks and runtimes (filter by result). Only people who may see all containers see everyone's entries; the records hold names, never environment values.
+
+## Accounts
+
+**Containers → Accounts** (for people who see the whole server) lists the applications hosting accounts run, with each account's use against its plan.
+
+- **Suspend** stops an application and keeps its owner from starting it. **Resume** starts it again if the plan still has room.
+- **Transfer** gives the application and its data to another active hosting account whose plan offers it and has room. Unlink any website that publishes it first. Its passwords do not change, so the previous owner may still know them.
+- **Suspending an account** stops its applications; resuming the account brings back the ones the suspension stopped.
+- **Terminating an account** removes its applications and their data. An account with applications cannot be deleted any other way.
+
+## Catalog settings and plan allocations
+
+**Containers → Catalog settings** decides, for each application: whether hosting accounts may deploy it, how much CPU and memory each of its containers gets, the name and description shown, the versions you approve (image tags of the application itself; the first is used by default), whether accounts may update it, and whether it is deprecated. Database servers, Adminer, phpMyAdmin, Prometheus, Node-RED and RabbitMQ are never offered to accounts.
+
+Several applications let the first visitor create the administrator. Their settings page says so: whoever publishes one should open it at once.
+
+**Containers → Plan allocations** gives each hosting plan its containers, running containers, CPU, memory and, optionally, a list of applications. For containers, 0 means none.
+
+## My Containers (hosting accounts)
+
+To let a customer run applications:
+
+1. **Plans → Feature Manager:** turn on *Containers (catalog applications)* in the plan's feature list (it is off unless turned on; a reseller's customers need it on the reseller's plan too).
+2. **Containers → Plan allocations:** give the plan containers and memory. 0 means none.
+3. **Containers → Catalog settings:** offer at least one application.
+
+The customer then has **My Containers**: deploy (name and local ports are chosen by NimVor; CPU and memory per container can be raised within the plan; generated passwords are shown once; a review page shows what will be used), start, stop, restart, delete with its data, and read recent output with the application's passwords and keys removed. They cannot choose images, files, volumes, ports or networks, and never see another account's applications.
+
+An application listens on 127.0.0.1 only. It is reachable from the internet once a website is put in front of it.
+
+### Settings
+
+A **domain** can be chosen while deploying. It is checked first, published when the application is up (with a certificate if asked), and reported to the owner if that fails.
+
+**Resources** can be changed later on the application's page (and by an administrator under Containers → Accounts). The application restarts; if it does not stay up, the previous limits return.
+
+**Nextcloud** answers only on the addresses entered when it is deployed. A domain chosen in the deploy form is added for you; a domain first thought of later cannot be added from the panel.
+
+After deploying, an account can change what the application reads at every start: the site's address (Ghost, Gitea, n8n, Paperless-ngx, Jellyfin, Vaultwarden), Vaultwarden's sign-ups and Node-RED's time zone. Passwords and names are only used when the data is first created, so they are changed inside the application.
+
+### Domains and HTTPS
+
+On a running application's page the customer enters a domain or subdomain of their own and, if the plan includes SSL, asks for a certificate (the domain must already point at the server). NimVor creates a reverse-proxy website for it, so it counts towards the plan's website limit and the usual rules apply: a name another website has, or a name under another account's domain, is refused. Applications with an address setting (Ghost, Gitea, n8n, Paperless-ngx, Jellyfin, Vaultwarden) are deployed again with the new address; if they do not stay up, the previous settings come back. Nextcloud opens only on the names entered when it was deployed.
+
+*Unpublish* ends the link and leaves the website, which keeps forwarding to the same local port until it is deleted. That port is not given to another account meanwhile. A customer without the reverse-proxy (or Node.js/Python) site types cannot change where a website forwards to.
+
+### Usage and alerts
+
+The application's page lists each container (state, health, up since, restarts, CPU, memory, network and disk), draws CPU and memory over the last 24 hours or 7 days, lists recent deployments, and filters its output. The scheduler samples every few minutes and keeps a week. The list page shows the account's use against its plan.
+
+The owner (and whoever oversees the account) gets a notification, at most once a day, when an application that should be running is not on two samples in a row, when its containers restart three times or more between samples, or when a container stays at 90% of its memory limit. Volumes are measured once a day, and the owner is told when storage passes 70, 85, 95 and 100% of the plan. **Containers → Accounts** shows administrators what each application is using now.
+
+### Backups and updates
+
+A plan's *Backup space (MB)* turns application backups on for its accounts (0 means none, and for a reseller's customers the reseller's plan needs space too). On **Backups** the customer takes one now, sets a daily or weekly schedule keeping up to 10 copies, restores or deletes. A backup is one archive with the application's compose file, settings (including its passwords) and every volume, kept in `/var/lib/nimvor-containers/app-backups`, readable by root only. The application is stopped while it is copied, so databases are copied whole: expect a short interruption, also for scheduled backups.
+
+*Restore* replaces all the application's data. A safety copy is taken first and put back if the restored application does not stay up.
+
+*Update* is offered when the catalog's approved versions include a newer one than the application runs, and the plan lets accounts update. A safety copy is taken first; if the new version does not stay up, the files **and the data** are put back, so a database migration the new version already ran does not remain. Nothing updates by itself.
+
+One safety copy of each kind (before an update, before a restore) is kept and does not count against the plan. Backups on this server are deleted when the application is deleted with its data, and when it is transferred. **Copy them off the server:** see [backup and recovery](../containers/backup-recovery.md).
+
+Administrators reach every account's backups under **Containers → Account backups**, to take, restore, delete or schedule them when an account needs help. The same rules apply: the account's plan bounds the space, and a suspended application must be resumed first.
+
+**Storage used** shows the size of each of the application's volumes. A plan's *Storage (MB)* is checked when something new is deployed: once it is used up, deployments are refused. The container runtime cannot cap a volume, so a running application can still grow past it; *Plan allocations* has a setting that also stops the applications of an account that is over (nothing is deleted). Writable container layers and images are not counted. *Domains* caps how many addresses an account's applications may have. 0 adds no cap for either.
+
+Plan limits count every container: an application with a database reserves twice the catalog's CPU and memory.
+
+If you changed the built-in *Customer* or *Reseller* role, add the permission **Run approved catalog applications** to it under Administration → Roles.

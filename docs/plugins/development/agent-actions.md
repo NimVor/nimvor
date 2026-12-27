@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **654 actions**: 258 read-only and 396 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **669 actions**: 263 read-only and 406 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -98,15 +98,29 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 
 | Action | Type | What it does |
 |---|---|---|
+| `compose.backup` | write | Back up a tenant application: its file, settings and volumes (a job). |
+| `compose.backup_download` | read | Read a chunk of an application backup (base64). |
+| `compose.backup_push` | write | Copy one application backup to the backup storages and check each copy (a job). |
+| `compose.backup_remove` | write | Delete one application backup. |
+| `compose.backups` | read | The application backups of one application, or of all. |
 | `compose.deploy` | write | Check, write and start a Compose application (a job); an update that fails goes back to the previous version. |
 | `compose.list` | read | The Compose applications, with how many of their services run. |
 | `compose.logs` | read | The last lines of a Compose application's output. |
+| `compose.recover` | write | Create an application this server does not have from a copy in a backup storage (a job). Administrators only. |
+| `compose.remote_backups` | read | The copies of application backups in one storage. |
 | `compose.remove` | write | Remove a Compose application's containers, networks and files (a job). Its volumes are kept unless volumes is set. |
 | `compose.restart` | write | Compose application: restart (a job). |
+| `compose.restore` | write | Put a tenant application back as one of its backups has it, with a safety copy first (a job). |
+| `compose.resume` | write | Tenant application: resume (a job). A suspended application is stopped and its owner cannot start it. |
 | `compose.start` | write | Compose application: start (a job). |
+| `compose.stats` | read | State, health, restarts and use of the containers of one application, or of every tenant application. |
 | `compose.status` | read | One Compose application: its file, the names of its environment variables (never the values) and its services. |
 | `compose.stop` | write | Compose application: stop (a job). |
+| `compose.storage` | read | How much each volume of a Compose application holds. |
+| `compose.suspend` | write | Tenant application: suspend (a job). A suspended application is stopped and its owner cannot start it. |
+| `compose.transfer` | write | Give a tenant application to another account. |
 | `compose.update` | write | Compose application: update (a job). |
+| `compose.upgrade` | write | Deploy a new version of a tenant application with a safety copy; files and data are put back if it fails (a job). |
 | `compose.validate` | read | Check a compose file and its environment without deploying anything: Docker Compose reads it, NimVor refuses options that give containers access to the host. |
 
 ## container
@@ -121,6 +135,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `container.overview` | read | The Containers dashboard for a runtime: counts by state, health, what the running containers use, and disk use. |
 | `container.pause` | write | Container pause (only containers NimVor created). |
 | `container.plan` | read | Check what creating a container would do (name, ports, storage, network, image) without changing anything. |
+| `container.recover` | write | After an interrupted replacement, keep the current container or the one set aside as <name>-old and remove the other. |
 | `container.recreate` | write | Replace a NimVor container by a new one with the same data and environment and the changes asked for (newer image, ports, network, restart policy, limits); the old one is put back if the new one fails (a job). |
 | `container.remove` | write | Remove a NimVor container. Its volumes and data folders are kept; a running container needs force. |
 | `container.rename` | write | Rename a NimVor container. |

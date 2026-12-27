@@ -34,6 +34,7 @@ final class SuspensionService
         private readonly AgentClient $agent,
         private readonly ServerContext $server,
         private readonly AuditLogger $audit,
+        private readonly ContainerTenantService $containers,
     ) {
     }
 
@@ -134,6 +135,8 @@ final class SuspensionService
                     $this->server->force((int) $row['server_id']);
                     $this->try($warnings, 'database user ' . $row['username'], fn () => $this->agent->call('db.user_lock', ['user' => (string) $row['username'], 'host' => (string) $row['host'], 'locked' => $suspended]));
                 }
+                $by = (int) $this->db->scalar('SELECT COALESCE(suspended_by, id) FROM users WHERE id = ?', [$uid]);
+                $warnings = array_merge($warnings, $this->containers->accountState($uid, $suspended, $by));
             }
         } finally {
             $this->server->force($before);

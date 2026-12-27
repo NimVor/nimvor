@@ -35,6 +35,7 @@ $canManage = $this->routeAllowed('containers.templates.deploy');
             <div class="col-md-6"><label class="form-label small" for="t-name">Application name</label>
                 <input class="form-control form-control-sm" id="t-name" name="name" value="<?= e($name) ?>" required maxlength="40" pattern="[a-z0-9][a-z0-9_\-]*" autocomplete="off">
                 <div class="form-text">Lower-case letters, digits, dashes and underscores. Its containers and volumes start with it.</div></div>
+            <?php if (($versions ?? []) !== []): ?><div class="col-md-6"><label class="form-label small" for="t-version">Version</label><select class="form-select form-select-sm" id="t-version" name="version"><?php foreach ($versions as $ver): ?><option><?= e($ver) ?></option><?php endforeach; ?></select></div><?php endif; ?>
             <?php foreach ((array) $t['fields'] as $f): $k = (string) $f['key']; $v = (string) ($values[$k] ?? ''); $err = $errors[$k] ?? null; ?>
             <div class="col-md-6"><label class="form-label small" for="f-<?= e($k) ?>"><?= e((string) $f['label']) ?></label>
                 <?php if ($f['type'] === 'select'): ?>

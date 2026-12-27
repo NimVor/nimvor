@@ -68,6 +68,8 @@ final class FeatureService
         'web_policy' => ['Security headers & cache rules', [], ['sites.web_policy'], 'Security'],
         'ssh' => ['SSH shell & web terminal', [], ['sites.terminal'], 'Files'],
         'wordpress' => ['WordPress Toolkit', [], ['sites.wordpress', 'wordpress'], 'Websites'],
+        // Catalog applications in containers: opt-in, and the plan must also allocate containers and memory.
+        'containers' => ['Containers (catalog applications)', [P::CONTAINERS_OWN], ['mycontainers'], 'Containers'],
         // Which site types a customer may create (type_php and type_static are
         // on by default; the rest are opt-in). Enforced in the create form and
         // in WebsiteService.
@@ -83,7 +85,7 @@ final class FeatureService
      * Features that are OFF unless a list opts in (the reverse of the default).
      * They stay off for existing lists and for plans with no feature list.
      */
-    public const DEFAULT_OFF = ['radio_create', 'auto_backups', 'type_nodejs', 'type_python', 'type_proxy', 'type_java'];
+    public const DEFAULT_OFF = ['radio_create', 'auto_backups', 'type_nodejs', 'type_python', 'type_proxy', 'type_java', 'containers'];
 
     /** @var array<int, list<string>> disabled features per user (request cache) */
     private array $cache = [];
@@ -187,6 +189,10 @@ final class FeatureService
     {
         if ($route === null) {
             return true;
+        }
+        // "My containers" is an account's own page; staff manage everything under Containers.
+        if (($user['role_scope'] ?? 'all') !== 'own' && ($route === 'mycontainers' || str_starts_with($route, 'mycontainers.'))) {
+            return false;
         }
         return $this->featureForRoute($route, $this->disabledFor($user)) === null;
     }

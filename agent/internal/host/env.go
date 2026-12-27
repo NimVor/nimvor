@@ -88,6 +88,7 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		// credentials NimVor uses to reach MongoDB once authentication is on.
 		"/etc/nimvor",
 		"/etc/nimvor/mongo-admin.uri",
+		"/etc/nimvor/tenants.nft",
 		// PostgreSQL provisioning role (pgmgr): root-only.
 		"/etc/nimvor/pg-admin.json",
 		// PostgreSQL's pg_hba.conf (pgmgr): on the RHEL family it answers 127.0.0.1 with "ident", so NimVor adds one
@@ -216,6 +217,10 @@ func New(cfg config.Config, root filesystem.Root, p platform.Platform, r execx.R
 		"/etc/apt/keyrings/nimvor-google-chrome.asc",
 		"/etc/apt/sources.list.d/nimvor-google-chrome.sources",
 		"/etc/yum.repos.d/nimvor-google-chrome.repo",
+		// Docker's repository on the RHEL family (containers).
+		"/etc/yum.repos.d/nimvor-docker-ce.repo",
+		"/etc/apt/keyrings/nimvor-docker-ce.asc",
+		"/etc/apt/sources.list.d/nimvor-docker-ce.sources",
 	}
 	return &Env{
 		Cfg: cfg, Root: root, Platform: p, M: m, Runner: r, Jobs: j, Log: log,

@@ -23,6 +23,7 @@ final class UpstreamController extends Controller
         private readonly UpstreamService $upstream,
         private readonly WebsiteRepository $websites,
         private readonly ServerContext $server,
+        private readonly \NimVor\Services\WebsiteService $sites,
     ) {
         parent::__construct($view, $session);
     }
@@ -55,6 +56,9 @@ final class UpstreamController extends Controller
             return $this->notFound();
         }
         $to = '/sites/' . (int) $site['id'] . '/upstream';
+        if (!$this->sites->mayRetarget($this->user($request))) {
+            return $this->redirectWithError($to, 'Where this website forwards to cannot be changed on your plan.');
+        }
         try {
             $message = $this->upstream->save($site, $request->all());
         } catch (ValidationException $e) {

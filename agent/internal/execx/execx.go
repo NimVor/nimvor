@@ -330,6 +330,8 @@ const (
 	// NftFloodFile: the firewall's flood and connection limits (Security →
 	// Firewall → Protection), loaded by its own unit.
 	NftFloodFile = "/etc/nimvor/flood.nft"
+	// NftTenantFile: tenant container applications' local ports, open to the web server only.
+	NftTenantFile = "/etc/nimvor/tenants.nft"
 )
 
 // nftAllowed are the only nft command lines NimVor runs.
@@ -339,6 +341,7 @@ func nftAllowed(args []string) bool {
 		"-c -f " + NftHulkFile, "-f " + NftHulkFile, "list table inet nimvor_hulk", "delete table inet nimvor_hulk",
 		"-c -f " + NftEgressFile, "-f " + NftEgressFile, "list table inet nimvor_egress", "delete table inet nimvor_egress",
 		"-c -f " + NftFloodFile, "list table inet nimvor_flood",
+		"-c -f " + NftTenantFile, "-f " + NftTenantFile, "list table inet nimvor_tenants", "delete table inet nimvor_tenants",
 		"list ruleset":
 		return true
 	}

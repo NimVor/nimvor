@@ -28,10 +28,16 @@ Only server administrators see this page. Every action is written to the audit l
 ## What NimVor will not do
 
 - It never installs or changes a runtime that is already on the server unless you ask.
-- It does not add Docker's own package repository or signing key. On AlmaLinux, Rocky Linux and
-  RHEL, Docker is not in the system's repositories, so NimVor offers **Podman** there and detects
-  Docker CE if you installed it yourself.
-- Debian remains unsupported as a platform.
+- It adds no third-party repository by itself. The one case where it adds one is when you install **Docker** on
+  Debian 12 or 13 (their Docker Compose is missing or too old) or on AlmaLinux, Rocky Linux or RHEL 9 or 10 (which
+  have only Podman): Docker's signed repository (`download.docker.com`) goes into
+  `/etc/apt/sources.list.d/nimvor-docker-ce.sources` or `/etc/yum.repos.d/nimvor-docker-ce.repo`. On Debian nothing is
+  installed if a package would have to be removed. A server already running Debian's `docker.io` is left alone: to
+  host applications there, remove `docker.io` yourself (its containers stop) and install Docker from this page.
+  On the RHEL family, Docker's `containerd.io` replaces the
+  system's `runc` and `containerd` packages; if something installed still needs them, the installation stops and the
+  repository file is removed. Podman can stay installed beside Docker. With `podman-docker` installed, remove that
+  package first.
 - Website accounts never get the Docker socket or the `docker` group.
 
 ## How it works (for developers)

@@ -51,11 +51,24 @@ type networkJSON struct {
 		Name        string `json:"Name"`
 		IPv4Address string `json:"IPv4Address"`
 	} `json:"Containers"`
+	// Podman names its address ranges differently (and reports no members; see addPodmanMembers).
+	Subnets []struct {
+		Subnet  string `json:"subnet"`
+		Gateway string `json:"gateway"`
+	} `json:"subnets"`
 }
 
 func (j networkJSON) network(engine string) Network {
 	n := Network{Engine: engine, Name: j.Name, ID: shortID(j.ID), Driver: j.Driver, Internal: j.Internal, Managed: j.Labels["nimvor.managed"] == "true", Builtin: builtinNetworks[j.Name], Subnets: []string{}, Gateways: []string{}, Containers: []NetMember{}}
 	for _, c := range j.IPAM.Config {
+		if c.Subnet != "" {
+			n.Subnets = append(n.Subnets, c.Subnet)
+		}
+		if c.Gateway != "" {
+			n.Gateways = append(n.Gateways, c.Gateway)
+		}
+	}
+	for _, c := range j.Subnets {
 		if c.Subnet != "" {
 			n.Subnets = append(n.Subnets, c.Subnet)
 		}
@@ -90,7 +103,32 @@ func readNetworks(ctx context.Context, env *host.Env, e Engine, names []string) 
 			}
 		}
 	}
+	if e.ID == Podman && len(out) > 0 {
+		if err := addPodmanMembers(ctx, env, e, out); err != nil {
+			return nil, err
+		}
+	}
 	return out, nil
+}
+
+// addPodmanMembers fills in who is on each network from the containers: "podman network inspect" lists no members, so
+// without this Disconnect did nothing and a network in use looked empty. Only NimVor's containers are listed; the runtime
+// itself still refuses to remove a network another container uses.
+func addPodmanMembers(ctx context.Context, env *host.Env, e Engine, networks []Network) error {
+	cs, err := List(ctx, env, e)
+	if err != nil {
+		return err
+	}
+	for i := range networks {
+		n := &networks[i]
+		for _, c := range cs {
+			if ip, ok := c.nets[n.Name]; ok {
+				n.Containers = append(n.Containers, NetMember{Name: c.Name, IP: ip})
+			}
+		}
+		sort.Slice(n.Containers, func(a, b int) bool { return n.Containers[a].Name < n.Containers[b].Name })
+	}
+	return nil
 }
 
 // ListNetworks returns every network the runtime has (the built-in ones are shown but never changed).

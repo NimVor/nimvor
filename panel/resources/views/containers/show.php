@@ -28,6 +28,18 @@ $status = (string) $row['status'];
 <?php elseif ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?>
 <?php endif; ?>
 
+<?php if (($leftover ?? null) !== null): ?>
+<div class="alert alert-warning small" role="alert">
+    <strong>A replacement of this container was interrupted.</strong> The earlier container is still here as <span class="font-monospace"><?= e((string) $leftover['name']) ?></span> (<?= e((string) ($leftover['state'] ?? '')) ?>, <?= e((string) ($leftover['image'] ?? '')) ?>). Storage is shared and is not touched either way.
+    <?php if ($canManage): ?>
+    <div class="d-flex flex-wrap gap-2 mt-2">
+        <?php if ($c !== []): ?><form method="post" action="<?= e($this->url('containers.recover', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Keep the current container and remove the earlier one?"><?= $this->csrfField() ?><input type="hidden" name="keep" value="current"><button class="btn btn-sm btn-outline-secondary">Keep the current one</button></form><?php endif; ?>
+        <form method="post" action="<?= e($this->url('containers.recover', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Go back to the earlier container? The current one is removed."><?= $this->csrfField() ?><input type="hidden" name="keep" value="old"><button class="btn btn-sm btn-outline-primary">Go back to the earlier one</button></form>
+    </div>
+    <?php endif; ?>
+</div>
+<?php endif; ?>
+
 <?php if ($c !== []): ?>
 <div class="row g-3 mb-3">
     <div class="col-lg-7"><div class="nim-panel h-100 p-3">

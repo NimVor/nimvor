@@ -53,8 +53,8 @@ Two faults it found, both fixed: Podman's monitor was killed with the unit that 
 ## Not verified, and why
 
 1. **The agent's own sandbox.** The VM tests run on real systemd, so `docker` and `podman` go through the transient unit, but they are started by a test process, not by the sandboxed agent service.
-2. **Compose and the catalog in the VM matrix.** The VM test checks that `docker compose` answers; it does not deploy an application.
-3. **Podman** covers containers only (create, stats, logs, restart, stop, remove). Images, networks and publishing have not run against it. Compose, the catalog and volume backups are refused for Podman by design.
+2. **The catalog in the VM matrix.** The VM test deploys and removes a small Compose application, but none of the catalog templates.
+3. **Podman** has run containers, volume backup and restore, image listing and networks (the real-host test). Publishing on a domain has not run against it. Compose and the catalog are Docker only. (An earlier version of this report wrongly said volume backups were refused for Podman.)
 4. **Rootless runtimes** are not a goal: the agent uses the system runtime, run as root.
 5. **MinIO** is not in the catalog (no verifiable image reachable from the sandbox). Uptime Kuma and Vaultwarden were validated but could not be deployed here (disk).
 
@@ -62,7 +62,7 @@ Two faults it found, both fixed: Podman's monitor was killed with the unit that 
 
 - Only roles that see all accounts can hold the Containers permissions; customers and resellers cannot use the module.
 - No CPU or memory graphs over time; figures are live.
-- A `<name>-old` container can be left behind if the agent dies in the middle of a recreate.
+- If the agent dies in the middle of a recreate, a `<name>-old` container stays until you settle it on the container's page.
 - Container logs are shown as the program wrote them; secrets a program prints are not hidden.
 
 ## Before releasing

@@ -99,6 +99,10 @@ type Container struct {
 	Site         string            `json:"site"`
 	Labels       map[string]string `json:"labels"`
 	Managed      bool              `json:"managed"`
+	// nets is every network the container is on, with its address there.
+	nets map[string]string
+	// service is the Compose service it runs, if it belongs to an application.
+	service string
 }
 
 func (j inspectJSON) container(engine string) Container {
@@ -129,6 +133,11 @@ func (j inspectJSON) container(engine string) Container {
 	}
 	if j.State.Restarting {
 		c.State = "restarting"
+	}
+	c.service = j.Config.Labels["com.docker.compose.service"]
+	c.nets = map[string]string{}
+	for name, n := range j.NetworkSettings.Networks {
+		c.nets[name] = n.IPAddress
 	}
 	c.Managed = j.Config.Labels[execxManaged] == "true"
 	c.Owner, c.Site = j.Config.Labels["nimvor.owner"], j.Config.Labels["nimvor.site"]

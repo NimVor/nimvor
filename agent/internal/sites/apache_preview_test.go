@@ -398,6 +398,13 @@ func TestHtaccessIsOffByDefaultAndAllowedPerWebsiteWithoutOpeningAccessRules(t *
 	if all, _ := render("all"); !strings.Contains(all, "AllowOverride All") {
 		t.Errorf("all:\n%s", all)
 	}
+	// Wherever .htaccess is read, it cannot proxy to this computer; where it is not, nothing is added.
+	for mode, want := range map[string]bool{"": false, "common": true, "all": true} {
+		conf, _ := render(mode)
+		if got := strings.Contains(conf, "ProxyBlock 127.0.0.1 ::1 localhost 0.0.0.0"); got != want {
+			t.Errorf("mode %q: ProxyBlock %v, want %v", mode, got, want)
+		}
+	}
 	bad := spec()
 	bad.Htaccess = "everything"
 	if err := bad.Normalize("/home/nimvor/sites", t.TempDir()); err == nil {

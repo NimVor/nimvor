@@ -33,6 +33,8 @@ final class ContainerSitesController extends Controller
         private readonly ContainerRepository $containers,
         private readonly ComposeAppRepository $apps,
         private readonly ContainerSiteService $sites,
+        private readonly \NimVor\Services\ContainerCustomerService $accounts,
+        private readonly \NimVor\Repositories\UserRepository $users,
     ) {
         parent::__construct($view, $session);
     }
@@ -81,12 +83,35 @@ final class ContainerSitesController extends Controller
             return $this->notFound();
         }
         $to = '/containers/compose/' . $row['id'];
+        // An account's application: the website is the account's, and counts against its plan, whoever publishes it.
+        if ((int) $row['containers'] > 0) {
+            return $this->publishForAccount($request, $row, $to);
+        }
         try {
             $info = $this->agentArray('compose.status', ['name' => $row['name']]);
         } catch (AgentException $e) {
             return $this->redirectWithFailure($to, $e);
         }
         return $this->publish($request, 'compose', (int) $row['id'], (string) $row['name'], ContainerSiteService::composeTargets((array) ($info['services'] ?? [])), $to);
+    }
+
+    /** @param array<string, mixed> $row */
+    private function publishForAccount(Request $request, array $row, string $to): Response
+    {
+        $owner = $this->users->find((int) $row['owner_user_id']);
+        if ($owner === null || $request->string('mode') === 'existing') {
+            return $this->redirectWithError($to, 'An account\'s application is published on a new domain, which becomes the account\'s website.');
+        }
+        try {
+            $res = $this->accounts->publish($owner, $row, $request->string('domain'), $request->input('ssl') === '1');
+        } catch (ValidationException $e) {
+            return $this->redirectWithError($to, implode(' ', $e->errors()));
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($to, $e);
+        } catch (AgentException $e) {
+            return $this->redirectWithError($to, $e->getMessage());
+        }
+        return $res['warning'] !== '' ? $this->redirectWithError($to, $res['warning']) : $this->redirectWithSuccess($to, 'The website now serves ' . $row['name'] . ' and belongs to its account.');
     }
 
     private function publish(Request $request, string $kind, int $refId, string $name, array $targets, string $to): Response

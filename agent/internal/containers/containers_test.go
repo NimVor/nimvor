@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -294,22 +296,36 @@ func rhel(t *testing.T, f *fx) {
 	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
 }
 
-func TestDockerIsNotInstalledOnRHELBecauseItNeedsAThirdPartyRepository(t *testing.T) {
+func TestDockerOnRHELComesFromDockersRepositoryOnlyWhenAsked(t *testing.T) {
 	f := setup(t, false, false)
 	rhel(t, f)
-	m, _ := f.call("container_runtime.status", map[string]any{"engine": "docker"})
-	if m["installable"] != false || !strings.Contains(m["install_note"].(string), "does not add Docker's repository") {
+	for _, id := range []string{"docker", "podman"} {
+		m, _ := f.call("container_runtime.status", map[string]any{"engine": id})
+		if m["installable"] != true {
+			t.Fatalf("%s should be installable: %v", id, m)
+		}
+		if id == "docker" && !strings.Contains(m["install_note"].(string), "download.docker.com") {
+			t.Fatalf("the third-party repository is not named: %v", m)
+		}
+	}
+	if len(f.calls("dnf")) != 0 || f.h.Env.Root.Exists(dockerRepoFile) {
+		t.Fatalf("looking changed something: %v", f.h.Runner.Calls)
+	}
+	repo := dockerRepo(dockerRepoDistro(f.h.Env))
+	for _, want := range []string{"baseurl=https://download.docker.com/linux/centos/$releasever/$basearch/stable", "gpgcheck=1", "gpgkey=https://download.docker.com/linux/centos/gpg"} {
+		if !strings.Contains(repo, want) {
+			t.Fatalf("no %q in %s", want, repo)
+		}
+	}
+}
+
+func TestDockerRepositoryIsNotAddedOnOtherReleases(t *testing.T) {
+	f := setup(t, false, false)
+	rhel(t, f)
+	os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=almalinux\nID_LIKE=\"rhel\"\nVERSION_ID=\"8.10\"\n"), 0o644)
+	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+	if m, _ := f.call("container_runtime.status", map[string]any{"engine": "docker"}); m["installable"] != false {
 		t.Fatalf("%v", m)
-	}
-	if _, err := f.call("container_runtime.install", map[string]any{"engine": "docker"}); err == nil {
-		t.Fatal("docker was installed on RHEL")
-	}
-	m, _ = f.call("container_runtime.status", map[string]any{"engine": "podman"})
-	if m["installable"] != true {
-		t.Fatalf("podman should be installable on RHEL: %v", m)
-	}
-	if len(f.calls("dnf")) != 0 {
-		t.Fatalf("dnf ran: %v", f.h.Runner.Calls)
 	}
 }
 
@@ -366,6 +382,160 @@ func TestEveryModifyingRuntimeActionIsBehindTheWriteGate(t *testing.T) {
 	for _, n := range []string{"container_runtime.detect", "container_runtime.status"} {
 		if _, err := r.Lookup(n); err != nil {
 			t.Fatalf("%s: %v", n, err)
+		}
+	}
+}
+
+func debian(t *testing.T, f *fx, version, codename string) {
+	t.Helper()
+	os.MkdirAll(filepath.Join(f.h.Base, "etc"), 0o755)
+	os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=debian\nVERSION_ID=\""+version+"\"\nVERSION_CODENAME="+codename+"\nNAME=\"Debian\"\n"), 0o644)
+	f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+}
+
+// installDebianDocker installs Docker on a Debian 12 whose simulated installation prints sim.
+func installDebianDocker(t *testing.T, sim string) (*fx, string) {
+	t.Helper()
+	before := fetchDockerKey
+	t.Cleanup(func() { fetchDockerKey = before })
+	fetchDockerKey = func(context.Context) ([]byte, error) { return []byte("-----BEGIN PGP PUBLIC KEY BLOCK-----\n"), nil }
+	f := setup(t, false, false)
+	debian(t, f, "12", "bookworm")
+	os.MkdirAll(filepath.Join(f.h.Base, "etc/apt/sources.list.d"), 0o755)
+	old := f.h.Respond
+	f.h.Respond = func(id string, args []string) (string, error, bool) {
+		if id == "apt-cache" && len(args) > 1 && args[0] == "policy" {
+			var out strings.Builder
+			for _, n := range args[1:] {
+				if n != "--" {
+					out.WriteString(n + ":\n  Installed: (none)\n  Candidate: 1.0\n")
+				}
+			}
+			return out.String(), nil, true
+		}
+		if id == "apt-get" && len(args) > 0 && args[0] == "-s" {
+			return sim, nil, true
+		}
+		if id == "apt-get" && len(args) > 0 && args[0] == "install" {
+			f.h.Runner.Unavailable["docker"] = false
+			return "", nil, true
+		}
+		return old(id, args)
+	}
+	m, err := f.call("container_runtime.install", map[string]any{"engine": "docker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.h.Env.Jobs.Drain()
+	j, _ := f.h.Env.Jobs.Get(m["job_id"].(string))
+	return f, j.Error
+}
+
+func TestDockerOnDebianComesFromDockersRepository(t *testing.T) {
+	f, failed := installDebianDocker(t, "Inst docker-ce (5:27 Docker CE)\n")
+	if failed != "" {
+		t.Fatal(failed)
+	}
+	src, err := f.h.Env.Root.ReadFile(dockerAptSources)
+	if err != nil || !strings.Contains(string(src), "Suites: bookworm") || !strings.Contains(string(src), "Signed-By: "+dockerAptKeyring) {
+		t.Fatalf("%v %s", err, src)
+	}
+	var line string
+	for _, c := range f.calls("apt-get install") {
+		line = c
+	}
+	if !strings.HasSuffix(line, "-- "+strings.Join(dockerCEPackages, " ")) {
+		t.Fatalf("install line: %q", line)
+	}
+}
+
+func TestDockerOnDebianIsNotInstalledWhenItWouldRemoveAPackage(t *testing.T) {
+	f, failed := installDebianDocker(t, "Remv runc [1.1.5]\nInst containerd.io (1.7 Docker CE)\n")
+	if failed == "" || len(f.calls("apt-get install")) != 0 {
+		t.Fatalf("installed anyway: %q %v", failed, f.calls("apt-get install"))
+	}
+	if f.h.Env.Root.Exists(dockerAptSources) || f.h.Env.Root.Exists(dockerAptKeyring) {
+		t.Fatal("the repository stayed")
+	}
+}
+
+func TestTheKernelModulesDockerNeedsAreInstalledWhereTheyAreMissing(t *testing.T) {
+	f := setup(t, false, false)
+	rhel(t, f)
+	const release = "6.12.0-124.el10.x86_64"
+	write := func(name, content string) {
+		t.Helper()
+		p := filepath.Join(f.h.Base, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := missingKernelModules(f.h.Env); got != "" {
+		t.Fatalf("nothing to judge by, yet: %q", got)
+	}
+	write("proc/sys/kernel/osrelease", release+"\n")
+	write("lib/modules/"+release+"/modules.builtin", "")
+	write("lib/modules/"+release+"/modules.dep", "kernel/net/netfilter/xt_nat.ko.xz:\n")
+	if got := missingKernelModules(f.h.Env); got != "kernel-modules-extra-"+release {
+		t.Fatalf("%q", got)
+	}
+	write("lib/modules/"+release+"/modules.dep", "kernel/net/netfilter/xt_addrtype.ko.xz:\n")
+	if got := missingKernelModules(f.h.Env); got != "" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestFirewalldIsRestartedOnceWhenItRefusesDockersRules(t *testing.T) {
+	for name, c := range map[string]struct {
+		journal string
+		works   bool
+	}{
+		"refused by firewalld": {"COMMAND_FAILED: INVALID_IPV: 'ipv4' is not a valid backend", true},
+		"something else":       {"no space left on device", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t, false, false)
+			starts := 0
+			old := f.h.Respond
+			f.h.Respond = func(id string, args []string) (string, error, bool) {
+				if id == "systemctl" && len(args) > 0 && args[0] == "start" {
+					starts++
+					if starts == 1 {
+						return "failed", errors.New("exit status 1"), true
+					}
+					return "", nil, true
+				}
+				if id == "journalctl" {
+					return c.journal, nil, true
+				}
+				return old(id, args)
+			}
+			docker, _ := Lookup(Docker)
+			err := startDockerCE(context.Background(), f.h.Env, docker, io.Discard)
+			restarted := strings.Contains(strings.Join(f.calls("systemctl"), "\n"), "try-restart -- firewalld.service")
+			if (err == nil) != c.works || restarted != c.works {
+				t.Fatalf("err=%v restarted=%v calls=%v", err, restarted, f.calls("systemctl"))
+			}
+		})
+	}
+}
+
+func TestOnVersion10IptablesIsInstalledWithDockerWhenItIsMissing(t *testing.T) {
+	for version, want := range map[string]bool{"9.5": false, "10.1": true} {
+		f := setup(t, false, false)
+		rhel(t, f)
+		os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=rocky\nID_LIKE=\"rhel\"\nVERSION_ID=\""+version+"\"\n"), 0o644)
+		f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+		if got := slices.Contains(missingForDockerNetworking(f.h.Env), "iptables-nft"); got != want {
+			t.Errorf("%s: %v", version, got)
+		}
+		os.MkdirAll(filepath.Join(f.h.Base, "usr/sbin"), 0o755)
+		os.WriteFile(filepath.Join(f.h.Base, "usr/sbin/iptables"), nil, 0o755)
+		if len(missingForDockerNetworking(f.h.Env)) != 0 {
+			t.Errorf("%s: iptables is there", version)
 		}
 	}
 }

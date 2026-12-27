@@ -6,6 +6,86 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.54.0] - 2026-12-27
+
+Container applications for hosting accounts: off-server backups and disaster recovery, My Containers views, resource limits, and Docker installation on Debian, AlmaLinux and Rocky Linux. It also includes 2.53.0, which was not tagged. Updating does not install or change a container runtime.
+
+### Changed
+
+- Containers: installing Docker on AlmaLinux, Rocky Linux and RHEL 10 first adds the kernel modules Docker needs to start, and restarts a firewalld that still refuses its rules. On version 10 it also installs iptables, which Docker's package no longer asks for.
+
+- Containers: a domain an administrator publishes for an account's application now becomes that account's website and counts against its plan.
+
+- Containers: *My Containers* has views of domains, storage, backups, resource use and deployment history across applications, and an application's page is in tabs.
+
+- Containers: owners are told when an application keeps using all of its CPU limit, and administrators are notified of new releases of the applications they offer.
+
+- Containers: on Debian 12 and 13, AlmaLinux, Rocky Linux and RHEL 9 and 10, *Containers → Runtime* can install Docker and Docker Compose from Docker's repository, which applications in containers need there.
+
+- Monitoring alerts when Docker or Podman is set to start with the server but does not answer.
+- The container catalog settings show when an application's project has a newer release than the approved version.
+- Fixed: the BookStack template did not report the version it ships with.
+
+### Fixed
+
+- Changing a stopped application's settings started it without checking the plan's limit of running containers.
+- After a reboot, the rules that keep container applications' local ports private are loaded before the container runtimes start (nimvor-tenant-ports.service).
+
+### Added
+
+- Containers → Accounts can be searched, filtered by state and is paged; an administrator can change an application's CPU and memory there.
+- BookStack in the application catalog. Its published default administrator is replaced with the chosen one before the web application first starts.
+- Deploying an application: choose CPU and memory per container within the plan, pick a domain (with HTTPS) that is published when the deployment finishes, and review everything first. Nextcloud is told the domain when it is installed. CPU and memory can be changed later.
+- Container storage warnings at 70, 85, 95 and 100% of the plan, and an administrator setting (Containers → Plan allocations) that also stops an account's applications while it is over. Nothing is deleted.
+- Application backups can be copied off the server (S3-compatible, SFTP, FTPS, Google Drive or a mounted folder): encrypted, read back and checked, with retention per storage. Copies can be restored, and an application a server no longer has can be recovered from one (Containers → Backup destinations and Recovery). Administrators decide whether accounts may download or delete their backups.
+
+### Fixed
+
+- On a server where certbot had never run, the first certificate got no renewal hook, so Nginx was not reloaded when it renewed.
+- Publishing a containerised application whose certificate could not be issued now says where to try again.
+
+### Added — Containers for hosting accounts: readiness
+
+- **My Containers:** accounts can change settings an application reads again, such as its address, after deploying.
+- **Containers → Account backups:** administrators take, restore, delete and schedule backups of accounts' applications.
+- The application list of **My Containers** can be searched and filtered by category.
+- On a server whose Docker Compose cannot run applications, **My Containers** and **Containers → Runtime** say so, and nothing is deployed.
+- The audit log records how each container, volume and image operation ended, with its job id.
+
+### Added — Containers for hosting accounts: backups and updates
+
+- **My Containers → Backups:** back up an application with its data, on demand or daily/weekly with retention, and restore it.
+- Updates to versions approved in the catalog, with a safety backup; a version that does not stay up is undone, data included.
+- **Plan allocations:** backup space (0: no backups) and whether accounts may update.
+
+### Added — Containers for hosting accounts: usage and alerts
+
+- **My Containers:** state, health, restarts and use of each container; CPU and memory over 24 hours or 7 days; use against the plan; deployment history; output filtering.
+- Notifications when an application is down, keeps restarting, is close to its memory limit, or the account's container storage is almost used up.
+- **Containers → Accounts:** what each application is using now.
+
+### Added — Containers for hosting accounts: domains and storage
+
+- **My Containers:** publish a running application on your own domain, with an HTTPS certificate; see how much storage its volumes use.
+- **Plan allocations:** container storage (MB, checked when deploying) and number of application domains.
+
+### Security — Containers
+
+- An account without the reverse-proxy site types cannot change where a proxy website forwards to.
+- A suspended application can no longer be started by deploying it again.
+
+### Fixed
+- **Containers: older Docker Compose.** Applications need a Docker Compose that can check a file without reading its `env_file` paths; Debian 13's 2.26 cannot, and now says so instead of failing with "unknown flag". Ubuntu's current Compose (2.40) works.
+- **Containers: networks on Podman.** The Networks page showed no subnets and no members for Podman, and Disconnect did nothing: Podman reports both differently from Docker. They are now read correctly.
+
+### Added
+- **Containers: My Containers for hosting accounts.** A customer whose plan includes it (the *Containers* feature, off by default, plus a container and memory allocation) deploys approved catalog applications, follows the deployment, starts, stops, restarts and deletes them and reads their output with secrets removed. NimVor chooses the name, local ports and limits. A website of one account can no longer point at another account's application port, and Apache websites that read .htaccess can no longer proxy to this server's local addresses. A plan's container CPU and memory now count every container of an application.
+- **Containers: catalog management and five more applications.** Containers → Catalog settings decides which applications hosting accounts may deploy, what each container reserves, its wording, approved versions and deprecation; Containers → Plan allocations gives plans their containers, CPU, memory and application list. Joomla, Drupal, Matomo, Wiki.js and Paperless-ngx join the catalog. Ghost, n8n and Paperless-ngx now also start on servers without IPv6.
+- **Containers for hosting accounts: administrator controls.** Containers → Accounts shows what each account runs against its plan and lets an administrator suspend, resume or transfer an application. Suspending an account stops its applications and resuming it brings them back; terminating it removes them and their data, and an account with applications cannot simply be deleted. A default runtime for the create wizard is set under Containers → Runtime. (Accounts get applications only once the customer pages ship.)
+- **Containers for hosting accounts: agent support.** A tenant application gets CPU, memory and process limits and hardening, belongs to one account on every action, keeps its local port closed to every account but root and the web server (nftables), and can be suspended and resumed by an administrator. New agent actions `compose.suspend` and `compose.resume`. No page uses this yet.
+- **Containers for hosting accounts: groundwork.** Database fields for what a plan allocates in containers, which catalog applications are offered to customers and what each application reserves. Nothing changes for anyone yet: customers cannot deploy until the later phases of [the plan](docs/development/container-hosting-plan.md).
+- **Containers: settling an interrupted replacement.** If the agent stops while a container is being recreated, the earlier container stays as `<name>-old`. The container's page now says so and offers to keep the current one or go back to the earlier one. Environment files (which hold secrets) left behind by such an interruption are removed at the next creation.
+
 ## [2.53.0] - 2026-12-25
 
 Containers: a native Docker and Podman module in the panel, and a fix for installing from source with Ubuntu's Go. Updating does not install a container runtime or change one that is already there, and only administrators can use the Containers pages: other roles need the new Containers permissions, which only roles that see all accounts can be given.

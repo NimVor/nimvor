@@ -211,3 +211,26 @@ func TestTheRenewalHookReloadsWhicheverWebServerIsRunning(t *testing.T) {
 		t.Error("the mail servers are still reloaded")
 	}
 }
+
+// A fresh certbot package ships no renewal-hooks folder; certbot makes it when it first runs.
+func TestTheDeployHookIsInstalledBeforeCertbotEverRan(t *testing.T) {
+	h := testhost.New(t)
+	Register(actions.NewRegistry(true), h.Env)
+	// The test server comes with the folder; a fresh one does not.
+	p, err := h.Env.Root.Path("/etc/letsencrypt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(p); err != nil {
+		t.Fatal(err)
+	}
+	if h.Exists("etc/letsencrypt") {
+		t.Fatal("the folder is still there")
+	}
+	if err := ensureDeployHook(h.Env); err != nil {
+		t.Fatal(err)
+	}
+	if !h.Exists("etc/letsencrypt/renewal-hooks/deploy/nimvor-reload-nginx.sh") {
+		t.Fatal("no hook")
+	}
+}

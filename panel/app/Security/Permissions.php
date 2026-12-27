@@ -70,6 +70,7 @@ final class Permissions
     public const PLUGINS_MANAGE = 'plugins.manage';
     public const CONTAINERS_VIEW = 'containers.view';
     public const CONTAINERS_MANAGE = 'containers.manage';
+    public const CONTAINERS_OWN = 'containers.own';
 
     /** @return array<string, array{label: string, group: string}> */
     public static function all(): array
@@ -106,6 +107,7 @@ final class Permissions
             self::IMPORT_RUN => ['label' => 'Import existing websites', 'group' => 'Hosting'],
 
             self::CONTAINERS_VIEW => ['label' => 'View containers (Docker and Podman)', 'group' => 'Containers'],
+            self::CONTAINERS_OWN => ['label' => 'Run approved catalog applications (hosting accounts, when their plan includes containers)', 'group' => 'Containers'],
             self::CONTAINERS_MANAGE => ['label' => 'Create, start, stop and remove containers. A container runs software as root-managed infrastructure: give this only to people you trust with the server', 'group' => 'Containers'],
 
             self::SERVER_VIEW => ['label' => 'View server information, IP addresses, mail and database server status', 'group' => 'Server'],
@@ -150,7 +152,7 @@ final class Permissions
      */
     public static function ownScopeAllowed(): array
     {
-        return array_merge(self::HOSTING_SELF, [self::USERS_VIEW, self::USERS_MANAGE, self::PLANS_MANAGE]);
+        return array_merge(self::HOSTING_SELF, [self::CONTAINERS_OWN, self::USERS_VIEW, self::USERS_MANAGE, self::PLANS_MANAGE]);
     }
 
     /**
@@ -190,13 +192,13 @@ final class Permissions
                 'label' => 'Reseller',
                 'description' => 'Manages their own customers and those customers\' websites within plan limits.',
                 'scope' => 'own',
-                'permissions' => array_merge(self::HOSTING_SELF, [self::USERS_VIEW, self::USERS_MANAGE, self::PLANS_MANAGE]),
+                'permissions' => array_merge(self::HOSTING_SELF, [self::CONTAINERS_OWN, self::USERS_VIEW, self::USERS_MANAGE, self::PLANS_MANAGE]),
             ],
             'customer' => [
                 'label' => 'Hosting customer',
                 'description' => 'Manages only their own websites, databases, files and jobs, within plan limits.',
                 'scope' => 'own',
-                'permissions' => self::HOSTING_SELF,
+                'permissions' => array_merge(self::HOSTING_SELF, [self::CONTAINERS_OWN]),
             ],
         ];
     }

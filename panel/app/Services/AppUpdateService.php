@@ -23,6 +23,23 @@ final class AppUpdateService
         'clickhouse' => 'ClickHouse/ClickHouse',
         'cloudreve' => 'cloudreve/Cloudreve',
         'gopeed' => 'GopeedLab/gopeed',
+        // Container catalog applications. Database servers are left out: their long-term release is a choice, not "the newest".
+        'bookstack' => 'BookStackApp/BookStack',
+        'nextcloud' => 'nextcloud/server',
+        'ghost' => 'TryGhost/Ghost',
+        'n8n' => 'n8n-io/n8n',
+        'uptime-kuma' => 'louislam/uptime-kuma',
+        'grafana' => 'grafana/grafana',
+        'prometheus' => 'prometheus/prometheus',
+        'jellyfin' => 'jellyfin/jellyfin',
+        'vaultwarden' => 'dani-garcia/vaultwarden',
+        'node-red' => 'node-red/node-red',
+        'metabase' => 'metabase/metabase',
+        'wikijs' => 'requarks/wiki',
+        'paperless-ngx' => 'paperless-ngx/paperless-ngx',
+        'adminer' => 'vrana/adminer',
+        'matomo' => 'matomo-org/matomo',
+        'joomla' => 'joomla/joomla-cms',
     ];
 
     /** @var Closure(string): array{0: int, 1: ?string} */
@@ -81,6 +98,20 @@ final class AppUpdateService
             return null;
         }
         return version_compare($latest, $have, '>') ? $latest : null;
+    }
+
+    /**
+     * The newest release when it is ahead of an image tag. A tag such as "6" or "11.8-alpine" already covers every release under
+     * its number, so the release is compared only as far as the tag goes.
+     */
+    public function newerThanTag(string $slug, string $tag): ?string
+    {
+        $latest = $this->cached()['versions'][$slug] ?? null;
+        if ($latest === null || preg_match('/\d+(?:\.\d+)*/', $tag, $m) !== 1) {
+            return null;
+        }
+        $parts = substr_count($m[0], '.') + 1;
+        return version_compare(implode('.', array_slice(explode('.', $latest), 0, $parts)), $m[0], '>') ? $latest : null;
     }
 
     /** The first dotted number in a version text ("v6.5.2", "WordPress 6.5.2", "24.8.4.13-lts"), or null. */

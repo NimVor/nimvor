@@ -142,7 +142,17 @@ func apacheBody(b *strings.Builder, s Spec, l Layout, mods map[string]bool, find
 	if s.Autoindex && s.Kind != "proxy" {
 		opts = "+Indexes +SymLinksIfOwnerMatch"
 	}
-	fmt.Fprintf(b, "    <Directory %s>\n        AllowOverride %s\n        Options %s\n        Require all granted\n    </Directory>\n", s.DocumentRoot, htaccessOverride(s.Htaccess), opts)
+	override := htaccessOverride(s.Htaccess)
+	if s.Kind == "proxy" {
+		// Everything is handed to the application, so there is nothing for a .htaccess file to do.
+		override = "None"
+	}
+	fmt.Fprintf(b, "    <Directory %s>\n        AllowOverride %s\n        Options %s\n        Require all granted\n    </Directory>\n", s.DocumentRoot, override, opts)
+	if override != "None" {
+		// A .htaccess file may proxy ([P] or SetHandler), and Apache makes that connection as itself: without this a website
+		// could reach other services on this computer, including other accounts' applications. PHP's socket is not affected.
+		b.WriteString("    <IfModule mod_proxy.c>\n        ProxyBlock 127.0.0.1 ::1 localhost 0.0.0.0\n    </IfModule>\n")
+	}
 	if s.ClientMaxBodyMB > 0 {
 		limit := s.ClientMaxBodyMB * 1024 * 1024
 		fmt.Fprintf(b, "    LimitRequestBody %d\n", limit)

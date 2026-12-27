@@ -36,6 +36,7 @@ final class TerminationService
         private readonly UserService $userService,
         private readonly ServerContext $server,
         private readonly AuditLogger $audit,
+        private readonly ContainerTenantService $containers,
     ) {
     }
 
@@ -160,6 +161,7 @@ final class TerminationService
         } finally {
             $this->server->force($before);
         }
+        $this->containers->removeAll($id, (int) $actor['id']);
         $this->userService->delete($id, (int) $actor['id']);
     }
 }

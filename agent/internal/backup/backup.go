@@ -91,6 +91,10 @@ var (
 // Service implements backups on top of the host environment.
 type Service struct{ Env *host.Env }
 
+// ServerKey is this server's backup encryption key, made on first use. Anything that keeps encrypted copies uses the
+// same key, so that exporting it once is enough to recover everything on a new server.
+func ServerKey(env *host.Env) ([]byte, error) { return Service{Env: env}.key() }
+
 func (s Service) keyPath() string { return filepath.Join(s.Env.Cfg.StateDir, "backup.key") }
 
 func (s Service) key() ([]byte, error) {

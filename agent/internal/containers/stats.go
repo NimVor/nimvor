@@ -98,6 +98,11 @@ func Stats(ctx context.Context, env *host.Env, e Engine, names []string) ([]Stat
 	if len(names) > 50 {
 		names = names[:50]
 	}
+	return sample(ctx, env, e, names)
+}
+
+// sample asks the runtime once for the use of the running containers named.
+func sample(ctx context.Context, env *host.Env, e Engine, names []string) ([]Stat, error) {
 	args := append([]string{"stats", "--no-stream", "--format", "{{json .}}", "--"}, names...)
 	out, err := env.Runner.Run(ctx, e.ID, args...)
 	if err != nil && len(out) == 0 {

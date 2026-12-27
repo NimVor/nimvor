@@ -72,7 +72,7 @@ final class ContainerSiteService
         $sid = $this->server->id();
         $this->db->run('DELETE FROM container_sites WHERE server_id = ? AND website_id NOT IN (SELECT id FROM websites WHERE server_id = ?)', [$sid, $sid]);
         return $this->db->fetchAll(
-            'SELECT l.*, w.domain, w.https FROM container_sites l JOIN websites w ON w.id = l.website_id WHERE l.server_id = ? AND l.kind = ? AND l.ref_id = ? ORDER BY w.domain',
+            'SELECT l.*, w.domain, w.https, u.bw_month, u.bw_bytes FROM container_sites l JOIN websites w ON w.id = l.website_id LEFT JOIN website_usage u ON u.website_id = w.id WHERE l.server_id = ? AND l.kind = ? AND l.ref_id = ? ORDER BY w.domain',
             [$sid, $kind, $refId]
         );
     }
@@ -99,7 +99,7 @@ final class ContainerSiteService
      * @throws ValidationException when the domain is not usable
      * @throws UserFacingException when the target, the website or the web server refuses
      */
-    public function publish(array $actor, string $kind, int $refId, string $name, array $targets, int $port, string $scheme, string $domain, ?int $existingSite, bool $ssl, string $email): array
+    public function publish(array $actor, string $kind, int $refId, string $name, array $targets, int $port, string $scheme, string $domain, ?int $existingSite, bool $ssl, string $email, bool $ownApplication = false): array
     {
         if (!in_array($port, array_column($targets, 'port'), true)) {
             throw new UserFacingException('Choose one of the ports the application publishes.');
@@ -121,7 +121,7 @@ final class ContainerSiteService
             $this->websites->patch($site, ['proxy_pass' => $target], 'website.update');
             $siteId = $existingSite;
         } else {
-            $siteId = $this->websites->create(['domain' => $domain, 'kind' => 'proxy', 'proxy_pass' => $target], $actor);
+            $siteId = $this->websites->create(['domain' => $domain, 'kind' => 'proxy', 'proxy_pass' => $target], $actor, null, $ownApplication);
         }
         $this->db->run('INSERT INTO container_sites (server_id, kind, ref_id, website_id, port, scheme, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)', [$sid, $kind, $refId, $siteId, $port, $scheme, gmdate('c')]);
         $this->audit->record('container.publish', $kind, $name, AuditLogger::SUCCESS, ['website' => $siteId, 'target' => $target, 'created' => $existingSite === null]);
