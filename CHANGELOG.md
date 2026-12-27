@@ -6,6 +6,12 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.54.0] - 2026-12-27
+
+Container applications for hosting accounts: off-server backups and disaster recovery, My Containers views, resource limits, and Docker installation on Debian, AlmaLinux and Rocky Linux. It also includes 2.53.0, which was not tagged. Updating does not install or change a container runtime.
+
+### Changed
+
 - Containers: installing Docker on AlmaLinux, Rocky Linux and RHEL 10 first adds the kernel modules Docker needs to start, and restarts a firewalld that still refuses its rules. On version 10 it also installs iptables, which Docker's package no longer asks for.
 
 - Containers: a domain an administrator publishes for an account's application now becomes that account's website and counts against its plan.

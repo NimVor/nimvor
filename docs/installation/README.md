@@ -554,8 +554,9 @@ Containers are optional: a normal install does not install a container runtime a
 or agent feature depends on one. When you want them, open **Containers → Runtime** in the
 panel (or ask your administrator): NimVor shows whether Docker or Podman is installed and
 answering, installs one from the system's own package repositories as a queued task, and
-starts, stops and enables it. Nothing is downloaded from outside the distribution for the
-runtime itself. Podman supports containers, images, networks and volume backups; Compose and the
+starts, stops and enables it. On Debian 12 and 13, AlmaLinux, Rocky Linux and RHEL 9 and 10
+Docker comes from Docker's own repository (download.docker.com), which the panel adds only when
+an administrator asks for Docker; elsewhere it comes from the distribution. Podman supports containers, images, networks and volume backups; Compose and the
 application catalog need Docker. Containers are for administrators: other roles need the Containers permissions, which only
 roles that see all accounts can be given. See [Containers](../administration/containers.md) and [Runtime](../administration/containers-runtime.md).
 
