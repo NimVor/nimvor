@@ -6,7 +6,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
-- Containers: installing Docker on AlmaLinux, Rocky Linux and RHEL 10 first adds the kernel modules Docker needs to start.
+- Containers: installing Docker on AlmaLinux, Rocky Linux and RHEL 10 first adds the kernel modules Docker needs to start, and restarts a firewalld that still refuses its rules.
 
 - Containers: a domain an administrator publishes for an account's application now becomes that account's website and counts against its plan.
 

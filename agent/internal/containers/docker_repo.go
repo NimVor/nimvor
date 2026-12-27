@@ -196,10 +196,7 @@ func installDockerCE(ctx context.Context, env *host.Env, e Engine, log io.Writer
 	if err := systemctlUnits(ctx, env, "enable", e); err != nil {
 		return actions.Failed("Docker was installed but could not be set to start with the server.", err.Error())
 	}
-	if err := systemctlUnits(ctx, env, "start", e); err != nil {
-		if out, jerr := env.Runner.Run(ctx, "journalctl", "-u", "docker", "-n", "30", "--no-pager"); jerr == nil {
-			fmt.Fprintf(log, "%s\n", out)
-		}
+	if err := startDockerCE(ctx, env, e, log); err != nil {
 		return actions.Failed("Docker was installed but did not start.", err.Error())
 	}
 	return nil
@@ -229,4 +226,28 @@ func missingKernelModules(env *host.Env) string {
 		return ""
 	}
 	return "kernel-modules-extra-" + release
+}
+
+// startDockerCE starts Docker. A firewalld that was already running when the installation brought in iptables still
+// refuses Docker's rules ("INVALID_IPV") until it is restarted, so that one case restarts it and tries once more.
+func startDockerCE(ctx context.Context, env *host.Env, e Engine, log io.Writer) error {
+	err := systemctlUnits(ctx, env, "start", e)
+	if err == nil {
+		return nil
+	}
+	out, jerr := env.Runner.Run(ctx, "journalctl", "-u", "docker", "-n", "30", "--no-pager")
+	if jerr != nil {
+		return err
+	}
+	fmt.Fprintf(log, "%s\n", out)
+	if !strings.Contains(string(out), "INVALID_IPV") {
+		return err
+	}
+	fmt.Fprintln(log, "firewalld has not noticed iptables yet: restarting it and starting Docker again")
+	for _, args := range [][]string{{"try-restart", "--", "firewalld.service"}, {"reset-failed", "--", "docker.service"}} {
+		if out, rerr := env.Runner.Run(ctx, "systemctl", args...); rerr != nil {
+			fmt.Fprintf(log, "systemctl %s: %s\n", args[0], strings.TrimSpace(host.Output(out)))
+		}
+	}
+	return systemctlUnits(ctx, env, "start", e)
 }

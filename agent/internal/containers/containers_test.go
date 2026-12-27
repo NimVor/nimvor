@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -483,5 +484,40 @@ func TestTheKernelModulesDockerNeedsAreInstalledWhereTheyAreMissing(t *testing.T
 	write("lib/modules/"+release+"/modules.dep", "kernel/net/netfilter/xt_addrtype.ko.xz:\n")
 	if got := missingKernelModules(f.h.Env); got != "" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestFirewalldIsRestartedOnceWhenItRefusesDockersRules(t *testing.T) {
+	for name, c := range map[string]struct {
+		journal string
+		works   bool
+	}{
+		"refused by firewalld": {"COMMAND_FAILED: INVALID_IPV: 'ipv4' is not a valid backend", true},
+		"something else":       {"no space left on device", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t, false, false)
+			starts := 0
+			old := f.h.Respond
+			f.h.Respond = func(id string, args []string) (string, error, bool) {
+				if id == "systemctl" && len(args) > 0 && args[0] == "start" {
+					starts++
+					if starts == 1 {
+						return "failed", errors.New("exit status 1"), true
+					}
+					return "", nil, true
+				}
+				if id == "journalctl" {
+					return c.journal, nil, true
+				}
+				return old(id, args)
+			}
+			docker, _ := Lookup(Docker)
+			err := startDockerCE(context.Background(), f.h.Env, docker, io.Discard)
+			restarted := strings.Contains(strings.Join(f.calls("systemctl"), "\n"), "try-restart -- firewalld.service")
+			if (err == nil) != c.works || restarted != c.works {
+				t.Fatalf("err=%v restarted=%v calls=%v", err, restarted, f.calls("systemctl"))
+			}
+		})
 	}
 }
