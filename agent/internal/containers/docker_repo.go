@@ -169,10 +169,11 @@ func aptWouldRemove(ctx context.Context, env *host.Env, names []string) ([]strin
 // installDockerCE installs Docker and Compose from Docker's repository and starts them; a repository NimVor added is
 // removed again when the packages do not install.
 func installDockerCE(ctx context.Context, env *host.Env, e Engine, log io.Writer) error {
-	if p := missingKernelModules(env); p != "" {
-		fmt.Fprintf(log, "Docker's networking needs a kernel module this system lacks: installing %s\n", p)
-		if err := pkgs.InstallNative(ctx, env, log, []string{p}); err != nil {
-			return actions.Failed("Docker needs "+p+", which could not be installed, so Docker was not installed. Update the server, restart it and try again.", err.Error())
+	if missing := missingForDockerNetworking(env); len(missing) > 0 {
+		list := strings.Join(missing, ", ")
+		fmt.Fprintf(log, "Docker's networking needs what this system lacks: installing %s\n", list)
+		if err := pkgs.InstallNative(ctx, env, log, missing); err != nil {
+			return actions.Failed("Docker needs "+list+", which could not be installed, so Docker was not installed. Update the server, restart it and try again.", err.Error())
 		}
 	}
 	undo, err := addDockerRepo(ctx, env, log)
@@ -200,6 +201,20 @@ func installDockerCE(ctx context.Context, env *host.Env, e Engine, log io.Writer
 		return actions.Failed("Docker was installed but did not start.", err.Error())
 	}
 	return nil
+}
+
+// missingForDockerNetworking lists the packages Docker's own package does not require but its networking does.
+func missingForDockerNetworking(env *host.Env) []string {
+	var out []string
+	if p := missingKernelModules(env); p != "" {
+		out = append(out, p)
+	}
+	// On the RHEL 10 family Docker's package asks for nftables only, while Docker and firewalld still call iptables.
+	major, _, _ := strings.Cut(env.Platform.Info().VersionID, ".")
+	if env.Platform.PackageManager() == "dnf" && major == "10" && !env.Root.Exists("/usr/sbin/iptables") && !env.Root.Exists("/usr/bin/iptables") {
+		out = append(out, "iptables-nft")
+	}
+	return out
 }
 
 // missingKernelModules names the package to install when the running kernel lacks the module Docker's firewall rules

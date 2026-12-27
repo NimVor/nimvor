@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -519,5 +520,22 @@ func TestFirewalldIsRestartedOnceWhenItRefusesDockersRules(t *testing.T) {
 				t.Fatalf("err=%v restarted=%v calls=%v", err, restarted, f.calls("systemctl"))
 			}
 		})
+	}
+}
+
+func TestOnVersion10IptablesIsInstalledWithDockerWhenItIsMissing(t *testing.T) {
+	for version, want := range map[string]bool{"9.5": false, "10.1": true} {
+		f := setup(t, false, false)
+		rhel(t, f)
+		os.WriteFile(filepath.Join(f.h.Base, "etc/os-release"), []byte("ID=rocky\nID_LIKE=\"rhel\"\nVERSION_ID=\""+version+"\"\n"), 0o644)
+		f.h.Env.Platform = platform.Detect(f.h.Env.Root)
+		if got := slices.Contains(missingForDockerNetworking(f.h.Env), "iptables-nft"); got != want {
+			t.Errorf("%s: %v", version, got)
+		}
+		os.MkdirAll(filepath.Join(f.h.Base, "usr/sbin"), 0o755)
+		os.WriteFile(filepath.Join(f.h.Base, "usr/sbin/iptables"), nil, 0o755)
+		if len(missingForDockerNetworking(f.h.Env)) != 0 {
+			t.Errorf("%s: iptables is there", version)
+		}
 	}
 }
