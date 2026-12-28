@@ -107,26 +107,10 @@ final class ComposeController extends Controller
         return $this->apps->find($this->server->id(), (int) $row['id']) ?? $row;
     }
 
+    /** The list of applications is the Applications tab of the containers dashboard. */
     public function index(Request $request): Response
     {
-        $rows = $this->apps->visible($this->server->id(), $this->ownerFilter($request));
-        $live = [];
-        $error = null;
-        if ($rows !== []) {
-            try {
-                foreach ((array) ($this->call('compose.list', [])['applications'] ?? []) as $a) {
-                    $live[(string) ($a['name'] ?? '')] = (array) $a;
-                }
-            } catch (AgentException $e) {
-                $error = $e->getMessage();
-            }
-        }
-        foreach ($rows as &$r) {
-            $r = $this->settle($r);
-            $r['live'] = $live[$r['name']] ?? null;
-        }
-        unset($r);
-        return $this->render('containers/compose_index', ['rows' => $rows, 'error' => $error]);
+        return Response::redirect('/containers');
     }
 
     private function form(array $data, int $status = 200): Response
@@ -285,9 +269,12 @@ final class ComposeController extends Controller
         if ($row === null) {
             return $this->notFound();
         }
-        $to = self::PAGE . '/' . $row['id'];
+        $to = $request->input('back') === 'dashboard' ? '/containers' : self::PAGE . '/' . $row['id'];
         if (!isset(self::VERBS[$verb])) {
             return $this->redirectWithError($to, 'That is not something NimVor can do with an application.');
+        }
+        if ((int) $row['suspended'] === 1 && $verb !== 'stop') {
+            return $this->redirectWithError($to, $row['name'] . ' is suspended. Resume it first.');
         }
         [$action, $done] = self::VERBS[$verb];
         try {

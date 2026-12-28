@@ -10,6 +10,7 @@ $canManage = $this->routeAllowed('containers.runtime.install');
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Container runtime<?php $this->end('title'); ?>
+<?= $this->partial('containers/_settings_tabs', ['tab' => 'containers.runtime']) ?>
 
 <?php if ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?><?php return; endif; ?>
 

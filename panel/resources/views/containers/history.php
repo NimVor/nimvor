@@ -16,6 +16,8 @@ $q = $result !== '' ? ['result' => $result] : [];
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>History<?php $this->end('title'); ?>
+<?php $this->start(); ?><?= $this->partial('containers/_actions') ?><?php $this->end('actions'); ?>
+<?= $this->partial('containers/_tabs', ['tab' => 'containers.history']) ?>
 
 <p class="small"><a href="<?= e($this->url('containers')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> All containers</a></p>
 

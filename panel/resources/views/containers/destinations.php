@@ -9,6 +9,7 @@
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Backup destinations<?php $this->end('title'); ?>
+<?= $this->partial('containers/_settings_tabs', ['tab' => 'containers.destinations']) ?>
 
 <p class="small nim-muted">A backup kept only on this server is lost with it. Every backup of an application is also copied to the storages chosen here, encrypted before it leaves and read back to check it. <a href="/backups">Add and test storages</a> under Backups → Remote storage.</p>
 <div class="alert alert-warning small" role="alert"><strong>Keep a copy of the backup key.</strong> Without it the copies cannot be read, by you or anyone. Export it, with a passphrase, under <a href="/backups">Backups</a>, and keep it somewhere other than this server<?= !empty($key['key_id']) ? ' (key ' . e((string) $key['key_id']) . ')' : '' ?>.</div>

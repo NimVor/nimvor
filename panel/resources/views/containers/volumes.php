@@ -14,6 +14,8 @@ $canManage = $this->routeAllowed('containers.volumes.create');
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Volumes<?php $this->end('title'); ?>
+<?php $this->start(); ?><?= $this->partial('containers/_actions') ?><?php $this->end('actions'); ?>
+<?= $this->partial('containers/_tabs', ['tab' => 'containers.volumes']) ?>
 
 <?php if ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?><?php return; endif; ?>
 <?php if ($runtime === null): ?>

@@ -2382,6 +2382,56 @@
         });
     });
 
+    // Tabs, filters, pagination and Refresh inside <data-nim-nav> swap the page in place; the address changes, so
+    // Back, reload and bookmarks keep the tab, search and page number.
+    function navTo(url) {
+        var shell = document.querySelector('.nim-content');
+        if (shell) { shell.setAttribute('aria-busy', 'true'); }
+        loadInto(url, true).catch(function () { window.location.href = url; });
+    }
+    document.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+        var link = e.target.closest('[data-nim-nav] a[href], a.nim-stat[href], a[data-nim-refresh]');
+        if (!link || !window.history.pushState || link.target) { return; }
+        e.preventDefault();
+        navTo(link.hasAttribute('data-nim-refresh') ? window.location.href : link.href);
+    });
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form.matches('[data-nim-nav-form]') || !window.history.pushState) { return; }
+        e.preventDefault();
+        var url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        navTo(url.href);
+    });
+
+    // Containers dashboard: use per application and for the runtimes, filled in after the page is shown.
+    document.addEventListener('DOMContentLoaded', function () {
+        var root = document.querySelector('[data-nim-app-usage]');
+        if (!root) { return; }
+        var put = function (scope, sel, text) { var x = scope.querySelector(sel); if (x) { x.textContent = text; } };
+        NimVor.fetchJson(root.getAttribute('data-nim-app-usage')).then(function (d) {
+            ['cpu', 'memory', 'storage'].forEach(function (k) { put(root, '[data-usage="' + k + '"]', d[k]); });
+            root.querySelectorAll('[data-app]').forEach(function (card) {
+                var a = d.apps && d.apps[card.getAttribute('data-app')];
+                if (a) { put(card, '[data-usage-cpu]', a.cpu); put(card, '[data-usage-memory]', a.memory); }
+            });
+            var line = root.querySelector('[data-usage-runtimes]');
+            if (line) {
+                line.replaceChildren();
+                (d.runtimes.length ? d.runtimes : [{ name: 'No container runtime', version: '', reachable: false }]).forEach(function (r) {
+                    var b = document.createElement('span');
+                    b.className = 'badge me-2 ' + (r.reachable ? 'text-bg-success' : 'text-bg-danger');
+                    b.textContent = r.name + (r.version ? ' ' + r.version : '') + (r.reachable ? ' · running' : ' · not answering');
+                    line.appendChild(b);
+                });
+            }
+        }).catch(function () {
+            root.querySelectorAll('[data-usage]').forEach(function (x) { x.textContent = '—'; });
+            put(root, '[data-usage-runtimes]', 'The use could not be read.');
+        });
+    });
+
     // Back and forward after background submits: load the address fully.
     window.addEventListener('popstate', function (e) {
         if (e.state && e.state.nim) { window.location.reload(); }

@@ -19,7 +19,7 @@ use NimVor\View\View;
 /** Containers → Catalog settings and Plan allocations. For people who see the whole server. */
 final class ContainerCatalogController extends Controller
 {
-    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases)
+    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases, private readonly \NimVor\Repositories\SettingRepository $settingsRepo)
     {
         parent::__construct($view, $session);
     }
@@ -83,6 +83,15 @@ final class ContainerCatalogController extends Controller
         return $this->redirectWithSuccess('/containers/catalog', $t['title'] . ' was saved.');
     }
 
+    /** Container settings, General: what applies to every runtime and account. */
+    public function settings(Request $request): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        return $this->render('containers/settings', ['defaultRuntime' => (string) ($this->settingsRepo->all()['containers_default_runtime'] ?? 'docker'), 'stopOverStorage' => $this->quota->stopsOverStorage()]);
+    }
+
     public function plans(Request $request): Response
     {
         if (($no = $this->denied($request)) !== null) {
@@ -100,7 +109,7 @@ final class ContainerCatalogController extends Controller
         $stop = $request->string('stop_over_storage') === '1';
         $this->quota->setStopOverStorage($stop);
         $this->audit->record('compose.enforcement', 'compose', 'storage', AuditLogger::SUCCESS, ['stop_over_storage' => $stop]);
-        return $this->redirectWithSuccess('/containers/plans', 'Saved.');
+        return $this->redirectWithSuccess('/containers/settings', 'Saved.');
     }
 
     public function savePlan(Request $request, string $id): Response

@@ -325,6 +325,16 @@ func TestStatsAreForTheOwnerOrTheAdministratorOfEveryTenant(t *testing.T) {
 	if err != nil || len(all["apps"].([]any)) != 1 {
 		t.Fatal(all, err)
 	}
+	// The administrator's dashboard also wants the applications they wrote themselves.
+	if msg, err := deploy(t, f, "adminapp", "1", nil); err != nil || msg != "" {
+		t.Fatal(msg, err)
+	}
+	if only, err := f.call("compose.stats", map[string]any{}); err != nil || len(only["apps"].([]any)) != 1 {
+		t.Fatal(only, err)
+	}
+	if every, err := f.call("compose.stats", map[string]any{"all": true}); err != nil || len(every["apps"].([]any)) != 2 {
+		t.Fatal(every, err)
+	}
 }
 
 // The unit that loads the rules at boot reads the file the agent writes, and runs before the runtimes.

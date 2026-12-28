@@ -10,6 +10,7 @@
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Recovery<?php $this->end('title'); ?>
+<?= $this->partial('containers/_settings_tabs', ['tab' => 'containers.recovery']) ?>
 
 <p class="small nim-muted">Bring back applications that a storage holds and this server does not, for example after moving to a new server. A new server needs the old backup key first (Backups → import key). Websites and domains are not restored by this: publish each application again.</p>
 <?php if ($storages === []): ?><p class="small">No storage receives application backups yet. Choose one under <a href="<?= e($this->url('containers.destinations')) ?>">Backup destinations</a>.</p>

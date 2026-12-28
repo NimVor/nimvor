@@ -83,7 +83,7 @@ final class ContainerRuntimeController extends Controller
         }
         $this->settings->set('containers_default_runtime', $engine, $this->userId($request));
         $this->audit->record('container_runtime.default', 'container_runtime', $engine, AuditLogger::SUCCESS, []);
-        return $this->redirectWithSuccess(self::PAGE, self::ENGINES[$engine] . ' is now the default runtime.');
+        return $this->redirectWithSuccess($request->input('back') === 'settings' ? '/containers/settings' : self::PAGE, self::ENGINES[$engine] . ' is now the default runtime.');
     }
 
     public function install(Request $request): Response

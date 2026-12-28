@@ -6,6 +6,15 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The containers area is two pages instead of fifteen.** *Dashboard* has tabs for applications, containers, images, volumes, networks and activity; *Settings* has general, runtime, catalog, backup destinations, account backups and recovery. Tabs, filters and page numbers stay in the address, so Back and reload keep them.
+- **Compose applications are shown as applications**, with status, containers, owner, domain, CPU, memory, storage and start, stop and restart. The list of single containers also lists the containers of applications.
+
+### Fixed
+
+- The Containers page said "No containers yet" while a Compose application was running.
+
 ## [2.54.0] - 2026-12-27
 
 Container applications for hosting accounts: off-server backups and disaster recovery, My Containers views, resource limits, and Docker installation on Debian, AlmaLinux and Rocky Linux. It also includes 2.53.0, which was not tagged. Updating does not install or change a container runtime.

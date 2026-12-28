@@ -25,9 +25,10 @@ type AppStat struct {
 	Services []ServiceStat `json:"services"`
 }
 
-// ComposeStats reads one application (which must exist), or every tenant application when name is empty. The runtime is
+// ComposeStats reads one application (which must exist) or, when name is empty, every tenant application; all adds the
+// applications administrators wrote (the administrator's dashboard). The runtime is
 // asked for the use of all their containers together, fifty at a time.
-func ComposeStats(ctx context.Context, env *host.Env, name string) ([]AppStat, error) {
+func ComposeStats(ctx context.Context, env *host.Env, name string, all bool) ([]AppStat, error) {
 	e, err := composeEngine(ctx, env)
 	if err != nil {
 		return nil, err
@@ -45,7 +46,9 @@ func ComposeStats(ctx context.Context, env *host.Env, name string) ([]AppStat, e
 			if !d.IsDir() || !projectRe.MatchString(d.Name()) {
 				continue
 			}
-			if m, err := readTenant(env, d.Name()); err == nil && m != nil {
+			if m, err := readTenant(env, d.Name()); err != nil {
+				continue
+			} else if _, ok := readProjectFile(env, d.Name(), "compose.yaml"); m != nil || (all && ok) {
 				projects = append(projects, d.Name())
 			}
 		}
