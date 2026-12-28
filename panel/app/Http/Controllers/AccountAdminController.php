@@ -90,6 +90,7 @@ final class AccountAdminController extends Controller
         if (\NimVor\Hosting\Scope::isAll($this->user($request)) && $this->view->can(\NimVor\Security\Permissions::CONTAINERS_VIEW)) {
             $owner = (int) $account['id'];
             $apps = array_values(array_filter($this->tenants->all($this->server->id()), static fn (array $a): bool => (int) $a['owner_user_id'] === $owner));
+            $apps = array_values(array_filter(array_map(fn (array $a): ?array => $this->containerCustomers->refreshed($a), $apps)));
             $allocation = $this->planLimits->planFor($owner);
             if ($apps !== [] || (int) ($allocation['max_containers'] ?? 0) > 0) {
                 $containers = ['apps' => $apps, 'used' => $this->containerQuota->used([$owner]), 'plan' => $allocation,

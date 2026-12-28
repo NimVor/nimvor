@@ -70,7 +70,7 @@ final class ContainerAccountsController extends Controller
         $state = (string) $request->query('state', '');
         $state = in_array($state, self::STATES, true) ? $state : '';
         $accounts = [];
-        foreach ($this->tenants->all($this->server->id()) as $app) {
+        foreach (array_filter(array_map(fn (array $a): ?array => $this->customers->refreshed($a), $this->tenants->all($this->server->id()))) as $app) {
             if ($q !== '' && mb_stripos($app['name'] . ' ' . $app['template'] . ' ' . ($app['owner_name'] ?? ''), $q) === false) {
                 continue;
             }
