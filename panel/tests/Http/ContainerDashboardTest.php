@@ -146,6 +146,7 @@ final class ContainerDashboardTest extends HttpTestCase
         self::assertStringContainsString('Container hosting', $this->request('GET', '/plans')->body());
         $base = ['name' => 'Apps', 'container_section' => '1', 'container_enabled' => '1', 'max_containers' => '4', 'container_memory_mb' => '1024', 'container_backup_mb' => '100', 'apps' => ['wordpress']];
         self::assertSame('/plans', $this->post('/plans', $base)->header('Location'));
+        self::assertStringContainsString('will not see Containers', (string) $this->flash('error'), 'the plan has no feature list that turns Containers on');
         $plan = $this->db()->fetch("SELECT * FROM plans WHERE name = 'Apps'");
         self::assertSame(['4', '1024', '100'], array_map('strval', [$plan['max_containers'], $plan['container_memory_mb'], $plan['container_backup_mb']]));
         self::assertSame('wordpress', $this->db()->scalar('SELECT slug FROM plan_container_apps WHERE plan_id = ?', [$plan['id']]));

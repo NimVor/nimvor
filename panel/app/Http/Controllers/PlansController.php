@@ -93,13 +93,18 @@ final class PlansController extends Controller
             $this->quotas->reconcile();
         } catch (\Throwable) {
         }
+        // Containers is a feature a list has to turn on; an allocation alone shows accounts nothing.
+        $note = '';
+        if ($allocation !== null && (int) $allocation['max_containers'] > 0 && !$this->containers->planShowsContainers($saved)) {
+            $note = ' Its accounts will not see Containers yet: choose a feature list that includes Containers for this plan.';
+        }
         // Resource limits apply to the plan's accounts at once.
         try {
             $changed = $this->limits->reconcile();
         } catch (\NimVor\Agent\AgentException $e) {
-            return $this->redirectWithFailure('/plans', new UserFacingException('Plan saved, but its resource limits were not applied: ' . $e->getMessage(), '', 'They are applied again by the scheduler within minutes; check the agent.'));
+            return $this->redirectWithFailure('/plans', new UserFacingException('Plan saved, but its resource limits were not applied: ' . $e->getMessage() . $note, '', 'They are applied again by the scheduler within minutes; check the agent.'));
         }
-        return $this->redirectWithSuccess('/plans', 'Plan saved. Limits apply to new websites, databases, cron jobs and workers' . ($changed !== [] ? '; resource limits applied to ' . count($changed) . ' account(s)' : '') . '.');
+        return $this->redirectWithSuccess('/plans', 'Plan saved.' . $note . ' Limits apply to new websites, databases, cron jobs and workers' . ($changed !== [] ? '; resource limits applied to ' . count($changed) . ' account(s)' : '') . '.');
     }
 
     private function allocatesContainers(Request $request): bool

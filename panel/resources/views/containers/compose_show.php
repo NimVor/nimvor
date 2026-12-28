@@ -117,6 +117,16 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
             <?php if ($events === []): ?><p class="small nim-muted mb-0">Nothing has happened lately.</p><?php else: ?><ul class="list-unstyled small mb-2"><?php foreach (array_slice($events, 0, 5) as $ev): ?><li><?= e(gmdate('Y-m-d H:i', (int) strtotime((string) $ev['created_at']))) ?> UTC · <?= e((string) $ev['kind']) ?> · <?= e((string) ($ev['status'] ?? '') !== '' ? (string) $ev['status'] : 'running') ?></li><?php endforeach; ?></ul>
             <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="activity">All activity</button><?php endif; ?></div></div>
     </div>
+    <?php if ($tenant && $serverAdmin): ?>
+    <div class="row g-3 mt-0">
+        <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Backups</h2>
+            <p class="small mb-2"><?= (string) ($row['backup_last_at'] ?? '') !== '' ? 'Last backup ' . e(gmdate('Y-m-d H:i', (int) strtotime((string) $row['backup_last_at']))) . ' UTC' : 'No backup has been made yet' ?> · schedule: <?= e((string) ($row['backup_schedule'] ?? '') !== '' ? (string) $row['backup_schedule'] : 'off') ?></p>
+            <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="backups">Backups</button></div></div>
+        <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Updates</h2>
+            <p class="small mb-2">Version <?= e((string) $row['version'] !== '' ? (string) $row['version'] : 'not recorded') ?><?= ($updates['newer'] ?? []) !== [] ? ' · <span class="badge text-bg-info">' . e((string) $updates['newer'][0]) . ' available</span>' : ' · no approved newer version' ?></p>
+            <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="updates">Updates</button></div></div>
+    </div>
+    <?php endif; ?>
     <?php if ($history !== []): ?>
     <div class="nim-panel p-3 mt-3"><h2 class="h6">Last 24 hours</h2>
         <?= $this->partial('containers/_chart', ['label' => 'CPU', 'unit' => '%', 'since' => $since, 'points' => array_map(static fn (array $h): array => ['t' => $h['t'], 'v' => $h['cpu']], $history)]) ?>

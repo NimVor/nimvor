@@ -123,6 +123,12 @@ final class ContainerCatalogPolicy
         $this->audit->record('container_catalog.save', 'container_catalog', $slug, AuditLogger::SUCCESS, ['offered' => $enabled, 'cpu_percent' => $cpu, 'memory_mb' => $memory], $actorId);
     }
 
+    /** Whether the plan's feature list turns Containers on (it is off unless a list does). */
+    public function planShowsContainers(int $planId): bool
+    {
+        return $this->db->scalar("SELECT 1 FROM plans p JOIN feature_list_enabled f ON f.list_id = p.feature_list_id AND f.feature = 'containers' WHERE p.id = ?", [$planId]) !== null;
+    }
+
     /** Every plan, with what it allocates to containers and the applications it lists. @return list<array<string, mixed>> */
     public function plans(): array
     {

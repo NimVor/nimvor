@@ -18,6 +18,7 @@ All notable changes to NimVor are documented here. The format follows
 - **My Containers shows the same application cards as the administrator**, with use against the plan, start, stop and restart, and Storage and Backups are tabs of an application.
 - **Images are chosen in a window**, from the create-container form or the Images page: downloaded images, a Docker Hub search, a tag, and download with the job's own progress.
 - **The catalog settings are cards** with search, category and status filters, sorting and pages, one-button offer and withdraw, and a tabbed editor that also shows each template's images, storage, ports, health checks and settings.
+- **A hosted application's overview shows its last backup, schedule and available update**, and saving a plan that allocates containers without turning the Containers feature on now says so.
 
 ### Fixed
 
