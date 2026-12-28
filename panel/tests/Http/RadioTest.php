@@ -28,13 +28,13 @@ final class RadioTest extends HttpTestCase
         $other = $this->seedUser('other', 'customer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $a = $sites->create(['domain' => 'mine.test', 'kind' => 'static'], (array) $users->find($cust));
-        $b = $sites->create(['domain' => 'theirs.test', 'kind' => 'static'], (array) $users->find($other));
+        $a = $sites->create(['domain' => 'mine.tld', 'kind' => 'static'], (array) $users->find($cust));
+        $b = $sites->create(['domain' => 'theirs.tld', 'kind' => 'static'], (array) $users->find($other));
         $db = $this->app->container->get(Connection::class);
         $this->myAccount = (string) $db->scalar('SELECT system_user FROM websites WHERE id = ?', [$a]);
         $this->otherAccount = (string) $db->scalar('SELECT system_user FROM websites WHERE id = ?', [$b]);
         $this->agent->succeed('streams.status', [
-            'icecast_installed' => true, 'shoutcast_installed' => false, 'port_first' => 8100, 'port_last' => 8998, 'max_per_account' => 2, 'hostname' => 'srv.test', 'proxy_ready' => true,
+            'icecast_installed' => true, 'shoutcast_installed' => false, 'port_first' => 8100, 'port_last' => 8998, 'max_per_account' => 2, 'hostname' => 'srv.tld', 'proxy_ready' => true,
             'streams' => [
                 ['id' => self::MINE, 'kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'My Radio', 'port' => 8100, 'ports' => '8100', 'max_listeners' => 500, 'mount' => '/live', 'format' => 'mp3', 'bitrate_kbps' => 128, 'token' => self::TOKEN, 'active' => true],
                 ['id' => self::THEIRS, 'kind' => 'icecast', 'user' => $this->otherAccount, 'name' => 'Their Radio', 'port' => 8102, 'ports' => '8102', 'max_listeners' => 50, 'mount' => '/live', 'format' => 'aac', 'bitrate_kbps' => 64, 'token' => self::OTHER_TOKEN, 'active' => true],
@@ -153,8 +153,8 @@ final class RadioTest extends HttpTestCase
         self::assertSame(['light', '640', 120, true, false, false, true], [$s['theme'], $s['width'], $s['height'], $s['show_name'], $s['show_listeners'], $s['show_bitrate'], $s['show_volume']]);
         self::assertStringNotContainsString('<', $s['title']);
         self::assertStringNotContainsString('"', $s['title']);
-        $embed = $this->svc()->embed('https://panel.test', ['token' => self::TOKEN, 'name' => 'My Radio'], ['title' => 'A "quoted" <title>', 'width' => '100%', 'height' => 150]);
-        self::assertStringContainsString('src="https://panel.test/player/' . self::TOKEN . '"', $embed);
+        $embed = $this->svc()->embed('https://panel.tld', ['token' => self::TOKEN, 'name' => 'My Radio'], ['title' => 'A "quoted" <title>', 'width' => '100%', 'height' => 150]);
+        self::assertStringContainsString('src="https://panel.tld/player/' . self::TOKEN . '"', $embed);
         self::assertStringContainsString('width="100%"', $embed);
         self::assertStringContainsString('height="150"', $embed);
         self::assertStringContainsString('title="A &quot;quoted&quot; &lt;title&gt;"', $embed);

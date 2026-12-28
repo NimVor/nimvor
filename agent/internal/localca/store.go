@@ -462,3 +462,49 @@ func (s store) wipe() error {
 	}
 	return nil
 }
+
+// install copies an issued certificate (with the CA after it) and its key to the website certificate store.
+func (s store) install(id, domain string) (map[string]any, error) {
+	_, _, caPEM, err := s.loadCA()
+	if err != nil {
+		return nil, err
+	}
+	ca, err := ParseCertPEM(caPEM)
+	if err != nil {
+		return nil, actions.Failed("The CA certificate is damaged.", "")
+	}
+	v, err := s.view(id, true, Fingerprint(ca))
+	if err != nil {
+		return nil, err
+	}
+	if v.Status != "valid" && v.Status != "expiring" {
+		return nil, actions.Conflict("That certificate is " + v.Status + "; renew or issue one first.")
+	}
+	certPEM, err := s.env.Root.ReadFile(filepath.Join(s.certDir(id), "cert.pem"))
+	if err != nil {
+		return nil, actions.Failed("The certificate file is missing.", "")
+	}
+	cert, err := ParseCertPEM(certPEM)
+	if err != nil {
+		return nil, actions.Failed("The certificate file is damaged.", "")
+	}
+	if err := cert.VerifyHostname(domain); err != nil {
+		return nil, actions.Conflict("That certificate does not cover " + domain + ".")
+	}
+	key, err := s.env.Root.ReadFile(filepath.Join(s.certDir(id), "key.pem"))
+	if err != nil {
+		return nil, actions.Failed("The certificate's key is missing.", "")
+	}
+	certs := filepath.Join(s.env.Cfg.StateDir, "certs")
+	dir := filepath.Join(certs, domain)
+	full := append(append([]byte{}, certPEM...), caPEM...)
+	set := s.env.Changes("cert-" + domain)
+	set.Mkdir(certs, 0o700, agentfs.RootOwner)
+	set.Mkdir(dir, 0o700, agentfs.RootOwner)
+	set.Write(filepath.Join(dir, "fullchain.pem"), full, 0o644, agentfs.RootOwner)
+	set.Write(filepath.Join(dir, "privkey.pem"), key, 0o600, agentfs.RootOwner)
+	if _, err := set.Apply(); err != nil {
+		return nil, host.FailWithValidation("The certificate was not stored", err)
+	}
+	return map[string]any{"cert_file": filepath.Join(dir, "fullchain.pem"), "key_file": filepath.Join(dir, "privkey.pem")}, nil
+}

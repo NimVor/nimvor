@@ -28,8 +28,8 @@ final class DatabasesApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
         foreach (['db.create' => ['created' => true], 'db.drop' => ['dropped' => true], 'db.user_create' => ['created' => true], 'db.user_drop' => ['dropped' => true], 'db.user_password' => ['changed' => true], 'db.grant' => ['ok' => true], 'db.dump' => ['job_id' => 'dddddddddddddddd']] as $a => $res) {
             $this->agent->succeed($a, $res);

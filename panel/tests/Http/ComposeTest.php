@@ -67,11 +67,13 @@ final class ComposeTest extends HttpTestCase
     public function testEmptyListAndListWithLiveState(): void
     {
         $this->login('admin');
-        self::assertStringContainsString('No applications yet', $this->request('GET', '/containers/compose')->body());
+        // The list is the Containers dashboard now; the old address leads there.
+        self::assertSame('/containers', $this->request('GET', '/containers/compose')->header('Location'));
+        self::assertStringContainsString('No applications yet', $this->request('GET', '/containers')->body());
         $this->row('shop');
         $this->agent->succeed('compose.list', ['applications' => [$this->info()]]);
-        $page = $this->request('GET', '/containers/compose')->body();
-        foreach (['shop', '1/1 running', 'web'] as $w) {
+        $page = $this->request('GET', '/containers')->body();
+        foreach (['shop', '1/1 running'] as $w) {
             self::assertStringContainsString($w, $page, $w);
         }
     }

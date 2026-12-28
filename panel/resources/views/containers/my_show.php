@@ -26,6 +26,29 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 <?php $this->start(); ?><?= e((string) $app['name']) ?><?php $this->end('title'); ?>
 
 <p class="small"><a href="<?= e($this->url('mycontainers')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> My Containers</a></p>
+<?php [$label, $class] = match (true) {
+    $suspended => ['Suspended', 'warning'],
+    $app['status'] !== 'ready' => [ucfirst((string) $app['status']), $app['status'] === 'failed' ? 'danger' : 'info'],
+    array_filter($stats, static fn (array $s): bool => ($s['health'] ?? '') === 'unhealthy') !== [] => ['Unhealthy', 'danger'],
+    (int) $app['running'] === 1 => ['Running', 'success'],
+    default => ['Stopped', 'secondary'],
+}; ?>
+<div class="nim-panel p-3 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-3">
+        <span class="nim-app-icon" aria-hidden="true"><?= e(mb_strtoupper(mb_substr((string) $app['name'], 0, 1))) ?></span>
+        <div class="flex-grow-1 min-w-0">
+            <div class="d-flex flex-wrap align-items-center gap-2"><span class="fw-semibold"><?= e((string) $app['name']) ?></span><span class="badge text-bg-<?= e($class) ?>"><?= e($label) ?></span></div>
+            <div class="small nim-muted"><?= e($title) ?><?= $app['version'] !== '' ? ' ' . e((string) $app['version']) : '' ?></div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <?php if ($addresses !== []): ?><a class="btn btn-sm btn-outline-primary" href="<?= e(((int) $addresses[0]['https'] === 1 ? 'https://' : 'http://') . $addresses[0]['domain']) ?>/" target="_blank" rel="noopener noreferrer"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Open</a><?php endif; ?>
+            <?php if (!$suspended && !$busy && (int) $app['deployed'] === 1): foreach ((int) $app['running'] === 1 ? ['restart' => 'Restart', 'stop' => 'Stop'] : ['start' => 'Start'] as $verb => $text): ?>
+                <form method="post" action="<?= e($this->url('mycontainers.control', ['id' => $id, 'verb' => $verb])) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-outline-secondary btn-sm"><?= e($text) ?></button></form>
+            <?php endforeach; endif; ?>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-nim-goto-tab="backups"><i class="bi bi-archive" aria-hidden="true"></i> Backups</button>
+        </div>
+    </div>
+</div>
 <div data-nim-hash-tabs>
 <div class="nim-subtabs mb-3" role="tablist">
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#overview" aria-controls="overview" aria-selected="true" class="active">Overview</button>
@@ -36,8 +59,8 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#logs" aria-controls="logs" aria-selected="false">Logs</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#updates" aria-controls="updates" aria-selected="false">Updates</button>
     <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#activity" aria-controls="activity" aria-selected="false">Activity</button>
-    <a href="<?= e($this->url('mycontainers.storage', ['id' => $id])) ?>">Storage</a>
-    <a href="<?= e($this->url('mycontainers.backups', ['id' => $id])) ?>">Backups</a>
+    <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#storage" aria-controls="storage" aria-selected="false">Storage</button>
+    <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#backups" aria-controls="backups" aria-selected="false">Backups</button>
 </div>
 <div class="tab-content">
 <div class="tab-pane fade show active" id="overview" role="tabpanel">
@@ -48,13 +71,6 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
     <?php if ($app['status'] === 'removing'): ?><div class="alert alert-info small mb-2" role="status">Being deleted. <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-nim-job-open="<?= e((string) $app['job_id']) ?>">Show progress</button></div><?php endif; ?>
     <?php if ($app['error'] !== ''): ?><div class="alert alert-danger small mb-2" role="alert"><?= e((string) $app['error']) ?><?= $app['status'] === 'failed' ? ' Delete it to free your plan, then try again.' : '' ?></div><?php endif; ?>
     <?php if ($error !== null): ?><div class="alert alert-danger small mb-2" role="alert"><?= e($error) ?></div><?php endif; ?>
-    <?php if (!$suspended && !$busy && (int) $app['deployed'] === 1): ?>
-    <div class="d-flex gap-2">
-        <?php foreach ((int) $app['running'] === 1 ? ['restart' => 'Restart', 'stop' => 'Stop'] : ['start' => 'Start'] as $verb => $label): ?>
-        <form method="post" action="<?= e($this->url('mycontainers.control', ['id' => $id, 'verb' => $verb])) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-outline-primary btn-sm"><?= e($label) ?></button></form>
-        <?php endforeach; ?>
-    </div>
-    <?php endif; ?>
 </div>
 
 <?php if ($live['services'] !== [] && $stats === []): ?>
@@ -197,6 +213,8 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 <?php endif; ?>
 
 </div>
+<div class="tab-pane fade" id="storage" role="tabpanel" data-nim-fragment="<?= e($this->url('mycontainers.storage.panel', ['id' => $id])) ?>"><p class="small nim-muted">Measuring the volumes…</p></div>
+<div class="tab-pane fade" id="backups" role="tabpanel" data-nim-fragment="<?= e($this->url('mycontainers.backups.panel', ['id' => $id])) ?>"><p class="small nim-muted">Reading the backups…</p></div>
 <div class="tab-pane fade" id="activity" role="tabpanel">
 <?php if ($events === []): ?><p class="small nim-muted">Nothing has happened lately.</p><?php endif; ?>
 <?php if ($events !== []): ?>

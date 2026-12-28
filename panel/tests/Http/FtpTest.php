@@ -22,8 +22,8 @@ final class FtpTest extends HttpTestCase
         $cust = $this->seedUser('cust', 'customer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->siteId = $sites->create(['domain' => 'Shop.test', 'kind' => 'static', 'system_user' => 'shopuser'], (array) $users->find($cust));
-        $this->otherId = $sites->create(['domain' => 'other.test', 'kind' => 'static', 'system_user' => 'otheruser'], (array) $users->find($admin));
+        $this->siteId = $sites->create(['domain' => 'Shop.tld', 'kind' => 'static', 'system_user' => 'shopuser'], (array) $users->find($cust));
+        $this->otherId = $sites->create(['domain' => 'other.tld', 'kind' => 'static', 'system_user' => 'otheruser'], (array) $users->find($admin));
         $this->db = $this->app->container->get(Connection::class);
         $this->agent->succeed('ftp.status', ['installed' => true, 'configured' => true, 'active' => true, 'settings' => ['tls' => 'required', 'passive_min' => 40110, 'passive_max' => 40210], 'certificate' => ['subject' => 'CN=host', 'sha256' => 'AB12', 'not_after' => '2036-01-01T00:00:00Z'], 'accounts' => [], 'sftp' => [], 'sftp_root' => '/home/nimvor', 'other_ftp_servers' => []]);
         $this->agent->succeed('ftp.account_save', ['created' => true]);
@@ -36,14 +36,14 @@ final class FtpTest extends HttpTestCase
         $this->login('cust');
         $page = $this->request('GET', '/sites/' . $this->siteId . '/ftp');
         self::assertSame(200, $page->status());
-        self::assertStringContainsString('@shop.test', $page->body());
+        self::assertStringContainsString('@shop.tld', $page->body());
         self::assertSame('shopuser', $this->lastCall('ftp.status')['user'], 'only this website\'s accounts are asked for');
 
         $this->post('/sites/' . $this->siteId . '/ftp/accounts', ['name' => 'Designer', 'dir' => 'public_html/', 'password' => 'a-long-password', 'quota_mb' => '200']);
         $call = $this->lastCall('ftp.account_save');
-        self::assertSame(['designer@shop.test', 'shopuser', 'public_html', 200, 'a-long-password'], [$call['name'], $call['user'], $call['dir'], $call['quota_mb'], $call['password']]);
+        self::assertSame(['designer@shop.tld', 'shopuser', 'public_html', 200, 'a-long-password'], [$call['name'], $call['user'], $call['dir'], $call['quota_mb'], $call['password']]);
         $audit = (string) $this->db->scalar("SELECT details FROM audit_logs WHERE action = 'ftp.account_create'");
-        self::assertStringContainsString('designer@shop.test', $audit);
+        self::assertStringContainsString('designer@shop.tld', $audit);
         self::assertStringNotContainsString('a-long-password', $audit);
 
         // Generated passwords are shown once.
@@ -54,12 +54,12 @@ final class FtpTest extends HttpTestCase
 
         // Other websites' accounts cannot be touched through this website.
         $calls = $this->calls('ftp.account_delete');
-        $this->post('/sites/' . $this->siteId . '/ftp/accounts/delete', ['name' => 'admin@other.test']);
+        $this->post('/sites/' . $this->siteId . '/ftp/accounts/delete', ['name' => 'admin@other.tld']);
         self::assertSame($calls, $this->calls('ftp.account_delete'));
-        $this->post('/sites/' . $this->siteId . '/ftp/accounts', ['existing' => '1', 'name' => 'admin@other.test', 'password' => 'a-long-password']);
-        self::assertSame('dev@shop.test', $this->lastCall('ftp.account_save')['name']);
-        $this->post('/sites/' . $this->siteId . '/ftp/accounts/delete', ['name' => 'designer@shop.test']);
-        self::assertSame(['designer@shop.test', 'shopuser'], [$this->lastCall('ftp.account_delete')['name'], $this->lastCall('ftp.account_delete')['user']]);
+        $this->post('/sites/' . $this->siteId . '/ftp/accounts', ['existing' => '1', 'name' => 'admin@other.tld', 'password' => 'a-long-password']);
+        self::assertSame('dev@shop.tld', $this->lastCall('ftp.account_save')['name']);
+        $this->post('/sites/' . $this->siteId . '/ftp/accounts/delete', ['name' => 'designer@shop.tld']);
+        self::assertSame(['designer@shop.tld', 'shopuser'], [$this->lastCall('ftp.account_delete')['name'], $this->lastCall('ftp.account_delete')['user']]);
         // And the other website is not reachable at all.
         self::assertSame(404, $this->request('GET', '/sites/' . $this->otherId . '/ftp')->status());
         $saves = $this->calls('ftp.account_save');

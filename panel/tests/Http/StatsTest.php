@@ -63,7 +63,7 @@ TXT;
         $cust = $this->seedUser('cust', 'customer');
         $this->seedUser('mallory', 'customer');
         $this->seedUser('admin', 'admin');
-        $this->siteId = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $this->app->container->get(UserRepository::class)->find($cust));
+        $this->siteId = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $this->app->container->get(UserRepository::class)->find($cust));
     }
 
     public function testParsesAwstatsData(): void
@@ -105,7 +105,7 @@ TXT;
         $this->agent->succeed('stats.update', ['job_id' => 'eeeeeeeeeeeeeeee']);
         $this->post($base . '/enable', ['enabled' => '1']);
         $call = $this->lastCall('stats.enable');
-        self::assertSame(['shop.test', true, '/home/nimvor/shop.test'], [$call['domain'], $call['enabled'], $call['root']]);
+        self::assertSame(['shop.tld', true, '/home/nimvor/shop.tld'], [$call['domain'], $call['enabled'], $call['root']]);
         self::assertSame($call['user'], $this->lastCall('stats.update')['user'], 'updated as the website account');
 
         $this->agent->succeed('stats.status', ['installed' => true, 'enabled' => true, 'months' => ['202609', '202608'], 'updated_at' => gmdate('c')]);
@@ -134,7 +134,7 @@ TXT;
         $this->agent->succeed('stats.enable', ['enabled' => false]);
         $this->agent->succeed('sites.delete', ['warnings' => []]);
         $this->login('admin');
-        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.test']);
+        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.tld']);
         self::assertFalse($this->lastCall('stats.enable')['enabled']);
     }
 }

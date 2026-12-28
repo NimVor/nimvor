@@ -17,7 +17,6 @@
  * @var bool $showUsage
  */
 $canManage = $this->routeAllowed('containers.compose.store');
-$badge = ['running' => 'success', 'stopped' => 'secondary', 'unhealthy' => 'danger', 'failed' => 'danger', 'deploying' => 'info', 'suspended' => 'warning'];
 $dash = static fn (array $query): string => $query === [] ? '' : '?' . http_build_query($query);
 $cards = [
     ['Applications', $count['applications'], $this->url('containers'), '', 'boxes'],
@@ -65,32 +64,23 @@ $cards = [
     <div class="nim-panel p-4 text-center small nim-muted">No application matches.</div>
 <?php else: ?>
 <div class="nim-apps">
-    <?php foreach ($apps as $a): $live = (array) ($a['live'] ?? []); $id = (string) $a['id']; $up = (int) ($live['running'] ?? 0); $total = (int) ($live['total'] ?? 0); $names = $domains[(int) $a['id']] ?? []; ?>
-    <article class="nim-panel nim-app" data-app="<?= e((string) $a['name']) ?>">
-        <div class="d-flex align-items-start gap-2 mb-2">
-            <span class="nim-app-icon" aria-hidden="true"><?= e(mb_strtoupper(mb_substr((string) $a['name'], 0, 1))) ?></span>
-            <div class="min-w-0 flex-grow-1">
-                <a class="nim-app-name" href="<?= e($this->url('containers.compose.show', ['id' => $id])) ?>"><?= e((string) $a['name']) ?></a>
-                <div class="small nim-muted"><?= e((string) $a['template'] !== '' ? ucfirst((string) $a['template']) : 'Compose application') ?><?= (string) $a['version'] !== '' ? ' ' . e((string) $a['version']) : '' ?> · Docker</div>
-            </div>
-            <span class="badge text-bg-<?= e($badge[$a['state']] ?? 'secondary') ?>"><?= e(ucfirst((string) $a['state'])) ?></span>
-        </div>
-        <dl class="nim-app-facts">
-            <dt>Containers</dt><dd><?= $up ?>/<?= $total ?> running</dd>
-            <dt>Owner</dt><dd><?= e((string) ($a['owner_name'] ?? '')) ?></dd>
-            <dt>Domain</dt><dd><?= $names === [] ? '<span class="nim-muted">Not published</span>' : e(implode(', ', $names)) ?></dd>
-            <?php if ($showUsage): ?><dt>CPU</dt><dd data-usage-cpu>—</dd><dt>Memory</dt><dd data-usage-memory>—</dd><?php endif; ?>
-            <dt>Storage</dt><dd><?= (float) ($a['storage_mb'] ?? 0) > 0 ? e(format_bytes((int) round((float) $a['storage_mb'] * 1048576))) : '—' ?></dd>
-        </dl>
-        <?php if ((string) $a['error'] !== ''): ?><p class="small text-danger mb-2"><?= e((string) $a['error']) ?></p><?php endif; ?>
-        <div class="d-flex flex-wrap gap-2 mt-auto">
-            <?php if ($names !== []): ?><a class="btn btn-sm btn-outline-primary" href="https://<?= e($names[0]) ?>/" target="_blank" rel="noopener noreferrer">Open</a><?php endif; ?>
-            <a class="btn btn-sm btn-primary" href="<?= e($this->url('containers.compose.show', ['id' => $id])) ?>">Manage</a>
-            <?php if ($canManage && $a['status'] === 'ready' && (int) $a['suspended'] === 0): foreach ($up > 0 ? ['restart' => ['arrow-repeat', 'Restart', ''], 'stop' => ['stop-fill', 'Stop', 'Stop all services of ' . $a['name'] . '?']] : ['start' => ['play-fill', 'Start', '']] as $verb => [$icon, $label, $confirm]): ?>
-                <form method="post" action="<?= e($this->url('containers.compose.control', ['id' => $id, 'verb' => $verb])) ?>" data-nim-busy<?= $confirm !== '' ? ' data-nim-confirm="' . e($confirm) . '"' : '' ?>><?= $this->csrfField() ?><input type="hidden" name="back" value="dashboard"><button class="btn btn-sm btn-outline-secondary" title="<?= e($label) ?>" aria-label="<?= e($label . ' ' . $a['name']) ?>"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i></button></form>
-            <?php endforeach; endif; ?>
-        </div>
-    </article>
+    <?php foreach ($apps as $a): $live = (array) ($a['live'] ?? []); $id = (string) $a['id']; $up = (int) ($live['running'] ?? 0); $names = $domains[(int) $a['id']] ?? [];
+        $facts = [['Containers', $up . '/' . (int) ($live['total'] ?? 0) . ' running'], ['Owner', e((string) ($a['owner_name'] ?? ''))],
+            ['Domain', $names === [] ? '<span class="nim-muted">Not published</span>' : e(implode(', ', $names))]];
+        if ($showUsage) {
+            $facts[] = ['CPU', '—', 'data-usage-cpu'];
+            $facts[] = ['Memory', '—', 'data-usage-memory'];
+        }
+        $facts[] = ['Storage', (float) ($a['storage_mb'] ?? 0) > 0 ? e(format_bytes((int) round((float) $a['storage_mb'] * 1048576))) : '—'];
+        $actions = [];
+        if ($canManage && $a['status'] === 'ready' && (int) $a['suspended'] === 0) {
+            foreach ($up > 0 ? ['restart', 'stop'] : ['start'] as $verb) {
+                $actions[$verb] = $this->url('containers.compose.control', ['id' => $id, 'verb' => $verb]);
+            }
+        } ?>
+    <?= $this->partial('containers/_app_card', ['name' => (string) $a['name'], 'href' => $this->url('containers.compose.show', ['id' => $id]),
+        'kind' => ((string) $a['template'] !== '' ? ucfirst((string) $a['template']) : 'Compose application') . ((string) $a['version'] !== '' ? ' ' . $a['version'] : '') . ' · Docker',
+        'state' => (string) $a['state'], 'facts' => $facts, 'error' => (string) $a['error'], 'open' => $names === [] ? null : 'https://' . $names[0] . '/', 'actions' => $actions, 'back' => 'dashboard']) ?>
     <?php endforeach; ?>
 </div>
 <?php endif; ?>

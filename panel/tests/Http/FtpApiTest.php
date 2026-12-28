@@ -28,10 +28,10 @@ final class FtpApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->ftpStatus([['name' => 'designer@shop.test', 'user' => 'cust', 'uid' => 1001, 'dir' => 'public_html', 'quota_mb' => 100]]);
+        $this->ftpStatus([['name' => 'designer@shop.tld', 'user' => 'cust', 'uid' => 1001, 'dir' => 'public_html', 'quota_mb' => 100]]);
         $this->agent->succeed('ftp.account_save', ['created' => true]);
         $this->agent->succeed('ftp.account_delete', ['deleted' => 'x']);
         $this->agent->succeed('sftp.configure', ['enabled' => true]);
@@ -40,7 +40,7 @@ final class FtpApiTest extends HttpTestCase
     /** @param list<array<string, mixed>> $accounts */
     private function ftpStatus(array $accounts): void
     {
-        $this->agent->succeed('ftp.status', ['installed' => true, 'active' => true, 'settings' => ['tls' => 'required'], 'accounts' => $accounts, 'sftp' => [['user' => 'cust', 'domain' => 'shop.test', 'password_login' => false, 'keys' => [['key' => 'ssh-ed25519 AAAA one@x', 'fingerprint' => 'SHA256:x']]]], 'sftp_root' => '/home/nimvor/sites']);
+        $this->agent->succeed('ftp.status', ['installed' => true, 'active' => true, 'settings' => ['tls' => 'required'], 'accounts' => $accounts, 'sftp' => [['user' => 'cust', 'domain' => 'shop.tld', 'password_login' => false, 'keys' => [['key' => 'ssh-ed25519 AAAA one@x', 'fingerprint' => 'SHA256:x']]]], 'sftp_root' => '/home/nimvor/sites']);
     }
 
     /** @param array<string, mixed> $json */
@@ -68,18 +68,18 @@ final class FtpApiTest extends HttpTestCase
         $res = $this->api('GET', $base, $cust);
         self::assertSame(200, $res->status(), $res->body());
         $d = self::json($res)['data'];
-        self::assertSame([true, 'required', 'designer@shop.test', 100], [$d['server_ready'], $d['tls'], $d['accounts'][0]['login'], $d['accounts'][0]['quota_mb']]);
+        self::assertSame([true, 'required', 'designer@shop.tld', 100], [$d['server_ready'], $d['tls'], $d['accounts'][0]['login'], $d['accounts'][0]['quota_mb']]);
         self::assertSame('cust', $this->lastCall('ftp.status')['user'], 'only this website\'s accounts are asked for');
 
         $res = $this->api('POST', $base, $cust, ['name' => 'Dev', 'dir' => '/public_html/', 'password' => 'a-long-password', 'quota_mb' => 200]);
         self::assertSame(201, $res->status(), $res->body());
         $c = self::json($res)['data'];
-        self::assertSame(['dev@shop.test', 'public_html', 200], [$c['login'], $c['dir'], $c['quota_mb']]);
+        self::assertSame(['dev@shop.tld', 'public_html', 200], [$c['login'], $c['dir'], $c['quota_mb']]);
         self::assertArrayNotHasKey('password', $c, 'a given password is never echoed');
         $sent = $this->lastCall('ftp.account_save');
-        self::assertSame(['dev@shop.test', 'cust', 'public_html', 200, 'a-long-password'], [$sent['name'], $sent['user'], $sent['dir'], $sent['quota_mb'], $sent['password']]);
+        self::assertSame(['dev@shop.tld', 'cust', 'public_html', 200, 'a-long-password'], [$sent['name'], $sent['user'], $sent['dir'], $sent['quota_mb'], $sent['password']]);
         $audit = (string) $this->db->scalar("SELECT details FROM audit_logs WHERE action = 'ftp.account_create'");
-        self::assertStringContainsString('dev@shop.test', $audit);
+        self::assertStringContainsString('dev@shop.tld', $audit);
         self::assertStringNotContainsString('a-long-password', $audit);
 
         // A generated password is returned once.
@@ -92,14 +92,14 @@ final class FtpApiTest extends HttpTestCase
         $res = $this->api('PATCH', $base . '/designer', $cust, ['quota_mb' => 1000]);
         self::assertSame(200, $res->status(), $res->body());
         $sent = $this->lastCall('ftp.account_save');
-        self::assertSame(['designer@shop.test', 'public_html', 1000], [$sent['name'], $sent['dir'], $sent['quota_mb']]);
+        self::assertSame(['designer@shop.tld', 'public_html', 1000], [$sent['name'], $sent['dir'], $sent['quota_mb']]);
         self::assertArrayNotHasKey('password', $sent, 'the password stays as it is');
         self::assertSame(200, $this->api('PATCH', $base . '/designer', $cust, ['password' => 'another-long-password'])->status());
         self::assertSame('another-long-password', $this->lastCall('ftp.account_save')['password']);
 
         $res = $this->api('DELETE', $base . '/designer', $cust);
-        self::assertSame([200, 'designer@shop.test'], [$res->status(), self::json($res)['data']['deleted']]);
-        self::assertSame(['designer@shop.test', 'cust'], [$this->lastCall('ftp.account_delete')['name'], $this->lastCall('ftp.account_delete')['user']]);
+        self::assertSame([200, 'designer@shop.tld'], [$res->status(), self::json($res)['data']['deleted']]);
+        self::assertSame(['designer@shop.tld', 'cust'], [$this->lastCall('ftp.account_delete')['name'], $this->lastCall('ftp.account_delete')['user']]);
     }
 
     public function testValidationNeverReachesTheServer(): void
@@ -144,7 +144,7 @@ final class FtpApiTest extends HttpTestCase
     {
         $many = [];
         for ($i = 0; $i < 25; $i++) {
-            $many[] = ['name' => "a$i@shop.test", 'user' => 'cust', 'dir' => '', 'quota_mb' => 0];
+            $many[] = ['name' => "a$i@shop.tld", 'user' => 'cust', 'dir' => '', 'quota_mb' => 0];
         }
         $this->ftpStatus($many);
         $res = $this->api('POST', '/api/v1/websites/' . $this->site . '/ftp', $this->token($this->cust), ['name' => 'one-more', 'password' => 'a-long-password']);

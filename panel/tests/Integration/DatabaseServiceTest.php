@@ -60,7 +60,7 @@ final class DatabaseServiceTest extends PanelHarness
         self::assertCount(0, $this->repo->databases(1, $dave));
         self::assertNull($this->repo->database(1, $res['database_id'], $dave));
 
-        $daveSite = $this->makeSite('dave.test', $dave);
+        $daveSite = $this->makeSite('dave.tld', $dave);
         try {
             $this->svc->create(['name' => 'x', 'website_id' => $daveSite['id']], $carol);
             self::fail('attached to another customer\'s website');

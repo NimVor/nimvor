@@ -84,6 +84,29 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
                         <label class="form-label" for="f-domain">Domain</label>
                         <input class="form-control<?= $cls('domain') ?>" id="f-domain" name="domain" value="<?= e($v('domain')) ?>" placeholder="example.com" <?= $isNew ? 'required' : 'disabled' ?> maxlength="253">
                         <?= $err('domain') ?>
+                        <?php if ($isNew): /* a name under a local ending is only made local when the administrator says so */
+                            $canLocal = $serverPhp && $this->routeAllowed('sites.local');
+                            $kindPick = (string) ($old['domain_kind'] ?? ''); ?>
+                        <div data-nim-local data-suffixes="<?= e(implode(' ', \NimVor\Services\LocalSiteService::SUFFIXES)) ?>"<?= $canLocal ? ' data-can-local' : '' ?>>
+                            <?php if ($canLocal): ?>
+                            <input type="hidden" name="domain_kind" value="<?= e($kindPick) ?>">
+                            <div class="alert alert-info small mt-2 mb-0" role="alert" data-nim-local-ask hidden>
+                                <div class="mb-2">This domain uses a local or private domain extension. Would you like to create it as a local domain?</div>
+                                <div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-primary" data-nim-local-choice="local">Local domain</button><button type="button" class="btn btn-sm btn-outline-secondary" data-nim-local-choice="standard">Standard domain</button><button type="button" class="btn btn-sm btn-link" data-nim-local-choice="">Cancel</button></div>
+                            </div>
+                            <fieldset class="border rounded p-2 mt-2" data-nim-local-settings<?= $kindPick === 'local' ? '' : ' hidden' ?>>
+                                <legend class="small fw-semibold float-none w-auto px-1 mb-0">Local domain <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-nim-local-choice="ask">change</button></legend>
+                                <label class="form-label small" for="f-local-addr">Resolves to</label>
+                                <input class="form-control form-control-sm font-monospace mb-2" id="f-local-addr" name="local_address" value="<?= e((string) ($old['local_address'] ?? '')) ?>" placeholder="127.0.0.1 (this server)">
+                                <div class="form-check"><input class="form-check-input" type="checkbox" id="f-local-wild" name="local_wildcard" value="1"<?= !empty($old['local_wildcard']) ? ' checked' : '' ?>><label class="form-check-label small" for="f-local-wild">Also every name below it (needs dnsmasq)</label></div>
+                                <div class="form-check"><input class="form-check-input" type="checkbox" id="f-local-https" name="local_https" value="1"<?= !empty($old['local_https']) ? ' checked' : '' ?>><label class="form-check-label small" for="f-local-https">HTTPS with a certificate from the local CA (otherwise plain HTTP)</label></div>
+                                <div class="form-text mb-0">The name is added to this server's own name resolution. Other devices need their own DNS or hosts entry, and must trust the local CA. Let's Encrypt cannot certify local names.</div>
+                            </fieldset>
+                            <?php else: ?>
+                            <div class="alert alert-warning small mt-2 mb-0" role="alert" data-nim-local-denied hidden>Only an administrator can create local domains. Use a public domain name.</div>
+                            <?php endif; ?>
+                        </div>
+                        <?php endif; ?>
                         <?php if (!$isNew): ?><div class="form-text">The primary domain cannot be changed; create a new website instead.</div><?php endif; ?>
                     </div>
                     <div class="mb-0">
@@ -276,6 +299,7 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
                 <div class="card-body">
                     <dl class="row mb-0 small nim-review" data-nim-review>
                         <dt class="col-sm-4">Domain</dt><dd class="col-sm-8" data-nim-review-field="domain"></dd>
+                        <dt class="col-sm-4" data-nim-review-local hidden>Local domain</dt><dd class="col-sm-8" data-nim-review-local hidden>Yes: resolves on this server</dd>
                         <dt class="col-sm-4">Type</dt><dd class="col-sm-8" data-nim-review-field="kind"></dd>
                         <dt class="col-sm-4">Owner</dt><?php if ($serverPhp): ?><dd class="col-sm-8" data-nim-review-field="owner"></dd><?php elseif (!empty($owners)): ?><dd class="col-sm-8" data-nim-review-field="owner_id"></dd><?php else: $meR = (array) ($this->shared('user') ?? []); ?><dd class="col-sm-8"><?= e((string) (($meR['display_name'] ?? '') !== '' ? $meR['display_name'] : ($meR['username'] ?? 'You'))) ?> (you)</dd><?php endif; ?>
                         <dt class="col-sm-4" data-nim-kind="php">PHP version</dt><dd class="col-sm-8" data-nim-kind="php" data-nim-review-field="php_version"></dd>
@@ -308,4 +332,20 @@ $hidden = array_filter($errors, static fn (string $k): bool => in_array($k, $ser
     </div>
     <?php endif; ?>
 </form>
+<?php if (!$isNew && \NimVor\Services\LocalSiteService::isLocalName((string) $site['domain']) && $this->routeAllowed('sites.local')): $isLocal = !empty($site['is_local']); ?>
+<div class="nim-panel p-3 mt-3" id="local-domain">
+    <h2 class="h6">Local domain <?= $isLocal ? '<span class="badge text-bg-info">Local</span>' : '' ?></h2>
+    <p class="small nim-muted">The name resolves only where it is set up: here, and on devices you configure. A public certificate authority cannot certify it; HTTPS uses the local CA, which each device must trust.</p>
+    <form method="post" action="<?= e($this->url('sites.local', ['id' => (int) $site['id']])) ?>" data-nim-busy class="d-flex flex-wrap align-items-end gap-2"><?= $this->csrfField() ?>
+        <?php if (!$isLocal): ?>
+            <div><label class="form-label small" for="ls-addr">Resolves to</label><input class="form-control form-control-sm font-monospace" id="ls-addr" name="local_address" placeholder="127.0.0.1"></div>
+            <div class="form-check"><input class="form-check-input" type="checkbox" id="ls-wild" name="local_wildcard" value="1"><label class="form-check-label small" for="ls-wild">Also names below it</label></div>
+            <button class="btn btn-sm btn-primary" name="do" value="enable">Make it a local domain</button>
+        <?php else: ?>
+            <button class="btn btn-sm btn-outline-primary" name="do" value="certificate"><?= $site['https'] ? 'Use a new local certificate' : 'Turn on HTTPS with the local CA' ?></button>
+            <button class="btn btn-sm btn-outline-danger" name="do" value="disable">Stop resolving it here</button>
+        <?php endif; ?>
+    </form>
+</div>
+<?php endif; ?>
 <?php if ($modal): ?></div><?php endif; ?>

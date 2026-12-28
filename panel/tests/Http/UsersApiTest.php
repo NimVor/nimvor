@@ -193,28 +193,28 @@ final class UsersApiTest extends HttpTestCase
     public function testCreateAccountWithItsWebsite(): void
     {
         $admin = $this->token($this->admin);
-        $res = $this->api('POST', '/api/v1/accounts', $admin, ['username' => 'bluebird', 'email' => 'owner@bluebird.test', 'domain' => 'bluebird.test', 'generate_password' => true, 'plan_id' => $this->small, 'php_version' => '8.3']);
+        $res = $this->api('POST', '/api/v1/accounts', $admin, ['username' => 'bluebird', 'email' => 'owner@bluebird.tld', 'domain' => 'bluebird.tld', 'generate_password' => true, 'plan_id' => $this->small, 'php_version' => '8.3']);
         self::assertSame(201, $res->status(), $res->body());
         $d = self::json($res)['data'];
         self::assertSame(['bluebird', 'customer', $this->small], [$d['user']['username'], $d['user']['role']['name'], $d['user']['plan_id']]);
         self::assertNotNull($d['website_id']);
         self::assertGreaterThanOrEqual(16, strlen((string) $d['password']));
         $site = $this->db->fetch('SELECT * FROM websites WHERE id = ?', [$d['website_id']]);
-        self::assertSame(['bluebird.test', 'bluebird', 'php'], [$site['domain'], $site['system_user'], $site['kind']]);
+        self::assertSame(['bluebird.tld', 'bluebird', 'php'], [$site['domain'], $site['system_user'], $site['kind']]);
         self::assertSame((int) $d['user']['id'], (int) $site['owner_id']);
 
         // Same domain again: refused before anything is created.
-        $res = $this->api('POST', '/api/v1/accounts', $admin, ['username' => 'other', 'email' => 'o@bluebird.test', 'domain' => 'bluebird.test', 'generate_password' => true]);
+        $res = $this->api('POST', '/api/v1/accounts', $admin, ['username' => 'other', 'email' => 'o@bluebird.tld', 'domain' => 'bluebird.tld', 'generate_password' => true]);
         self::assertSame(422, $res->status());
         self::assertArrayHasKey('domain', self::json($res)['error']['fields']);
         self::assertNull($this->db->scalar("SELECT id FROM users WHERE username = 'other'"));
 
         // Only administrators create resellers.
-        $res = $this->api('POST', '/api/v1/accounts', $this->token($this->reseller), ['username' => 'rr', 'email' => 'rr@x.test', 'generate_password' => true, 'reseller' => true]);
+        $res = $this->api('POST', '/api/v1/accounts', $this->token($this->reseller), ['username' => 'rr', 'email' => 'rr@x.tld', 'generate_password' => true, 'reseller' => true]);
         self::assertSame(422, $res->status());
         self::assertArrayHasKey('reseller', self::json($res)['error']['fields']);
         // A login without a website.
-        $res = $this->api('POST', '/api/v1/accounts', $admin, ['username' => 'nosite', 'email' => 'n@x.test', 'generate_password' => true]);
+        $res = $this->api('POST', '/api/v1/accounts', $admin, ['username' => 'nosite', 'email' => 'n@x.tld', 'generate_password' => true]);
         self::assertSame(201, $res->status(), $res->body());
         self::assertNull(self::json($res)['data']['website_id']);
     }
@@ -223,7 +223,7 @@ final class UsersApiTest extends HttpTestCase
     {
         $admin = $this->token($this->admin);
         $users = $this->app->container->get(UserRepository::class);
-        $this->app->container->get(WebsiteService::class)->create(['domain' => 'cust.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($this->cust));
+        $this->app->container->get(WebsiteService::class)->create(['domain' => 'cust.tld', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($this->cust));
         $res = $this->api('POST', '/api/v1/users/' . $this->cust . '/suspend', $admin, ['reason' => 'Unpaid invoice']);
         self::assertSame(200, $res->status(), $res->body());
         $d = self::json($res)['data'];
@@ -263,7 +263,7 @@ final class UsersApiTest extends HttpTestCase
         $custToken = $this->legacyToken($this->cust);
         $resellerToken = $this->token($this->reseller);
         $users = $this->app->container->get(UserRepository::class);
-        $this->app->container->get(WebsiteService::class)->create(['domain' => 'one.test', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->app->container->get(WebsiteService::class)->create(['domain' => 'one.tld', 'kind' => 'static'], (array) $users->find($this->cust));
         self::assertSame(403, $this->api('POST', '/api/v1/users/' . $this->sub . '/terminate', $custToken, ['confirm' => 'TERMINATE'])->status(), 'a customer has no user management');
         foreach ([[], ['confirm' => 'terminate'], ['confirm' => 'yes']] as $body) {
             $res = $this->api('POST', '/api/v1/users/' . $this->cust . '/terminate', $admin, $body + ['x' => 1]);

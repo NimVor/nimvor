@@ -31,9 +31,9 @@ final class SiteSettingsApiTest extends HttpTestCase
         $this->agent->succeed('workers.apply', ['ok' => true]);
         $this->agent->succeed('runtime.status', ['arch' => 'x64', 'node' => [['version' => '20.1.0'], ['version' => '22.0.0']], 'python' => [['version' => '3.12.1']], 'system' => []]);
         $this->agent->succeed('sites.permissions', ['checked' => 120, 'wrong' => 3, 'fixed' => 3, 'skipped_count' => 1]);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'static', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static', 'owner_id' => (string) $this->admin], ['role_scope' => 'all', 'id' => 1]);
-        $this->nodeSite = $sites->create(['domain' => 'app.test', 'kind' => 'nodejs', 'app_runtime' => 'node:20.1.0', 'app_port' => '3000', 'app_command' => 'node server.js', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'static', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static', 'owner_id' => (string) $this->admin], ['role_scope' => 'all', 'id' => 1]);
+        $this->nodeSite = $sites->create(['domain' => 'app.tld', 'kind' => 'nodejs', 'app_runtime' => 'node:20.1.0', 'app_port' => '3000', 'app_command' => 'node server.js', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
         $this->db = $this->app->container->get(Connection::class);
         $node = (array) $this->db->fetch('SELECT * FROM websites WHERE id = ?', [$this->nodeSite]);
         $this->app->container->get(\NimVor\Services\WorkerService::class)->save($node + ['owner_id' => $this->cust], null, ['name' => 'app', 'directory' => '.', 'command' => 'node server.js', 'runtime' => 'node:20.1.0', 'restart' => 'always', 'memory_mb' => 256, 'procs' => 1, 'enabled' => '1']);
@@ -62,18 +62,18 @@ final class SiteSettingsApiTest extends HttpTestCase
         $t = $this->token($this->cust);
         $base = '/api/v1/websites/' . $this->site . '/settings';
         $d = self::json($this->api('GET', $base, $t))['data'];
-        self::assertSame(['shop.test', [], true, false], [$d['domain'], $d['aliases'], $d['monitoring'], $d['directory_listing']]);
+        self::assertSame(['shop.tld', [], true, false], [$d['domain'], $d['aliases'], $d['monitoring'], $d['directory_listing']]);
 
-        $res = $this->api('PATCH', $base, $t, ['aliases' => ['www.shop.test', 'shop.example'], 'client_max_body_mb' => 128]);
+        $res = $this->api('PATCH', $base, $t, ['aliases' => ['www.shop.tld', 'shop.alias'], 'client_max_body_mb' => 128]);
         self::assertSame(200, $res->status(), $res->body());
         $d = self::json($res)['data'];
-        self::assertSame([['www.shop.test', 'shop.example'], 128], [$d['aliases'], $d['client_max_body_mb']]);
+        self::assertSame([['www.shop.tld', 'shop.alias'], 128], [$d['aliases'], $d['client_max_body_mb']]);
 
         // Only the toggles: the aliases and the limit stay.
         $res = $this->api('PATCH', $base, $t, ['directory_listing' => true, 'monitoring' => false]);
         self::assertSame(200, $res->status(), $res->body());
         $d = self::json($res)['data'];
-        self::assertSame([true, false, ['www.shop.test', 'shop.example'], 128], [$d['directory_listing'], $d['monitoring'], $d['aliases'], $d['client_max_body_mb']]);
+        self::assertSame([true, false, ['www.shop.tld', 'shop.alias'], 128], [$d['directory_listing'], $d['monitoring'], $d['aliases'], $d['client_max_body_mb']]);
         self::assertSame(1, (int) $this->db->scalar('SELECT monitor_disabled FROM websites WHERE id = ?', [$this->site]));
 
         // An empty list removes the aliases.
@@ -97,7 +97,7 @@ final class SiteSettingsApiTest extends HttpTestCase
         self::assertArrayHasKey('document_root_sub', self::json($res)['error']['fields']);
 
         // A name that belongs to another website.
-        $res = $this->api('PATCH', $base, $t, ['aliases' => ['other.test']]);
+        $res = $this->api('PATCH', $base, $t, ['aliases' => ['other.tld']]);
         self::assertSame(422, $res->status(), $res->body());
         self::assertSame([], self::json($this->api('GET', $base, $t))['data']['aliases']);
     }
@@ -120,7 +120,7 @@ final class SiteSettingsApiTest extends HttpTestCase
         $t = $this->token($this->cust);
         $res = $this->api('POST', '/api/v1/websites/' . $this->site . '/reapply', $t);
         self::assertSame(200, $res->status(), $res->body());
-        self::assertSame('shop.test', self::json($res)['data']['reapplied']);
+        self::assertSame('shop.tld', self::json($res)['data']['reapplied']);
 
         $res = $this->api('GET', '/api/v1/websites/' . $this->site . '/permissions', $t);
         $d = self::json($res)['data'];

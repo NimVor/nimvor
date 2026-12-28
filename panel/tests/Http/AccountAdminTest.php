@@ -64,11 +64,11 @@ final class AccountAdminTest extends HttpTestCase
         self::assertSame(1000, $limits->value($this->cust, 'bandwidth_mb'), 'empty: the plan\'s value');
         self::assertSame(10240, (int) $this->db->scalar('SELECT disk_quota_mb FROM plans WHERE id = ?', [$this->small]), 'the plan is unchanged');
         self::assertSame(1, $limits->value($this->sub, 'max_websites'), 'other accounts on the plan are unaffected');
-        $this->site($this->cust, 'one.test');
-        $this->site($this->cust, 'two.test'); // allowed by the override
+        $this->site($this->cust, 'one.tld');
+        $this->site($this->cust, 'two.tld'); // allowed by the override
         $this->expectExceptionMessage('at most 2 websites');
         try {
-            $this->site($this->cust, 'three.test');
+            $this->site($this->cust, 'three.tld');
         } finally {
             $audit = $this->db->fetch("SELECT details FROM audit_logs WHERE action = 'account.limits'");
             self::assertStringContainsString('25600', (string) $audit['details']);
@@ -91,7 +91,7 @@ final class AccountAdminTest extends HttpTestCase
 
     public function testPlanChangeShowsTheDifferencesFirst(): void
     {
-        $this->site($this->cust, 'one.test');
+        $this->site($this->cust, 'one.tld');
         $this->db->run("INSERT INTO plans (name, max_websites, created_at, updated_at) VALUES ('Zero', 0, 'x', 'x')");
         $this->login('admin');
         $page = $this->request('GET', '/users/' . $this->cust . '/plan', [], [], '', ['plan' => (string) $this->big])->body();
@@ -127,8 +127,8 @@ final class AccountAdminTest extends HttpTestCase
 
     public function testBandwidthExceedersAndReset(): void
     {
-        $a = $this->site($this->cust, 'one.test');
-        $b = $this->site($this->sub, 'sub.test');
+        $a = $this->site($this->cust, 'one.tld');
+        $b = $this->site($this->sub, 'sub.tld');
         $month = gmdate('Y-m');
         $this->db->run("INSERT INTO website_usage (website_id, bytes, files, measured_at, bw_month, bw_bytes) VALUES (?, 0, 0, 'x', ?, ?), (?, 0, 0, 'x', ?, ?)", [$a, $month, 1500 * 1048576, $b, $month, 200 * 1048576]);
         $this->login('admin');
@@ -156,19 +156,19 @@ final class AccountAdminTest extends HttpTestCase
 
     public function testBulkTerminationListsEverythingAndNeedsTheWord(): void
     {
-        $a = $this->site($this->cust, 'one.test');
-        $this->db->run("INSERT INTO mail_domains (server_id, domain, website_id, owner_id, dkim_selector, dkim_txt, created_at) VALUES (1, 'one.test', ?, ?, 's', 't', 'x')", [$a, $this->cust]);
+        $a = $this->site($this->cust, 'one.tld');
+        $this->db->run("INSERT INTO mail_domains (server_id, domain, website_id, owner_id, dkim_selector, dkim_txt, created_at) VALUES (1, 'one.tld', ?, ?, 's', 't', 'x')", [$a, $this->cust]);
         $dom = (int) $this->db->lastInsertId();
         $this->db->run("INSERT INTO mail_mailboxes (domain_id, local, quota_mb, created_at) VALUES (?, 'info', 0, 'x')", [$dom]);
         $this->db->run("INSERT INTO databases (server_id, owner_id, name, created_at) VALUES (1, ?, 'one_db', 'x')", [$this->cust]);
         $this->db->run("INSERT INTO database_users (owner_id, username, host, created_at) VALUES (?, 'one_u', 'localhost', 'x')", [$this->cust]);
-        $this->db->run("INSERT INTO dns_zones (server_id, name, owner_id, primary_ns, hostmaster, created_at, updated_at) VALUES (1, 'one.test', ?, 'ns1.x.test', 'h.x.test', 'x', 'x')", [$this->cust]);
+        $this->db->run("INSERT INTO dns_zones (server_id, name, owner_id, primary_ns, hostmaster, created_at, updated_at) VALUES (1, 'one.tld', ?, 'ns1.x.tld', 'h.x.tld', 'x', 'x')", [$this->cust]);
         $this->login('admin');
         $admin = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'admin'");
         self::assertStringContainsString('Terminate selected', $this->request('GET', '/users')->body());
 
         $page = $this->post('/accounts/terminate/confirm', ['ids' => [(string) $this->cust, (string) $this->reseller, (string) $admin]])->body();
-        foreach (['one.test', 'Type <code>TERMINATE</code>', 'Has 1 customer(s) not selected', 'Not a hosting account'] as $want) {
+        foreach (['one.tld', 'Type <code>TERMINATE</code>', 'Has 1 customer(s) not selected', 'Not a hosting account'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         self::assertSame(0, $this->calls('sites.delete'));
@@ -186,14 +186,14 @@ final class AccountAdminTest extends HttpTestCase
         foreach (['sites.delete', 'mail.mailbox_delete', 'mail.domain_remove', 'db.drop', 'db.user_drop', 'dns.zone_delete'] as $action) {
             self::assertSame(1, $this->calls($action), $action);
         }
-        self::assertSame(0, (int) $this->db->scalar('SELECT COUNT(*) FROM websites WHERE domain = ?', ['one.test']));
+        self::assertSame(0, (int) $this->db->scalar('SELECT COUNT(*) FROM websites WHERE domain = ?', ['one.tld']));
     }
 
     public function testAFailedTerminationKeepsTheAccountAndContinuesWithTheOthers(): void
     {
-        $this->site($this->cust, 'one.test');
-        $this->site($this->reseller, 'r.test');
-        $this->site($this->sub, 'sub.test');
+        $this->site($this->cust, 'one.tld');
+        $this->site($this->reseller, 'r.tld');
+        $this->site($this->sub, 'sub.tld');
         $this->agent->fail('sites.delete', 500, 'failed', 'nginx -t failed');
         $this->login('admin');
         $res = $this->post('/accounts/terminate', ['ids' => [(string) $this->cust, (string) $this->reseller, (string) $this->sub], 'count' => '3', 'confirm' => 'TERMINATE'])->body();

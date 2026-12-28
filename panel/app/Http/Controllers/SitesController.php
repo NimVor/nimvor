@@ -45,6 +45,7 @@ final class SitesController extends Controller
         private readonly \NimVor\Services\RuntimeService $runtimes,
         private readonly \NimVor\Services\WorkerService $workers,
         private readonly \NimVor\Services\AccountService $accounts,
+        private readonly \NimVor\Services\LocalSiteService $localSites,
         private readonly ?\NimVor\Services\ScreenshotService $shots = null,
     ) {
         parent::__construct($view, $session);
@@ -136,6 +137,13 @@ final class SitesController extends Controller
             }
             $this->session->flash('old', array_diff_key($input, ['_token' => 1]));
             return $this->redirectWithFailure('/websites/new', $e);
+        }
+        // A local domain: make the name resolve here and, when asked, turn on HTTPS with the local CA.
+        if (($input['domain_kind'] ?? '') === 'local' && ($site = $this->site($request, (string) $id)) !== null) {
+            $problems = $this->localSites->enable($site, trim((string) ($input['local_address'] ?? '')), ($input['local_wildcard'] ?? '') === '1', ($input['local_https'] ?? '') === '1');
+            if ($problems !== []) {
+                $this->session->flash('error', implode(' ', $problems) . ' The website was created; try again under its Settings, Local domain.');
+            }
         }
         // For a Node.js/Python site, start the app as a Worker on the chosen
         // runtime (best effort — the Runtime page lets them fix it otherwise).
@@ -710,6 +718,39 @@ final class SitesController extends Controller
         return $this->redirectWithSuccess('/sites/' . (int) $id . '/advanced', 'Configuration re-applied from the panel.');
     }
 
+    /** The website's Local domain panel (administrators): make the name resolve, give it a local certificate, or stop. */
+    public function local(Request $request, string $id): Response
+    {
+        $site = $this->site($request, $id);
+        if ($site === null) {
+            return $this->notFound();
+        }
+        if (!\NimVor\Hosting\Scope::isAll($this->user($request))) {
+            return $this->render('errors/error', ['title' => 'Access denied', 'message' => 'Local domains are for server administrators.'], 403);
+        }
+        $back = '/sites/' . (int) $id . '/settings';
+        if (!\NimVor\Services\LocalSiteService::isLocalName((string) $site['domain'])) {
+            return $this->redirectWithError($back, 'Only names ending in .' . implode(', .', \NimVor\Services\LocalSiteService::SUFFIXES) . ' can be local domains.');
+        }
+        try {
+            switch ($request->string('do')) {
+                case 'enable':
+                    $problems = $this->localSites->enable($site, trim($request->string('local_address')), $request->input('local_wildcard') === '1', false);
+                    return $problems === [] ? $this->redirectWithSuccess($back, $site['domain'] . ' now resolves on this server.') : $this->redirectWithError($back, implode(' ', $problems));
+                case 'certificate':
+                    $this->localSites->certificate($site);
+                    return $this->redirectWithSuccess($back, 'HTTPS is on with a certificate from the local CA. Devices must trust that CA.');
+                case 'disable':
+                    $this->localSites->disable($site);
+                    return $this->redirectWithSuccess($back, $site['domain'] . ' no longer resolves here. The website and its files are kept.');
+                default:
+                    return $this->redirectWithError($back, 'Choose what to do.');
+            }
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure($back, $e);
+        }
+    }
+
     public function destroy(Request $request, string $id): Response
     {
         $site = $this->site($request, $id);
@@ -725,6 +766,13 @@ final class SitesController extends Controller
             return $this->redirectWithError('/sites/' . (int) $id . '/advanced', 'Type the domain name to confirm deletion.');
         }
         try {
+            if (!empty($site['is_local'])) {
+                // The name stops resolving with the website; a failure does not keep the website.
+                try {
+                    $this->localSites->disable($site);
+                } catch (UserFacingException) {
+                }
+            }
             $warnings = $this->service->delete($site, $request->input('remove_files') === '1', $request->input('remove_user') === '1');
         } catch (UserFacingException $e) {
             return $this->redirectWithFailure('/sites/' . (int) $id . '/advanced', $e);

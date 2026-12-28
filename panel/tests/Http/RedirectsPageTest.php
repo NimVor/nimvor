@@ -23,12 +23,12 @@ final class RedirectsPageTest extends HttpTestCase
         $cust = $this->seedUser('cust', 'customer');
         $other = $this->seedUser('other', 'customer');
         $this->db = $this->app->container->get(Connection::class);
-        foreach ([['shop.test', $cust, 'php'], ['blog.test', $other, 'php'], ['flat.test', $cust, 'static']] as [$d, $o, $kind]) {
+        foreach ([['shop.tld', $cust, 'php'], ['blog.tld', $other, 'php'], ['flat.tld', $cust, 'static']] as [$d, $o, $kind]) {
             $this->db->run("INSERT INTO websites (server_id, domain, kind, php_version, root, document_root, system_user, owner_id, status, created_at, updated_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, 'active', 'x', 'x')", [$d, $kind, $kind === 'php' ? '8.3' : '', '/home/u/' . $d, '/home/u/' . $d . '/public_html', 'u' . $o . $kind, $o]);
         }
-        $this->siteId = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.test'");
-        $this->otherSite = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'blog.test'");
-        $this->staticSite = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'flat.test'");
+        $this->siteId = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.tld'");
+        $this->otherSite = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'blog.tld'");
+        $this->staticSite = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'flat.tld'");
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $this->agent->succeed('php.versions', ['versions' => []]);
     }
@@ -56,7 +56,7 @@ final class RedirectsPageTest extends HttpTestCase
         $overview = $this->request('GET', '/sites/' . $this->siteId)->body();
         self::assertStringContainsString('href="' . $this->url() . '"', $overview, 'a Redirects tile');
         $page = $this->request('GET', $this->url())->body();
-        foreach (['Redirects', 'No redirects yet', 'Add redirect', 'id="new-redirect"', 'name="from"', 'name="to"', 'name="code"', 'Permanent (301)', 'Temporary (302)', 'http://shop.test'] as $want) {
+        foreach (['Redirects', 'No redirects yet', 'Add redirect', 'id="new-redirect"', 'name="from"', 'name="to"', 'name="code"', 'Permanent (301)', 'Temporary (302)', 'http://shop.tld'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         self::assertStringNotContainsString('<textarea', $page, 'no text area of rules');
@@ -77,7 +77,7 @@ final class RedirectsPageTest extends HttpTestCase
             ['from' => '/blog/2019/post', 'to' => '/news', 'code' => 302],
         ], $this->stored($this->siteId));
         $page = $this->request('GET', $this->url())->body();
-        foreach (['shop.test/old-page', 'https://example.com/new-page', 'shop.test/blog/2019/post', 'Permanent', 'Temporary', 'Delete'] as $want) {
+        foreach (['shop.tld/old-page', 'https://example.com/new-page', 'shop.tld/blog/2019/post', 'Permanent', 'Temporary', 'Delete'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
         self::assertStringContainsString('2 of 100 redirects', $page);
@@ -115,7 +115,7 @@ final class RedirectsPageTest extends HttpTestCase
             ['code' => '301', 'from' => '/x', 'to' => "https://example.com/a\r\nSet-Cookie: x=1"],
             ['code' => '301', 'from' => '/x', 'to' => 'https://example.com/"; return 200 "'],
             ['code' => '301', 'from' => '/x', 'to' => '/x'],
-            ['code' => '301', 'from' => '/x', 'to' => 'https://shop.test/x'],
+            ['code' => '301', 'from' => '/x', 'to' => 'https://shop.tld/x'],
             ['code' => '999', 'from' => '/x', 'to' => '/y'],
             ['code' => '301', 'from' => '/ok', 'to' => '/other'],
         ];
@@ -184,7 +184,7 @@ final class RedirectsPageTest extends HttpTestCase
         $this->login('cust');
         $this->post($this->url(), ['code' => '301', 'from' => '/keep', 'to' => '/kept']);
         $this->db->run("UPDATE websites SET php_settings = ? WHERE id = ?", [json_encode(['memory_limit_mb' => 512, 'ini' => ['date.timezone' => 'Asia/Karachi']]), $this->siteId]);
-        $this->post('/sites/' . $this->siteId . '/settings', ['aliases' => "www.shop.test"]);
+        $this->post('/sites/' . $this->siteId . '/settings', ['aliases' => "www.shop.tld"]);
         $spec = $this->lastCall('sites.apply');
         self::assertSame([['from' => '/keep', 'to' => '/kept', 'code' => 301]], $spec['redirects']);
         self::assertSame(512, $spec['php']['memory_limit_mb']);
@@ -207,15 +207,15 @@ final class RedirectsPageTest extends HttpTestCase
 
         // Saving changes the PHP settings only; aliases and redirects stay.
         $this->db->run("UPDATE websites SET redirects = ? WHERE id = ?", [json_encode([['from' => '/keep', 'to' => '/kept', 'code' => 301]]), $this->siteId]);
-        $this->db->run("INSERT INTO domains (server_id, website_id, name, is_primary) VALUES (1, ?, 'www.shop.test', 0)", [$this->siteId]);
-        $this->post('/sites/' . $this->siteId . '/php', ['memory_limit_mb' => '384', 'upload_max_mb' => '100', 'ini' => ['date.timezone' => 'Europe/Berlin'], 'domain' => 'evil.test', 'redirects' => '/x /y', 'aliases' => 'hijack.test']);
+        $this->db->run("INSERT INTO domains (server_id, website_id, name, is_primary) VALUES (1, ?, 'www.shop.tld', 0)", [$this->siteId]);
+        $this->post('/sites/' . $this->siteId . '/php', ['memory_limit_mb' => '384', 'upload_max_mb' => '100', 'ini' => ['date.timezone' => 'Europe/Berlin'], 'domain' => 'evil.tld', 'redirects' => '/x /y', 'aliases' => 'hijack.tld']);
         self::assertStringContainsString('PHP settings saved', (string) $this->flash('success'));
         $spec = $this->lastCall('sites.apply');
         self::assertSame(384, $spec['php']['memory_limit_mb']);
         self::assertSame(100, $spec['php']['upload_max_mb']);
         self::assertSame(['date.timezone' => 'Europe/Berlin'], $spec['php']['ini']);
-        self::assertSame('shop.test', $spec['domain'], 'other fields posted here are ignored');
-        self::assertSame(['www.shop.test'], $spec['aliases']);
+        self::assertSame('shop.tld', $spec['domain'], 'other fields posted here are ignored');
+        self::assertSame(['www.shop.tld'], $spec['aliases']);
         self::assertSame([['from' => '/keep', 'to' => '/kept', 'code' => 301]], $spec['redirects']);
     }
 

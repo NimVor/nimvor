@@ -17,7 +17,7 @@ final class MailFiltersApiTest extends HttpTestCase
 {
     private const STORED = [
         ['name' => 'Newsletters', 'enabled' => true, 'any' => true, 'rules' => [['part' => 'list-id', 'match' => 'contains', 'value' => 'news']], 'actions' => [['type' => 'fileinto', 'value' => 'News']]],
-        ['name' => 'Boss', 'enabled' => true, 'any' => false, 'rules' => [['part' => 'from', 'match' => 'is', 'value' => 'boss@x.test']], 'actions' => [['type' => 'stop', 'value' => '']]],
+        ['name' => 'Boss', 'enabled' => true, 'any' => false, 'rules' => [['part' => 'from', 'match' => 'is', 'value' => 'boss@x.tld']], 'actions' => [['type' => 'stop', 'value' => '']]],
     ];
 
     private Connection $db;
@@ -33,11 +33,11 @@ final class MailFiltersApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->custSite = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->custSite = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->agent->succeed('mail.status', ['configured' => true, 'hostname' => 'mail.host.test', 'domains' => [], 'mailboxes' => [], 'aliases' => []]);
-        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.test', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIBIjAN']);
+        $this->agent->succeed('mail.status', ['configured' => true, 'hostname' => 'mail.host.tld', 'domains' => [], 'mailboxes' => [], 'aliases' => []]);
+        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.tld', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIBIjAN']);
         $this->agent->succeed('mail.mailbox_save', ['created' => true]);
         $this->agent->succeed('mail.mailbox_delete', ['deleted' => true]);
         $this->agent->succeed('mail.alias_save', ['ok' => true]);
@@ -46,7 +46,7 @@ final class MailFiltersApiTest extends HttpTestCase
         $this->agent->succeed('mail.filters_save', ['ok' => true]);
         $this->agent->succeed('mail.routing_set', ['ok' => true]);
         $this->agent->succeed('mail.filters_get', ['filters' => self::STORED, 'responder' => ['enabled' => false, 'subject' => '', 'body' => '', 'days' => 1, 'start' => '', 'end' => '']]);
-        $this->agent->succeed('mail.auth_check', ['checks' => [['name' => 'MX', 'status' => 'ok', 'message' => 'mail.host.test']]]);
+        $this->agent->succeed('mail.auth_check', ['checks' => [['name' => 'MX', 'status' => 'ok', 'message' => 'mail.host.tld']]]);
     }
 
     /** @param array<string, mixed> $json @param array<string, string> $query */
@@ -93,23 +93,23 @@ final class MailFiltersApiTest extends HttpTestCase
         self::assertSame(['Newsletters', 'Boss'], array_column($data['filters'], 'name'));
         self::assertSame([0, 'any', 1, 'all'], [$data['filters'][0]['index'], $data['filters'][0]['match'], $data['filters'][1]['index'], $data['filters'][1]['match']]);
         self::assertFalse($data['responder']['enabled']);
-        self::assertSame('info@shop.test', $this->lastCall('mail.filters_get')['address']);
+        self::assertSame('info@shop.tld', $this->lastCall('mail.filters_get')['address']);
 
-        $new = ['name' => ' Spam ', 'match' => 'any', 'rules' => [['part' => 'subject', 'match' => 'contains', 'value' => 'viagra'], ['part' => 'from', 'match' => 'ends', 'value' => '@spam.test']], 'actions' => [['type' => 'discard']]];
+        $new = ['name' => ' Spam ', 'match' => 'any', 'rules' => [['part' => 'subject', 'match' => 'contains', 'value' => 'viagra'], ['part' => 'from', 'match' => 'ends', 'value' => '@spam.tld']], 'actions' => [['type' => 'discard']]];
         $res = $this->api('POST', $base, $cust, $new);
         self::assertSame(201, $res->status(), $res->body());
         self::assertSame([2, 'Spam'], [self::json($res)['data']['index'], self::json($res)['data']['name']]);
         $sent = $this->lastCall('mail.filters_save');
         self::assertSame(['Newsletters', 'Boss', 'Spam'], array_column($sent['filters'], 'name'));
         self::assertTrue($sent['filters'][2]['any']);
-        self::assertSame('info@shop.test', $sent['address']);
+        self::assertSame('info@shop.tld', $sent['address']);
         self::assertNotNull($this->db->scalar("SELECT id FROM audit_logs WHERE action = 'mail.filters'"));
 
-        $res = $this->api('PUT', "$base/1", $cust, ['name' => 'Boss VIP', 'rules' => [['part' => 'from', 'value' => 'boss@x.test']], 'actions' => [['type' => 'redirect', 'value' => 'me@elsewhere.test']]]);
+        $res = $this->api('PUT', "$base/1", $cust, ['name' => 'Boss VIP', 'rules' => [['part' => 'from', 'value' => 'boss@x.tld']], 'actions' => [['type' => 'redirect', 'value' => 'me@elsewhere.tld']]]);
         self::assertSame(200, $res->status(), $res->body());
         $sent = $this->lastCall('mail.filters_save');
         self::assertSame(['Newsletters', 'Boss VIP'], array_column($sent['filters'], 'name'));
-        self::assertSame([['type' => 'redirect', 'value' => 'me@elsewhere.test']], $sent['filters'][1]['actions']);
+        self::assertSame([['type' => 'redirect', 'value' => 'me@elsewhere.tld']], $sent['filters'][1]['actions']);
 
         $res = $this->api('PATCH', "$base/0", $cust, ['enabled' => false]);
         self::assertSame([200, false], [$res->status(), self::json($res)['data']['enabled']]);
@@ -130,7 +130,7 @@ final class MailFiltersApiTest extends HttpTestCase
         $cust = $this->token($this->cust);
         [$d, $m] = $this->mailbox($cust);
         $base = "/api/v1/mail/domains/$d/mailboxes/$m/filters";
-        $ok = ['name' => 'F', 'rules' => [['part' => 'from', 'value' => 'a@b.test']], 'actions' => [['type' => 'discard']]];
+        $ok = ['name' => 'F', 'rules' => [['part' => 'from', 'value' => 'a@b.tld']], 'actions' => [['type' => 'discard']]];
         $calls = $this->calls('mail.filters_save');
         foreach ([
             [['name' => ''] + $ok, 'name'],
@@ -180,7 +180,7 @@ final class MailFiltersApiTest extends HttpTestCase
         $d = $this->domain($cust);
         $res = $this->api('PUT', "/api/v1/mail/domains/$d/routing", $cust, ['routing' => 'backup']);
         self::assertSame([200, 'backup'], [$res->status(), self::json($res)['data']['routing']], $res->body());
-        self::assertSame(['shop.test', 'backup'], [$this->lastCall('mail.routing_set')['domain'], $this->lastCall('mail.routing_set')['routing']]);
+        self::assertSame(['shop.tld', 'backup'], [$this->lastCall('mail.routing_set')['domain'], $this->lastCall('mail.routing_set')['routing']]);
         self::assertSame('backup', self::json($this->api('GET', "/api/v1/mail/domains/$d", $cust))['data']['routing']);
         $calls = $this->calls('mail.routing_set');
         foreach ([[], ['routing' => 'sideways'], ['routing' => '']] as $bad) {
@@ -200,7 +200,7 @@ final class MailFiltersApiTest extends HttpTestCase
         $om = self::json($this->api('POST', "/api/v1/mail/domains/$od/mailboxes", $admin, ['local' => 'boss', 'generate_password' => true]))['data']['mailbox']['id'];
 
         $writes = $this->calls('mail.filters_save') + $this->calls('mail.routing_set');
-        $ok = ['name' => 'F', 'rules' => [['part' => 'from', 'value' => 'a@b.test']], 'actions' => [['type' => 'discard']]];
+        $ok = ['name' => 'F', 'rules' => [['part' => 'from', 'value' => 'a@b.tld']], 'actions' => [['type' => 'discard']]];
         foreach ([['GET', "/mail/domains/$od/mailboxes/$om/filters", []], ['POST', "/mail/domains/$od/mailboxes/$om/filters", $ok], ['DELETE', "/mail/domains/$od/mailboxes/$om/filters/0", []], ['PUT', "/mail/domains/$od/mailboxes/$om/responder", ['enabled' => false]], ['PUT', "/mail/domains/$od/routing", ['routing' => 'remote']], ['GET', "/mail/domains/$d/mailboxes/$om/filters", []], ['PUT', "/mail/domains/$d/mailboxes/$om/responder", ['enabled' => false]]] as [$method, $path, $body]) {
             self::assertSame(404, $this->api($method, '/api/v1' . $path, $cust, $body)->status(), "$method $path");
         }

@@ -162,6 +162,7 @@ return static function (Router $r): void {
     $r->post('/sites/{id}/htaccess', [SitesController::class, 'htaccess'], ['name' => 'sites.htaccess', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/permissions', [SitesController::class, 'checkPermissions'], ['name' => 'sites.permissions', 'permission' => P::WEBSITES_MANAGE]);
     $r->post('/sites/{id}/permissions', [SitesController::class, 'repairPermissions'], ['name' => 'sites.permissions.repair', 'permission' => P::WEBSITES_MANAGE]);
+    $r->post('/sites/{id}/local', [SitesController::class, 'local'], ['name' => 'sites.local', 'permission' => P::SERVER_MANAGE]);
     $r->post('/sites/{id}/delete', [SitesController::class, 'destroy'], ['name' => 'sites.delete', 'permission' => P::WEBSITES_MANAGE]);
     $r->get('/sites/{id}/ssl', [SslController::class, 'show'], ['name' => 'sites.ssl', 'permission' => P::SSL_VIEW]);
     $r->post('/sites/{id}/ssl/issue', [SslController::class, 'issue'], ['name' => 'sites.ssl.issue', 'permission' => P::SSL_MANAGE]);
@@ -550,9 +551,11 @@ return static function (Router $r): void {
     $r->get('/my-containers/{id}', [\NimVor\Http\Controllers\MyContainersController::class, 'show'], ['name' => 'mycontainers.show', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/my-containers/{id}/logs', [\NimVor\Http\Controllers\MyContainersController::class, 'logs'], ['name' => 'mycontainers.logs', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/my-containers/{id}/storage', [\NimVor\Http\Controllers\MyContainersController::class, 'storage'], ['name' => 'mycontainers.storage', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}/storage/panel', [\NimVor\Http\Controllers\MyContainersController::class, 'storagePanel'], ['name' => 'mycontainers.storage.panel', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/publish', [\NimVor\Http\Controllers\MyContainersController::class, 'publish'], ['name' => 'mycontainers.publish', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/unpublish/{link}', [\NimVor\Http\Controllers\MyContainersController::class, 'unpublish'], ['name' => 'mycontainers.unpublish', 'permission' => P::CONTAINERS_OWN]);
     $r->get('/my-containers/{id}/backups', [\NimVor\Http\Controllers\MyContainersController::class, 'backups'], ['name' => 'mycontainers.backups', 'permission' => P::CONTAINERS_OWN]);
+    $r->get('/my-containers/{id}/backups/panel', [\NimVor\Http\Controllers\MyContainersController::class, 'backupsPanel'], ['name' => 'mycontainers.backups.panel', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups', [\NimVor\Http\Controllers\MyContainersController::class, 'backup'], ['name' => 'mycontainers.backup', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups/schedule', [\NimVor\Http\Controllers\MyContainersController::class, 'backupSchedule'], ['name' => 'mycontainers.backups.schedule', 'permission' => P::CONTAINERS_OWN]);
     $r->post('/my-containers/{id}/backups/restore', [\NimVor\Http\Controllers\MyContainersController::class, 'restore'], ['name' => 'mycontainers.backups.restore', 'permission' => P::CONTAINERS_OWN]);

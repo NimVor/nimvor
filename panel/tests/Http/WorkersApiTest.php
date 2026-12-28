@@ -28,8 +28,8 @@ final class WorkersApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
         $this->agent->succeed('workers.apply', ['ok' => true]);
         $this->agent->succeed('workers.restart', ['ok' => true]);
@@ -72,7 +72,7 @@ final class WorkersApiTest extends HttpTestCase
         self::assertStringNotContainsString('super-secret-value', (string) json_encode($w), 'the values of the variables are never returned');
         self::assertSame(['active', true, 2], [$w['state']['active'], $w['state']['running'], $w['state']['procs_running']]);
         $sent = $this->lastCall('workers.apply');
-        self::assertSame(['shop.test', 'php artisan queue:work', 'default', 'super-secret-value', true, 2], [$sent['domain'], $sent['command'], $sent['env']['QUEUE'], $sent['env']['API_TOKEN'], $sent['enabled'], $sent['procs']]);
+        self::assertSame(['shop.tld', 'php artisan queue:work', 'default', 'super-secret-value', true, 2], [$sent['domain'], $sent['command'], $sent['env']['QUEUE'], $sent['env']['API_TOKEN'], $sent['enabled'], $sent['procs']]);
         $audit = (string) $this->db->scalar("SELECT group_concat(details) FROM audit_logs WHERE action = 'worker.create'");
         self::assertStringNotContainsString('super-secret-value', $audit);
 

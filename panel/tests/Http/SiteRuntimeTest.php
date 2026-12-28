@@ -33,10 +33,10 @@ final class SiteRuntimeTest extends HttpTestCase
     {
         $this->login('admin');
         $this->post('/websites/new', [
-            'domain' => 'app.test', 'kind' => 'nodejs', 'app_runtime' => 'node:20.1.0',
+            'domain' => 'app.tld', 'kind' => 'nodejs', 'app_runtime' => 'node:20.1.0',
             'app_port' => '3000', 'app_command' => 'node server.js',
         ]);
-        $site = (array) $this->db->fetch("SELECT * FROM websites WHERE domain = 'app.test'");
+        $site = (array) $this->db->fetch("SELECT * FROM websites WHERE domain = 'app.tld'");
         self::assertNotSame([], $site);
         self::assertSame('proxy', $site['kind'], 'the agent sees a reverse proxy');
         self::assertSame('node:20.1.0', $site['app_runtime']);
@@ -71,8 +71,8 @@ final class SiteRuntimeTest extends HttpTestCase
         $this->db->run("UPDATE users SET plan_id = ? WHERE username = 'cust'", [$plan]);
         $this->login('cust');
 
-        $this->post('/websites/new', ['domain' => 'napp.test', 'kind' => 'nodejs', 'app_runtime' => 'node:20.1.0', 'app_port' => '3000']);
-        $id = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'napp.test'");
+        $this->post('/websites/new', ['domain' => 'napp.tld', 'kind' => 'nodejs', 'app_runtime' => 'node:20.1.0', 'app_port' => '3000']);
+        $id = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'napp.tld'");
         self::assertGreaterThan(0, $id, 'the customer may create a Node.js site');
         self::assertSame(403, $this->request('GET', '/sites/' . $id . '/nodejs')->status(), 'but the runtime page needs the nodejs feature');
     }

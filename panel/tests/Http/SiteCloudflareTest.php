@@ -26,7 +26,7 @@ final class SiteCloudflareTest extends HttpTestCase
         $this->db = $this->app->container->get(Connection::class);
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $this->site = $this->app->container->get(WebsiteService::class)->create(
-            ['domain' => 'shop.test', 'kind' => 'static'],
+            ['domain' => 'shop.tld', 'kind' => 'static'],
             (array) $this->app->container->get(UserRepository::class)->find($this->cust),
         );
     }
@@ -39,12 +39,12 @@ final class SiteCloudflareTest extends HttpTestCase
             return match (true) {
                 str_contains($url, '/user/tokens/verify') => $ok(['status' => 'active']),
                 str_contains($url, '/zones?per_page=50') => $ok([
-                    ['id' => str_repeat('a', 32), 'name' => 'shop.test', 'status' => 'active'],
+                    ['id' => str_repeat('a', 32), 'name' => 'shop.tld', 'status' => 'active'],
                 ]),
                 preg_match('#/settings/ssl$#', $url) === 1 => $ok(['value' => 'full']),
                 preg_match('#/settings/always_use_https$#', $url) === 1 => $ok(['value' => 'on']),
                 preg_match('#/dns_records\?#', $url) === 1 => $ok([
-                    ['id' => str_repeat('b', 32), 'type' => 'A', 'name' => 'shop.test', 'content' => '203.0.113.5', 'proxied' => false, 'proxiable' => true],
+                    ['id' => str_repeat('b', 32), 'type' => 'A', 'name' => 'shop.tld', 'content' => '203.0.113.5', 'proxied' => false, 'proxiable' => true],
                 ]),
                 default => $ok([]),
             };
@@ -58,14 +58,14 @@ final class SiteCloudflareTest extends HttpTestCase
         $base = '/sites/' . $this->site . '/cloudflare';
 
         $this->post($base . '/connect', ['token' => 'cf-token-abcdef_ABCDEF12345']);
-        self::assertSame('shop.test', $this->db->scalar('SELECT zone_name FROM cloudflare_sites WHERE website_id = ?', [$this->site]));
+        self::assertSame('shop.tld', $this->db->scalar('SELECT zone_name FROM cloudflare_sites WHERE website_id = ?', [$this->site]));
         // The token is stored encrypted.
         $stored = (string) $this->db->scalar('SELECT token_enc FROM cloudflare_sites WHERE website_id = ?', [$this->site]);
         self::assertStringNotContainsString('cf-token-abcdef', $stored);
 
         $page = $this->request('GET', $base)->body();
         self::assertStringContainsString('Connected to the Cloudflare zone', $page);
-        self::assertStringContainsString('shop.test', $page);
+        self::assertStringContainsString('shop.tld', $page);
 
         $this->post($base . '/ssl', ['mode' => 'strict']);
         self::assertSame('cloudflare.site_ssl', $this->db->scalar("SELECT action FROM audit_logs WHERE action = 'cloudflare.site_ssl'"));

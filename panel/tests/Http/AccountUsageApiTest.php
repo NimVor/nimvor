@@ -36,8 +36,8 @@ final class AccountUsageApiTest extends HttpTestCase
         $this->agent->succeedAny();
         $sites = $this->app->container->get(WebsiteService::class);
         $users = $this->app->container->get(UserRepository::class);
-        $site = $sites->create(['domain' => 'mine.test', 'kind' => 'static'], (array) $users->find($this->mine));
-        $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->other));
+        $site = $sites->create(['domain' => 'mine.tld', 'kind' => 'static'], (array) $users->find($this->mine));
+        $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->other));
         $this->db->run("INSERT OR REPLACE INTO website_usage (website_id, bytes, files, measured_at) VALUES (?, ?, 10, 'x')", [$site, 52 * 1048576]);
     }
 

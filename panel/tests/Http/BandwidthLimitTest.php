@@ -62,15 +62,15 @@ final class BandwidthLimitTest extends HttpTestCase
 
     public function testOverTheLimitBlocksUntilResetAndOnlyThen(): void
     {
-        $one = $this->site($this->cust, 'one.test', 1500);
-        $this->site($this->cust, 'two.test', 0);
+        $one = $this->site($this->cust, 'one.tld', 1500);
+        $this->site($this->cust, 'two.tld', 0);
         $this->applies();
 
         $lines = $this->reconcile();
         self::assertStringContainsString('cust: over its monthly bandwidth (1500 of 1000 MB)', implode("\n", $lines));
         self::assertSame(gmdate('Y-m'), $this->db->scalar('SELECT bw_blocked_month FROM users WHERE id = ?', [$this->cust]));
         $applied = $this->applies();
-        self::assertSame(['one.test', 'two.test'], array_column($applied, 'domain'), 'all the account\'s websites');
+        self::assertSame(['one.tld', 'two.tld'], array_column($applied, 'domain'), 'all the account\'s websites');
         self::assertTrue($applied[0]['bandwidth_exceeded']);
         self::assertSame(2, (int) $this->db->scalar('SELECT COUNT(*) FROM websites WHERE bandwidth_applied = 1'));
         self::assertSame(1, (int) $this->db->scalar("SELECT COUNT(*) FROM audit_logs WHERE action = 'account.bandwidth_block'"));
@@ -98,7 +98,7 @@ final class BandwidthLimitTest extends HttpTestCase
 
     public function testARaisedLimitOrANewMonthUnblocks(): void
     {
-        $this->site($this->cust, 'one.test', 1500);
+        $this->site($this->cust, 'one.tld', 1500);
         $this->reconcile();
         $this->applies();
 
@@ -122,25 +122,25 @@ final class BandwidthLimitTest extends HttpTestCase
         $this->db->run("INSERT INTO plans (name, bandwidth_mb, created_at, updated_at) VALUES ('Reseller', 500, 'x', 'x')");
         $this->db->run('UPDATE users SET plan_id = ? WHERE id = ?', [(int) $this->db->lastInsertId(), $this->reseller]);
         $this->db->run('UPDATE plans SET bandwidth_mb = 0 WHERE id = ?', [$this->plan]);
-        $this->site($this->sub, 'sub.test', 600);
-        $this->site((int) $this->db->scalar("SELECT id FROM users WHERE username = 'admin'"), 'admin.test', 5000);
-        $this->site($this->cust, 'other.test', 5000);
+        $this->site($this->sub, 'sub.tld', 600);
+        $this->site((int) $this->db->scalar("SELECT id FROM users WHERE username = 'admin'"), 'admin.tld', 5000);
+        $this->site($this->cust, 'other.tld', 5000);
         $this->applies();
 
         $this->reconcile();
         self::assertSame(gmdate('Y-m'), $this->db->scalar('SELECT bw_blocked_month FROM users WHERE id = ?', [$this->reseller]));
         self::assertSame('', $this->db->scalar('SELECT bw_blocked_month FROM users WHERE id = ?', [$this->sub]), 'its own plan has no limit');
         $applied = $this->applies();
-        self::assertSame(['sub.test'], array_column($applied, 'domain'), 'the reseller\'s customer is blocked; the administrator and unlimited accounts are not');
+        self::assertSame(['sub.tld'], array_column($applied, 'domain'), 'the reseller\'s customer is blocked; the administrator and unlimited accounts are not');
         self::assertTrue($applied[0]['bandwidth_exceeded']);
     }
 
     public function testAFailedApplyIsRetriedOnTheNextPass(): void
     {
-        $this->site($this->cust, 'one.test', 1500);
+        $this->site($this->cust, 'one.tld', 1500);
         $this->applies();
         $this->agent->fail('sites.apply', 500, 'failed', 'nginx trouble');
-        self::assertStringContainsString('one.test: not applied', implode("\n", $this->reconcile()));
+        self::assertStringContainsString('one.tld: not applied', implode("\n", $this->reconcile()));
         self::assertSame(0, (int) $this->db->scalar('SELECT bandwidth_applied FROM websites'));
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $this->reconcile();

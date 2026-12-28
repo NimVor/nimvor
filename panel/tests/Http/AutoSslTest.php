@@ -45,8 +45,8 @@ final class AutoSslTest extends HttpTestCase
         $this->db = $this->app->container->get(Connection::class);
         $this->dnsLookup = new FakeDnsLookup();
         $this->app->container->instance(DnsLookup::class, $this->dnsLookup);
-        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test, ns2.host.test', 'dns_default_ipv4' => '203.0.113.10'], null);
-        $this->agent->succeed('ssl.issue', ['cert_file' => '/etc/letsencrypt/live/shop.test/fullchain.pem', 'key_file' => '/etc/letsencrypt/live/shop.test/privkey.pem']);
+        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld, ns2.host.tld', 'dns_default_ipv4' => '203.0.113.10'], null);
+        $this->agent->succeed('ssl.issue', ['cert_file' => '/etc/letsencrypt/live/shop.tld/fullchain.pem', 'key_file' => '/etc/letsencrypt/live/shop.tld/privkey.pem']);
     }
 
     private function site(string $domain, string $aliases = ''): int
@@ -69,17 +69,17 @@ final class AutoSslTest extends HttpTestCase
 
     public function testIssuedOnceTheAddressPointsHere(): void
     {
-        $id = $this->site('shop.test', 'www.shop.test');
+        $id = $this->site('shop.tld', 'www.shop.tld');
         self::assertSame('pending', $this->state($id)['auto_ssl']);
         $this->pass();
         self::assertSame(0, $this->calls('ssl.issue'), 'not pointing here yet');
         self::assertSame('pending', $this->state($id)['auto_ssl']);
         self::assertGreaterThan(gmdate('c'), (string) $this->state($id)['auto_ssl_next'], 'checked again later');
 
-        $this->dnsLookup->a['shop.test'] = ['203.0.113.10'];
+        $this->dnsLookup->a['shop.tld'] = ['203.0.113.10'];
         $this->pass();
         $call = $this->lastCall('ssl.issue');
-        self::assertSame(['shop.test'], $call['names'], 'www does not point here: left out');
+        self::assertSame(['shop.tld'], $call['names'], 'www does not point here: left out');
         self::assertSame('cust@example.test', $call['email']);
         $st = $this->state($id);
         self::assertSame([1, 'done'], [(int) $st['https'], $st['auto_ssl']]);
@@ -89,20 +89,20 @@ final class AutoSslTest extends HttpTestCase
 
     public function testIssuedWhenTheNameServersAreThisPanels(): void
     {
-        $id = $this->site('shop.test', 'www.shop.test');
-        $this->dnsLookup->ns['shop.test'] = ['ns1.host.test', 'ns9.elsewhere.test'];
+        $id = $this->site('shop.tld', 'www.shop.tld');
+        $this->dnsLookup->ns['shop.tld'] = ['ns1.host.tld', 'ns9.elsewhere.tld'];
         $this->pass();
         self::assertSame(0, $this->calls('ssl.issue'), 'only some name servers are ours');
-        $this->dnsLookup->ns['shop.test'] = ['ns2.host.test', 'ns1.host.test'];
+        $this->dnsLookup->ns['shop.tld'] = ['ns2.host.tld', 'ns1.host.tld'];
         $this->pass();
-        self::assertSame(['shop.test', 'www.shop.test'], $this->lastCall('ssl.issue')['names'], 'www is under the same zone');
+        self::assertSame(['shop.tld', 'www.shop.tld'], $this->lastCall('ssl.issue')['names'], 'www is under the same zone');
         self::assertSame('done', $this->state($id)['auto_ssl']);
     }
 
     public function testRetriesThenStops(): void
     {
-        $id = $this->site('shop.test');
-        $this->dnsLookup->a['shop.test'] = ['203.0.113.10'];
+        $id = $this->site('shop.tld');
+        $this->dnsLookup->a['shop.tld'] = ['203.0.113.10'];
         $this->agent->fail('ssl.issue', 422, 'failed', 'Too many certificates already issued');
         $this->pass();
         $st = $this->state($id);
@@ -121,22 +121,22 @@ final class AutoSslTest extends HttpTestCase
 
     public function testGivesUpAfterThreeDaysAndCanBeTurnedOff(): void
     {
-        $id = $this->site('shop.test');
+        $id = $this->site('shop.tld');
         $this->db->run('UPDATE websites SET created_at = ? WHERE id = ?', [gmdate('c', time() - 4 * 86400), $id]);
         $this->pass();
         self::assertSame('gave_up', $this->state($id)['auto_ssl']);
 
         $this->app->container->get(SettingsService::class)->update(['auto_ssl' => '0'], null);
-        self::assertSame('', $this->state($this->site('other.test'))['auto_ssl']);
+        self::assertSame('', $this->state($this->site('other.tld'))['auto_ssl']);
     }
 
     public function testExpiredCertificateIsReplacedAndLogged(): void
     {
-        $id = $this->site('shop.test');
+        $id = $this->site('shop.tld');
         $this->db->run("UPDATE websites SET https = 1, auto_ssl = 'done' WHERE id = ?", [$id]);
-        $this->dnsLookup->a['shop.test'] = ['203.0.113.10'];
+        $this->dnsLookup->a['shop.tld'] = ['203.0.113.10'];
         $this->agent->succeed('ssl.store', ['hosts' => [
-            ['name' => 'shop.test', 'https' => true, 'covered' => true, 'certificate' => ['expired' => true, 'days_remaining' => -3]],
+            ['name' => 'shop.tld', 'https' => true, 'covered' => true, 'certificate' => ['expired' => true, 'days_remaining' => -3]],
         ], 'certificates' => []]);
         $this->pass();
         self::assertSame(1, $this->calls('ssl.issue'), 'replaced');
@@ -151,8 +151,8 @@ final class AutoSslTest extends HttpTestCase
 
     public function testRunForAllAndThePage(): void
     {
-        $plain = $this->site('plain.test');
-        $this->dnsLookup->a['plain.test'] = ['203.0.113.10'];
+        $plain = $this->site('plain.tld');
+        $this->dnsLookup->a['plain.tld'] = ['203.0.113.10'];
         $this->db->run("UPDATE websites SET auto_ssl = '' WHERE id = ?", [$plain]);
         $this->agent->succeed('ssl.store', ['hosts' => [], 'certificates' => []]);
         $this->agent->succeed('ssl.renewal_status', ['certbot_installed' => true, 'timer_active' => true, 'method' => 'certbot-renew.timer']);
@@ -164,7 +164,7 @@ final class AutoSslTest extends HttpTestCase
         $this->post('/ssl/autossl/run');
         self::assertSame(1, $this->calls('ssl.issue'));
         self::assertSame('done', $this->state($plain)['auto_ssl']);
-        self::assertStringContainsString('plain.test', $this->request('GET', '/ssl/autossl')->body());
+        self::assertStringContainsString('plain.tld', $this->request('GET', '/ssl/autossl')->body());
         // A handler must not start a time limit in the test process: it would then apply to every later test, and
         // the slowest CI runners cross 300 s before the suite ends ("Maximum execution time exceeded").
         self::assertSame('0', ini_get('max_execution_time'));

@@ -1,8 +1,30 @@
 # Local domains
 
-**Server → Local domains** (admin only) makes names such as `project.test` open
-this computer, so a website created with that name can be tried in a browser
-without touching public DNS. Pair it with the [local CA](local-ca.md) for HTTPS.
+Local domains make names such as `project.test` open this computer, so a website
+created with that name can be tried in a browser without touching public DNS.
+They are for server administrators only.
+
+## Creating a local website
+
+In **Add website**, type a name ending in `.test`, `.localhost`, `.internal`,
+`.lan`, `.example` or `.home.arpa`. NimVor asks whether to create it as a local
+domain, a standard domain, or cancel; it never decides for you. For a local
+domain choose what it resolves to, whether names below it resolve too, and
+whether to serve it over HTTPS with the [local CA](local-ca.md). Owner, document
+root and PHP version are the wizard's usual fields.
+
+Local websites are listed with the others under **Websites** (filter *All /
+Public / Local*, badge *Local*). The website's **Settings** page turns a name
+into a local domain, issues a new local certificate, or stops resolving it.
+Deleting the website removes the name.
+
+Customers and resellers are refused names under these endings; they manage only
+the settings their permissions allow on a local website assigned to them.
+Let's Encrypt is not requested for a local website: no public authority can
+certify these names. HTTPS works on devices that trust the local CA.
+
+**Websites → Local names** (the former *Server → Local domains* page) lists
+every name, including ones without a website.
 
 ## What it does
 
@@ -21,7 +43,9 @@ without touching public DNS. Pair it with the [local CA](local-ca.md) for HTTPS.
   separately instead. NimVor never installs a resolver and never edits
   `resolv.conf`, systemd-resolved or NetworkManager.
 - **Certificates:** "Create" asks the local CA for a certificate covering the
-  name (and `*.name` for a wildcard); choose it for the website under SSL/TLS.
+  name (and `*.name` for a wildcard). For a local website use *Turn on HTTPS
+  with the local CA* on its Settings page, which installs it (the private key
+  stays on the server).
 
 ## Safety
 
@@ -44,9 +68,7 @@ without touching public DNS. Pair it with the [local CA](local-ca.md) for HTTPS.
 - Only this computer sees these names. Other devices on the network need their
   own DNS entry or a resolver that serves them.
 - Browsers with their own DNS-over-HTTPS setting can bypass `/etc/hosts`.
-- NimVor does not create the website or its Nginx site: create the website with
-  the local name as usual. The page shows whether the name resolves and whether
-  it has a certificate.
+- The *Local names* page does not create a website; Add website does both.
 - Names under `.localhost` already open this computer in most browsers and need
   no entry.
 - Tested on a real host (real `/etc/hosts`, real resolver, real dnsmasq) on

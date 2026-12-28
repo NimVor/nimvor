@@ -531,6 +531,42 @@
     document.addEventListener('DOMContentLoaded', function () { ownerPanes(document); });
     document.addEventListener('nim:modal-loaded', function (e) { ownerPanes(e.detail); });
 
+    // Add website: a name under a local ending (.test, .lan …) asks before it is made a local domain.
+    function localName(box, value) {
+        var v = value.trim().toLowerCase().replace(/\.$/, '');
+        return (box.getAttribute('data-suffixes') || '').split(' ').some(function (s) { return v === s || v.slice(-s.length - 1) === '.' + s; });
+    }
+    function localState(form) {
+        var box = form && form.querySelector('[data-nim-local]');
+        var domain = form && form.querySelector('[name="domain"]');
+        if (!box || !domain) { return; }
+        var is = localName(box, domain.value), pick = box.querySelector('[name="domain_kind"]');
+        var denied = box.querySelector('[data-nim-local-denied]');
+        if (denied) { denied.hidden = !is; return; }
+        if (!is) { pick.value = ''; }
+        box.querySelector('[data-nim-local-ask]').hidden = !is || pick.value !== '';
+        box.querySelector('[data-nim-local-settings]').hidden = pick.value !== 'local';
+        form.querySelectorAll('[data-nim-review-local]').forEach(function (el) { el.hidden = pick.value !== 'local'; });
+    }
+    document.addEventListener('input', function (e) {
+        if (e.target.matches && e.target.matches('input[name="domain"]')) {
+            var pick = e.target.form && e.target.form.querySelector('[name="domain_kind"]');
+            if (pick) { pick.value = ''; }
+            localState(e.target.form);
+        }
+    });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-nim-local-choice]');
+        if (!b) { return; }
+        var form = b.closest('form'), choice = b.getAttribute('data-nim-local-choice');
+        var pick = form.querySelector('[name="domain_kind"]'), domain = form.querySelector('[name="domain"]');
+        pick.value = choice === 'ask' ? '' : choice;
+        if (choice === '') { domain.value = ''; domain.focus(); }
+        localState(form);
+    });
+    document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('form[data-nim-wizard]').forEach(localState); });
+    document.addEventListener('nim:modal-loaded', function (e) { localState(e.detail.querySelector('form')); });
+
     // New-website wizard: the form's cards carry data-nim-step (1 type, 2 domain,
     // 3 settings, 4 review). Without this script every card is shown at once.
     function initWizard(form) {
@@ -592,6 +628,9 @@
             if (n === 2) {
                 var d = form.querySelector('[name="domain"]');
                 if (d && d.value.trim() === '') { d.classList.add('is-invalid'); d.focus(); return false; }
+                // A local name needs an answer first; an account that may not create one is stopped here (and by the server).
+                var waiting = form.querySelector('[data-nim-local-ask]:not([hidden]), [data-nim-local-denied]:not([hidden])');
+                if (waiting) { var b = waiting.querySelector('button'); if (b) { b.focus(); } return false; }
                 var oe = form.querySelector('[data-nim-owner-error]');
                 var modes = form.querySelectorAll('input[name="owner_mode"]');
                 if (modes.length) {

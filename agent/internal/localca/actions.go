@@ -9,6 +9,7 @@ import (
 
 	"github.com/NimVor/nimvor/agent/internal/actions"
 	"github.com/NimVor/nimvor/agent/internal/host"
+	"github.com/NimVor/nimvor/agent/internal/validate"
 )
 
 // Register adds the local CA actions.
@@ -213,6 +214,22 @@ func Register(r *actions.Registry, env *host.Env) {
 			return nil, err
 		}
 		return s.view(id, true, Fingerprint(ca))
+	}})
+
+	r.Register(actions.Action{Name: "localca.install", Mutating: true, Timeout: time.Minute, Description: "Put a certificate the local CA issued into the website certificate store under a domain it covers, so that website can use it. The private key is copied on this server and never returned.", Handler: func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var in struct {
+			ID     string `json:"id"`
+			Domain string `json:"domain"`
+		}
+		if err := host.Decode(raw, &in); err != nil {
+			return nil, err
+		}
+		if err := validate.Domain("domain", in.Domain); err != nil {
+			return nil, host.Invalid(err)
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		return s.install(in.ID, in.Domain)
 	}})
 
 	r.Register(actions.Action{Name: "localca.certs", Description: "Certificates issued by the local CA with their names, validity and status (valid, expiring, expired, revoked, stale).", Handler: func(ctx context.Context, _ json.RawMessage) (any, error) {

@@ -37,7 +37,7 @@ final class FeatureManagerTest extends HttpTestCase
         $this->db->run('UPDATE users SET plan_id = ? WHERE id = ?', [$this->plan, $this->cust]);
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $users = $this->app->container->get(UserRepository::class);
-        $this->site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
     }
 
     private function switchTo(string $username): void
@@ -134,7 +134,7 @@ final class FeatureManagerTest extends HttpTestCase
         $this->db->run("INSERT INTO plans (name, feature_list_id, created_at, updated_at) VALUES ('Reseller', ?, 'x', 'x')", [$list]);
         $this->db->run('UPDATE users SET plan_id = ? WHERE id = ?', [(int) $this->db->lastInsertId(), $this->reseller]);
         $users = $this->app->container->get(UserRepository::class);
-        $subSite = $this->app->container->get(WebsiteService::class)->create(['domain' => 'sub.test', 'kind' => 'static'], (array) $users->find($this->sub));
+        $subSite = $this->app->container->get(WebsiteService::class)->create(['domain' => 'sub.tld', 'kind' => 'static'], (array) $users->find($this->sub));
         $this->login('sub');
         self::assertSame(403, $this->request('GET', '/sites/' . $subSite . '/cron')->status(), 'the customer has no plan of its own');
         self::assertSame(200, $this->request('GET', '/sites/' . $subSite . '/files')->status());
@@ -151,13 +151,13 @@ final class FeatureManagerTest extends HttpTestCase
 
         // Enforced server-side even if the form is bypassed.
         $before = (int) $this->db->scalar('SELECT COUNT(*) FROM websites');
-        $this->post('/websites/new', ['domain' => 'node.test', 'kind' => 'proxy', 'proxy_pass' => 'http://127.0.0.1:3000']);
+        $this->post('/websites/new', ['domain' => 'node.tld', 'kind' => 'proxy', 'proxy_pass' => 'http://127.0.0.1:3000']);
         self::assertArrayHasKey('kind', (array) $this->flash('errors'));
         self::assertSame($before, (int) $this->db->scalar('SELECT COUNT(*) FROM websites'));
 
         // A static site (on by default) is allowed.
-        $this->post('/websites/new', ['domain' => 'static2.test', 'kind' => 'static']);
-        self::assertNotNull($this->db->scalar("SELECT id FROM websites WHERE domain = 'static2.test'"));
+        $this->post('/websites/new', ['domain' => 'static2.tld', 'kind' => 'static']);
+        self::assertNotNull($this->db->scalar("SELECT id FROM websites WHERE domain = 'static2.tld'"));
 
         // Opt the plan into every type: proxy is now shown and allowed.
         $list = $this->app->container->get(FeatureService::class)->save(null, ['name' => 'All types', 'features' => $this->except([])], 1);
@@ -171,8 +171,8 @@ final class FeatureManagerTest extends HttpTestCase
         $this->db->run('INSERT INTO backup_schedules (server_id, website_id, kind, frequency, created_at) VALUES (?, ?, ?, ?, ?)', [$serverId, $this->site, 'site', 'daily', 'x']);
         $sched = (int) $this->db->lastInsertId();
         $ins = 'INSERT INTO backups (server_id, website_id, schedule_id, kind, domain, backup_id, label, manifest, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)';
-        $this->db->run($ins, [$serverId, $this->site, null, 'site', 'shop.test', 'manual01', 'MANUALBACKUP', '{}', 'succeeded', 'x']);
-        $this->db->run($ins, [$serverId, $this->site, $sched, 'site', 'shop.test', 'auto0001', 'AUTOBACKUP', '{}', 'succeeded', 'x']);
+        $this->db->run($ins, [$serverId, $this->site, null, 'site', 'shop.tld', 'manual01', 'MANUALBACKUP', '{}', 'succeeded', 'x']);
+        $this->db->run($ins, [$serverId, $this->site, $sched, 'site', 'shop.tld', 'auto0001', 'AUTOBACKUP', '{}', 'succeeded', 'x']);
         $this->agent->succeed('backups.refresh', ['ok' => true]);
 
         $this->login('cust');
@@ -193,7 +193,7 @@ final class FeatureManagerTest extends HttpTestCase
         $this->login('cust');
         self::assertSame(200, $this->request('GET', '/sites/' . $this->site . '/subdomains')->status());
         self::assertSame(403, $this->request('GET', '/sites/' . $this->site . '/addons')->status());
-        self::assertSame(403, $this->post('/sites/' . $this->site . '/addons', ['type' => 'addon', 'domain' => 'x.test'])->status());
+        self::assertSame(403, $this->post('/sites/' . $this->site . '/addons', ['type' => 'addon', 'domain' => 'x.tld'])->status());
     }
 
     public function testSiteSecurityAndHealthPagesAreGated(): void

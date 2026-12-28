@@ -28,8 +28,8 @@ final class CronApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
         $this->agent->succeed('cron.apply', ['ok' => true]);
         $this->agent->succeed('cron.run', ['job_id' => 'aaaaaaaaaaaaaaaa']);
@@ -63,7 +63,7 @@ final class CronApiTest extends HttpTestCase
         $j = self::json($res)['data'];
         self::assertSame(['*/15 * * * *', 'php artisan schedule:run', true, false], [$j['schedule'], $j['command'], $j['enabled'], $j['email_output']], 'blanks in the schedule are normalised');
         $sent = $this->lastCall('cron.apply');
-        self::assertSame(['shop.test', 'cust'], [$sent['domain'], $sent['user']], 'jobs run as the website\'s system account');
+        self::assertSame(['shop.tld', 'cust'], [$sent['domain'], $sent['user']], 'jobs run as the website\'s system account');
         self::assertSame('*/15 * * * *', $sent['jobs'][0]['schedule']);
 
         self::assertSame([$j['id']], array_column(self::json($this->api('GET', $base, $cust))['data'], 'id'));

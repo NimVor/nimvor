@@ -28,15 +28,15 @@ final class SslApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->agent->succeed('ssl.issue', ['cert_file' => '/etc/letsencrypt/live/shop.test/fullchain.pem', 'key_file' => '/etc/letsencrypt/live/shop.test/privkey.pem']);
-        $this->agent->succeed('ssl.custom', ['cert_file' => '/var/lib/nimvor/certs/shop.test/fullchain.pem', 'key_file' => '/var/lib/nimvor/certs/shop.test/privkey.pem']);
+        $this->agent->succeed('ssl.issue', ['cert_file' => '/etc/letsencrypt/live/shop.tld/fullchain.pem', 'key_file' => '/etc/letsencrypt/live/shop.tld/privkey.pem']);
+        $this->agent->succeed('ssl.custom', ['cert_file' => '/var/lib/nimvor/certs/shop.tld/fullchain.pem', 'key_file' => '/var/lib/nimvor/certs/shop.tld/privkey.pem']);
         $this->agent->succeed('ssl.renew', ['renewed' => true]);
         $this->agent->succeed('ssl.delete', ['deleted' => true]);
         $this->agent->succeed('ssl.renewal_status', ['certbot_installed' => true, 'timer_active' => true, 'method' => 'systemd']);
-        $this->agent->succeed('ssl.inspect', ['common_name' => 'shop.test', 'dns_names' => ['shop.test', 'www.shop.test'], 'issuer' => "Let's Encrypt R11", 'not_before' => '2026-11-01T00:00:00Z', 'not_after' => '2027-01-30T00:00:00Z', 'days_remaining' => 67, 'expired' => false, 'self_signed' => false, 'fingerprint_sha256' => 'AB:CD']);
+        $this->agent->succeed('ssl.inspect', ['common_name' => 'shop.tld', 'dns_names' => ['shop.tld', 'www.shop.tld'], 'issuer' => "Let's Encrypt R11", 'not_before' => '2026-11-01T00:00:00Z', 'not_after' => '2027-01-30T00:00:00Z', 'days_remaining' => 67, 'expired' => false, 'self_signed' => false, 'fingerprint_sha256' => 'AB:CD']);
     }
 
     /** @param array<string, mixed> $json */
@@ -64,16 +64,16 @@ final class SslApiTest extends HttpTestCase
         $d = self::json($this->api('GET', $base, $cust))['data'];
         self::assertSame([false, 'none', null, null], [$d['https'], $d['mode'], $d['certificate'], $d['state']]);
 
-        $res = $this->api('POST', $base, $cust, ['email' => 'owner@shop.test']);
+        $res = $this->api('POST', $base, $cust, ['email' => 'owner@shop.tld']);
         self::assertSame(200, $res->status(), $res->body());
         $d = self::json($this->api('GET', $base, $cust))['data'];
         self::assertSame([true, 'letsencrypt', true, 'valid', true], [$d['https'], $d['mode'], $d['force_https'], $d['state'], $d['auto_renewal']]);
-        self::assertSame(['shop.test', ['shop.test', 'www.shop.test'], 67, false], [$d['certificate']['common_name'], $d['certificate']['names'], $d['certificate']['days_remaining'], $d['certificate']['self_signed']]);
+        self::assertSame(['shop.tld', ['shop.tld', 'www.shop.tld'], 67, false], [$d['certificate']['common_name'], $d['certificate']['names'], $d['certificate']['days_remaining'], $d['certificate']['self_signed']]);
         self::assertArrayNotHasKey('key_file', $d['certificate']);
 
         $res = $this->api('POST', $base . '/renew', $cust);
         self::assertSame(200, $res->status(), $res->body());
-        self::assertSame('shop.test', $this->lastCall('ssl.renew')['cert_name']);
+        self::assertSame('shop.tld', $this->lastCall('ssl.renew')['cert_name']);
     }
 
     public function testOptionsChangeOnlyWhatIsSent(): void
@@ -106,7 +106,7 @@ final class SslApiTest extends HttpTestCase
         $res = $this->api('PUT', $base . '/custom', $cust, ['certificate' => 'CERT-PEM', 'private_key' => 'SECRET-KEY-PEM', 'chain' => 'CHAIN-PEM']);
         self::assertSame(200, $res->status(), $res->body());
         $sent = $this->lastCall('ssl.custom');
-        self::assertSame(['shop.test', 'CERT-PEM', 'SECRET-KEY-PEM', 'CHAIN-PEM'], [$sent['name'], $sent['certificate'], $sent['private_key'], $sent['chain']]);
+        self::assertSame(['shop.tld', 'CERT-PEM', 'SECRET-KEY-PEM', 'CHAIN-PEM'], [$sent['name'], $sent['certificate'], $sent['private_key'], $sent['chain']]);
         self::assertStringNotContainsString('SECRET-KEY-PEM', $res->body());
         $d = self::json($res)['data'];
         self::assertSame([true, 'custom', null], [$d['https'], $d['mode'], $d['auto_renewal']]);
@@ -137,7 +137,7 @@ final class SslApiTest extends HttpTestCase
         $this->api('POST', $base, $cust, []);
         $req = new Request('DELETE', $base, ['delete_certificate' => '1'], [], ['REMOTE_ADDR' => '192.0.2.50'], ['authorization' => 'Bearer ' . $cust]);
         self::assertSame(200, $this->app->handle($req)->status());
-        self::assertSame('shop.test', $this->lastCall('ssl.delete')['cert_name']);
+        self::assertSame('shop.tld', $this->lastCall('ssl.delete')['cert_name']);
     }
 
     public function testScopeAndPermissions(): void

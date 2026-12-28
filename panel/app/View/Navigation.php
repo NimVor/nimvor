@@ -115,7 +115,6 @@ final class Navigation
                 ['Network access', 'wifi', 'server.network', P::SERVER_VIEW, '/server/network', 'How the panel is reached: this computer only, the local network or every address'],
                 ['Sleep and recovery', 'moon-stars', 'server.recovery', P::SERVER_VIEW, '/server/recovery', 'Wake-ups from sleep, services that failed, and automatic recovery (off by default)'],
                 ['Mail inbox', 'envelope-paper', 'server.mailinbox', P::SERVER_VIEW, '/server/mail-inbox', 'Mail your websites and applications send while you develop: kept here, never delivered'],
-                ['Local domains', 'signpost-2', 'server.localdomains', P::SERVER_VIEW, '/server/local-domains', 'Names such as project.test that open this computer, with a certificate from the local CA'],
                 ['Secure Kernel', 'motherboard', 'server.kernel', P::SERVER_VIEW, '/server/kernel', 'Running kernel, restart needed or not, and live kernel patching'],
                 ['Setup wizard', 'magic', 'setup', P::SERVER_MANAGE, '/setup', 'Server profile, what is done and what is left'],
                 ['Components', 'puzzle', 'components', P::SERVER_VIEW, '/components', 'Web, PHP, email, DNS, FTP, caches, security: what each needs'],
@@ -226,6 +225,7 @@ final class Navigation
     public static function searchOnly(): array
     {
         return [
+            ['Local domains', 'signpost-2', 'server.localdomains', P::SERVER_VIEW, 'Websites', 'Names such as project.test that open this computer', 'test localhost lan dns hosts'],
             ['Redis key browser', 'lightning', 'redis.browser', P::REDIS_MANAGE, 'Redis', 'Browse and edit the keys of the Redis server', 'keys cache'],
             ['MongoDB browser', 'database', 'mongo.browser', P::MONGO_VIEW, 'MongoDB', 'Browse the collections and documents', 'collections documents'],
             ['Database browser', 'database', 'databases.browser.server', P::DATABASES_MANAGE, 'Databases', 'Browse tables and run queries on the database server', 'sql tables adminer phpmyadmin'],
