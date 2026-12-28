@@ -185,4 +185,14 @@ final class ContainerDashboardTest extends HttpTestCase
         $this->login('cust');
         self::assertContains($this->request('GET', '/containers/images/lookup')->status(), [302, 403]);
     }
+
+    public function testAHostedApplicationThatWasNeverBackedUpSaysSo(): void
+    {
+        $id = $this->app('wiki');
+        $this->db()->run('UPDATE compose_apps SET containers = 2 WHERE id = ?', [$id]);
+        $this->agent->succeed('compose.status', $this->live('wiki') + ['yaml' => 'services: {}']);
+        $page = $this->request('GET', "/containers/compose/$id")->body();
+        self::assertStringContainsString('No backup has been made yet', $page);
+        self::assertStringNotContainsString('1970-01-01', $page);
+    }
 }

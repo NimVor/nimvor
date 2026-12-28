@@ -120,7 +120,7 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
     <?php if ($tenant && $serverAdmin): ?>
     <div class="row g-3 mt-0">
         <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Backups</h2>
-            <p class="small mb-2"><?= (string) ($row['backup_last_at'] ?? '') !== '' ? 'Last backup ' . e(gmdate('Y-m-d H:i', (int) strtotime((string) $row['backup_last_at']))) . ' UTC' : 'No backup has been made yet' ?> · schedule: <?= e((string) ($row['backup_schedule'] ?? '') !== '' ? (string) $row['backup_schedule'] : 'off') ?></p>
+            <p class="small mb-2"><?= (int) ($row['backup_last_at'] ?? 0) > 0 ? 'Last backup ' . e(gmdate('Y-m-d H:i', (int) $row['backup_last_at'])) . ' UTC' : 'No backup has been made yet' ?> · schedule: <?= e((string) ($row['backup_schedule'] ?? '') !== '' ? (string) $row['backup_schedule'] : 'off') ?></p>
             <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="backups">Backups</button></div></div>
         <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Updates</h2>
             <p class="small mb-2">Version <?= e((string) $row['version'] !== '' ? (string) $row['version'] : 'not recorded') ?><?= ($updates['newer'] ?? []) !== [] ? ' · <span class="badge text-bg-info">' . e((string) $updates['newer'][0]) . ' available</span>' : ' · no approved newer version' ?></p>
