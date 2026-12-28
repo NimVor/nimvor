@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Support\TableView;
 use NimVor\Agent\AgentClient;
 use NimVor\Agent\AgentException;
 use NimVor\Hosting\Scope;
@@ -168,12 +169,16 @@ final class ContainersController extends Controller
         $state = in_array($state, self::APP_STATES, true) ? $state : '';
         $matches = array_values(array_filter($apps, static fn (array $a): bool => ($state === '' || $a['state'] === $state)
             && ($q === '' || mb_stripos($a['name'] . ' ' . $a['template'] . ' ' . ($a['owner_name'] ?? '') . ' ' . implode(' ', $domains[(int) $a['id']]), $q) !== false)));
-        $perPage = 12;
-        $pages = max(1, (int) ceil(count($matches) / $perPage));
-        $page = max(1, min($pages, (int) $request->query('page', '1')));
+        $table = TableView::of($matches, $request, [
+            'name' => static fn (array $a): string => (string) $a['name'],
+            'state' => static fn (array $a): string => (string) $a['state'],
+            'owner' => static fn (array $a): string => (string) ($a['owner_name'] ?? ''),
+            'storage' => static fn (array $a): float => (float) ($a['storage_mb'] ?? 0),
+            'created' => static fn (array $a): string => (string) ($a['created_at'] ?? ''),
+        ], 12);
         return $this->render('containers/dashboard', [
-            'apps' => array_slice($matches, ($page - 1) * $perPage, $perPage), 'domains' => $domains, 'count' => $count,
-            'matched' => count($matches), 'q' => $q, 'state' => $state, 'states' => self::APP_STATES, 'page' => $page, 'pages' => $pages,
+            'apps' => $table->rows, 'table' => $table, 'domains' => $domains, 'count' => $count,
+            'matched' => $table->total, 'q' => $q, 'state' => $state, 'states' => self::APP_STATES,
             'errors' => $errors, 'composeError' => $composeError, 'showUsage' => $owner === null,
         ]);
     }
@@ -288,12 +293,14 @@ final class ContainersController extends Controller
                 };
             }));
         }
-        $perPage = 25;
-        $matched = count($rows);
-        $pages = max(1, (int) ceil($matched / $perPage));
-        $page = max(1, min($pages, (int) $request->query('page', '1')));
-        $rows = array_slice($rows, ($page - 1) * $perPage, $perPage);
-        return $this->render('containers/index', ['rows' => $rows, 'errors' => $errors + ($composeError !== null ? ['docker' => $composeError] : []), 'q' => $q, 'state' => $state, 'page' => $page, 'pages' => $pages, 'matched' => $matched, 'total' => $total, 'showOverview' => $this->ownerFilter($request) === null]);
+        $table = TableView::of($rows, $request, [
+            'name' => static fn (array $r): string => (string) $r['name'],
+            'app' => static fn (array $r): string => (string) ($r['app'] ?? ''),
+            'image' => static fn (array $r): string => (string) (($r['live']['image'] ?? null) ?: $r['image']),
+            'state' => static fn (array $r): string => (string) ($r['live']['state'] ?? $r['status']),
+            'owner' => static fn (array $r): string => (string) ($r['owner_name'] ?? ''),
+        ]);
+        return $this->render('containers/index', ['rows' => $table->rows, 'table' => $table, 'errors' => $errors + ($composeError !== null ? ['docker' => $composeError] : []), 'q' => $q, 'state' => $state, 'matched' => $table->total, 'total' => $total, 'showOverview' => $this->ownerFilter($request) === null]);
     }
 
     /**

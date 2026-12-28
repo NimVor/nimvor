@@ -10,8 +10,7 @@
  * @var string $q
  * @var string $state
  * @var list<string> $states
- * @var int $page
- * @var int $pages
+ * @var \NimVor\Support\TableView $table
  * @var array<string, string> $errors runtime => why it did not answer
  * @var string|null $composeError
  * @var bool $showUsage
@@ -48,9 +47,11 @@ $cards = [
 
 <?php if ($count['applications'] > 0): ?>
 <form method="get" action="<?= e($this->url('containers')) ?>" class="row g-2 mb-3" data-nim-nav-form>
-    <div class="col-md-5"><input class="form-control form-control-sm" type="search" name="q" value="<?= e($q) ?>" placeholder="Search by name, owner or domain" aria-label="Search applications"></div>
+    <div class="col-md-4"><input class="form-control form-control-sm" type="search" name="q" value="<?= e($q) ?>" placeholder="Search by name, owner or domain" aria-label="Search applications"></div>
     <div class="col-md-3"><select class="form-select form-select-sm" name="state" aria-label="Status"><option value="">Any status</option><?php foreach ($states as $v): ?><option value="<?= e($v) ?>"<?= $state === $v ? ' selected' : '' ?>><?= e(ucfirst($v)) ?></option><?php endforeach; ?></select></div>
-    <div class="col-md-4 d-flex gap-2"><button class="btn btn-sm btn-outline-secondary">Filter</button><?php if ($q !== '' || $state !== ''): ?><a class="btn btn-sm btn-link" href="<?= e($this->url('containers')) ?>">Reset</a><?php endif; ?></div>
+    <div class="col-md-2"><select class="form-select form-select-sm" name="sort" aria-label="Sort by"><?php foreach (['' => 'Newest first', 'name' => 'By name', 'state' => 'By status', 'owner' => 'By owner', 'storage' => 'By storage', 'created' => 'By age'] as $v => $label): ?><option value="<?= e($v) ?>"<?= $table->sort === $v ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
+    <div class="col-md-1"><select class="form-select form-select-sm" name="dir" aria-label="Order"><option value="asc">↑</option><option value="desc"<?= $table->dir === 'desc' ? ' selected' : '' ?>>↓</option></select></div>
+    <div class="col-md-2 d-flex gap-2"><button class="btn btn-sm btn-outline-secondary">Filter</button><?php if ($q !== '' || $state !== ''): ?><a class="btn btn-sm btn-link" href="<?= e($this->url('containers')) ?>">Reset</a><?php endif; ?></div>
 </form>
 <?php endif; ?>
 
@@ -85,11 +86,5 @@ $cards = [
 </div>
 <?php endif; ?>
 
-<?php if ($pages > 1): $qs = array_filter(['q' => $q, 'state' => $state], static fn ($v): bool => $v !== ''); ?>
-<nav class="mt-3" aria-label="Application pages" data-nim-nav><ul class="pagination pagination-sm mb-0">
-    <li class="page-item<?= $page <= 1 ? ' disabled' : '' ?>"><a class="page-link" href="<?= e($this->url('containers', [], $qs + ['page' => $page - 1])) ?>">Previous</a></li>
-    <li class="page-item disabled"><span class="page-link">Page <?= (int) $page ?> of <?= (int) $pages ?> (<?= (int) $matched ?> applications)</span></li>
-    <li class="page-item<?= $page >= $pages ? ' disabled' : '' ?>"><a class="page-link" href="<?= e($this->url('containers', [], $qs + ['page' => $page + 1])) ?>">Next</a></li>
-</ul></nav>
-<?php endif; ?>
+<?= $this->partial('containers/_pager', ['t' => $table, 'route' => 'containers', 'keep' => ['q' => $q, 'state' => $state], 'noun' => 'applications']) ?>
 </div>

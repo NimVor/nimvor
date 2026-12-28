@@ -2432,7 +2432,7 @@
     }
     document.addEventListener('click', function (e) {
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
-        var link = e.target.closest('[data-nim-nav] a[href], a.nim-stat[href], a[data-nim-refresh]');
+        var link = e.target.closest('[data-nim-nav] a[href], a[data-nim-nav-link], a.nim-stat[href], a[data-nim-refresh]');
         if (!link || !window.history.pushState || link.target) { return; }
         e.preventDefault();
         navTo(link.hasAttribute('data-nim-refresh') ? window.location.href : link.href);

@@ -64,7 +64,7 @@ $canManage = $this->routeAllowed('containers.images.pull');
     <?php if ($images === []): ?>
         <p class="small nim-muted px-3 pb-3 mb-0">No images yet. Download one above, or create a container and its image is downloaded for you.</p>
     <?php else: ?>
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Image</th><th>ID</th><th>Size</th><th>Created</th><th>Used by</th><th></th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><?php $keep = ['runtime' => (string) $runtime]; $th = fn (string $key, string $label): string => isset($table) ? $this->partial('containers/_th', ['t' => $table, 'route' => 'containers.images', 'keep' => $keep, 'key' => $key, 'label' => $label]) : '<th>' . e($label) . '</th>'; ?><thead><tr><?= $th('name', 'Image') ?><th>ID</th><?= $th('size', 'Size') ?><?= $th('created', 'Created') ?><th>Used by</th><th></th></tr></thead><tbody>
     <?php foreach ($images as $im): $im = (array) $im; $tags = (array) ($im['tags'] ?? []); $used = (array) ($im['used_by'] ?? []); $ref = (string) ($tags[0] ?? $im['id']); ?>
         <tr>
             <td class="font-monospace small"><?php foreach ($tags as $t): ?><div><?= e((string) $t) ?></div><?php endforeach; ?><?= $tags === [] ? '<span class="nim-muted">no name</span>' : '' ?></td>
@@ -79,4 +79,5 @@ $canManage = $this->routeAllowed('containers.images.pull');
     <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
 </div>
+<?php if (isset($table)): ?><?= $this->partial('containers/_pager', ['t' => $table, 'route' => 'containers.images', 'keep' => ['runtime' => (string) $runtime], 'noun' => 'images']) ?><?php endif; ?>
 <?php if ($canManage): ?><?= $this->partial('containers/_image_picker', ['target' => 'pull-image', 'runtimeField' => '', 'runtime' => $runtime]) ?><?php endif; ?>

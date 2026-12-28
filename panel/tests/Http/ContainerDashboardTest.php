@@ -195,4 +195,20 @@ final class ContainerDashboardTest extends HttpTestCase
         self::assertStringContainsString('No backup has been made yet', $page);
         self::assertStringNotContainsString('1970-01-01', $page);
     }
+
+    public function testTablesAreSortedAndPagedOnTheServer(): void
+    {
+        $images = [];
+        for ($i = 1; $i <= 30; $i++) {
+            $images[] = ['id' => "id$i", 'tags' => [sprintf('img%02d:1', $i)], 'size_mb' => $i];
+        }
+        $this->agent->succeed('container_runtime.detect', ['runtimes' => [['engine' => 'docker', 'name' => 'Docker', 'reachable' => true]]]);
+        $this->agent->succeed('image.list', ['images' => $images]);
+        $page = $this->request('GET', '/containers/images', query: ['sort' => 'size', 'dir' => 'desc', 'per' => '12'])->body();
+        self::assertStringContainsString('img30:1', $page);
+        self::assertStringNotContainsString('img18:1', $page);
+        self::assertStringContainsString('Page 1 of 3', $page);
+        self::assertStringContainsString('img18:1', $this->request('GET', '/containers/images', query: ['sort' => 'size', 'dir' => 'desc', 'per' => '12', 'page' => '2'])->body());
+        self::assertStringContainsString('Page 1 of 2', $this->request('GET', '/containers/images', query: ['per' => '7', 'sort' => 'nonsense'])->body(), 'an unknown size or column is ignored');
+    }
 }

@@ -7,8 +7,7 @@
  * @var array<string, string> $errors runtime => why the runtime did not answer
  * @var string $q search text
  * @var string $state state filter
- * @var int $page
- * @var int $pages
+ * @var \NimVor\Support\TableView $table
  * @var int $matched rows that match the search and filter
  * @var int $total containers before any filter
  * @var bool $showOverview
@@ -47,7 +46,8 @@ $badge = ['ready' => 'success', 'creating' => 'info', 'failed' => 'danger', 'mis
     <div class="nim-panel p-4 text-center small nim-muted">No container matches.</div>
 <?php else: ?>
 <div class="nim-panel p-0"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Name</th><th>Application</th><th>Image</th><th>State</th><th>Ports</th><th>Runtime</th><th>Owner</th></tr></thead><tbody>
+    <thead><tr><?php $keep = ['q' => $q, 'state' => $state]; $th = fn (string $key, string $label): string => $this->partial('containers/_th', ['t' => $table, 'route' => 'containers.all', 'keep' => $keep, 'key' => $key, 'label' => $label]); ?>
+        <?= $th('name', 'Name') ?><?= $th('app', 'Application') ?><?= $th('image', 'Image') ?><?= $th('state', 'State') ?><th>Ports</th><th>Runtime</th><?= $th('owner', 'Owner') ?></tr></thead><tbody>
     <?php foreach ($rows as $r): $live = (array) ($r['live'] ?? []); $status = (string) $r['status']; ?>
         <tr>
             <td><a href="<?= e(isset($r['app_id']) ? $this->url('containers.compose.show', ['id' => (string) $r['app_id']]) : $this->url('containers.show', ['id' => (string) $r['id']])) ?>" class="fw-semibold"><?= e((string) $r['name']) ?></a></td>
@@ -68,11 +68,4 @@ $badge = ['ready' => 'success', 'creating' => 'info', 'failed' => 'danger', 'mis
     <?php endforeach; ?></tbody></table></div></div>
 <?php endif; ?>
 
-<?php if ($pages > 1): ?>
-<nav class="mt-3" aria-label="Container pages" data-nim-nav><ul class="pagination pagination-sm mb-0">
-    <?php $qs = array_filter(['q' => $q, 'state' => $state], static fn ($v): bool => $v !== ''); ?>
-    <li class="page-item<?= $page <= 1 ? ' disabled' : '' ?>"><a class="page-link" href="<?= e($this->url('containers.all', [], $qs + ['page' => $page - 1])) ?>">Previous</a></li>
-    <li class="page-item disabled"><span class="page-link">Page <?= (int) $page ?> of <?= (int) $pages ?> (<?= (int) $matched ?> containers)</span></li>
-    <li class="page-item<?= $page >= $pages ? ' disabled' : '' ?>"><a class="page-link" href="<?= e($this->url('containers.all', [], $qs + ['page' => $page + 1])) ?>">Next</a></li>
-</ul></nav>
-<?php endif; ?>
+<?= $this->partial('containers/_pager', ['t' => $table, 'route' => 'containers.all', 'keep' => ['q' => $q, 'state' => $state], 'noun' => 'containers']) ?>

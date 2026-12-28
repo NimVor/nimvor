@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Support\TableView;
 use NimVor\Agent\AgentClient;
 use NimVor\Agent\AgentException;
 use NimVor\Hosting\Scope;
@@ -86,7 +87,8 @@ final class ContainerImagesController extends Controller
                 $error = $e->getMessage();
             }
         }
-        return $this->render('containers/images', ['runtimes' => $runtimes, 'runtime' => $rt, 'images' => $images, 'results' => $results, 'term' => $term, 'agentError' => null, 'error' => $error]);
+        $table = TableView::of(array_map(static fn ($i): array => (array) $i, array_values($images)), $request, ['name' => static fn (array $r) => (string) (((array) ($r['tags'] ?? []))[0] ?? $r['id'] ?? ''), 'size' => static fn (array $r) => (float) ($r['size_mb'] ?? 0), 'created' => static fn (array $r) => (string) ($r['created'] ?? '')]);
+        return $this->render('containers/images', ['table' => $table, 'runtimes' => $runtimes, 'runtime' => $rt, 'images' => $table->rows, 'results' => $results, 'term' => $term, 'agentError' => null, 'error' => $error]);
     }
 
     /** What the image picker shows: the images on this server and, for a word, what the registry offers. */

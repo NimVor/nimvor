@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Support\TableView;
 use NimVor\Agent\AgentClient;
 use NimVor\Agent\AgentException;
 use NimVor\Hosting\Scope;
@@ -78,6 +79,9 @@ final class ContainerVolumesController extends Controller
                 $data['error'] = $e->getMessage();
             }
         }
+        $table = TableView::of(array_map(static fn ($i): array => (array) $i, array_values($data['volumes'])), $request, ['name' => static fn (array $r) => (string) ($r['name'] ?? ''), 'used' => static fn (array $r) => count((array) ($r['used_by'] ?? [])), 'backups' => static fn (array $r) => (int) ($r['backups'] ?? 0)]);
+        $data['volumes'] = $table->rows;
+        $data['table'] = $table;
         return $this->render('containers/volumes', $data);
     }
 
