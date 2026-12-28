@@ -134,14 +134,13 @@ final class ContainerCatalogPolicy
     }
 
     /**
+     * The numbers of a plan's container allocation, checked.
+     *
      * @param array<string, string> $input
-     * @param list<string> $apps the applications the plan is limited to; none means every offered one
+     * @return array<string, int>
      */
-    public function savePlan(int $planId, array $input, array $apps, int $actorId): void
+    public static function planValues(array $input): array
     {
-        if ($this->db->scalar('SELECT id FROM plans WHERE id = ?', [$planId]) === null) {
-            throw new ValidationException(['plan' => 'That plan no longer exists.']);
-        }
         $values = [];
         foreach (['max_containers' => 1000, 'max_running_containers' => 1000, 'container_cpu_percent' => 100000, 'container_memory_mb' => 2097152, 'container_storage_mb' => 104857600, 'max_container_domains' => 1000, 'container_backup_mb' => 104857600] as $k => $max) {
             $v = filter_var(($input[$k] ?? '') === '' ? '0' : $input[$k], FILTER_VALIDATE_INT, ['options' => ['min_range' => 0, 'max_range' => $max]]);
@@ -150,6 +149,19 @@ final class ContainerCatalogPolicy
             }
             $values[$k] = $v;
         }
+        return $values;
+    }
+
+    /**
+     * @param array<string, string> $input
+     * @param list<string> $apps the applications the plan is limited to; none means every offered one
+     */
+    public function savePlan(int $planId, array $input, array $apps, int $actorId): void
+    {
+        if ($this->db->scalar('SELECT id FROM plans WHERE id = ?', [$planId]) === null) {
+            throw new ValidationException(['plan' => 'That plan no longer exists.']);
+        }
+        $values = self::planValues($input);
         $apps = array_values(array_unique(array_filter($apps, static fn ($a): bool => is_string($a) && ContainerTemplateCatalog::find($a) !== null && !isset(ContainerTemplateCatalog::NOT_FOR_ACCOUNTS[$a]))));
         $this->db->transaction(function () use ($planId, $values, $apps, $input): void {
             $this->db->run('UPDATE plans SET max_containers = ?, max_running_containers = ?, container_cpu_percent = ?, container_memory_mb = ?, container_storage_mb = ?, max_container_domains = ?, container_backup_mb = ?, container_updates = ?, updated_at = ? WHERE id = ?', [...array_values($values), ($input['container_updates'] ?? '') === '1' ? 1 : 0, gmdate('c'), $planId]);

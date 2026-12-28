@@ -99,7 +99,11 @@ final class ContainerAccountsController extends Controller
         if ($app === null) {
             return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That application does not exist.'], 404);
         }
-        $page = $request->input('back') === 'app' ? '/containers/compose/' . (int) $app['id'] : self::PAGE;
+        $page = match ($request->input('back')) {
+            'app' => '/containers/compose/' . (int) $app['id'],
+            'account' => '/users/' . (int) $app['owner_user_id'] . '/plan',
+            default => self::PAGE,
+        };
         try {
             $done = $fn($app);
         } catch (UserFacingException $e) {

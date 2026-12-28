@@ -140,4 +140,34 @@ final class ContainerDashboardTest extends HttpTestCase
         self::assertSame("/containers/compose/$id#backups", $res->header('Location'));
         self::assertSame("/containers/compose/$id", $this->post("/containers/accounts/$id/suspend", ['back' => 'app'])->header('Location'));
     }
+
+    public function testContainerHostingIsPartOfThePlanForm(): void
+    {
+        self::assertStringContainsString('Container hosting', $this->request('GET', '/plans')->body());
+        $base = ['name' => 'Apps', 'container_section' => '1', 'container_enabled' => '1', 'max_containers' => '4', 'container_memory_mb' => '1024', 'container_backup_mb' => '100', 'apps' => ['wordpress']];
+        self::assertSame('/plans', $this->post('/plans', $base)->header('Location'));
+        $plan = $this->db()->fetch("SELECT * FROM plans WHERE name = 'Apps'");
+        self::assertSame(['4', '1024', '100'], array_map('strval', [$plan['max_containers'], $plan['container_memory_mb'], $plan['container_backup_mb']]));
+        self::assertSame('wordpress', $this->db()->scalar('SELECT slug FROM plan_container_apps WHERE plan_id = ?', [$plan['id']]));
+
+        // Switching it off leaves the plan with no containers.
+        $this->post('/plans', ['plan_id' => (string) $plan['id'], 'name' => 'Apps', 'container_section' => '1', 'container_memory_mb' => '1024']);
+        self::assertSame(0, (int) $this->db()->scalar('SELECT max_containers FROM plans WHERE id = ?', [$plan['id']]));
+
+        // Nothing is saved when the container part is wrong.
+        $this->post('/plans', ['name' => 'Broken', 'container_section' => '1', 'container_enabled' => '1', 'max_containers' => '2']);
+        self::assertNull($this->db()->scalar("SELECT id FROM plans WHERE name = 'Broken'"));
+        self::assertSame('/plans', $this->request('GET', '/containers/plans')->header('Location'));
+    }
+
+    public function testTheAccountPageShowsItsApplications(): void
+    {
+        $id = $this->app('u2-wordpress');
+        $cust = (int) $this->db()->scalar("SELECT id FROM users WHERE username = 'cust'");
+        $this->db()->run('UPDATE compose_apps SET containers = 2, owner_user_id = ? WHERE id = ?', [$cust, $id]);
+        $page = $this->request('GET', "/users/$cust/plan")->body();
+        self::assertStringContainsString('u2-wordpress', $page);
+        self::assertStringContainsString('name="back" value="account"', $page);
+        self::assertSame("/users/$cust/plan", $this->post("/containers/accounts/$id/suspend", ['back' => 'account'])->header('Location'));
+    }
 }

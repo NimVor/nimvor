@@ -23,6 +23,7 @@ final class PlansController extends Controller
         private readonly \NimVor\Services\ResourceLimitService $limits,
         private readonly \NimVor\Services\BandwidthLimitService $bandwidth,
         private readonly \NimVor\Services\DiskQuotaService $quotas,
+        private readonly \NimVor\Services\ContainerCatalogPolicy $containers,
     ) {
         parent::__construct($view, $session);
     }
@@ -31,7 +32,16 @@ final class PlansController extends Controller
     {
         $edit = (int) $request->query('edit', 0);
         $plans = $this->plans->visible($this->user($request));
+        $allocations = [];
+        $offered = [];
+        $policies = [];
+        if ($this->allocatesContainers($request)) {
+            $allocations = array_column($this->containers->plans(), null, 'id');
+            $offered = array_values(array_filter(\NimVor\Services\ContainerTemplateCatalog::search('', ''), static fn (array $t): bool => !isset(\NimVor\Services\ContainerTemplateCatalog::NOT_FOR_ACCOUNTS[$t['slug']])));
+            $policies = $this->containers->all();
+        }
         return $this->render('plans/index', [
+            'containerPlans' => $allocations, 'containerApps' => $offered, 'containerPolicies' => $policies,
             'plans' => $plans,
             'edit' => $edit > 0 ? $this->plans->find($this->user($request), $edit) : null,
             'featureLists' => \NimVor\Hosting\Scope::isAll($this->user($request)) ? $this->features->lists() : $this->features->listsForReseller(array_map('intval', array_filter(array_column($plans, 'feature_list_id')))),
@@ -41,8 +51,29 @@ final class PlansController extends Controller
     public function store(Request $request): Response
     {
         $id = (int) $request->input('plan_id', 0);
+        // The Container hosting tab, for administrators who may allocate containers.
+        $allocation = null;
+        if ($request->string('container_section') === '1' && $this->allocatesContainers($request)) {
+            $allocation = [];
+            foreach (['max_containers', 'max_running_containers', 'container_cpu_percent', 'container_memory_mb', 'container_storage_mb', 'max_container_domains', 'container_backup_mb', 'container_updates'] as $k) {
+                $allocation[$k] = trim($request->string($k));
+            }
+            if ($request->string('container_enabled') !== '1') {
+                $allocation['max_containers'] = '0';
+            }
+        }
         try {
-            $this->plans->save($this->user($request), $id > 0 ? $id : null, $request->all());
+            if ($allocation !== null) {
+                // Checked before anything is saved, so a plan is never half saved.
+                \NimVor\Services\ContainerCatalogPolicy::planValues($allocation);
+                if ($request->string('container_enabled') === '1' && ((int) $allocation['max_containers'] < 1 || (int) $allocation['container_memory_mb'] < 1)) {
+                    throw new ValidationException(['container_memory_mb' => 'Container hosting needs at least one container and some memory.']);
+                }
+            }
+            $saved = $this->plans->save($this->user($request), $id > 0 ? $id : null, $request->all());
+            if ($allocation !== null) {
+                $this->containers->savePlan($saved, $allocation, array_values((array) $request->input('apps', [])), $this->userId($request));
+            }
         } catch (ValidationException $e) {
             return $this->backWithErrors('/plans' . ($id > 0 ? '?edit=' . $id : ''), $e, $request->all());
         } catch (UserFacingException $e) {
@@ -69,6 +100,11 @@ final class PlansController extends Controller
             return $this->redirectWithFailure('/plans', new UserFacingException('Plan saved, but its resource limits were not applied: ' . $e->getMessage(), '', 'They are applied again by the scheduler within minutes; check the agent.'));
         }
         return $this->redirectWithSuccess('/plans', 'Plan saved. Limits apply to new websites, databases, cron jobs and workers' . ($changed !== [] ? '; resource limits applied to ' . count($changed) . ' account(s)' : '') . '.');
+    }
+
+    private function allocatesContainers(Request $request): bool
+    {
+        return \NimVor\Hosting\Scope::isAll($this->user($request)) && $this->view->can(\NimVor\Security\Permissions::CONTAINERS_MANAGE);
     }
 
     public function destroy(Request $request, string $id): Response

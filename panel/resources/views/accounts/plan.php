@@ -65,3 +65,4 @@ $over = array_filter($diff, static fn (array $r): bool => $r['over']);
         <button class="btn btn-primary"><span class="spinner-border spinner-border-sm d-none me-1" aria-hidden="true"></span>Change to “<?= e($target['name']) ?>”</button>
     </form>
 <?php endif; ?>
+<?php if (($containers ?? null) !== null): ?><?= $this->partial('accounts/_containers', ['account' => $account, 'containers' => $containers]) ?><?php endif; ?>

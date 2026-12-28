@@ -29,6 +29,10 @@ final class AccountAdminController extends Controller
         private readonly \NimVor\Services\ResourceLimitService $limits,
         private readonly \NimVor\Services\BandwidthLimitService $bandwidth,
         private readonly \NimVor\Services\DiskQuotaService $quotas,
+        private readonly \NimVor\Services\ContainerTenantService $tenants,
+        private readonly \NimVor\Services\ContainerQuota $containerQuota,
+        private readonly \NimVor\Services\PlanLimits $planLimits,
+        private readonly \NimVor\Services\ServerContext $server,
     ) {
         parent::__construct($view, $session);
     }
@@ -80,7 +84,18 @@ final class AccountAdminController extends Controller
                 $target = $p;
             }
         }
+        // The account's applications, for administrators who may see containers.
+        $containers = null;
+        if (\NimVor\Hosting\Scope::isAll($this->user($request)) && $this->view->can(\NimVor\Security\Permissions::CONTAINERS_VIEW)) {
+            $owner = (int) $account['id'];
+            $apps = array_values(array_filter($this->tenants->all($this->server->id()), static fn (array $a): bool => (int) $a['owner_user_id'] === $owner));
+            $allocation = $this->planLimits->planFor($owner);
+            if ($apps !== [] || (int) ($allocation['max_containers'] ?? 0) > 0) {
+                $containers = ['apps' => $apps, 'used' => $this->containerQuota->used([$owner]), 'plan' => $allocation];
+            }
+        }
         return $this->render('accounts/plan', [
+            'containers' => $containers,
             'account' => $account, 'plans' => $plans, 'target' => $target,
             'current' => $account['plan_id'] !== null ? $this->plans->find($this->user($request), (int) $account['plan_id']) : null,
             'diff' => $target !== null ? $this->accounts->planDiff($account, $target) : [],

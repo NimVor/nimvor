@@ -13,7 +13,7 @@ use NimVor\Services\ContainerTemplateCatalog as Catalog;
 <?php $this->start(); ?>Catalog settings<?php $this->end('title'); ?>
 <?= $this->partial('containers/_settings_tabs', ['tab' => 'containers.catalog']) ?>
 
-<p class="small nim-muted">Which applications hosting accounts may deploy. Administrators can deploy any template from the <a href="<?= e($this->url('containers.templates')) ?>">catalog</a>. A plan also has to allocate containers: see <a href="<?= e($this->url('containers.plans')) ?>">Plan allocations</a>.</p>
+<p class="small nim-muted">Which applications hosting accounts may deploy. Administrators can deploy any template from the <a href="<?= e($this->url('containers.templates')) ?>">catalog</a>. A plan also has to allocate containers: see <a href="<?= e($this->url('plans')) ?>">Hosting plans</a>.</p>
 
 <div class="nim-panel p-0"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
     <thead><tr><th>Application</th><th>For accounts</th><th>Each container</th><th>Versions</th><th></th></tr></thead><tbody>

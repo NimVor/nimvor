@@ -16,7 +16,7 @@ use NimVor\Services\ContainerTemplateCatalog as Catalog;
 use NimVor\Support\ValidationException;
 use NimVor\View\View;
 
-/** Containers → Catalog settings and Plan allocations. For people who see the whole server. */
+/** Containers → Settings (general and catalog). For people who see the whole server. */
 final class ContainerCatalogController extends Controller
 {
     public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases, private readonly \NimVor\Repositories\SettingRepository $settingsRepo)
@@ -92,13 +92,10 @@ final class ContainerCatalogController extends Controller
         return $this->render('containers/settings', ['defaultRuntime' => (string) ($this->settingsRepo->all()['containers_default_runtime'] ?? 'docker'), 'stopOverStorage' => $this->quota->stopsOverStorage()]);
     }
 
+    /** Plan allocations are part of the plan itself: the old address goes to Hosting plans. */
     public function plans(Request $request): Response
     {
-        if (($no = $this->denied($request)) !== null) {
-            return $no;
-        }
-        $offered = array_values(array_filter(Catalog::search('', ''), static fn (array $t): bool => !isset(Catalog::NOT_FOR_ACCOUNTS[$t['slug']])));
-        return $this->render('containers/plan_allocations', ['plans' => $this->policy->plans(), 'templates' => $offered, 'policies' => $this->policy->all(), 'stopOverStorage' => $this->quota->stopsOverStorage()]);
+        return Response::redirect('/plans');
     }
 
     public function saveEnforcement(Request $request): Response
@@ -124,8 +121,8 @@ final class ContainerCatalogController extends Controller
         try {
             $this->policy->savePlan((int) $id, $input, array_values((array) $request->input('apps', [])), $this->userId($request));
         } catch (ValidationException $e) {
-            return $this->redirectWithError('/containers/plans', implode(' ', $e->errors()));
+            return $this->redirectWithError('/plans', implode(' ', $e->errors()));
         }
-        return $this->redirectWithSuccess('/containers/plans', 'The plan was saved.');
+        return $this->redirectWithSuccess('/plans', 'The plan was saved.');
     }
 }
