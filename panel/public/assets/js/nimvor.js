@@ -2358,6 +2358,8 @@
                     if (body && body.redirect) {
                         var to = new URL(body.redirect, window.location.href);
                         if (to.origin !== window.location.origin || to.pathname === '/login') { window.location.href = to.href; return; }
+                        // An action on a tabbed page comes back to the tab it was on.
+                        if (to.pathname === window.location.pathname && !to.hash) { to.hash = window.location.hash; }
                         return loadInto(to.href, true);
                     }
                     restore(form);
@@ -2403,6 +2405,32 @@
         var url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
         url.search = new URLSearchParams(new FormData(form)).toString();
         navTo(url.href);
+    });
+
+    // A tab that is filled when first opened: <div class="tab-pane" data-nim-fragment="/path">. The HTML is the panel's own.
+    function loadFragment(box) {
+        if (box.dataset.nimLoaded) { return; }
+        box.dataset.nimLoaded = '1';
+        box.setAttribute('aria-busy', 'true');
+        fetch(box.getAttribute('data-nim-fragment'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error()); })
+            .then(function (html) { box.innerHTML = html; })
+            .catch(function () { delete box.dataset.nimLoaded; box.textContent = 'This could not be loaded. Open the tab again to retry.'; })
+            .finally(function () { box.removeAttribute('aria-busy'); });
+    }
+    document.addEventListener('shown.bs.tab', function (e) {
+        var pane = document.querySelector(e.target.getAttribute('data-bs-target') || '#nim-none');
+        if (pane && pane.hasAttribute('data-nim-fragment')) { loadFragment(pane); }
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.tab-pane.active[data-nim-fragment]').forEach(loadFragment);
+    });
+    // Buttons that open another tab of the page (e.g. "View logs").
+    document.addEventListener('click', function (e) {
+        var go = e.target.closest('[data-nim-goto-tab]');
+        if (!go || !window.bootstrap) { return; }
+        var tab = document.querySelector('[data-bs-target="#' + go.getAttribute('data-nim-goto-tab') + '"]');
+        if (tab) { bootstrap.Tab.getOrCreateInstance(tab).show(); }
     });
 
     // Containers dashboard: use per application and for the runtimes, filled in after the page is shown.

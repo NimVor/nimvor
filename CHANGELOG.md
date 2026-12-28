@@ -9,6 +9,7 @@ All notable changes to NimVor are documented here. The format follows
 ### Changed
 
 - **The containers area is two pages instead of fifteen.** *Dashboard* has tabs for applications, containers, images, volumes, networks and activity; *Settings* has general, runtime, catalog, backup destinations, account backups and recovery. Tabs, filters and page numbers stay in the address, so Back and reload keep them.
+- **Each application has one dashboard** with tabs for overview, containers, configuration, resources, domains and SSL, storage, environment, logs, backups, updates and activity. Suspend, resume, resize and transfer are done there.
 - **Compose applications are shown as applications**, with status, containers, owner, domain, CPU, memory, storage and start, stop and restart. The list of single containers also lists the containers of applications.
 
 ### Fixed

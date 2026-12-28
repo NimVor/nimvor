@@ -99,14 +99,15 @@ final class ContainerAccountsController extends Controller
         if ($app === null) {
             return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That application does not exist.'], 404);
         }
+        $page = $request->input('back') === 'app' ? '/containers/compose/' . (int) $app['id'] : self::PAGE;
         try {
             $done = $fn($app);
         } catch (UserFacingException $e) {
-            return $this->redirectWithFailure(self::PAGE, $e);
+            return $this->redirectWithFailure($page, $e);
         } catch (AgentException $e) {
-            return $this->redirectWithError(self::PAGE, $e->getMessage());
+            return $this->redirectWithError($page, $e->getMessage());
         }
-        return $this->redirectWithSuccess(self::PAGE, $done);
+        return $this->redirectWithSuccess($page, $done);
     }
 
     public function suspend(Request $request, string $id): Response

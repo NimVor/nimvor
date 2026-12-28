@@ -103,4 +103,41 @@ final class ContainerDashboardTest extends HttpTestCase
         self::assertSame('/containers', $this->request('GET', '/containers/compose')->header('Location'));
         self::assertSame('/containers/settings', $this->post('/containers/runtime/default', ['engine' => 'docker', 'back' => 'settings'])->header('Location'));
     }
+
+    public function testAnApplicationHasOneDashboardWithTabs(): void
+    {
+        $id = $this->app('nextcloud');
+        $this->agent->succeed('compose.status', $this->live('nextcloud') + ['yaml' => 'services: {}']);
+        $this->agent->succeed('compose.logs', ['log' => 'hello']);
+        $this->agent->succeed('compose.stats', ['apps' => [['name' => 'nextcloud', 'services' => [['service' => 'db', 'state' => 'running', 'restarts' => 1, 'cpu_percent' => 2.5, 'mem_bytes' => 1048576]]]]]);
+        $page = $this->request('GET', "/containers/compose/$id")->body();
+        foreach (['overview', 'containers', 'configuration', 'resources', 'domains', 'storage', 'environment', 'logs', 'updates', 'activity'] as $tab) {
+            self::assertStringContainsString('data-bs-target="#' . $tab . '"', $page, $tab);
+        }
+        self::assertStringContainsString('nextcloud-db-1', $page);
+        self::assertStringContainsString('2.5 %', $page);
+        // An application an administrator wrote has no account backups.
+        self::assertStringNotContainsString('data-bs-target="#backups"', $page);
+
+        $this->agent->succeed('compose.storage', ['volumes' => [['name' => 'nextcloud_data', 'size_mb' => 10, 'size_known' => true]], 'total_mb' => 10, 'complete' => true]);
+        $storage = $this->request('GET', "/containers/compose/$id/storage")->body();
+        self::assertStringContainsString('nextcloud_data', $storage);
+        self::assertStringNotContainsString('<html', $storage);
+    }
+
+    public function testAnAccountsApplicationCanBeBackedUpFromItsDashboard(): void
+    {
+        $id = $this->app('u2-wordpress');
+        $cust = (int) $this->db()->scalar("SELECT id FROM users WHERE username = 'cust'");
+        $this->db()->run("UPDATE compose_apps SET containers = 2, template = 'wordpress', owner_user_id = ? WHERE id = ?", [$cust, $id]);
+        $this->db()->run("INSERT INTO plans (name, container_backup_mb, created_at, updated_at) VALUES ('p', 500, ?, ?)", [gmdate('c'), gmdate('c')]);
+        $this->db()->run('UPDATE users SET plan_id = ? WHERE id = ?', [$this->db()->lastInsertId(), $cust]);
+        $this->agent->succeed('compose.backups', ['backups' => []]);
+        $panel = $this->request('GET', "/containers/backups/$id/panel")->body();
+        self::assertStringContainsString('name="back" value="app"', $panel);
+        self::assertStringNotContainsString('<html', $panel);
+        $res = $this->post("/containers/backups/$id/schedule", ['every' => 'daily', 'keep' => '3', 'back' => 'app']);
+        self::assertSame("/containers/compose/$id#backups", $res->header('Location'));
+        self::assertSame("/containers/compose/$id", $this->post("/containers/accounts/$id/suspend", ['back' => 'app'])->header('Location'));
+    }
 }

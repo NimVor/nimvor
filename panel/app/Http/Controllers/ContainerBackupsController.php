@@ -87,14 +87,32 @@ final class ContainerBackupsController extends Controller
         });
     }
 
+    /** The Backups tab of an application's dashboard. */
+    public function fragment(Request $request, string $id): Response
+    {
+        return $this->onApp($request, $id, function (array $app): Response {
+            $list = [];
+            $error = null;
+            try {
+                $list = $this->backups->list($app);
+            } catch (AgentException $e) {
+                $error = $e->getMessage();
+            }
+            return Response::html($this->view->render('containers/_backups', [
+                'app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps((int) $app['owner_user_id']), 'admin' => true,
+                'copying' => $this->copies->destinations() !== [], 'remote' => null, 'may' => ['download' => true, 'delete' => true], 'embedded' => true,
+            ], null));
+        });
+    }
+
     public function take(Request $request, string $id): Response
     {
-        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->create($app, 'manual', $this->userId($request)), 'A backup is being made. The application is stopped while it is copied.'));
+        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->create($app, 'manual', $this->userId($request)), 'A backup is being made. The application is stopped while it is copied.', $request->input('back') === 'app'));
     }
 
     public function schedule(Request $request, string $id): Response
     {
-        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->schedule($app, $request->string('every'), (int) $request->input('keep')), 'The schedule was saved.'));
+        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->schedule($app, $request->string('every'), (int) $request->input('keep')), 'The schedule was saved.', $request->input('back') === 'app'));
     }
 
     public function restore(Request $request, string $id): Response
@@ -105,17 +123,17 @@ final class ContainerBackupsController extends Controller
             }
             $from = (int) $request->input('storage_id');
             $this->backups->restore($app, $request->string('file'), $this->userId($request), $from > 0 ? $from : null);
-        }, 'The backup is being restored.'));
+        }, 'The backup is being restored.', $request->input('back') === 'app'));
     }
 
     public function remove(Request $request, string $id): Response
     {
-        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->remove($app, $request->string('file')), 'The backup was deleted.'));
+        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->remove($app, $request->string('file')), 'The backup was deleted.', $request->input('back') === 'app'));
     }
 
     public function copy(Request $request, string $id): Response
     {
-        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->push($app, $request->string('file'), $this->userId($request)), 'The copy is being made and checked.'));
+        return $this->onApp($request, $id, fn (array $app) => $this->done($app, fn () => $this->backups->push($app, $request->string('file'), $this->userId($request)), 'The copy is being made and checked.', $request->input('back') === 'app'));
     }
 
     public function download(Request $request, string $id): Response
@@ -138,9 +156,10 @@ final class ContainerBackupsController extends Controller
     }
 
     /** @param array<string, mixed> $app */
-    private function done(array $app, callable $fn, string $message): Response
+    private function done(array $app, callable $fn, string $message, bool $fromApp = false): Response
     {
-        $page = '/containers/backups/' . (int) $app['id'];
+        // Sent from the Backups tab of the application's dashboard: go back to it.
+        $page = $fromApp ? '/containers/compose/' . (int) $app['id'] . '#backups' : '/containers/backups/' . (int) $app['id'];
         try {
             $fn();
         } catch (UserFacingException $e) {

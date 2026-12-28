@@ -43,6 +43,9 @@ final class ComposeController extends Controller
         private readonly ComposeAppRepository $apps,
         private readonly JobTracker $jobs,
         private readonly \NimVor\Services\ContainerSiteService $sites,
+        private readonly \NimVor\Services\ContainerUsageService $usage,
+        private readonly \NimVor\Services\ContainerCustomerService $customers,
+        private readonly \NimVor\Database\Connection $db,
     ) {
         parent::__construct($view, $session);
     }
@@ -215,7 +218,52 @@ final class ComposeController extends Controller
             $env .= $n . '=' . self::KEEP . "\n";
         }
         $siteData = ['siteLinks' => $this->sites->links('compose', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::composeTargets((array) ($info['services'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
-        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => $log, 'agentError' => $agentError, 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'check' => null] + $siteData);
+        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => $log, 'agentError' => $agentError, 'yaml' => (string) ($info['yaml'] ?? ''), 'env' => $env, 'check' => null] + $siteData + $this->dashboardData($request, $row, $info));
+    }
+
+    /**
+     * What the application's dashboard shows besides the file and the services.
+     *
+     * @param array<string, mixed> $row
+     * @param array<string, mixed>|null $info
+     * @return array<string, mixed>
+     */
+    private function dashboardData(Request $request, array $row, ?array $info): array
+    {
+        $stats = [];
+        if ($info !== null && (array) ($info['services'] ?? []) !== []) {
+            try {
+                $stats = array_values((array) ($this->call('compose.stats', ['name' => $row['name']])['apps'][0]['services'] ?? []));
+            } catch (AgentException) {
+            }
+        }
+        $tenant = (int) ($row['containers'] ?? 0) > 0;
+        $admin = Scope::isAll($this->user($request));
+        $since = time() - 86400;
+        return [
+            'stats' => array_map(static fn ($s): array => (array) $s, $stats), 'tenant' => $tenant, 'serverAdmin' => $admin,
+            'events' => $this->jobs->recentFor('compose', (string) $row['name'], 20),
+            'since' => $since, 'history' => $tenant ? $this->usage->history((int) $row['id'], $since) : [],
+            'updates' => $tenant ? $this->customers->updates($row) : null,
+            'owners' => $tenant && $admin ? $this->db->fetchAll("SELECT u.id, u.username FROM users u JOIN roles r ON r.id = u.role_id WHERE r.scope = 'own' AND u.is_active = 1 AND u.suspended_at IS NULL ORDER BY u.username") : [],
+        ];
+    }
+
+    /** The Storage tab: what each volume of the application holds. Measuring takes a moment, so it is loaded when asked for. */
+    public function storage(Request $request, string $id): Response
+    {
+        $row = $this->mine($request, $id);
+        if ($row === null) {
+            return $this->notFound();
+        }
+        $storage = null;
+        $error = null;
+        try {
+            $storage = $this->call('compose.storage', ['name' => $row['name']]);
+        } catch (AgentException $e) {
+            $error = $e->getMessage();
+        }
+        return Response::html($this->view->render('containers/_storage', ['storage' => $storage, 'error' => $error], null));
     }
 
     /** Checks an edited file of an existing application. */
@@ -239,7 +287,7 @@ final class ComposeController extends Controller
         } catch (AgentException) {
         }
         $siteData = ['siteLinks' => $this->sites->links('compose', (int) $row['id']), 'siteTargets' => \NimVor\Services\ContainerSiteService::composeTargets((array) ($info['services'] ?? [])), 'siteCandidates' => $this->sites->candidates($this->user($request))];
-        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => null, 'agentError' => null, 'yaml' => (string) $request->input('yaml', ''), 'env' => (string) $request->input('env', ''), 'check' => $check, 'error' => $error] + $siteData, $error === null ? 200 : 422);
+        return $this->render('containers/compose_show', ['row' => $row, 'info' => $info, 'log' => null, 'agentError' => null, 'yaml' => (string) $request->input('yaml', ''), 'env' => (string) $request->input('env', ''), 'check' => $check, 'error' => $error] + $siteData + $this->dashboardData($request, $row, $info), $error === null ? 200 : 422);
     }
 
     public function redeploy(Request $request, string $id): Response

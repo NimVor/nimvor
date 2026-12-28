@@ -623,6 +623,8 @@ return static function (Router $r): void {
     $r->get('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'edit'], ['name' => 'containers.catalog.edit', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'save'], ['name' => 'containers.catalog.save', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/settings', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'settings'], ['name' => 'containers.settings', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/compose/{id}/storage', [\NimVor\Http\Controllers\ComposeController::class, 'storage'], ['name' => 'containers.compose.storage', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/backups/{id}/panel', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'fragment'], ['name' => 'containers.backups.panel', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/plans', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'plans'], ['name' => 'containers.plans', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/plans/enforcement', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'saveEnforcement'], ['name' => 'containers.enforcement', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/plans/{id}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'savePlan'], ['name' => 'containers.plans.save', 'permission' => P::CONTAINERS_MANAGE]);
