@@ -170,4 +170,18 @@ final class ContainerDashboardTest extends HttpTestCase
         self::assertStringContainsString('name="back" value="account"', $page);
         self::assertSame("/users/$cust/plan", $this->post("/containers/accounts/$id/suspend", ['back' => 'account'])->header('Location'));
     }
+
+    public function testTheImagePickerSearchesAndDownloadsForAdministratorsOnly(): void
+    {
+        $this->agent->succeed('image.list', ['images' => [['tags' => ['nginx:1.27'], 'size_mb' => 50.5]]]);
+        $this->agent->succeed('image.search', ['results' => [['name' => 'nginx', 'official' => true, 'stars' => 9]]]);
+        $this->agent->succeed('image.pull', ['job_id' => 'aaaaaaaaaaaaaaaa']);
+        $found = (array) json_decode($this->request('GET', '/containers/images/lookup', query: ['q' => 'nginx', 'runtime' => 'docker'])->body(), true);
+        self::assertSame('nginx:1.27', $found['local'][0]['ref']);
+        self::assertSame('nginx', $found['results'][0]['name']);
+        $pull = (array) json_decode($this->post('/containers/images/pull', ['picker' => '1', 'runtime' => 'docker', 'image' => 'nginx:1.27'])->body(), true);
+        self::assertSame('aaaaaaaaaaaaaaaa', $pull['job_id']);
+        $this->login('cust');
+        self::assertContains($this->request('GET', '/containers/images/lookup')->status(), [302, 403]);
+    }
 }

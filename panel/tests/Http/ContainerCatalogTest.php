@@ -32,7 +32,7 @@ final class ContainerCatalogTest extends HttpTestCase
         self::assertSame(303, $this->save('ghost', ['title' => 'Our <blog>', 'versions' => "6.90-alpine\n6.85-alpine, 6.90-alpine"])->status());
         $row = $this->db()->fetch("SELECT * FROM container_catalog WHERE slug = 'ghost'");
         self::assertSame(['1', '600', "6.90-alpine\n6.85-alpine"], [(string) $row['customer_enabled'], (string) $row['memory_mb'], $row['versions']]);
-        $list = $this->request('GET', '/containers/catalog')->body();
+        $list = $this->request('GET', '/containers/catalog', query: ['q' => 'ghost'])->body();
         self::assertStringContainsString('Our &lt;blog&gt;', $list);
         self::assertStringContainsString('offered', $list);
         foreach ([['memory_mb' => '1'], ['cpu_percent' => 'x'], ['versions' => 'latest'], ['versions' => 'a b;c'], ['title' => str_repeat('t', 61)]] as $bad) {
@@ -108,5 +108,18 @@ final class ContainerCatalogTest extends HttpTestCase
         self::assertStringContainsString('image: adminer:5.5.1', (string) $this->lastCall('compose.deploy')['yaml']);
         $this->post('/containers/templates/adminer', ['name' => 'a3', 'f_WEB_PORT' => '20001']);
         self::assertStringContainsString('image: adminer:5.6.0', (string) $this->lastCall('compose.deploy')['yaml']);
+    }
+
+    public function testTheCatalogIsFilteredPagedAndOfferedWithOneButton(): void
+    {
+        $page = $this->request('GET', '/containers/catalog', query: ['q' => 'ghost'])->body();
+        self::assertStringContainsString('1 application', $page);
+        self::assertStringNotContainsString('Nextcloud', $page);
+        self::assertStringContainsString('page=2', $this->request('GET', '/containers/catalog')->body());
+        $this->post('/containers/catalog/ghost/offer', ['offer' => '1']);
+        self::assertStringContainsString('Ghost', $this->request('GET', '/containers/catalog', query: ['status' => 'offered'])->body());
+        $this->post('/containers/catalog/ghost/offer', ['offer' => '0']);
+        self::assertStringContainsString('No application matches', $this->request('GET', '/containers/catalog', query: ['status' => 'offered'])->body());
+        self::assertStringContainsString('cat-environment', $this->request('GET', '/containers/catalog/ghost')->body());
     }
 }

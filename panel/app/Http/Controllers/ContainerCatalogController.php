@@ -19,9 +19,36 @@ use NimVor\View\View;
 /** Containers → Settings (general and catalog). For people who see the whole server. */
 final class ContainerCatalogController extends Controller
 {
+    private const STATUSES = ['offered', 'hidden', 'deprecated', 'never'];
+    private const PER_PAGE = 12;
+
     public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases, private readonly \NimVor\Repositories\SettingRepository $settingsRepo)
     {
         parent::__construct($view, $session);
+    }
+
+    /** Offer an application to accounts, or withdraw it, keeping its other settings. */
+    public function offer(Request $request, string $slug): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $t = Catalog::find($slug);
+        if ($t === null) {
+            return $this->notFound();
+        }
+        $on = $request->string('offer') === '1';
+        $input = [];
+        foreach ($this->policy->get($slug) as $k => $v) {
+            $input[$k] = (string) $v;
+        }
+        $input['customer_enabled'] = $on ? '1' : '0';
+        try {
+            $this->policy->save($slug, $input, $this->userId($request));
+        } catch (ValidationException $e) {
+            return $this->redirectWithError('/containers/catalog', implode(' ', $e->errors()));
+        }
+        return $this->redirectWithSuccess('/containers/catalog', $t['title'] . ($on ? ' is offered to hosting accounts.' : ' is no longer offered to hosting accounts.'));
     }
 
     private function denied(Request $request): ?Response
@@ -39,14 +66,37 @@ final class ContainerCatalogController extends Controller
         if (($no = $this->denied($request)) !== null) {
             return $no;
         }
-        $templates = Catalog::search('', '');
+        $q = mb_substr(trim((string) $request->query('q', '')), 0, 60);
+        $category = (string) $request->query('category', '');
+        $category = isset(Catalog::CATEGORIES[$category]) ? $category : '';
+        $status = (string) $request->query('status', '');
+        $status = in_array($status, self::STATUSES, true) ? $status : '';
+        $sort = (string) $request->query('sort', '') === 'category' ? 'category' : ((string) $request->query('sort', '') === 'offered' ? 'offered' : 'name');
         $policies = $this->policy->all();
+        $rows = [];
+        foreach (Catalog::search($q, $category) as $t) {
+            $slug = (string) $t['slug'];
+            $p = $this->policy->get($slug);
+            $state = isset(Catalog::NOT_FOR_ACCOUNTS[$slug]) ? 'never' : ((int) ($p['deprecated'] ?? 0) === 1 ? 'deprecated' : ((int) ($p['customer_enabled'] ?? 0) === 1 ? 'offered' : 'hidden'));
+            if ($status !== '' && $state !== $status) {
+                continue;
+            }
+            $rows[] = $this->policy->worded($t, $p) + ['state' => $state, 'policy' => $p, 'services' => Catalog::serviceCount((string) $t['compose'])];
+        }
+        usort($rows, static fn (array $a, array $b): int => match ($sort) {
+            'category' => [$a['category'], $a['title']] <=> [$b['category'], $b['title']],
+            'offered' => [$a['state'] !== 'offered', $a['title']] <=> [$b['state'] !== 'offered', $b['title']],
+            default => strcasecmp((string) $a['title'], (string) $b['title']),
+        });
+        $pages = max(1, (int) ceil(count($rows) / self::PER_PAGE));
+        $page = max(1, min($pages, (int) $request->query('page', 1)));
+        $shown = array_slice($rows, ($page - 1) * self::PER_PAGE, self::PER_PAGE);
         $newer = [];
-        foreach ($templates as $t) {
+        foreach ($shown as $t) {
             $slug = (string) $t['slug'];
             $newer[$slug] = $this->policy->newerRelease($this->releases, $slug);
         }
-        return $this->render('containers/catalog_settings', ['templates' => $templates, 'policies' => $policies, 'newer' => array_filter($newer)]);
+        return $this->render('containers/catalog_settings', ['templates' => $shown, 'total' => count($rows), 'page' => $page, 'pages' => $pages, 'newer' => array_filter($newer), 'filters' => ['q' => $q, 'category' => $category, 'status' => $status, 'sort' => $sort]]);
     }
 
     public function edit(Request $request, string $slug): Response

@@ -32,6 +32,7 @@ $canManage = $this->routeAllowed('containers.images.pull');
             <select class="form-select form-select-sm w-auto" name="runtime" aria-label="Runtime"><?php foreach ($runtimes as $r): ?><option value="<?= e((string) $r['engine']) ?>"<?= $runtime === $r['engine'] ? ' selected' : '' ?>><?= e((string) $r['name']) ?></option><?php endforeach; ?></select>
             <input class="form-control form-control-sm font-monospace flex-grow-1" name="image" id="pull-image" placeholder="nginx:1.27" required aria-label="Image and tag" autocomplete="off">
             <button class="btn btn-sm btn-primary">Download</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#nim-image-picker">Browse…</button>
         </form>
         <p class="small nim-muted mt-2 mb-0">Downloading changes nothing that is running: a container keeps its image until it is created again. Images that need a login are not supported yet.</p>
         <?php else: ?><p class="small nim-muted mb-0">You can look at the images but not change them.</p><?php endif; ?>
@@ -78,3 +79,4 @@ $canManage = $this->routeAllowed('containers.images.pull');
     <?php endforeach; ?></tbody></table></div>
     <?php endif; ?>
 </div>
+<?php if ($canManage): ?><?= $this->partial('containers/_image_picker', ['target' => 'pull-image', 'runtimeField' => '', 'runtime' => $runtime]) ?><?php endif; ?>

@@ -594,6 +594,7 @@ return static function (Router $r): void {
     $r->post('/containers/runtime/default', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'setDefault'], ['name' => 'containers.runtime.default', 'permission' => P::SERVER_MANAGE]);
     $r->post('/containers/runtime/{verb}', [\NimVor\Http\Controllers\ContainerRuntimeController::class, 'control'], ['name' => 'containers.runtime.control', 'permission' => P::SERVER_MANAGE]);
     $r->get('/containers/images', [\NimVor\Http\Controllers\ContainerImagesController::class, 'index'], ['name' => 'containers.images', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/images/lookup', [\NimVor\Http\Controllers\ContainerImagesController::class, 'lookup'], ['name' => 'containers.images.lookup', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/images/pull', [\NimVor\Http\Controllers\ContainerImagesController::class, 'pull'], ['name' => 'containers.images.pull', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/images/remove', [\NimVor\Http\Controllers\ContainerImagesController::class, 'remove'], ['name' => 'containers.images.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/images/prune', [\NimVor\Http\Controllers\ContainerImagesController::class, 'prune'], ['name' => 'containers.images.prune', 'permission' => P::CONTAINERS_MANAGE]);
@@ -625,6 +626,7 @@ return static function (Router $r): void {
     $r->get('/containers/catalog', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'index'], ['name' => 'containers.catalog', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'edit'], ['name' => 'containers.catalog.edit', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'save'], ['name' => 'containers.catalog.save', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/catalog/{slug}/offer', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'offer'], ['name' => 'containers.catalog.offer', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/settings', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'settings'], ['name' => 'containers.settings', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/compose/{id}/storage', [\NimVor\Http\Controllers\ComposeController::class, 'storage'], ['name' => 'containers.compose.storage', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/backups/{id}/panel', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'fragment'], ['name' => 'containers.backups.panel', 'permission' => P::CONTAINERS_VIEW]);

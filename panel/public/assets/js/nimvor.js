@@ -2446,6 +2446,104 @@
         navTo(url.href);
     });
 
+    // Image picker: images on this server and on the registry, chosen without leaving the form.
+    function pickerRuntime(box) {
+        var field = document.getElementById(box.getAttribute('data-runtime-field') || '');
+        return field && field.value ? field.value : box.getAttribute('data-runtime');
+    }
+    function pickerRow(list, ref, note, buttons) {
+        var li = document.createElement('li'), text = document.createElement('div'), name = document.createElement('div'), sub = document.createElement('div');
+        li.className = 'list-group-item d-flex gap-2 align-items-center';
+        text.className = 'flex-grow-1 min-w-0';
+        name.className = 'font-monospace small text-truncate';
+        name.textContent = ref;
+        sub.className = 'small nim-muted text-truncate';
+        sub.textContent = note;
+        text.appendChild(name);
+        text.appendChild(sub);
+        li.appendChild(text);
+        buttons.forEach(function (b) {
+            var el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'btn btn-sm ' + b[1];
+            el.textContent = b[0];
+            el.setAttribute(b[2], ref);
+            li.appendChild(el);
+        });
+        list.appendChild(li);
+    }
+    function pickerLoad(box) {
+        var state = box.querySelector('[data-picker-state]'), local = box.querySelector('[data-picker-local]'), found = box.querySelector('[data-picker-results]');
+        var term = box.querySelector('[data-picker-term]').value.trim();
+        state.textContent = 'Looking…';
+        fetch(box.getAttribute('data-lookup') + '?runtime=' + encodeURIComponent(pickerRuntime(box)) + '&q=' + encodeURIComponent(term), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { if (r.status === 401) { window.location.reload(); } return r.json(); })
+            .then(function (d) {
+                local.textContent = '';
+                found.textContent = '';
+                if (!d.success) { state.textContent = d.error && d.error.message || 'The images could not be read.'; return; }
+                state.textContent = '';
+                d.local.forEach(function (i) { pickerRow(local, i.ref, i.size_mb + ' MB · downloaded', [['Use', 'btn-primary', 'data-picker-use']]); });
+                if (!d.local.length) { local.innerHTML = '<li class="list-group-item small nim-muted">No downloaded image matches.</li>'; }
+                d.results.forEach(function (i) { pickerRow(found, i.name, (i.official ? 'official · ' : '') + i.stars + ' stars · ' + i.description, [['Download', 'btn-outline-primary', 'data-picker-pull'], ['Use', 'btn-outline-secondary', 'data-picker-use']]); });
+                if (term && !d.results.length) { found.innerHTML = '<li class="list-group-item small nim-muted">The registry has nothing under that word.</li>'; }
+            })
+            .catch(function () { state.textContent = 'The images could not be read. Try again.'; });
+    }
+    function pickerPull(box, ref, button) {
+        var state = box.querySelector('[data-picker-state]'), tag = box.querySelector('[data-picker-tag]').value.trim();
+        if (tag && ref.lastIndexOf(':') <= ref.lastIndexOf('/')) { ref = ref + ':' + tag; }
+        var fd = new FormData();
+        fd.append('_token', NimVor.csrfToken());
+        fd.append('picker', '1');
+        fd.append('runtime', pickerRuntime(box));
+        fd.append('image', ref);
+        button.disabled = true;
+        state.textContent = 'Downloading ' + ref + '…';
+        var fail = function (message) { button.disabled = false; state.textContent = message || 'The download failed.'; };
+        fetch(box.getAttribute('data-pull'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': NimVor.csrfToken() } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.success) { fail(d.error && d.error.message); return; }
+                (function poll() {
+                    fetch('/jobs/' + encodeURIComponent(d.job_id), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                        .then(function (r) { return r.json(); })
+                        .then(function (j) {
+                            var status = j.job ? j.job.status : '';
+                            if (status === 'succeeded') { button.disabled = false; pickerLoad(box); NimVor.toast(ref + ' was downloaded.', 'success'); return; }
+                            if (!j.success || status === 'failed') { fail(j.job && j.job.error); return; }
+                            var lines = (j.log || '').trim().split('\n');
+                            state.textContent = 'Downloading ' + ref + '… ' + (lines[lines.length - 1] || '');
+                            setTimeout(poll, 2000);
+                        })
+                        .catch(function () { fail(); });
+                })();
+            })
+            .catch(function () { fail(); });
+    }
+    document.addEventListener('shown.bs.modal', function (e) {
+        var box = e.target.querySelector('[data-nim-image-picker]');
+        if (box) { pickerLoad(box); box.querySelector('[data-picker-term]').focus(); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-picker-term]')) { e.preventDefault(); pickerLoad(e.target.closest('[data-nim-image-picker]')); }
+    });
+    document.addEventListener('click', function (e) {
+        var box = e.target.closest('[data-nim-image-picker]');
+        if (!box) { return; }
+        if (e.target.closest('[data-picker-search]')) { pickerLoad(box); return; }
+        var pull = e.target.closest('[data-picker-pull]');
+        if (pull) { pickerPull(box, pull.getAttribute('data-picker-pull'), pull); return; }
+        var use = e.target.closest('[data-picker-use]');
+        if (use) {
+            var ref = use.getAttribute('data-picker-use'), tag = box.querySelector('[data-picker-tag]').value.trim();
+            if (tag && ref.lastIndexOf(':') <= ref.lastIndexOf('/')) { ref = ref + ':' + tag; }
+            var input = document.getElementById(box.getAttribute('data-target'));
+            if (input) { input.value = ref; input.dispatchEvent(new Event('input', { bubbles: true })); }
+            bootstrap.Modal.getInstance(box.closest('.modal')).hide();
+        }
+    });
+
     // A tab that is filled when first opened: <div class="tab-pane" data-nim-fragment="/path">. The HTML is the panel's own.
     function loadFragment(box) {
         if (box.dataset.nimLoaded) { return; }
