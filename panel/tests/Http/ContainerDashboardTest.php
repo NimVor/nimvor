@@ -276,4 +276,13 @@ final class ContainerDashboardTest extends HttpTestCase
         $this->login('cust');
         self::assertContains($this->request('GET', '/containers/custom-templates/new')->status(), [302, 403]);
     }
+
+    public function testTheDashboardNoticesThatADeploymentHasFinished(): void
+    {
+        $id = $this->app('mine');
+        $this->db()->run("UPDATE compose_apps SET status = 'deploying', deployed = 0, job_id = 'aaaaaaaaaaaaaaaa' WHERE id = ?", [$id]);
+        $this->agent->succeed('jobs.get', ['status' => 'succeeded']);
+        $this->request('GET', '/containers');
+        self::assertSame('ready', (string) $this->db()->scalar('SELECT status FROM compose_apps WHERE id = ?', [$id]));
+    }
 }

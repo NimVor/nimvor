@@ -596,6 +596,18 @@ final class ContainerCustomerService
     }
 
     /**
+     * The record as it stands now that its job may have ended; null once it has been removed.
+     *
+     * @param array<string, mixed> $row
+     * @return array<string, mixed>|null
+     */
+    public function refreshed(array $row): ?array
+    {
+        $now = $this->settle($row);
+        return $now === null ? null : array_merge($row, $now);
+    }
+
+    /**
      * Brings a record that is waiting for a job in line with it.
      *
      * @param array<string, mixed> $row

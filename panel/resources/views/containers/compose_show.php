@@ -79,7 +79,7 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
                     $control('stop', 'Stop', 'stop-fill', 'btn-outline-danger', 'Stop all services of this application?');
                 }
             endif; ?>
-            <button type="button" class="btn btn-sm btn-outline-secondary" data-nim-goto-tab="backups"><i class="bi bi-archive" aria-hidden="true"></i> Backups</button>
+            <?php if ($tenant && $serverAdmin): ?><button type="button" class="btn btn-sm btn-outline-secondary" data-nim-goto-tab="backups"><i class="bi bi-archive" aria-hidden="true"></i> Backups</button><?php endif; ?>
             <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">More</button>
                 <ul class="dropdown-menu dropdown-menu-end"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains & SSL', 'resources' => 'Resources', 'environment' => 'Environment', 'configuration' => 'Configuration', 'activity' => 'Activity'] as $goto => $label): ?><li><button type="button" class="dropdown-item" data-nim-goto-tab="<?= e($goto) ?>"><?= e($label) ?></button></li><?php endforeach; ?></ul></div>
             <?php if ($serverAdmin && $tenant && $this->routeAllowed('containers.accounts.suspend')): $verb = $suspended ? 'resume' : 'suspend'; ?>

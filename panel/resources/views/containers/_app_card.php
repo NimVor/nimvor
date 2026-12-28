@@ -34,6 +34,6 @@ $buttons = ['start' => ['play-fill', 'Start', ''], 'restart' => ['arrow-repeat',
             <form method="post" action="<?= e($url) ?>" data-nim-busy<?= $confirm !== '' ? ' data-nim-confirm="' . e($confirm) . '"' : '' ?>><?= $this->csrfField() ?><input type="hidden" name="back" value="<?= e($back) ?>"><button class="btn btn-sm btn-outline-secondary" title="<?= e($label) ?>" aria-label="<?= e($label . ' ' . $name) ?>"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i></button></form>
         <?php endforeach; ?>
         <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<?= e('More for ' . $name) ?>">More</button>
-            <ul class="dropdown-menu"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains', 'resources' => 'Resources', 'backups' => 'Backups'] as $hash => $label): ?><li><a class="dropdown-item" href="<?= e($href . '#' . $hash) ?>"><?= e($label) ?></a></li><?php endforeach; ?></ul></div>
+            <ul class="dropdown-menu"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains', 'resources' => 'Resources', 'backups' => 'Backups'] as $hash => $label): if ($hash === 'backups' && !($backups ?? true)) { continue; } ?><li><a class="dropdown-item" href="<?= e($href . '#' . $hash) ?>"><?= e($label) ?></a></li><?php endforeach; ?></ul></div>
     </div>
 </article>

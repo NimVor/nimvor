@@ -41,6 +41,7 @@ final class ContainersController extends Controller
         private readonly \NimVor\Repositories\SettingRepository $settings,
         private readonly \NimVor\Repositories\ComposeAppRepository $apps,
         private readonly \NimVor\Services\ContainerUsageService $usage,
+        private readonly \NimVor\Services\ContainerCustomerService $customers,
     ) {
         parent::__construct($view, $session);
     }
@@ -128,7 +129,8 @@ final class ContainersController extends Controller
     public function index(Request $request): Response
     {
         $owner = $this->ownerFilter($request);
-        $apps = $this->apps->visible($this->server->id(), $owner);
+        // A finished deployment must not go on showing as one.
+        $apps = array_values(array_filter(array_map(fn (array $a): ?array => $this->customers->refreshed($a), $this->apps->visible($this->server->id(), $owner))));
         [$live, $composeError] = $this->composeLive($apps !== []);
         $domains = [];
         foreach ($apps as &$app) {
