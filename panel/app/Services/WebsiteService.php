@@ -278,7 +278,8 @@ final class WebsiteService
         // A reseller adds a website for one of their own customers: it is created as that customer, so the customer's plan,
         // site types, limits and system account apply, exactly as if the customer had made it.
         // Local development names are the server administrator's to create.
-        $byAdmin = Scope::isAll($actor);
+        // 'local_names' marks an account row that an administrator is acting for (account creation and restore).
+        $byAdmin = Scope::isAll($actor) || !empty($actor['local_names']);
         if ($parent === null) {
             $actor = $this->ownerActor($input, $actor);
         }

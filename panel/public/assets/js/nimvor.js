@@ -2398,7 +2398,8 @@
                         var to = new URL(body.redirect, window.location.href);
                         if (to.origin !== window.location.origin || to.pathname === '/login') { window.location.href = to.href; return; }
                         // An action on a tabbed page comes back to the tab it was on.
-                        if (to.pathname === window.location.pathname && !to.hash) { to.hash = window.location.hash; }
+                        var tab = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+                        if (to.pathname === window.location.pathname && !to.hash && tab && tab.classList.contains('tab-pane')) { to.hash = window.location.hash; }
                         return loadInto(to.href, true);
                     }
                     restore(form);

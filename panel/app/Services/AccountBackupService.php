@@ -384,7 +384,8 @@ final class AccountBackupService
                 $note('warning', 'The reseller ' . $u['parent'] . ' does not exist here: the account is managed by administrators.');
             }
         }
-        $account = (array) $this->users->find($accountId);
+        // Only administrators restore, and the websites in the file already existed, local ones included.
+        $account = (array) $this->users->find($accountId) + ['local_names' => true];
 
         // 2. Websites: main websites first, then subdomains and addon domains.
         $siteIds = [];

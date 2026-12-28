@@ -18,7 +18,7 @@ const OUT = process.env.E2E_OUT || '/tmp';
   step('logged in: ' + page.url());
 
   await page.goto(BASE + '/websites/new');
-  const dom = 'fm' + Date.now() + '.test';
+  const dom = 'fm' + Date.now() + '.tld';
   await page.click('label[for^="f-kind-"]:has-text("Static site")'); // the type card opens the form
   await page.click('label.nim-choice:has(input[name=owner_mode][value=none])'); // an administrator says who owns it
   await page.fill('#f-domain', dom);

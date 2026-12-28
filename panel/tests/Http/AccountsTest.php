@@ -36,6 +36,13 @@ final class AccountsTest extends HttpTestCase
         ];
     }
 
+    public function testAnAdministratorMayGiveANewAccountALocalName(): void
+    {
+        $this->login('admin');
+        $this->post('/accounts', $this->form(['domain' => 'shop.test']));
+        self::assertSame('1', (string) $this->db->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'shop.test'"), (string) $this->flash('error'));
+    }
+
     public function testAdministratorCreatesAnAccountWithItsWebsite(): void
     {
         $this->login('admin');

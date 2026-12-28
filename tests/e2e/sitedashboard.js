@@ -44,7 +44,7 @@ const DEV_ROOT = path.resolve(__dirname, '../../.dev/root');
     await p.waitForLoadState('networkidle');
   };
   const stamp = Date.now().toString(36);
-  const domain = 'dash' + stamp + '.example.test';
+  const domain = 'dash' + stamp + '.example.tld';
   try {
     await login(page, 'admin', 'dev-password-change-me');
 

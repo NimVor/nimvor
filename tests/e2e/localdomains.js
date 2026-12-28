@@ -1,5 +1,5 @@
-// End-to-end test of Server → Local domains in a real browser against the dev instance: the page opens without script
-// or CSP errors, is in the Server menu, and the preview of a name shows what would happen (and refuses a name outside the
+// End-to-end test of the Local domains page in a real browser against the dev instance: the page opens without script
+// or CSP errors, is linked from Websites, and the preview of a name shows what would happen (and refuses a name outside the
 // local suffixes) without changing anything.
 const { chromium } = require('playwright');
 const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8095';
@@ -16,9 +16,10 @@ const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8095';
     await page.goto(BASE + '/login');
     await page.fill('#username', 'admin'); await page.fill('#password', 'dev-password-change-me');
     await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
+    await page.goto(BASE + '/websites');
+    await must(page.locator('main a[href="/server/local-domains"]').count().then(n => n > 0), 'no link to Local domains on the Websites page');
     await page.goto(BASE + '/server/local-domains');
-    await must(page.locator('aside a[href="/server/local-domains"], nav a[href="/server/local-domains"]').count().then(n => n > 0), 'no "Local domains" entry in the sidebar');
-    step('Local domains is in the Server menu');
+    step('Local domains is reached from Websites');
     await must(page.textContent('main').then(t => /How this computer resolves names/.test(t) && /Add a local domain/.test(t)), 'the page is incomplete');
     await page.fill('#ld-name', 'e2e-project.test');
     await Promise.all([page.waitForNavigation(), page.click('button:has-text("Preview")')]);

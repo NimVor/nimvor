@@ -25,7 +25,7 @@ const OUT = process.env.E2E_OUT || '/tmp';
     await page.goto(BASE + '/login');
     await page.fill('#username', 'admin'); await page.fill('#password', 'dev-password-change-me');
     await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
-    for (const d of ['alpha' + stamp + '.example.test', 'beta' + stamp + '.example.test']) {
+    for (const d of ['alpha' + stamp + '.example.tld', 'beta' + stamp + '.example.tld']) {
       await page.goto(BASE + '/websites/new');
       await page.click('label.nim-type-card >> nth=0'); // the type card opens the form
     await page.click('label.nim-choice:has(input[name=owner_mode][value=none])'); // an administrator says who owns it
