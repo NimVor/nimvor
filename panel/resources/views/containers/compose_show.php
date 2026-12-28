@@ -80,6 +80,8 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
                 }
             endif; ?>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-nim-goto-tab="backups"><i class="bi bi-archive" aria-hidden="true"></i> Backups</button>
+            <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">More</button>
+                <ul class="dropdown-menu dropdown-menu-end"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains & SSL', 'resources' => 'Resources', 'environment' => 'Environment', 'configuration' => 'Configuration', 'activity' => 'Activity'] as $goto => $label): ?><li><button type="button" class="dropdown-item" data-nim-goto-tab="<?= e($goto) ?>"><?= e($label) ?></button></li><?php endforeach; ?></ul></div>
             <?php if ($serverAdmin && $tenant && $this->routeAllowed('containers.accounts.suspend')): $verb = $suspended ? 'resume' : 'suspend'; ?>
                 <form method="post" action="<?= e($this->url('containers.accounts.' . $verb, ['id' => $id])) ?>" data-nim-busy<?= $suspended ? '' : ' data-nim-confirm="Stop ' . e($name) . ' and keep its owner from starting it?"' ?>><?= $this->csrfField() ?><input type="hidden" name="back" value="app"><button class="btn btn-sm btn-outline-warning"><?= $suspended ? 'Resume' : 'Suspend' ?></button></form>
             <?php endif; ?>
@@ -121,7 +123,8 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
     <div class="row g-3 mt-0">
         <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Backups</h2>
             <p class="small mb-2"><?= (int) ($row['backup_last_at'] ?? 0) > 0 ? 'Last backup ' . e(gmdate('Y-m-d H:i', (int) $row['backup_last_at'])) . ' UTC' : 'No backup has been made yet' ?> · schedule: <?= e((string) ($row['backup_schedule'] ?? '') !== '' ? (string) $row['backup_schedule'] : 'off') ?></p>
-            <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="backups">Backups</button></div></div>
+            <div data-nim-fragment="<?= e($this->url('containers.backups.panel', ['id' => $id]) . '?brief=1') ?>"><p class="small nim-muted mb-1">Reading the backups…</p></div>
+            <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="backups">All backups</button></div></div>
         <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Updates</h2>
             <p class="small mb-2">Version <?= e((string) $row['version'] !== '' ? (string) $row['version'] : 'not recorded') ?><?= ($updates['newer'] ?? []) !== [] ? ' · <span class="badge text-bg-info">' . e((string) $updates['newer'][0]) . ' available</span>' : ' · no approved newer version' ?></p>
             <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="updates">Updates</button></div></div>
@@ -223,7 +226,16 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
     <?php $names = array_values((array) ($info['env_names'] ?? [])); ?>
     <?php if ($names === []): ?><p class="small nim-muted">No environment variable.</p>
     <?php else: ?><div class="nim-panel table-responsive mb-2"><table class="table table-sm small align-middle mb-0"><thead><tr><th>Variable</th><th>Value</th></tr></thead><tbody><?php foreach ($names as $n): ?><tr><td class="font-monospace"><?= e((string) $n) ?></td><td class="nim-muted">••••••</td></tr><?php endforeach; ?></tbody></table></div>
-    <p class="small nim-muted">Values are never read back.<?php if ($canManage): ?> <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-nim-goto-tab="configuration">Add, change or remove variables</button><?php endif; ?></p><?php endif; ?>
+    <p class="small nim-muted">Values are never read back.</p>
+    <?php if ($canManage): ob_start(); ?>
+    <form method="post" action="<?= e($this->url('containers.compose.redeploy', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Deploy with these variables? Services that changed are recreated."><?= $this->csrfField() ?><input type="hidden" name="yaml" value="<?= e($yaml) ?>">
+        <label class="form-label small" for="v-env">One <code>NAME=value</code> per line</label>
+        <textarea class="form-control form-control-sm font-monospace" id="v-env" name="env" rows="10" spellcheck="false" autocomplete="off"><?= e($env) ?></textarea>
+        <div class="form-text mb-2"><code>NAME=*****</code> keeps the stored value; delete the line to remove the variable.</div>
+        <button class="btn btn-primary btn-sm">Save and deploy</button>
+    </form>
+    <?= $this->partial('containers/_modal', ['id' => 'm-env', 'title' => 'Environment variables', 'button' => 'Add, change or remove variables', 'icon' => 'pencil', 'body' => (string) ob_get_clean()]) ?>
+    <?php endif; ?><?php endif; ?>
 </div>
 
 <div class="<?= $pane('logs') ?>" id="logs" role="tabpanel">

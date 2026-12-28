@@ -34,13 +34,18 @@ $back = $embedded ? '<input type="hidden" name="back" value="app">' : '';
 <div class="nim-panel p-3 mb-3">
     <p class="small">A backup holds the application's settings and all its data. The application is stopped while it is copied. The plan allows <?= (int) min(array_column($caps, 0)) ?> MB across all backups.</p>
     <?php if ($idle): ?>
-    <form method="post" action="<?= e($this->url($route['take'], ['id' => $id])) ?>" class="mb-2" data-nim-busy><?= $this->csrfField() ?><?= $back ?><button class="btn btn-sm btn-primary">Back up now</button></form>
+    <?php ob_start(); ?>
+    <p class="small">The application is stopped while its settings and data are copied, then started again.</p>
+    <form method="post" action="<?= e($this->url($route['take'], ['id' => $id])) ?>" data-nim-busy><?= $this->csrfField() ?><?= $back ?><button class="btn btn-sm btn-primary">Back up now</button></form>
+    <?= $this->partial('containers/_modal', ['id' => 'm-backup-' . $id, 'title' => 'New backup', 'button' => 'New backup', 'icon' => 'archive', 'style' => 'btn-primary', 'body' => (string) ob_get_clean()]) ?>
     <?php endif; ?>
-    <form method="post" action="<?= e($this->url($route['schedule'], ['id' => $id])) ?>" class="row g-2 align-items-end" data-nim-busy><?= $this->csrfField() ?><?= $back ?>
+    <?php ob_start(); ?>
+<form method="post" action="<?= e($this->url($route['schedule'], ['id' => $id])) ?>" class="row g-2 align-items-end" data-nim-busy><?= $this->csrfField() ?><?= $back ?>
         <div class="col-auto"><label class="form-label small" for="every">Automatically</label><select class="form-select form-select-sm" id="every" name="every"><?php foreach (Backups::SCHEDULES as $k => $label): ?><option value="<?= e($k) ?>"<?= $app['backup_schedule'] === $k ? ' selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select></div>
         <div class="col-auto"><label class="form-label small" for="keep">Copies to keep</label><input class="form-control form-control-sm" type="number" id="keep" name="keep" min="1" max="<?= Backups::MAX_KEEP ?>" value="<?= (int) $app['backup_keep'] ?>"></div>
         <div class="col-auto"><button class="btn btn-sm btn-outline-primary">Save schedule</button></div>
     </form>
+<?= $this->partial('containers/_modal', ['id' => 'm-schedule-' . $id, 'title' => 'Automatic backups', 'button' => 'Schedule', 'icon' => 'clock', 'style' => 'btn-outline-primary', 'body' => (string) ob_get_clean()]) ?>
 </div>
 <?php endif; ?>
 
@@ -57,7 +62,7 @@ $back = $embedded ? '<input type="hidden" name="back" value="app">' : '';
             <?php endif; ?>
             <td><div class="d-flex flex-wrap justify-content-end gap-3">
                 <?php if ($idle): ?>
-                <form method="post" action="<?= e($this->url($route['restore'], ['id' => $id])) ?>" class="d-flex gap-2 align-items-center" data-nim-busy><?= $this->csrfField() ?><?= $back ?><input type="hidden" name="file" value="<?= e((string) $b['file']) ?>">
+                <form method="post" action="<?= e($this->url($route['restore'], ['id' => $id])) ?>" class="d-flex gap-2 align-items-center" data-nim-busy data-nim-confirm="Replace the current data with this backup?"><?= $this->csrfField() ?><?= $back ?><input type="hidden" name="file" value="<?= e((string) $b['file']) ?>">
                     <div class="form-check mb-0"><input class="form-check-input" type="checkbox" name="confirm" value="1" id="c<?= (int) $i ?>" required><label class="form-check-label" for="c<?= (int) $i ?>">Replace the current data</label></div>
                     <button class="btn btn-sm btn-outline-danger">Restore</button></form>
                 <?php endif; ?>

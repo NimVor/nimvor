@@ -46,6 +46,8 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
                 <form method="post" action="<?= e($this->url('mycontainers.control', ['id' => $id, 'verb' => $verb])) ?>" data-nim-busy><?= $this->csrfField() ?><button class="btn btn-outline-secondary btn-sm"><?= e($text) ?></button></form>
             <?php endforeach; endif; ?>
             <button type="button" class="btn btn-sm btn-outline-secondary" data-nim-goto-tab="backups"><i class="bi bi-archive" aria-hidden="true"></i> Backups</button>
+            <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">More</button>
+                <ul class="dropdown-menu dropdown-menu-end"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains', 'resources' => 'Resources', 'environment' => 'Environment', 'storage' => 'Storage', 'activity' => 'Activity'] as $goto => $label): ?><li><button type="button" class="dropdown-item" data-nim-goto-tab="<?= e($goto) ?>"><?= e($label) ?></button></li><?php endforeach; ?></ul></div>
         </div>
     </div>
 </div>
@@ -153,11 +155,13 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
     <?php endforeach; ?></ul>
     <?php endif; ?>
     <?php if (!$suspended && !$busy && (int) $app['running'] === 1): ?>
-    <form method="post" action="<?= e($this->url('mycontainers.publish', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
+    <?php ob_start(); ?>
+<form method="post" action="<?= e($this->url('mycontainers.publish', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
         <div class="col-auto"><label class="form-label small" for="domain">Domain or subdomain of yours</label><input class="form-control form-control-sm" id="domain" name="domain" required maxlength="253" placeholder="app.example.com" autocomplete="off"></div>
         <?php if ($canSsl): ?><div class="col-auto"><div class="form-check"><input class="form-check-input" type="checkbox" id="ssl" name="ssl" value="1"><label class="form-check-label small" for="ssl">HTTPS certificate (the domain must already point here)</label></div></div><?php endif; ?>
         <div class="col-auto"><button class="btn btn-primary btn-sm">Publish</button></div>
     </form>
+<?= $this->partial('containers/_modal', ['id' => 'm-add-domain', 'title' => 'Publish on a domain', 'button' => 'Add domain', 'icon' => 'plus-lg', 'style' => 'btn-outline-primary', 'body' => (string) ob_get_clean()]) ?>
     <?php if ($app['template'] === 'nextcloud'): ?><p class="small nim-muted mt-2 mb-0">Nextcloud only opens on the addresses entered under “Addresses you will use” when it was deployed.</p><?php endif; ?>
     <?php endif; ?>
 </div>
@@ -171,7 +175,8 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
 <div class="nim-panel p-3 mb-3">
     <h2 class="h6">Settings</h2>
     <p class="small nim-muted">Leave a setting empty to keep it. The application restarts; if it does not stay up, the previous settings are put back.</p>
-    <form method="post" action="<?= e($this->url('mycontainers.settings', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
+    <?php ob_start(); ?>
+<form method="post" action="<?= e($this->url('mycontainers.settings', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?>
         <?php foreach ($editable as $f): $k = (string) $f['key']; ?>
         <div class="col-md-6"><label class="form-label small" for="s-<?= e($k) ?>"><?= e((string) $f['label']) ?></label>
             <?php if ($f['type'] === 'select'): ?><select class="form-select form-select-sm" id="s-<?= e($k) ?>" name="f_<?= e($k) ?>"><option value="">Keep as it is</option><?php foreach ((array) $f['options'] as $ov => $ol): ?><option value="<?= e((string) $ov) ?>"><?= e((string) $ol) ?></option><?php endforeach; ?></select>
@@ -181,6 +186,7 @@ $busy = in_array($app['status'], ['deploying', 'removing'], true);
         <?php endforeach; ?>
         <div class="col-12"><button class="btn btn-sm btn-outline-primary">Apply settings</button></div>
     </form>
+<?= $this->partial('containers/_modal', ['id' => 'm-settings', 'title' => 'Change settings', 'button' => 'Change settings', 'icon' => 'sliders', 'style' => 'btn-outline-primary', 'body' => (string) ob_get_clean()]) ?>
 </div>
 <?php endif; ?>
 

@@ -2560,7 +2560,7 @@
         if (pane && pane.hasAttribute('data-nim-fragment')) { loadFragment(pane); }
     });
     document.addEventListener('DOMContentLoaded', function () {
-        document.querySelectorAll('.tab-pane.active[data-nim-fragment]').forEach(loadFragment);
+        document.querySelectorAll('.tab-pane.active[data-nim-fragment], [data-nim-fragment]:not(.tab-pane)').forEach(loadFragment);
     });
     // Buttons that open another tab of the page (e.g. "View logs").
     document.addEventListener('click', function (e) {
@@ -3191,6 +3191,9 @@
         var filter = box.querySelector('[data-nim-livelog-filter]');
         var count = box.querySelector('[data-nim-livelog-lines]');
         var service = box.querySelector('[data-nim-livelog-service]');
+        var level = box.querySelector('[data-nim-livelog-level]');
+        // Containers write free text, so the level is read from the words in the line.
+        var LEVELS = { error: /\b(error|fatal|panic|crit(ical)?|emerg|alert)\b/i, warning: /\b(error|fatal|panic|crit(ical)?|emerg|alert|warn(ing)?)\b/i };
         var link = box.querySelector('[data-nim-livelog-download]');
         var status = box.querySelector('[data-nim-livelog-status]');
         var base = box.getAttribute('data-url');
@@ -3213,11 +3216,12 @@
         }
         function draw(follow) {
             var needle = filter.value.toLowerCase();
-            var shown = needle ? lines.filter(function (l) { return l.toLowerCase().indexOf(needle) !== -1; }) : lines;
+            var wanted = level ? LEVELS[level.value] : null;
+            var shown = needle || wanted ? lines.filter(function (l) { return (!needle || l.toLowerCase().indexOf(needle) !== -1) && (!wanted || wanted.test(l)); }) : lines;
             var atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 24;
             out.textContent = shown.join('\n');
             if (follow && atEnd) { out.scrollTop = out.scrollHeight; }
-            status.textContent = lines.length === 0 ? 'Nothing written yet.' : (needle ? shown.length + ' of ' + lines.length + ' lines match.' : '');
+            status.textContent = lines.length === 0 ? 'Nothing written yet.' : (needle || wanted ? shown.length + ' of ' + lines.length + ' lines match.' : '');
         }
         function reload() {
             NimVor.fetchJson(base + '?' + query()).then(function (res) {
@@ -3250,6 +3254,7 @@
             if (live.checked) { started = Date.now(); timer = window.setInterval(poll, 3000); poll(); }
         });
         filter.addEventListener('input', function () { draw(false); });
+        if (level) { level.addEventListener('change', function () { draw(false); }); }
         count.addEventListener('change', reload);
         if (service) { service.addEventListener('change', function () { setLink(); reload(); }); }
         out.scrollTop = out.scrollHeight;

@@ -90,13 +90,16 @@ final class ContainerBackupsController extends Controller
     /** The Backups tab of an application's dashboard. */
     public function fragment(Request $request, string $id): Response
     {
-        return $this->onApp($request, $id, function (array $app): Response {
+        return $this->onApp($request, $id, function (array $app) use ($request): Response {
             $list = [];
             $error = null;
             try {
                 $list = $this->backups->list($app);
             } catch (AgentException $e) {
                 $error = $e->getMessage();
+            }
+            if ($request->query('brief') === '1') {
+                return Response::html($this->view->render('containers/_backups_brief', ['backups' => array_slice($list, 0, 3), 'error' => $error], null));
             }
             return Response::html($this->view->render('containers/_backups', [
                 'app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps((int) $app['owner_user_id']), 'admin' => true,
