@@ -122,7 +122,7 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
     <?php if ($tenant && $serverAdmin): ?>
     <div class="row g-3 mt-0">
         <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Backups</h2>
-            <p class="small mb-2"><?= (int) ($row['backup_last_at'] ?? 0) > 0 ? 'Last backup ' . e(gmdate('Y-m-d H:i', (int) $row['backup_last_at'])) . ' UTC' : 'No backup has been made yet' ?> · schedule: <?= e((string) ($row['backup_schedule'] ?? '') !== '' ? (string) $row['backup_schedule'] : 'off') ?></p>
+            <p class="small mb-1 nim-muted">Automatic backups: <?= e((string) ($row['backup_schedule'] ?? '') !== '' ? (string) $row['backup_schedule'] : 'off') ?></p>
             <div data-nim-fragment="<?= e($this->url('containers.backups.panel', ['id' => $id]) . '?brief=1') ?>"><p class="small nim-muted mb-1">Reading the backups…</p></div>
             <button type="button" class="btn btn-link btn-sm p-0" data-nim-goto-tab="backups">All backups</button></div></div>
         <div class="col-lg-6"><div class="nim-panel p-3 h-100"><h2 class="h6">Updates</h2>

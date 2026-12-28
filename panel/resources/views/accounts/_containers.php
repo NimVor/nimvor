@@ -33,7 +33,7 @@ $canManage = $this->routeAllowed('containers.accounts.suspend');
                 <form method="post" action="<?= e($this->url('containers.accounts.resources', ['id' => $id])) ?>" data-nim-busy class="row g-2 align-items-end"><?= $this->csrfField() ?><input type="hidden" name="back" value="account">
                     <p class="small nim-muted mb-0">For each of its <?= $n ?> containers, within the account's plan. The application restarts.</p>
                     <div class="col-4"><label class="form-label small" for="cpu-<?= e($id) ?>">CPU (%)</label><input class="form-control form-control-sm" type="number" id="cpu-<?= e($id) ?>" name="cpu_percent" min="1" max="6400" value="<?= intdiv((int) $app['cpu_percent'], $n) ?>"></div>
-                    <div class="col-4"><label class="form-label small" for="mem-<?= e($id) ?>">Memory (MB)</label><input class="form-control form-control-sm" type="number" id="mem-<?= e($id) ?>" name="memory_mb" min="6" max="262144" value="<?= intdiv((int) $app['memory_mb'], $n) ?>"></div>
+                    <div class="col-4"><label class="form-label small" for="mem-<?= e($id) ?>">Memory (MB)</label><input class="form-control form-control-sm" type="number" id="mem-<?= e($id) ?>" name="memory_mb" min="<?= (int) (($containers['offered'][$app['template']]['memory_mb'] ?? 6) / $n) ?>" max="262144" value="<?= intdiv((int) $app['memory_mb'], $n) ?>"></div>
                     <div class="col-auto"><button class="btn btn-sm btn-primary">Apply limits</button></div>
                 </form>
                 <?= $this->partial('containers/_modal', ['id' => 'm-res-' . $id, 'title' => 'Limits of ' . $app['name'], 'button' => 'Limits', 'icon' => 'sliders', 'style' => 'btn-outline-secondary', 'body' => (string) ob_get_clean()]) ?>

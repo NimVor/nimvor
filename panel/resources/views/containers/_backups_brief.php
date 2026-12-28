@@ -8,4 +8,5 @@
  */
 ?>
 <?php if ($error !== null): ?><p class="small nim-muted mb-1"><?= e($error) ?></p>
-<?php elseif ($backups !== []): ?><ul class="list-unstyled small mb-1"><?php foreach ($backups as $b): ?><li><?= e((string) $b['at']) ?> · <?= e((string) round((int) $b['bytes'] / 1048576, 1)) ?> MB</li><?php endforeach; ?></ul><?php endif; ?>
+<?php elseif ($backups === []): ?><p class="small mb-1">No backup yet.</p>
+<?php else: ?><ul class="list-unstyled small mb-1"><?php foreach ($backups as $b): ?><li><?= e((string) $b['at']) ?> · <?= e((string) round((int) $b['bytes'] / 1048576, 1)) ?> MB</li><?php endforeach; ?></ul><?php endif; ?>
