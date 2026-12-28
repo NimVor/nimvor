@@ -9,14 +9,18 @@
  * @var array{version: string, cpu_percent: int, memory_mb: int, domain: string, ssl: bool} $chosen
  * @var bool $canSsl
  * @var array{cpu_percent: int, memory_mb: int} $least
+ * @var array<string, mixed>|null $for the account an administrator is deploying for
  */
+$for ??= null;
+$action = $for === null ? $this->url('mycontainers.deploy', ['slug' => (string) $t['slug']]) : $this->url('containers.accounts.deploy', ['id' => (string) $for['id'], 'slug' => (string) $t['slug']]);
+$back = $for === null ? $this->url('mycontainers.new') : $this->url('users.plan', ['id' => (string) $for['id']]);
 ?>
-<?php $this->start(); ?>My Containers<?php $this->end('subtitle'); ?>
+<?php $this->start(); ?><?= $for === null ? 'My Containers' : 'Deploy for ' . e((string) $for['username']) ?><?php $this->end('subtitle'); ?>
 <?php $this->start(); ?><?= e((string) $t['title']) ?><?php $this->end('title'); ?>
 
-<p class="small"><a href="<?= e($this->url('mycontainers.new')) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> Applications</a></p>
+<p class="small"><a href="<?= e($back) ?>"><i class="bi bi-arrow-left" aria-hidden="true"></i> <?= $for === null ? 'Applications' : 'The account' ?></a></p>
 <?php if (!empty($error)): ?><div class="alert alert-danger small" role="alert"><?= e((string) $error) ?></div><?php endif; ?>
-<form method="post" action="<?= e($this->url('mycontainers.deploy', ['slug' => (string) $t['slug']])) ?>" data-nim-busy class="nim-panel p-3"><?= $this->csrfField() ?>
+<form method="post" action="<?= e($action) ?>" data-nim-busy class="nim-panel p-3"><?= $this->csrfField() ?>
     <p class="small"><?= e((string) $t['description']) ?></p>
     <p class="small nim-muted">Runs <?= (int) $t['containers'] ?> container<?= (int) $t['containers'] === 1 ? '' : 's' ?>. It is reachable from the internet only on a domain.</p>
     <div class="row g-3">
@@ -50,5 +54,5 @@
         </div>
     </div>
     <?php endif; ?>
-    <div class="mt-3 d-flex gap-2"><button class="btn btn-primary btn-sm" name="review" value="1">Review</button><a class="btn btn-link btn-sm" href="<?= e($this->url('mycontainers.new')) ?>">Cancel</a></div>
+    <div class="mt-3 d-flex gap-2"><?php if ($for === null): ?><button class="btn btn-primary btn-sm" name="review" value="1">Review</button><?php else: ?><button class="btn btn-primary btn-sm">Deploy for <?= e((string) $for['username']) ?></button><?php endif; ?><a class="btn btn-link btn-sm" href="<?= e($back) ?>">Cancel</a></div>
 </form>

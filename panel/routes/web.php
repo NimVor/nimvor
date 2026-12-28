@@ -587,6 +587,9 @@ return static function (Router $r): void {
     $r->post('/containers/recovery', [\NimVor\Http\Controllers\ContainerRecoveryController::class, 'recover'], ['name' => 'containers.recovery.run', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/backups/{id}/remove', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'remove'], ['name' => 'containers.backups.remove', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/accounts', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'index'], ['name' => 'containers.accounts', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/accounts/{id}/backup-usage', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'backupUsage'], ['name' => 'containers.accounts.backup_usage', 'permission' => P::CONTAINERS_VIEW]);
+    $r->get('/containers/accounts/{id}/deploy/{slug}', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'deployForm'], ['name' => 'containers.accounts.deploy_form', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/accounts/{id}/deploy/{slug}', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'deploy'], ['name' => 'containers.accounts.deploy', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/accounts/{id}/suspend', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'suspend'], ['name' => 'containers.accounts.suspend', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/accounts/{id}/resume', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'resume'], ['name' => 'containers.accounts.resume', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/accounts/{id}/transfer', [\NimVor\Http\Controllers\ContainerAccountsController::class, 'transfer'], ['name' => 'containers.accounts.transfer', 'permission' => P::CONTAINERS_MANAGE]);

@@ -211,4 +211,29 @@ final class ContainerDashboardTest extends HttpTestCase
         self::assertStringContainsString('img18:1', $this->request('GET', '/containers/images', query: ['sort' => 'size', 'dir' => 'desc', 'per' => '12', 'page' => '2'])->body());
         self::assertStringContainsString('Page 1 of 2', $this->request('GET', '/containers/images', query: ['per' => '7', 'sort' => 'nonsense'])->body(), 'an unknown size or column is ignored');
     }
+
+    public function testAnAdministratorDeploysForAnAccountFromItsPage(): void
+    {
+        $now = gmdate('c');
+        $cust = (int) $this->db()->scalar("SELECT id FROM users WHERE username = 'cust'");
+        $this->db()->run("INSERT INTO feature_lists (name, created_at, updated_at) VALUES ('a', ?, ?)", [$now, $now]);
+        $list = $this->db()->lastInsertId();
+        $this->db()->run("INSERT INTO feature_list_enabled (list_id, feature) VALUES (?, 'containers')", [$list]);
+        $this->db()->run("INSERT INTO plans (name, feature_list_id, max_containers, container_memory_mb, created_at, updated_at) VALUES ('p', ?, 6, 4096, ?, ?)", [$list, $now, $now]);
+        $this->db()->run('UPDATE users SET plan_id = ? WHERE id = ?', [$this->db()->lastInsertId(), $cust]);
+        $this->db()->run("INSERT INTO container_catalog (slug, customer_enabled, cpu_percent, memory_mb, updated_at) VALUES ('wordpress', 1, 50, 512, ?)", [$now]);
+        $this->agent->succeed('container.free_ports', ['ports' => [20000]]);
+        $this->agent->succeed('compose.deploy', ['job_id' => 'aaaaaaaaaaaaaaaa']);
+        self::assertStringContainsString("/containers/accounts/$cust/deploy/wordpress", $this->request('GET', "/users/$cust/plan")->body());
+        self::assertStringContainsString('Deploy for cust', $this->request('GET', "/containers/accounts/$cust/deploy/wordpress")->body());
+        $res = $this->post("/containers/accounts/$cust/deploy/wordpress", ['f_DB_PASSWORD' => 'abcdefghijkl1234', 'f_DB_ROOT_PASSWORD' => 'abcdefghijkl5678']);
+        self::assertStringStartsWith('/containers/compose/', (string) $res->header('Location'), (string) $this->flash('error'));
+        self::assertSame((string) $cust, (string) $this->db()->scalar('SELECT owner_user_id FROM compose_apps'));
+        self::assertSame((string) $cust, $this->lastCall('compose.deploy')['owner']);
+        $this->agent->succeed('compose.backups', ['backups' => [['file' => 'f', 'at' => 'x', 'bytes' => 3145728]]]);
+        self::assertStringStartsWith('3 of', $this->request('GET', "/containers/accounts/$cust/backup-usage")->body());
+        $this->post('/logout');
+        $this->login('cust');
+        self::assertContains($this->request('GET', "/containers/accounts/$cust/deploy/wordpress")->status(), [302, 403]);
+    }
 }

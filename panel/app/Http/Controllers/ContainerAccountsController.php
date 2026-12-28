@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Support\ValidationException;
+use NimVor\Services\ContainerTemplateCatalog as Catalog;
 use NimVor\Agent\AgentException;
 use NimVor\Database\Connection;
 use NimVor\Hosting\Scope;
@@ -47,6 +49,9 @@ final class ContainerAccountsController extends Controller
         private readonly ServerContext $server,
         private readonly \NimVor\Services\ContainerUsageService $usage,
         private readonly \NimVor\Services\ContainerCustomerService $customers,
+        private readonly \NimVor\Services\ContainerBackupService $backups,
+        private readonly \NimVor\Services\ContainerCatalogPolicy $policy,
+        private readonly \NimVor\Services\FeatureService $features,
     ) {
         parent::__construct($view, $session);
     }
@@ -88,6 +93,105 @@ final class ContainerAccountsController extends Controller
             'accounts' => $accounts, 'targets' => $targets, 'latest' => $this->usage->latest(),
             'q' => $q, 'state' => $state, 'states' => self::STATES, 'page' => $page, 'pages' => $pages, 'total' => $total,
         ]);
+    }
+
+    /** @return array<string, mixed>|null a hosting account that may be deployed for */
+    private function account(string $id): ?array
+    {
+        if (!ctype_digit($id)) {
+            return null;
+        }
+        return $this->db->fetch("SELECT u.*, r.scope AS role_scope FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ? AND r.scope = 'own' AND u.is_active = 1 AND u.suspended_at IS NULL", [(int) $id]);
+    }
+
+    /** The set-up form of a catalog application, filled in by an administrator for an account. */
+    public function deployForm(Request $request, string $id, string $slug): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $account = $this->account($id);
+        $t = $account === null ? null : ($this->customers->offered((int) $account['id'])[$slug] ?? null);
+        if ($account === null || $t === null) {
+            return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That account or application is not available.'], 404);
+        }
+        $values = [];
+        foreach ($t['fields'] as $f) {
+            $values[$f['key']] = $f['type'] === 'password' ? Catalog::password((int) ($f['length'] ?? 24)) : (string) ($f['default'] ?? '');
+        }
+        return $this->wizard($account, $t, $values);
+    }
+
+    public function deploy(Request $request, string $id, string $slug): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $account = $this->account($id);
+        $t = $account === null ? null : ($this->customers->offered((int) $account['id'])[$slug] ?? null);
+        if ($account === null || $t === null) {
+            return $this->render('errors/error', ['title' => 'Not found', 'message' => 'That account or application is not available.'], 404);
+        }
+        $values = [];
+        foreach ($t['fields'] as $f) {
+            if ($f['type'] !== 'port') { // ports are chosen by NimVor
+                $values[$f['key']] = trim($request->string('f_' . $f['key']));
+            }
+        }
+        $chosen = [
+            'version' => $request->string('version'), 'domain' => strtolower(trim($request->string('domain'))),
+            'ssl' => $this->features->enabledFor($account, 'ssl') && $request->string('ssl') === '1',
+            'cpu_percent' => (int) $request->string('cpu_percent'), 'memory_mb' => (int) $request->string('memory_mb'),
+        ];
+        try {
+            $app = $this->customers->deploy((int) $account['id'], (array) Catalog::find($slug), $chosen['version'], $values, array_filter(['cpu_percent' => $chosen['cpu_percent'], 'memory_mb' => $chosen['memory_mb']]), $chosen['domain'], $chosen['ssl']);
+        } catch (ValidationException $e) {
+            return $this->wizard($account, $t, $values, $e->errors(), 'Some values need a change.', 422, $chosen);
+        } catch (UserFacingException $e) {
+            return $this->wizard($account, $t, $values, [], $e->getMessage(), 422, $chosen);
+        } catch (AgentException $e) {
+            return $this->wizard($account, $t, $values, [], $e->getMessage(), 422, $chosen);
+        }
+        return $this->redirectWithSuccess('/containers/compose/' . $app, 'Deploying ' . $t['title'] . ' for ' . $account['username'] . '. Give them the passwords you saw: they are not shown again.');
+    }
+
+    /**
+     * @param array<string, mixed> $account
+     * @param array<string, mixed> $t
+     * @param array<string, string> $values
+     * @param array<string, string> $errors
+     * @param array<string, mixed>|null $chosen
+     */
+    private function wizard(array $account, array $t, array $values, array $errors = [], ?string $error = null, int $status = 200, ?array $chosen = null): Response
+    {
+        $n = max(1, (int) $t['containers']);
+        $least = ['cpu_percent' => intdiv((int) $t['cpu_percent'], $n), 'memory_mb' => intdiv((int) $t['memory_mb'], $n)];
+        return $this->render('containers/my_form', [
+            't' => $t, 'values' => $values, 'errors' => $errors, 'error' => $error,
+            'versions' => \NimVor\Services\ContainerCatalogPolicy::versions($this->policy->get((string) $t['slug'])),
+            'chosen' => $chosen ?? ['version' => '', 'domain' => '', 'ssl' => true] + $least,
+            'canSsl' => $this->features->enabledFor($account, 'ssl'), 'least' => $least, 'for' => $account,
+        ], $status);
+    }
+
+    /** The space the account's backups take, asked of the server when its page is shown. */
+    public function backupUsage(Request $request, string $id): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $bytes = 0;
+        try {
+            foreach ($this->tenants->all($this->server->id()) as $app) {
+                if ((string) $app['owner_user_id'] === $id) {
+                    $bytes += array_sum(array_map(static fn (array $b): int => (int) $b['bytes'], $this->backups->list($app)));
+                }
+            }
+        } catch (AgentException) {
+            return Response::html('unknown');
+        }
+        $limit = (int) ($this->limits->planFor((int) $id)['container_backup_mb'] ?? 0);
+        return Response::html(e(round($bytes / 1048576) . ' of ' . ($limit > 0 ? $limit : '—')));
     }
 
     private function act(Request $request, string $id, callable $fn): Response

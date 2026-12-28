@@ -33,6 +33,7 @@ final class AccountAdminController extends Controller
         private readonly \NimVor\Services\ContainerQuota $containerQuota,
         private readonly \NimVor\Services\PlanLimits $planLimits,
         private readonly \NimVor\Services\ServerContext $server,
+        private readonly \NimVor\Services\ContainerCustomerService $containerCustomers,
     ) {
         parent::__construct($view, $session);
     }
@@ -91,7 +92,8 @@ final class AccountAdminController extends Controller
             $apps = array_values(array_filter($this->tenants->all($this->server->id()), static fn (array $a): bool => (int) $a['owner_user_id'] === $owner));
             $allocation = $this->planLimits->planFor($owner);
             if ($apps !== [] || (int) ($allocation['max_containers'] ?? 0) > 0) {
-                $containers = ['apps' => $apps, 'used' => $this->containerQuota->used([$owner]), 'plan' => $allocation];
+                $containers = ['apps' => $apps, 'used' => $this->containerQuota->used([$owner]), 'plan' => $allocation,
+                    'offered' => $this->view->can(\NimVor\Security\Permissions::CONTAINERS_MANAGE) ? $this->containerCustomers->offered($owner) : []];
             }
         }
         return $this->render('accounts/plan', [
