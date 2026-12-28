@@ -49,10 +49,26 @@ $admin = \NimVor\Hosting\Scope::isAll((array) ($user ?? []));
 </div>
 
 <?php
-$planForm = function (array $form, int $pid, string $px, array $ferr) use ($admin, $featureLists): void { ?>
+$containerPlans ??= [];
+$containerApps ??= [];
+$containerPolicies ??= [];
+$withContainers = $containerApps !== [];
+$planForm = function (array $form, int $pid, string $px, array $ferr) use ($admin, $featureLists, $withContainers, $containerPlans, $containerApps, $containerPolicies): void {
+    // A refused save brings back what was typed; otherwise what the plan allocates now.
+    $c = array_key_exists('container_section', $form) ? $form : (array) ($containerPlans[$pid] ?? []);
+    $enabled = array_key_exists('container_section', $form) ? !empty($form['container_enabled']) : (int) ($c['max_containers'] ?? 0) > 0;
+    $chosen = (array) ($c['apps'] ?? []);
+    ?>
 <form method="post" action="<?= e($this->url('plans.store')) ?>" data-nim-busy>
     <?= $this->csrfField() ?>
     <?php if ($pid > 0): ?><input type="hidden" name="plan_id" value="<?= $pid ?>"><?php endif; ?>
+    <?php if ($withContainers): ?>
+    <div class="nim-subtabs" role="tablist">
+        <button type="button" role="tab" class="active" data-bs-toggle="tab" data-bs-target="#<?= e($px) ?>t-general" aria-selected="true">Hosting</button>
+        <button type="button" role="tab" data-bs-toggle="tab" data-bs-target="#<?= e($px) ?>t-containers" aria-selected="false">Container hosting</button>
+    </div>
+    <div class="tab-content"><div class="tab-pane fade show active" id="<?= e($px) ?>t-general" role="tabpanel">
+    <?php endif; ?>
     <?= $this->partial('partials/field', ['idPrefix' => $px, 'errors' => $ferr, 'name' => 'name', 'label' => 'Name', 'value' => (string) ($form['name'] ?? ''), 'attrs' => ['required' => 'required', 'maxlength' => '60']]) ?>
     <?= $this->partial('partials/field', ['idPrefix' => $px, 'errors' => $ferr, 'name' => 'description', 'label' => 'Description (optional)', 'value' => (string) ($form['description'] ?? ''), 'attrs' => ['maxlength' => '300']]) ?>
     <div class="row g-2">
@@ -76,6 +92,25 @@ $planForm = function (array $form, int $pid, string $px, array $ferr) use ($admi
             <?php foreach ($featureLists ?? [] as $l): ?><option value="<?= (int) $l['id'] ?>"<?= $fl === (string) $l['id'] ? ' selected' : '' ?>><?= e($l['name']) ?></option><?php endforeach; ?>
         </select>
         <div class="form-text mt-0 mb-3">Which panel features the plan's accounts can use<?= $admin ? '' : ', within what your own plan includes' ?>.<?php if ($admin): ?> <a href="<?= e($this->url('features')) ?>">Manage feature lists</a><?php endif; ?></div>
+    <?php endif; ?>
+    <?php if ($withContainers): ?>
+    </div><div class="tab-pane fade" id="<?= e($px) ?>t-containers" role="tabpanel">
+        <input type="hidden" name="container_section" value="1">
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="<?= e($px) ?>c-on" name="container_enabled" value="1"<?= $enabled ? ' checked' : '' ?>><label class="form-check-label" for="<?= e($px) ?>c-on">Enable container hosting</label><div class="form-text mt-0">Applications run with Docker. The plan's feature list must include Containers.</div></div>
+        <?php if (isset($ferr['container_memory_mb'])): ?><div class="alert alert-danger small py-1" role="alert"><?= e((string) $ferr['container_memory_mb']) ?></div><?php endif; ?>
+        <div class="row g-2 mb-2">
+            <?php foreach (['max_containers' => 'Containers', 'max_running_containers' => 'Running at once', 'container_cpu_percent' => 'CPU (%)', 'container_memory_mb' => 'Memory (MB)', 'container_storage_mb' => 'Storage (MB)', 'max_container_domains' => 'Domains', 'container_backup_mb' => 'Backup space (MB)'] as $k => $label): ?>
+                <div class="col-6 col-md-4"><label class="form-label small" for="<?= e($px . $k) ?>"><?= e($label) ?></label><input class="form-control form-control-sm" type="number" min="0" id="<?= e($px . $k) ?>" name="<?= e($k) ?>" value="<?= (int) ($c[$k] ?? 0) ?>"></div>
+            <?php endforeach; ?>
+        </div>
+        <div class="form-text mt-0 mb-2">0 running, CPU, storage or domains adds no further limit. 0 backup space means no backups.</div>
+        <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="<?= e($px) ?>c-upd" name="container_updates" value="1"<?= (int) ($c['container_updates'] ?? 0) === 1 ? ' checked' : '' ?>><label class="form-check-label small" for="<?= e($px) ?>c-upd">Accounts may update their applications to approved versions</label></div>
+        <fieldset class="mb-3"><legend class="small fw-semibold mb-1">Allowed applications (none ticked = every offered one)</legend><div class="d-flex flex-wrap gap-3">
+            <?php foreach ($containerApps as $t): $slug = (string) $t['slug']; $offered = (int) ($containerPolicies[$slug]['customer_enabled'] ?? 0) === 1; ?>
+                <div class="form-check"><input class="form-check-input" type="checkbox" name="apps[]" value="<?= e($slug) ?>" id="<?= e($px . 'a-' . $slug) ?>"<?= in_array($slug, $chosen, true) ? ' checked' : '' ?>><label class="form-check-label small<?= $offered ? '' : ' nim-muted' ?>" for="<?= e($px . 'a-' . $slug) ?>"><?= e((string) $t['title']) ?><?= $offered ? '' : ' (not offered)' ?></label></div>
+            <?php endforeach; ?>
+        </div></fieldset>
+    </div></div>
     <?php endif; ?>
     <div class="d-flex justify-content-end gap-2">
         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>

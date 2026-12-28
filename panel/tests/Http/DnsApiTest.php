@@ -29,14 +29,14 @@ final class DnsApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->custSite = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->custSite = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test, ns2.host.test.', 'dns_default_ipv4' => '203.0.113.10'], null);
+        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld, ns2.host.tld.', 'dns_default_ipv4' => '203.0.113.10'], null);
         $this->agent->succeed('dns.status', ['installed' => true, 'configured' => true, 'running' => true, 'zones' => []]);
         $this->agent->succeed('dns.zone_apply', ['serial' => 2026090101, 'loaded' => true]);
         $this->agent->succeed('dns.zone_delete', ['removed' => true]);
-        $this->agent->succeed('dns.zone_render', ['text' => "\$TTL 3600\n@ IN SOA ns1.host.test. hostmaster.shop.test. (…)\n"]);
+        $this->agent->succeed('dns.zone_render', ['text' => "\$TTL 3600\n@ IN SOA ns1.host.tld. hostmaster.shop.tld. (…)\n"]);
         $this->agent->succeed('dns.zone_parse', ['records' => [
             ['name' => 'shop', 'type' => 'A', 'ttl' => 3600, 'value' => '192.0.2.10'],
             ['name' => 'api', 'type' => 'A', 'ttl' => 3600, 'value' => '192.0.2.11'],
@@ -70,7 +70,7 @@ final class DnsApiTest extends HttpTestCase
         $res = $this->api('POST', '/api/v1/dns/zones', $cust, ['website_id' => $this->custSite, 'template' => true]);
         self::assertSame(201, $res->status(), $res->body());
         $z = self::json($res)['data'];
-        self::assertSame(['shop.test', $this->custSite, $this->cust, 'ns1.host.test'], [$z['name'], $z['website_id'], $z['owner_id'], $z['primary_ns']]);
+        self::assertSame(['shop.tld', $this->custSite, $this->cust, 'ns1.host.tld'], [$z['name'], $z['website_id'], $z['owner_id'], $z['primary_ns']]);
         self::assertSame(2026090101, $z['serial']);
         self::assertGreaterThanOrEqual(6, $z['records']);
         self::assertSame([], $z['warnings']);
@@ -80,15 +80,15 @@ final class DnsApiTest extends HttpTestCase
         $recs = self::json($this->api('GET', "/api/v1/dns/zones/$zid/records", $cust))['data'];
         self::assertContains('www', array_column($recs, 'name'));
         $calls = $this->calls('dns.zone_apply');
-        $res = $this->api('POST', "/api/v1/dns/zones/$zid/records", $cust, ['name' => 'mail.shop.test', 'type' => 'mx', 'value' => 'mx.provider.test.', 'priority' => 5]);
+        $res = $this->api('POST', "/api/v1/dns/zones/$zid/records", $cust, ['name' => 'mail.shop.tld', 'type' => 'mx', 'value' => 'mx.provider.tld.', 'priority' => 5]);
         self::assertSame(201, $res->status(), $res->body());
         $rec = self::json($res)['data'];
         self::assertSame(['mail', 'MX', 5, false], [$rec['name'], $rec['type'], $rec['priority'], $rec['disabled']], 'name made relative, type upper-cased');
         self::assertSame($calls + 1, $this->calls('dns.zone_apply'));
 
-        $res = $this->api('PUT', "/api/v1/dns/zones/$zid/records/{$rec['id']}", $cust, ['name' => 'mail', 'type' => 'MX', 'value' => 'mx2.provider.test.', 'priority' => 10, 'ttl' => 300]);
+        $res = $this->api('PUT', "/api/v1/dns/zones/$zid/records/{$rec['id']}", $cust, ['name' => 'mail', 'type' => 'MX', 'value' => 'mx2.provider.tld.', 'priority' => 10, 'ttl' => 300]);
         self::assertSame(200, $res->status(), $res->body());
-        self::assertSame(['mx2.provider.test.', 10, 300], [self::json($res)['data']['value'], self::json($res)['data']['priority'], self::json($res)['data']['ttl']]);
+        self::assertSame(['mx2.provider.tld.', 10, 300], [self::json($res)['data']['value'], self::json($res)['data']['priority'], self::json($res)['data']['ttl']]);
 
         $res = $this->api('DELETE', "/api/v1/dns/zones/$zid/records/{$rec['id']}", $cust);
         self::assertSame([200, $rec['id']], [$res->status(), self::json($res)['data']['deleted']]);
@@ -127,8 +127,8 @@ final class DnsApiTest extends HttpTestCase
         $cust = $this->token($this->cust);
         $a = self::json($this->api('POST', '/api/v1/dns/zones', $admin, ['website_id' => $this->adminSite]))['data']['id'];
         $c = self::json($this->api('POST', '/api/v1/dns/zones', $cust, ['website_id' => $this->custSite]))['data']['id'];
-        self::assertEqualsCanonicalizing(['other.test', 'shop.test'], array_column(self::json($this->api('GET', '/api/v1/dns/zones', $admin))['data'], 'name'));
-        self::assertSame(['shop.test'], array_column(self::json($this->api('GET', '/api/v1/dns/zones', $cust))['data'], 'name'));
+        self::assertEqualsCanonicalizing(['other.tld', 'shop.tld'], array_column(self::json($this->api('GET', '/api/v1/dns/zones', $admin))['data'], 'name'));
+        self::assertSame(['shop.tld'], array_column(self::json($this->api('GET', '/api/v1/dns/zones', $cust))['data'], 'name'));
         foreach ([['GET', "/api/v1/dns/zones/$a"], ['GET', "/api/v1/dns/zones/$a/records"], ['POST', "/api/v1/dns/zones/$a/records"], ['DELETE', "/api/v1/dns/zones/$a"], ['POST', "/api/v1/dns/zones/$a/sync"], ['GET', "/api/v1/dns/zones/$a/export"]] as [$m, $p]) {
             self::assertSame(404, $this->api($m, $p, $cust, ['type' => 'A', 'value' => '192.0.2.1'])->status(), $m . ' ' . $p);
         }
@@ -180,7 +180,7 @@ final class DnsApiTest extends HttpTestCase
         $admin = $this->token($this->admin);
         $cust = $this->token($this->cust);
         $zid = self::json($this->api('POST', '/api/v1/dns/zones', $cust, ['website_id' => $this->custSite]))['data']['id'];
-        $res = $this->api('DELETE', "/api/v1/dns/zones/$zid", $cust, [], ['confirm' => 'wrong.test']);
+        $res = $this->api('DELETE', "/api/v1/dns/zones/$zid", $cust, [], ['confirm' => 'wrong.tld']);
         self::assertSame(422, $res->status());
         self::assertSame(0, $this->calls('dns.zone_delete'));
         self::assertNotNull($this->db->scalar('SELECT id FROM dns_zones WHERE id = ?', [$zid]));
@@ -196,9 +196,9 @@ final class DnsApiTest extends HttpTestCase
         self::assertSame(1, $this->calls('dns.dnssec_enable'));
         self::assertSame(200, $this->api('POST', "/api/v1/dns/zones/$zid/dnssec/disable", $admin)->status());
 
-        $res = $this->api('DELETE', "/api/v1/dns/zones/$zid", $cust, [], ['confirm' => 'shop.test']);
+        $res = $this->api('DELETE', "/api/v1/dns/zones/$zid", $cust, [], ['confirm' => 'shop.tld']);
         self::assertSame(200, $res->status(), $res->body());
-        self::assertSame('shop.test', self::json($res)['data']['name']);
+        self::assertSame('shop.tld', self::json($res)['data']['name']);
         self::assertNull($this->db->scalar('SELECT id FROM dns_zones WHERE id = ?', [$zid]));
         self::assertSame(1, $this->calls('dns.zone_delete'));
     }

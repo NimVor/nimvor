@@ -12,6 +12,7 @@ use NimVor\Services\ContainerBackupService as Backups;
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Account backups<?php $this->end('title'); ?>
+<?= $this->partial('containers/_settings_tabs', ['tab' => 'containers.backups']) ?>
 
 <p class="small nim-muted">Backups of the applications hosting accounts run. Volumes of your own containers are backed up on the Volumes page.</p>
 <?php if ($error !== null): ?><div class="alert alert-warning small" role="alert"><?= e($error) ?></div><?php endif; ?>

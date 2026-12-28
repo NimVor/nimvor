@@ -60,7 +60,7 @@ const OUT = process.env.E2E_OUT || '/tmp';
     if (await page.locator(dlg + ' .nim-wizard-tab.active').textContent().then(t => !/Domain/.test(t))) { throw new Error('a refused submit did not go back to the step with the error'); }
     if (!await page.locator(dlg).isVisible()) { throw new Error('the window closed on a refused submit'); }
     step('a refused submit stays in the window, on the step with the marked field');
-    await page.fill(dlg + ' #f-domain', 'win' + stamp + '.example.test');
+    await page.fill(dlg + ' #f-domain', 'win' + stamp + '.example.tld');
     await page.click(dlg + ' [data-nim-wizard-next]');
     await page.click(dlg + ' [data-nim-wizard-next]');
     await Promise.all([page.waitForURL(/\/sites\/\d+/, { timeout: 60000 }), page.click(dlg + ' button[type=submit]:visible')]);

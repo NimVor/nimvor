@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Support\TableView;
 use NimVor\Agent\AgentClient;
 use NimVor\Agent\AgentException;
 use NimVor\Hosting\Scope;
@@ -86,7 +87,38 @@ final class ContainerImagesController extends Controller
                 $error = $e->getMessage();
             }
         }
-        return $this->render('containers/images', ['runtimes' => $runtimes, 'runtime' => $rt, 'images' => $images, 'results' => $results, 'term' => $term, 'agentError' => null, 'error' => $error]);
+        $table = TableView::of(array_map(static fn ($i): array => (array) $i, array_values($images)), $request, ['name' => static fn (array $r) => (string) (((array) ($r['tags'] ?? []))[0] ?? $r['id'] ?? ''), 'size' => static fn (array $r) => (float) ($r['size_mb'] ?? 0), 'created' => static fn (array $r) => (string) ($r['created'] ?? '')]);
+        return $this->render('containers/images', ['table' => $table, 'runtimes' => $runtimes, 'runtime' => $rt, 'images' => $table->rows, 'results' => $results, 'term' => $term, 'agentError' => null, 'error' => $error]);
+    }
+
+    /** What the image picker shows: the images on this server and, for a word, what the registry offers. */
+    public function lookup(Request $request): Response
+    {
+        if ($r = $this->denied($request)) {
+            return $r;
+        }
+        $rt = $this->runtime($request, true) ?? self::RUNTIMES[0];
+        $term = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $out = ['success' => true, 'local' => [], 'results' => []];
+        try {
+            foreach ((array) ($this->call('image.list', ['engine' => $rt])['images'] ?? []) as $im) {
+                $im = (array) $im;
+                foreach ((array) ($im['tags'] ?? []) as $tag) {
+                    if ($term === '' || stripos((string) $tag, $term) !== false) {
+                        $out['local'][] = ['ref' => (string) $tag, 'size_mb' => (float) ($im['size_mb'] ?? 0)];
+                    }
+                }
+            }
+            if ($term !== '') {
+                foreach ((array) ($this->call('image.search', ['engine' => $rt, 'term' => $term], 60)['results'] ?? []) as $s) {
+                    $s = (array) $s;
+                    $out['results'][] = ['name' => (string) ($s['name'] ?? ''), 'description' => (string) ($s['description'] ?? ''), 'stars' => (int) ($s['stars'] ?? 0), 'official' => !empty($s['official'])];
+                }
+            }
+        } catch (UserFacingException $e) {
+            return Response::json(['success' => false, 'error' => ['message' => $e->getMessage()]], 422);
+        }
+        return Response::json($out);
     }
 
     public function pull(Request $request): Response
@@ -100,13 +132,18 @@ final class ContainerImagesController extends Controller
             return $this->redirectWithError(self::PAGE, 'Choose a runtime and type an image name such as nginx:1.27.');
         }
         $to = self::PAGE . '?runtime=' . $rt;
+        // The image picker asks for the job so it can show how the download goes; a page's form gets a redirect.
+        $picker = $request->string('picker') === '1';
         try {
             $res = $this->call('image.pull', ['engine' => $rt, 'image' => $image]);
         } catch (UserFacingException $e) {
-            return $this->redirectWithFailure($to, $e);
+            return $picker ? Response::json(['success' => false, 'error' => ['message' => $e->getMessage()]], 422) : $this->redirectWithFailure($to, $e);
         }
         $this->jobs->track((string) ($res['job_id'] ?? ''), 'Download image ' . $image, 'image', $image, $this->userId($request));
         $this->audit->record('image.pull', 'image', $image, AuditLogger::SUCCESS, ['runtime' => $rt]);
+        if ($picker) {
+            return Response::json(['success' => true, 'job_id' => (string) ($res['job_id'] ?? '')]);
+        }
         return $this->redirectWithSuccess($to, 'Downloading ' . $image . '. Reload this page when it is done. Running containers keep the image they were created from.');
     }
 

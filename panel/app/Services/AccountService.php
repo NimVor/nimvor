@@ -91,7 +91,7 @@ final class AccountService
                     'system_user' => $username,
                     'new_system_user' => true,
                     'aliases' => filter_var($input['www'] ?? true, FILTER_VALIDATE_BOOL) ? 'www.' . $domain : '',
-                ], $account);
+                ], $account + ['local_names' => Scope::isAll($actor)]);
             } catch (\Throwable $e) {
                 $this->userRepo->delete($id);
                 $this->audit->record('account.create', 'user', $username, AuditLogger::FAILURE, ['domain' => $domain, 'error' => $e->getMessage()]);
@@ -142,7 +142,7 @@ final class AccountService
         }
         try {
             $account = (array) $this->userRepo->find($id);
-            $siteId = $this->sites->create($site + ['system_user' => $username, 'new_system_user' => true], $account);
+            $siteId = $this->sites->create($site + ['system_user' => $username, 'new_system_user' => true], $account + ['local_names' => Scope::isAll($actor)]);
         } catch (ValidationException $e) {
             $this->userRepo->delete($id);
             $errs = $e->errors();

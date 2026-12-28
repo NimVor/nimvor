@@ -28,12 +28,19 @@ final class AccountsTest extends HttpTestCase
     private function form(array $over = []): array
     {
         return $over + [
-            'domain' => 'shop.test', 'username' => 'shopacct', 'email' => 'owner@shop.test',
+            'domain' => 'shop.tld', 'username' => 'shopacct', 'email' => 'owner@shop.tld',
             'password' => 'Correct-Horse-Battery-9', 'password_confirmation' => 'Correct-Horse-Battery-9',
             'plan_id' => (string) $this->db->scalar("SELECT id FROM plans WHERE name = 'Starter'"), 'php_version' => '8.3',
             'spam_filter' => '0', 'spam_box' => '1', 'mail_routing' => 'remote',
             'dns_dkim' => '1', 'dns_spf' => '1', 'dns_dmarc' => '1', 'dns_registrar_ns' => '0', 'dns_overwrite' => '0',
         ];
+    }
+
+    public function testAnAdministratorMayGiveANewAccountALocalName(): void
+    {
+        $this->login('admin');
+        $this->post('/accounts', $this->form(['domain' => 'shop.test']));
+        self::assertSame('1', (string) $this->db->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'shop.test'"), (string) $this->flash('error'));
     }
 
     public function testAdministratorCreatesAnAccountWithItsWebsite(): void
@@ -49,11 +56,11 @@ final class AccountsTest extends HttpTestCase
         self::assertSame('/users/' . $user['id'] . '/edit', $res->header('Location'));
         self::assertSame(['customer', null], [$user['role'], $user['parent_id']]);
         self::assertNotNull($user['plan_id']);
-        $site = $this->db->fetch("SELECT * FROM websites WHERE domain = 'shop.test'");
+        $site = $this->db->fetch("SELECT * FROM websites WHERE domain = 'shop.tld'");
         self::assertSame([(int) $user['id'], 'shopacct', 'php', '8.3'], [(int) $site['owner_id'], $site['system_user'], $site['kind'], $site['php_version']]);
         $spec = $this->lastCall('sites.apply');
         self::assertTrue($spec['new_user'], 'always a new system account');
-        self::assertSame(['www.shop.test'], $spec['aliases']);
+        self::assertSame(['www.shop.tld'], $spec['aliases']);
         $opts = $this->app->container->get(AccountOptions::class)->get((int) $user['id']);
         self::assertSame([false, true, 'remote', true], [$opts['spam_filter'], $opts['spam_box'], $opts['mail_routing'], $opts['dns_dmarc']]);
 
@@ -71,7 +78,7 @@ final class AccountsTest extends HttpTestCase
         foreach ([['username' => 'shop.acct'], ['username' => 'root'], ['domain' => 'not a domain'], ['password_confirmation' => 'different-Password-1']] as $bad) {
             $this->post('/accounts', $this->form($bad));
         }
-        self::assertSame(0, (int) $this->db->scalar("SELECT COUNT(*) FROM users WHERE email = 'owner@shop.test'"));
+        self::assertSame(0, (int) $this->db->scalar("SELECT COUNT(*) FROM users WHERE email = 'owner@shop.tld'"));
         self::assertSame(0, $this->calls('sites.apply'));
 
         // The system account exists on the server: the agent refuses; nothing is left behind.
@@ -79,13 +86,13 @@ final class AccountsTest extends HttpTestCase
         $this->post('/accounts', $this->form());
         self::assertStringContainsString('exists already', (string) $this->flash('error'));
         self::assertNull($this->db->scalar("SELECT id FROM users WHERE username = 'shopacct'"));
-        self::assertNull($this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.test'"));
+        self::assertNull($this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.tld'"));
     }
 
     public function testResellersCreateCustomersOnly(): void
     {
         $this->login('admin');
-        $this->post('/accounts', $this->form(['username' => 'resell', 'email' => 'r@x.test', 'domain' => 'resell.test', 'reseller' => '1', 'plan_id' => '']));
+        $this->post('/accounts', $this->form(['username' => 'resell', 'email' => 'r@x.tld', 'domain' => 'resell.tld', 'reseller' => '1', 'plan_id' => '']));
         self::assertSame('reseller', $this->db->scalar("SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE username = 'resell'"));
         $reseller = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'resell'");
         $this->db->run("UPDATE users SET password_hash = (SELECT password_hash FROM users WHERE username = 'admin') WHERE id = ?", [$reseller]);
@@ -94,12 +101,12 @@ final class AccountsTest extends HttpTestCase
         $this->app = $this->makeApp();
         $this->login('resell');
         self::assertStringNotContainsString('Make the account a reseller', $this->request('GET', '/accounts/new')->body());
-        $this->post('/accounts', $this->form(['username' => 'sub', 'email' => 's@x.test', 'domain' => 'sub.test', 'reseller' => '1', 'plan_id' => '']));
+        $this->post('/accounts', $this->form(['username' => 'sub', 'email' => 's@x.tld', 'domain' => 'sub.tld', 'reseller' => '1', 'plan_id' => '']));
         self::assertNull($this->db->scalar("SELECT id FROM users WHERE username = 'sub'"), 'resellers do not create resellers');
-        $this->post('/accounts', $this->form(['username' => 'sub', 'email' => 's@x.test', 'domain' => 'sub.test', 'plan_id' => '']));
+        $this->post('/accounts', $this->form(['username' => 'sub', 'email' => 's@x.tld', 'domain' => 'sub.tld', 'plan_id' => '']));
         $sub = $this->db->fetch("SELECT u.id, u.parent_id, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id WHERE username = 'sub'");
         self::assertSame(['customer', $reseller], [$sub['role'], (int) $sub['parent_id']]);
-        self::assertSame((int) $sub['id'], (int) $this->db->scalar("SELECT owner_id FROM websites WHERE domain = 'sub.test'"), 'the website is the customer\'s');
+        self::assertSame((int) $sub['id'], (int) $this->db->scalar("SELECT owner_id FROM websites WHERE domain = 'sub.tld'"), 'the website is the customer\'s');
     }
 
     public function testSpamOptionsReachTheMailServer(): void
@@ -107,11 +114,11 @@ final class AccountsTest extends HttpTestCase
         $this->login('admin');
         $this->post('/accounts', $this->form());
         $user = (int) $this->db->scalar("SELECT id FROM users WHERE username = 'shopacct'");
-        $site = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.test'");
-        $this->db->run("INSERT INTO mail_domains (server_id, domain, website_id, owner_id, dkim_selector, dkim_txt, created_at) VALUES (1, 'shop.test', ?, ?, 's', 't', 'x')", [$site, $user]);
+        $site = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.tld'");
+        $this->db->run("INSERT INTO mail_domains (server_id, domain, website_id, owner_id, dkim_selector, dkim_txt, created_at) VALUES (1, 'shop.tld', ?, ?, 's', 't', 'x')", [$site, $user]);
         $this->agent->succeed('mail.status', ['configured' => true, 'spam' => ['enabled' => true, 'add_header' => 7, 'reject' => 14]]);
         $this->agent->succeed('mail.spam_configure', ['ok' => true]);
         $this->post('/users/' . $user . '/hosting-options', ['spam_filter' => '0', 'spam_box' => '0', 'mail_routing' => 'auto', 'dns_dkim' => '1', 'dns_spf' => '1', 'dns_dmarc' => '1']);
-        self::assertSame(['enabled' => true, 'add_header' => 7, 'reject' => 14, 'no_filter_domains' => ['shop.test'], 'no_junk_domains' => ['shop.test']], $this->lastCall('mail.spam_configure'));
+        self::assertSame(['enabled' => true, 'add_header' => 7, 'reject' => 14, 'no_filter_domains' => ['shop.tld'], 'no_junk_domains' => ['shop.tld']], $this->lastCall('mail.spam_configure'));
     }
 }

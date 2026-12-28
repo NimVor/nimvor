@@ -30,7 +30,7 @@ final class ImpersonationTest extends HttpTestCase
         $this->db = $this->app->container->get(Connection::class);
         $this->db->run('UPDATE users SET parent_id = ? WHERE id = ?', [$this->reseller, $this->mine]);
         $this->agent->succeedAny();
-        $this->site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'client.test', 'kind' => 'static'], (array) $this->app->container->get(UserRepository::class)->find($this->mine));
+        $this->site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'client.tld', 'kind' => 'static'], (array) $this->app->container->get(UserRepository::class)->find($this->mine));
     }
 
     private function signIn(string $user): void

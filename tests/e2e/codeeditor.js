@@ -18,7 +18,7 @@ const OUT = process.env.E2E_OUT || '/tmp';
   await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
 
   await page.goto(BASE + '/websites/new');
-  const dom = 'ce' + Date.now() + '.test';
+  const dom = 'ce' + Date.now() + '.tld';
   await page.click('label[for^="f-kind-"]:has-text("Static site")');
   await page.click('label.nim-choice:has(input[name=owner_mode][value=none])');
   await page.fill('#f-domain', dom);

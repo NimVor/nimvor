@@ -22,8 +22,8 @@ final class SiteFilesToolsTest extends HttpTestCase
         $this->seedUser('other', 'customer');
         $this->agent->succeed('sites.apply', ['ok' => true]);
         $users = $this->app->container->get(UserRepository::class);
-        $this->site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->agent->succeed('sites.permissions', ['checked' => 120, 'issues' => 2, 'fixed' => 0, 'counts' => ['owner' => 1, 'world_write' => 1], 'sample' => [['path' => 'shop.test/public_html/<b>.php', 'problems' => ['owner'], 'mode' => '-rw-r--r--']], 'skipped_count' => 1, 'dry_run' => true]);
+        $this->site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->agent->succeed('sites.permissions', ['checked' => 120, 'issues' => 2, 'fixed' => 0, 'counts' => ['owner' => 1, 'world_write' => 1], 'sample' => [['path' => 'shop.tld/public_html/<b>.php', 'problems' => ['owner'], 'mode' => '-rw-r--r--']], 'skipped_count' => 1, 'dry_run' => true]);
     }
 
     public function testDirectoryListing(): void
@@ -42,7 +42,7 @@ final class SiteFilesToolsTest extends HttpTestCase
     public function testMailCaptureIsTheAdministratorsAndIsSentToTheAgent(): void
     {
         $users = $this->app->container->get(UserRepository::class);
-        $php = $this->app->container->get(WebsiteService::class)->create(['domain' => 'app.test', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
+        $php = $this->app->container->get(WebsiteService::class)->create(['domain' => 'app.tld', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->cust], ['role_scope' => 'all', 'id' => 1]);
         // A customer cannot route their mail into the administrator's inbox.
         $this->login('cust');
         self::assertStringNotContainsString('Capture this website', $this->request('GET', '/sites/' . $php . '/advanced')->body());
@@ -109,8 +109,8 @@ final class SiteFilesToolsTest extends HttpTestCase
         self::assertSame(2, $json['issues']);
         $call = $this->lastCall('sites.permissions');
         self::assertTrue($call['dry_run']);
-        self::assertSame('shop.test', $call['domain']);
-        self::assertStringEndsWith('/shop.test/public_html', $call['document_root']);
+        self::assertSame('shop.tld', $call['domain']);
+        self::assertStringEndsWith('/shop.tld/public_html', $call['document_root']);
         $this->agent->succeed('sites.permissions', ['checked' => 120, 'issues' => 2, 'fixed' => 2, 'counts' => [], 'sample' => [], 'skipped_count' => 1, 'dry_run' => false]);
         $this->post('/sites/' . $this->site . '/permissions');
         self::assertFalse($this->lastCall('sites.permissions')['dry_run']);

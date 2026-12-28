@@ -70,7 +70,7 @@ final class AppManagerTest extends HttpTestCase
     {
         $admin = (array) $this->app->container->get(UserRepository::class)->find($this->seedUser('owner', 'customer'));
         $this->login('owner');
-        $site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3'], $admin);
+        $site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.tld', 'kind' => 'php', 'php_version' => '8.3'], $admin);
         $siteRow = (array) $this->app->container->get(Connection::class)->fetch('SELECT * FROM websites WHERE id = ?', [$site]);
         $apps = $this->app->container->get(\NimVor\Services\AppInstallerService::class);
         $catalog = $this->app->container->get(AppCatalogService::class);
@@ -107,7 +107,7 @@ final class AppManagerTest extends HttpTestCase
         self::assertSame(404, $this->request('GET', '/apps/shots/wordpress/..%2F..%2Fetc%2Fpasswd')->status());
 
         $users = $this->app->container->get(\NimVor\Repositories\UserRepository::class);
-        $site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find((int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'")));
+        $site = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.tld', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find((int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM users WHERE username = 'admin'")));
         $this->agent->succeed('apps.manifests', ['manifests' => []]);
         self::assertStringContainsString('/apps/shots/wordpress/' . $name, $this->request('GET', '/sites/' . $site . '/apps/wordpress/details')->body());
 

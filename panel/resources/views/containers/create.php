@@ -57,8 +57,8 @@ $hidden = static function (int $current) use ($fields, $old): string {
             <input class="form-control form-control-sm" id="c-name" name="name" value="<?= e($o('name')) ?>" required maxlength="63" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" autocomplete="off">
             <div class="form-text">Letters, digits, dots, dashes and underscores.</div></div>
         <div class="col-md-5"><label class="form-label small" for="c-image">Image and tag</label>
-            <input class="form-control form-control-sm font-monospace" id="c-image" name="image" value="<?= e($o('image')) ?>" required placeholder="nginx:1.27" autocomplete="off">
-            <div class="form-text">Downloaded if this server does not have it. Use a version tag, not <code>latest</code>, so updates are your decision. <a href="<?= e($this->url('containers.images')) ?>">Search images</a></div></div>
+            <div class="input-group input-group-sm"><input class="form-control font-monospace" id="c-image" name="image" value="<?= e($o('image')) ?>" required placeholder="nginx:1.27" autocomplete="off"><button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#nim-image-picker">Select image</button></div>
+            <div class="form-text">Downloaded if this server does not have it. Use a version tag, not <code>latest</code>, so updates are your decision.</div></div>
         <div class="col-md-3"><label class="form-label small" for="c-restart">Restart policy</label>
             <select class="form-select form-select-sm" id="c-restart" name="restart"><?php foreach (['unless-stopped' => 'Unless stopped', 'always' => 'Always', 'on-failure' => 'On failure', 'no' => 'Never'] as $v => $l): ?><option value="<?= e($v) ?>"<?= $o('restart', 'unless-stopped') === $v ? ' selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></div>
         <div class="col-md-3"><label class="form-label small" for="c-start">After creating</label>
@@ -135,3 +135,4 @@ $hidden = static function (int $current) use ($fields, $old): string {
     </div>
     <?php if ($step === 5): ?><p class="small nim-muted mt-2 mb-0">Nothing has been created yet. Containers cannot use the host's network, devices, extra privileges or other containers' storage, and cannot mount the runtime's own socket.</p><?php endif; ?>
 </form>
+<?= $this->partial('containers/_image_picker', ['target' => 'c-image', 'runtimeField' => 'c-runtime', 'runtime' => $o('runtime', 'docker')]) ?>

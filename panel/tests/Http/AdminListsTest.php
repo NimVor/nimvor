@@ -29,15 +29,15 @@ final class AdminListsTest extends HttpTestCase
         $this->db = $this->app->container->get(Connection::class);
         $this->db->run('UPDATE users SET parent_id = ? WHERE id = ?', [$reseller, $this->seedUser('cust', 'customer')]);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->shopId = $sites->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($reseller));
-        $this->otherId = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($admin));
+        $this->shopId = $sites->create(['domain' => 'shop.tld', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($reseller));
+        $this->otherId = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($admin));
         $this->db->run("UPDATE websites SET https = 1 WHERE id IN (?, ?)", [$this->shopId, $this->otherId]);
         foreach ([1, 2] as $n) {
             $this->db->run("INSERT INTO backups (website_id, kind, status, created_at) VALUES (?, 'website', 'completed', ?)", [$this->shopId, '2026-09-0' . $n]);
         }
         $this->agent->succeed('discovery.inventory', ['websites' => ['nginx_version' => '1.24.0', 'catch_all_vhosts' => 0, 'warnings' => [], 'websites' => [
-            ['id' => 'a1', 'domain' => 'shop.test', 'enabled' => true, 'https' => true, 'kind' => 'php', 'config_files' => ['/etc/nginx/sites-available/nimvor-shop.test.conf'], 'ssl' => ['days_remaining' => 50, 'status' => 'valid']],
-            ['id' => 'a2', 'domain' => 'other.test', 'enabled' => true, 'https' => true, 'kind' => 'static', 'config_files' => ['/etc/nginx/sites-available/nimvor-other.test.conf'], 'ssl' => ['days_remaining' => 7, 'status' => 'valid']],
+            ['id' => 'a1', 'domain' => 'shop.tld', 'enabled' => true, 'https' => true, 'kind' => 'php', 'config_files' => ['/etc/nginx/sites-available/nimvor-shop.test.conf'], 'ssl' => ['days_remaining' => 50, 'status' => 'valid']],
+            ['id' => 'a2', 'domain' => 'other.tld', 'enabled' => true, 'https' => true, 'kind' => 'static', 'config_files' => ['/etc/nginx/sites-available/nimvor-other.test.conf'], 'ssl' => ['days_remaining' => 7, 'status' => 'valid']],
         ]]]);
         $this->agent->succeed('security.pending', ['pending' => null]);
     }
@@ -64,7 +64,7 @@ final class AdminListsTest extends HttpTestCase
         $res = $this->post('/sites/' . $this->shopId . '/toggle', ['return_to' => 'websites']);
         self::assertSame('/websites', $res->header('Location'));
         self::assertSame(0, (int) $this->db->scalar('SELECT enabled FROM websites WHERE id = ?', [$this->shopId]));
-        $res = $this->post('/sites/' . $this->shopId . '/toggle', ['return_to' => 'https://evil.example']);
+        $res = $this->post('/sites/' . $this->shopId . '/toggle', ['return_to' => 'https://evil.tld']);
         self::assertSame('/sites/' . $this->shopId . '/advanced', $res->header('Location'), 'unknown targets go to the website');
     }
 
@@ -72,9 +72,9 @@ final class AdminListsTest extends HttpTestCase
     {
         $this->login('resell');
         $page = $this->request('GET', '/websites')->body();
-        self::assertStringContainsString('shop.test', $page);
+        self::assertStringContainsString('shop.tld', $page);
         self::assertStringContainsString('>50 Days<', $page);
-        self::assertStringNotContainsString('other.test', $page);
+        self::assertStringNotContainsString('other.tld', $page);
         self::assertStringNotContainsString('7 Days', $page);
         self::assertStringNotContainsString('Other websites on this server', $page);
     }
@@ -143,11 +143,11 @@ final class AdminListsTest extends HttpTestCase
         $this->login('admin');
         $this->app->container->get(\NimVor\Services\SettingsService::class)->update(['dns_default_ipv4' => '203.0.113.50'], null);
         $this->agent->succeed('ftp.status', ['installed' => true, 'configured' => true, 'active' => true, 'settings' => ['tls' => 'required', 'passive_min' => 40110, 'passive_max' => 40210], 'accounts' => [
-            ['name' => 'designer@shop.test', 'user' => (string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->shopId]), 'dir' => '/home/nimvor/shop.test/public', 'quota_mb' => 0],
+            ['name' => 'designer@shop.tld', 'user' => (string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->shopId]), 'dir' => '/home/nimvor/shop.tld/public', 'quota_mb' => 0],
         ], 'other_ftp_servers' => []]);
         $page = $this->request('GET', '/ftp')->body();
         self::assertStringContainsString('ftp://203.0.113.50:21', $page);
-        self::assertStringContainsString('designer@shop.test', $page);
+        self::assertStringContainsString('designer@shop.tld', $page);
         self::assertStringContainsString('/sites/' . $this->shopId . '/ftp#new-ftp', $page, 'Add FTP picks a website');
         self::assertStringContainsString('Pure-FTPd running', $page);
     }

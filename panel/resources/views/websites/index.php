@@ -43,6 +43,12 @@ $bulk = !$this->simpleLayout() && ($this->can(P::BACKUPS_MANAGE) || $this->can(P
         </div>
     </details>
 <?php endif; ?>
+<?php if (!empty($hasLocal) || ($kind ?? '') !== '' || $this->routeAllowed('server.localdomains')): ?>
+<nav class="nim-subtabs mb-2" aria-label="Kind of website">
+    <?php foreach (['' => 'All', 'public' => 'Public', 'local' => 'Local'] as $k => $label): ?><a href="<?= e($this->url('websites') . ($k === '' ? '' : '?kind=' . $k)) ?>" data-nim-nav<?= ($kind ?? '') === $k ? ' class="active" aria-current="page"' : '' ?>><?= e($label) ?></a><?php endforeach; ?>
+    <?php if ($this->routeAllowed('server.localdomains')): ?><a href="<?= e($this->url('server.localdomains')) ?>" title="Every local name on this server, including wildcards">Local names</a><?php endif; ?>
+</nav>
+<?php endif; ?>
 <?php if ($layout === 'grid'): ?>
 <div class="nim-toolbar mb-3" data-nim-cards-toolbar>
     <div class="input-group input-group-sm nim-card-search">
@@ -96,7 +102,7 @@ $bulk = !$this->simpleLayout() && ($this->can(P::BACKUPS_MANAGE) || $this->can(P
                         <?php if (!empty($m['account_suspended'])): ?><span class="nim-site-ribbon is-error">Suspended</span><?php elseif (!$m['enabled']): ?><span class="nim-site-ribbon">Disabled</span><?php elseif ($m['status'] === 'error'): ?><span class="nim-site-ribbon is-error">Needs attention</span><?php endif; ?>
                     </div>
                     <div class="card-body py-2">
-                        <div class="fw-semibold text-body text-truncate"><i class="bi bi-globe2 me-1 text-body-secondary" aria-hidden="true"></i><?= e($m['domain']) ?></div>
+                        <div class="fw-semibold text-body text-truncate"><i class="bi bi-globe2 me-1 text-body-secondary" aria-hidden="true"></i><?= e($m['domain']) ?><?= !empty($m['is_local']) ? ' <span class="badge text-bg-info">Local</span>' : '' ?></div>
                         <div class="small text-body-secondary text-truncate"><?= $m['aliases'] !== [] ? '+ ' . e(implode(', ', array_slice($m['aliases'], 0, 2))) : e(\NimVor\Services\WebsiteService::KINDS[$m['kind']] ?? $m['kind']) ?></div>
                     </div>
                 </a>
@@ -173,7 +179,7 @@ $bulk = !$this->simpleLayout() && ($this->can(P::BACKUPS_MANAGE) || $this->can(P
                 <tr data-nim-row data-dt-status="<?= e(implode(' ', $tags)) ?>" data-search="<?= e(strtolower($m['domain'] . ' ' . implode(' ', $m['aliases']) . ' ' . $m['system_user'] . ' ' . ($m['owner_name'] ?? ''))) ?>">
                     <?php if ($bulk): ?><td><input class="form-check-input" type="checkbox" name="ids[]" value="<?= $id ?>" form="nim-bulk" data-nim-bulk-id aria-label="Select <?= e($m['domain']) ?>"></td><?php endif; ?>
                     <td>
-                        <a class="fw-semibold" href="<?= e($this->url('sites.show', ['id' => $id])) ?>"><?= e($m['domain']) ?></a>
+                        <a class="fw-semibold" href="<?= e($this->url('sites.show', ['id' => $id])) ?>"><?= e($m['domain']) ?></a><?= !empty($m['is_local']) ? ' <span class="badge text-bg-info">Local</span>' : '' ?>
                         <?php if ($m['enabled']): ?><a class="ms-1 small" href="<?= e($scheme . $m['domain']) ?>/" target="_blank" rel="noopener noreferrer" title="Open the website" aria-label="Open <?= e($m['domain']) ?>"><i class="bi bi-box-arrow-up-right"></i></a><?php endif; ?>
                         <div class="nim-sub"><?= e($m['system_user']) ?><?= $m['aliases'] !== [] ? ' · +' . count($m['aliases']) . ' alias' . (count($m['aliases']) === 1 ? '' : 'es') : '' ?></div>
                     </td>

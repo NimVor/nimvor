@@ -65,7 +65,35 @@ final class MyContainersController extends Controller
     public function index(Request $request): Response
     {
         $uid = $this->userId($request);
-        return $this->render('containers/my_index', ['rows' => $this->containers->all($uid)] + $this->usage($uid));
+        $cards = [];
+        $count = ['applications' => 0, 'running' => 0, 'stopped' => 0, 'updates' => 0];
+        foreach ($this->containers->all($uid) as $app) {
+            $services = [];
+            if ((int) $app['deployed'] === 1 && $app['status'] !== 'removing') {
+                try {
+                    $services = $this->usageHistory->live($app);
+                } catch (AgentException) {
+                    // The card then shows what the panel knows, without the use.
+                }
+            }
+            $state = match (true) {
+                (int) $app['suspended'] === 1 => 'suspended',
+                $app['status'] !== 'ready' => (string) $app['status'],
+                array_filter($services, static fn (array $s): bool => ($s['health'] ?? '') === 'unhealthy') !== [] => 'unhealthy',
+                (int) $app['running'] === 1 => 'running',
+                default => 'stopped',
+            };
+            $newer = $this->containers->updates($app)['newer'];
+            $cards[] = [
+                'app' => $app, 'state' => $state, 'services' => $services, 'addresses' => $this->containers->addresses($app), 'newer' => $newer,
+                'title' => (string) (Catalog::find((string) $app['template'])['title'] ?? $app['template']),
+            ];
+            $count['applications']++;
+            $count['running'] += $state === 'running' || $state === 'unhealthy' ? 1 : 0;
+            $count['stopped'] += $state === 'stopped' || $state === 'suspended' ? 1 : 0;
+            $count['updates'] += $newer !== [] ? 1 : 0;
+        }
+        return $this->render('containers/my_index', ['cards' => $cards, 'count' => $count] + $this->usage($uid));
     }
 
     public function domains(Request $request): Response
@@ -349,6 +377,42 @@ final class MyContainersController extends Controller
         if ($app === null) {
             return $this->notFound();
         }
+        return $this->render('containers/my_backups', $this->backupData($request, $app));
+    }
+
+    /** The Backups tab of the application's page. */
+    public function backupsPanel(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        return Response::html($this->view->render('containers/_backups', $this->backupData($request, $app) + ['embedded' => true], null));
+    }
+
+    /** The Storage tab of the application's page. */
+    public function storagePanel(Request $request, string $id): Response
+    {
+        $app = $this->containers->find($this->userId($request), $id);
+        if ($app === null) {
+            return $this->notFound();
+        }
+        $storage = null;
+        $error = null;
+        try {
+            $storage = $this->containers->storage($app);
+        } catch (AgentException $e) {
+            $error = $e->getMessage();
+        }
+        return Response::html($this->view->render('containers/_storage', ['storage' => $storage, 'error' => $error], null));
+    }
+
+    /**
+     * @param array<string, mixed> $app
+     * @return array<string, mixed>
+     */
+    private function backupData(Request $request, array $app): array
+    {
         $list = [];
         $error = null;
         try {
@@ -357,11 +421,11 @@ final class MyContainersController extends Controller
             $error = $e->getMessage();
         }
         $copying = $this->copies->destinations() !== [];
-        return $this->render('containers/my_backups', [
+        return [
             'app' => $app, 'backups' => $list, 'error' => $error, 'caps' => $this->quota->backupCaps($this->userId($request)),
             'copying' => $copying, 'remote' => $copying && $request->query('remote') === '1' ? $this->backups->onlyRemote($app, $list) : null,
             'may' => $this->copies->policy(),
-        ]);
+        ];
     }
 
     public function backup(Request $request, string $id): Response
@@ -431,7 +495,7 @@ final class MyContainersController extends Controller
         if ($app === null) {
             return $this->notFound();
         }
-        $to = self::PAGE . '/' . $app['id'] . $page;
+        $to = ($request->input('back') === 'app' && $page === '/backups' ? self::PAGE . '/' . $app['id'] . '#backups' : self::PAGE . '/' . $app['id'] . $page);
         try {
             return $this->redirectWithSuccess($to, $fn($app));
         } catch (UserFacingException | AgentException $e) {
@@ -445,7 +509,7 @@ final class MyContainersController extends Controller
         if ($app === null) {
             return $this->notFound();
         }
-        $to = self::PAGE . '/' . $app['id'];
+        $to = $request->input('back') === 'list' ? self::PAGE : self::PAGE . '/' . $app['id'];
         try {
             $this->containers->control($app, $verb);
         } catch (UserFacingException $e) {

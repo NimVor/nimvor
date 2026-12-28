@@ -23,11 +23,11 @@ final class MailTest extends HttpTestCase
         $cust = $this->seedUser('cust', 'customer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->siteId = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($cust));
-        $this->otherId = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($admin));
+        $this->siteId = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($cust));
+        $this->otherId = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true, 'dovecot' => true, 'imap' => true, 'lmtp' => true, 'opendkim' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true, 'dovecot' => true, 'opendkim' => true], 'domains' => [], 'mailboxes' => [['address' => 'info@shop.test', 'quota_mb' => 500, 'bytes' => 2048]], 'aliases' => []]);
-        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.test', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIBIjAN']);
+        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true, 'dovecot' => true, 'imap' => true, 'lmtp' => true, 'opendkim' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true, 'dovecot' => true, 'opendkim' => true], 'domains' => [], 'mailboxes' => [['address' => 'info@shop.tld', 'quota_mb' => 500, 'bytes' => 2048]], 'aliases' => []]);
+        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.tld', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIBIjAN']);
         $this->agent->succeed('mail.mailbox_save', ['created' => true]);
         $this->agent->succeed('mail.mailbox_delete', ['deleted' => true]);
         $this->agent->succeed('mail.alias_save', ['ok' => true]);
@@ -47,17 +47,17 @@ final class MailTest extends HttpTestCase
         $this->login('cust');
         self::assertSame(200, $this->request('GET', '/mail')->status());
         $res = $this->post('/mail/domains', ['website_id' => (string) $this->siteId]);
-        $id = (int) $this->db->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.test'");
+        $id = (int) $this->db->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.tld'");
         self::assertSame('/mail/domains/' . $id, $res->header('Location'));
         $page = $this->request('GET', '/mail/domains/' . $id)->body();
-        foreach (['nimvor202609._domainkey', 'v=DKIM1; k=rsa; p=MIIBIjAN', 'mail.host.test.', 'v=spf1 a mx ~all', 'v=DMARC1'] as $want) {
+        foreach (['nimvor202609._domainkey', 'v=DKIM1; k=rsa; p=MIIBIjAN', 'mail.host.tld.', 'v=spf1 a mx ~all', 'v=DMARC1'] as $want) {
             self::assertStringContainsString($want, $page);
         }
 
         // Mailbox with a generated password shown once; the password never reaches the audit log.
         $this->post('/mail/domains/' . $id . '/mailboxes', ['local' => 'Info', 'generate' => '1', 'quota_mb' => '500']);
         $call = $this->lastCall('mail.mailbox_save');
-        self::assertSame(['info@shop.test', 500], [$call['address'], $call['quota_mb']]);
+        self::assertSame(['info@shop.tld', 500], [$call['address'], $call['quota_mb']]);
         self::assertSame($call['password'], $this->flash('secret')['password']);
         self::assertStringNotContainsString($call['password'], (string) json_encode($this->db->fetchAll('SELECT * FROM audit_logs')));
         self::assertStringContainsString('2 KB', $this->request('GET', '/mail/domains/' . $id)->body() . ' ');
@@ -68,10 +68,10 @@ final class MailTest extends HttpTestCase
         self::assertSame(1, $this->calls('mail.mailbox_save'));
 
         // Aliases, including a catch-all; an alias cannot shadow a mailbox.
-        $this->post('/mail/domains/' . $id . '/aliases', ['alias_local' => 'sales', 'destinations' => "info@shop.test, Boss@Gmail.com\n"]);
-        self::assertSame(['sales@shop.test', ['info@shop.test', 'boss@gmail.com']], [$this->lastCall('mail.alias_save')['source'], $this->lastCall('mail.alias_save')['destinations']]);
-        $this->post('/mail/domains/' . $id . '/aliases', ['alias_local' => '*', 'destinations' => 'info@shop.test']);
-        self::assertSame('@shop.test', $this->lastCall('mail.alias_save')['source']);
+        $this->post('/mail/domains/' . $id . '/aliases', ['alias_local' => 'sales', 'destinations' => "info@shop.tld, Boss@Gmail.com\n"]);
+        self::assertSame(['sales@shop.tld', ['info@shop.tld', 'boss@gmail.com']], [$this->lastCall('mail.alias_save')['source'], $this->lastCall('mail.alias_save')['destinations']]);
+        $this->post('/mail/domains/' . $id . '/aliases', ['alias_local' => '*', 'destinations' => 'info@shop.tld']);
+        self::assertSame('@shop.tld', $this->lastCall('mail.alias_save')['source']);
         $this->post('/mail/domains/' . $id . '/aliases', ['alias_local' => 'info', 'destinations' => 'x@y.com']);
         self::assertArrayHasKey('alias_local', (array) $this->flash('errors'));
         $this->post('/mail/domains/' . $id . '/aliases', ['alias_local' => 'z', 'destinations' => 'not-an-address']);
@@ -82,8 +82,8 @@ final class MailTest extends HttpTestCase
         $this->post('/mail/domains', ['domain' => 'gmail.com']);
         self::assertSame(1, (int) $this->db->scalar('SELECT COUNT(*) FROM mail_domains'));
         $this->switchTo('admin');
-        $this->post('/mail/domains', ['domain' => 'admin-only.test']);
-        $adminDomain = (int) $this->db->scalar("SELECT id FROM mail_domains WHERE domain = 'admin-only.test'");
+        $this->post('/mail/domains', ['domain' => 'admin-only.tld']);
+        $adminDomain = (int) $this->db->scalar("SELECT id FROM mail_domains WHERE domain = 'admin-only.tld'");
         $this->switchTo('cust');
         self::assertSame(404, $this->request('GET', '/mail/domains/' . $adminDomain)->status());
         $calls = $this->calls('mail.mailbox_save');
@@ -92,23 +92,23 @@ final class MailTest extends HttpTestCase
         self::assertSame('/mail/domains/' . $id, $this->request('GET', '/sites/' . $this->siteId . '/mail')->header('Location'));
 
         // The domain can only be removed once it is empty.
-        $this->post('/mail/domains/' . $id . '/delete', ['confirm' => 'shop.test']);
+        $this->post('/mail/domains/' . $id . '/delete', ['confirm' => 'shop.tld']);
         self::assertSame(0, $this->calls('mail.domain_remove'));
         $mb = (int) $this->db->scalar('SELECT id FROM mail_mailboxes');
-        $this->post('/mail/domains/' . $id . '/mailboxes/' . $mb . '/delete', ['confirm' => 'wrong@shop.test']);
+        $this->post('/mail/domains/' . $id . '/mailboxes/' . $mb . '/delete', ['confirm' => 'wrong@shop.tld']);
         self::assertSame(0, $this->calls('mail.mailbox_delete'));
-        $this->post('/mail/domains/' . $id . '/mailboxes/' . $mb . '/delete', ['confirm' => 'info@shop.test']);
-        self::assertSame('info@shop.test', $this->lastCall('mail.mailbox_delete')['address']);
+        $this->post('/mail/domains/' . $id . '/mailboxes/' . $mb . '/delete', ['confirm' => 'info@shop.tld']);
+        self::assertSame('info@shop.tld', $this->lastCall('mail.mailbox_delete')['address']);
         foreach ($this->db->fetchAll('SELECT id FROM mail_aliases') as $a) {
             $this->post('/mail/domains/' . $id . '/aliases/' . $a['id'] . '/delete');
         }
-        $this->post('/mail/domains/' . $id . '/delete', ['confirm' => 'shop.test']);
-        self::assertSame('shop.test', $this->lastCall('mail.domain_remove')['domain']);
+        $this->post('/mail/domains/' . $id . '/delete', ['confirm' => 'shop.tld']);
+        self::assertSame('shop.tld', $this->lastCall('mail.domain_remove')['domain']);
     }
 
     public function testPublishesRecordsToTheDnsZone(): void
     {
-        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test'], null);
+        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld'], null);
         $this->agent->succeed('dns.zone_apply', ['serial' => 2026090101, 'loaded' => true]);
         $this->login('cust');
         $this->post('/dns/zones', ['website_id' => (string) $this->siteId, 'template' => '1']);
@@ -117,7 +117,7 @@ final class MailTest extends HttpTestCase
         $this->post('/mail/domains/' . $id . '/dns');
         self::assertStringContainsString('added', (string) $this->flash('success'));
         $records = array_map(static fn (array $r): string => $r['name'] . ' ' . $r['type'] . ' ' . $r['value'], $this->lastCall('dns.zone_apply')['records']);
-        self::assertContains('@ MX mail.host.test.', $records);
+        self::assertContains('@ MX mail.host.tld.', $records);
         self::assertContains('nimvor202609._domainkey TXT v=DKIM1; k=rsa; p=MIIBIjAN', $records);
         self::assertSame(1, count(array_filter($records, static fn (string $r): bool => str_contains($r, 'v=spf1'))), 'the template SPF record is kept, not duplicated');
         // Publishing again adds nothing.
@@ -128,23 +128,23 @@ final class MailTest extends HttpTestCase
 
     public function testAnAdministratorGivesADomainItsOwnMailNames(): void
     {
-        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test'], null);
+        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld'], null);
         $this->agent->succeed('dns.zone_apply', ['serial' => 2026090101, 'loaded' => true]);
         $this->agent->succeed('net.addresses', ['addresses' => [['address' => '203.0.113.9', 'family' => 4, 'scope' => 'global']]]);
-        $this->agent->succeed('mail.names_status', ['domain' => 'shop.test', 'enabled' => false, 'mail_host' => 'mail.shop.test', 'webmail_host' => 'webmail.shop.test', 'sni_supported' => true, 'webmail_enabled' => true]);
-        $this->agent->succeed('mail.names_enable', ['job_id' => 'aaaaaaaaaaaaaaaa', 'mail_host' => 'mail.shop.test', 'webmail_host' => 'webmail.shop.test']);
+        $this->agent->succeed('mail.names_status', ['domain' => 'shop.tld', 'enabled' => false, 'mail_host' => 'mail.shop.tld', 'webmail_host' => 'webmail.shop.tld', 'sni_supported' => true, 'webmail_enabled' => true]);
+        $this->agent->succeed('mail.names_enable', ['job_id' => 'aaaaaaaaaaaaaaaa', 'mail_host' => 'mail.shop.tld', 'webmail_host' => 'webmail.shop.tld']);
         $this->agent->succeed('mail.names_disable', ['enabled' => false]);
         $this->login('admin');
         $this->post('/dns/zones', ['website_id' => (string) $this->siteId, 'template' => '1']);
         $this->post('/mail/domains', ['website_id' => (string) $this->siteId]);
-        $id = (int) $this->db->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.test'");
+        $id = (int) $this->db->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.tld'");
         $page = $this->request('GET', '/mail/domains/' . $id)->body();
         self::assertStringContainsString('Turn on mail names', $page);
-        self::assertStringContainsString('mail.shop.test', $page);
-        self::assertStringContainsString('IMAP <code>mail.host.test</code>', $page, 'mail apps still use the server name until the names work');
+        self::assertStringContainsString('mail.shop.tld', $page);
+        self::assertStringContainsString('IMAP <code>mail.host.tld</code>', $page, 'mail apps still use the server name until the names work');
 
         $this->post('/mail/domains/' . $id . '/names');
-        self::assertSame('shop.test', $this->lastCall('mail.names_enable')['domain']);
+        self::assertSame('shop.tld', $this->lastCall('mail.names_enable')['domain']);
         self::assertSame('admin@example.test', $this->lastCall('mail.names_enable')['email'], 'the administrator gets the certificate notices');
         $records = array_map(static fn (array $r): string => $r['name'] . ' ' . $r['type'] . ' ' . $r['value'], $this->lastCall('dns.zone_apply')['records']);
         self::assertContains('mail A 203.0.113.9', $records);
@@ -152,14 +152,14 @@ final class MailTest extends HttpTestCase
         self::assertStringContainsString('Getting the certificate', (string) $this->flash('success'));
 
         // With the certificate in place the page offers the domain's own names to mail apps and for webmail.
-        $this->agent->succeed('mail.names_status', ['domain' => 'shop.test', 'enabled' => true, 'cert_ready' => true, 'cert_days' => 80, 'mail_host' => 'mail.shop.test', 'webmail_host' => 'webmail.shop.test', 'sni_supported' => true, 'webmail_enabled' => true]);
-        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true, 'dovecot' => true, 'imap' => true, 'lmtp' => true, 'opendkim' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true, 'dovecot' => true, 'opendkim' => true], 'domains' => [], 'mailboxes' => [], 'aliases' => [], 'webmail' => ['enabled' => true, 'hostname' => 'webmail.host.test']]);
+        $this->agent->succeed('mail.names_status', ['domain' => 'shop.tld', 'enabled' => true, 'cert_ready' => true, 'cert_days' => 80, 'mail_host' => 'mail.shop.tld', 'webmail_host' => 'webmail.shop.tld', 'sni_supported' => true, 'webmail_enabled' => true]);
+        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true, 'dovecot' => true, 'imap' => true, 'lmtp' => true, 'opendkim' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true, 'dovecot' => true, 'opendkim' => true], 'domains' => [], 'mailboxes' => [], 'aliases' => [], 'webmail' => ['enabled' => true, 'hostname' => 'webmail.host.tld']]);
         $page = $this->request('GET', '/mail/domains/' . $id)->body();
-        self::assertStringContainsString('IMAP <code>mail.shop.test</code> port 993', $page);
-        self::assertStringContainsString('SMTP <code>mail.shop.test</code> port 587', $page);
-        self::assertStringContainsString('https://webmail.shop.test/', $page);
+        self::assertStringContainsString('IMAP <code>mail.shop.tld</code> port 993', $page);
+        self::assertStringContainsString('SMTP <code>mail.shop.tld</code> port 587', $page);
+        self::assertStringContainsString('https://webmail.shop.tld/', $page);
         $this->post('/mail/domains/' . $id . '/names/off');
-        self::assertSame('shop.test', $this->lastCall('mail.names_disable')['domain']);
+        self::assertSame('shop.tld', $this->lastCall('mail.names_disable')['domain']);
 
         // A customer cannot change server-wide mail configuration.
         $before = $this->calls('mail.names_enable');
@@ -199,7 +199,7 @@ final class MailTest extends HttpTestCase
     public function testWebmail(): void
     {
         $this->login('admin');
-        $status = ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true], 'domains' => [], 'mailboxes' => [], 'aliases' => [], 'webmail' => ['installed' => false]];
+        $status = ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true], 'domains' => [], 'mailboxes' => [], 'aliases' => [], 'webmail' => ['installed' => false]];
         $this->agent->succeed('mail.status', $status);
         self::assertStringContainsString('Install Roundcube', $this->request('GET', '/mail')->body());
         $this->agent->succeed('mail.webmail_install', ['job_id' => 'job-webmail']);
@@ -210,24 +210,24 @@ final class MailTest extends HttpTestCase
         $status['webmail'] = ['installed' => true, 'enabled' => false];
         $this->agent->succeed('mail.status', $status);
         $body = $this->request('GET', '/mail')->body();
-        self::assertStringContainsString('value="mail.host.test"', $body, 'the mail host name is suggested');
+        self::assertStringContainsString('value="mail.host.tld"', $body, 'the mail host name is suggested');
         $this->post('/mail/webmail', ['enabled' => '1', 'hostname' => 'not a host']);
         self::assertArrayHasKey('webmail_hostname', (array) $this->flash('errors'));
         self::assertSame(0, $this->calls('mail.webmail_configure'));
-        $this->agent->succeed('mail.webmail_configure', ['enabled' => true, 'url' => 'https://webmail.host.test/', 'notes' => ['Users sign in…', 'A self-signed certificate is used.']]);
-        $this->post('/mail/webmail', ['enabled' => '1', 'hostname' => 'WebMail.Host.test.']);
-        self::assertSame(['enabled' => true, 'hostname' => 'webmail.host.test'], $this->lastCall('mail.webmail_configure'));
-        self::assertSame('Webmail is on at https://webmail.host.test/. A self-signed certificate is used.', $this->flash('success'));
+        $this->agent->succeed('mail.webmail_configure', ['enabled' => true, 'url' => 'https://webmail.host.tld/', 'notes' => ['Users sign in…', 'A self-signed certificate is used.']]);
+        $this->post('/mail/webmail', ['enabled' => '1', 'hostname' => 'WebMail.Host.tld.']);
+        self::assertSame(['enabled' => true, 'hostname' => 'webmail.host.tld'], $this->lastCall('mail.webmail_configure'));
+        self::assertSame('Webmail is on at https://webmail.host.tld/. A self-signed certificate is used.', $this->flash('success'));
 
         // Mailbox owners see the address on their domain page.
-        $status['webmail'] = ['installed' => true, 'enabled' => true, 'running' => true, 'hostname' => 'webmail.host.test', 'php' => '8.3'];
+        $status['webmail'] = ['installed' => true, 'enabled' => true, 'running' => true, 'hostname' => 'webmail.host.tld', 'php' => '8.3'];
         $this->agent->succeed('mail.status', $status);
-        self::assertStringContainsString('https://webmail.host.test/', $this->request('GET', '/mail')->body());
+        self::assertStringContainsString('https://webmail.host.tld/', $this->request('GET', '/mail')->body());
         $this->switchTo('cust');
         $this->post('/mail/domains', ['website_id' => (string) $this->siteId]);
         $id = (int) $this->db->scalar('SELECT id FROM mail_domains');
         $page = $this->request('GET', '/mail/domains/' . $id)->body();
-        self::assertStringContainsString('href="https://webmail.host.test/"', $page);
+        self::assertStringContainsString('href="https://webmail.host.tld/"', $page);
         self::assertStringContainsString('port 993', $page);
         // Customers cannot turn it off.
         $this->post('/mail/webmail', ['enabled' => '0']);
@@ -237,11 +237,11 @@ final class MailTest extends HttpTestCase
     public function testSendingOnPort465IsAnAdministratorsSwitch(): void
     {
         $this->login('admin');
-        $status = ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true], 'domains' => [], 'mailboxes' => [], 'aliases' => [], 'webmail' => ['installed' => false], 'smtps' => false];
+        $status = ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true], 'domains' => [], 'mailboxes' => [], 'aliases' => [], 'webmail' => ['installed' => false], 'smtps' => false];
         $this->agent->succeed('mail.status', $status);
         $body = $this->request('GET', '/mail')->body();
         self::assertStringContainsString('Sending on port 465', $body);
-        self::assertStringNotContainsString('mail.host.test:465', $body, 'the line shows 465 only when it is on');
+        self::assertStringNotContainsString('mail.host.tld:465', $body, 'the line shows 465 only when it is on');
 
         $this->agent->succeed('mail.smtps_set', ['enabled' => true, 'changed' => true, 'notes' => []]);
         $this->post('/mail/smtps', ['enabled' => '1']);
@@ -250,7 +250,7 @@ final class MailTest extends HttpTestCase
 
         $status['smtps'] = true;
         $this->agent->succeed('mail.status', $status);
-        self::assertStringContainsString('mail.host.test:465</code> (SSL/TLS)', $this->request('GET', '/mail')->body());
+        self::assertStringContainsString('mail.host.tld:465</code> (SSL/TLS)', $this->request('GET', '/mail')->body());
 
         $this->post('/mail/smtps', ['enabled' => '0']);
         self::assertSame(['enabled' => false], $this->lastCall('mail.smtps_set'));
@@ -268,8 +268,8 @@ final class MailTest extends HttpTestCase
         $this->agent->succeed('mail.configure', ['configured' => true, 'notes' => ['Firewall: opened ports 25, 587 and 993.']]);
         $this->post('/mail/setup', ['hostname' => 'not a host', 'confirm' => '1']);
         self::assertArrayHasKey('hostname', (array) $this->flash('errors'));
-        $this->post('/mail/setup', ['hostname' => 'Mail.Host.test.', 'confirm' => '1']);
-        self::assertSame(['mail.host.test', true], [$this->lastCall('mail.configure')['hostname'], $this->lastCall('mail.configure')['confirm_edit_package_config']]);
+        $this->post('/mail/setup', ['hostname' => 'Mail.Host.tld.', 'confirm' => '1']);
+        self::assertSame(['mail.host.tld', true], [$this->lastCall('mail.configure')['hostname'], $this->lastCall('mail.configure')['confirm_edit_package_config']]);
         self::assertStringContainsString('ports 25', (string) $this->flash('success'));
     }
 }

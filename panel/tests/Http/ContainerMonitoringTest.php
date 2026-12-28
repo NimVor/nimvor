@@ -103,21 +103,21 @@ final class ContainerMonitoringTest extends HttpTestCase
             $live[] = ['name' => sprintf('c%02d', $i), 'image' => 'img', 'state' => $i % 2 ? 'running' : 'exited', 'running' => (bool) ($i % 2), 'paused' => false, 'health' => '', 'ports' => []];
         }
         $this->agent->succeed('container.list', ['containers' => $live]);
-        $page = $this->request('GET', '/containers')->body();
+        $page = $this->request('GET', '/containers/all')->body();
         self::assertStringContainsString('data-nim-overview="/containers/overview"', $page);
         self::assertStringContainsString('Page 1 of 2', $page);
         self::assertStringContainsString('>c27</a>', $page);
         self::assertStringNotContainsString('>c02</a>', $page);
-        $two = $this->request('GET', '/containers', query: ['page' => '2'])->body();
+        $two = $this->request('GET', '/containers/all', query: ['page' => '2'])->body();
         self::assertStringContainsString('>c02</a>', $two);
         self::assertStringNotContainsString('>c27</a>', $two);
-        $search = $this->request('GET', '/containers', query: ['q' => 'c07'])->body();
+        $search = $this->request('GET', '/containers/all', query: ['q' => 'c07'])->body();
         self::assertStringContainsString('>c07</a>', $search);
         self::assertStringNotContainsString('>c08</a>', $search);
-        $stopped = $this->request('GET', '/containers', query: ['state' => 'stopped'])->body();
+        $stopped = $this->request('GET', '/containers/all', query: ['state' => 'stopped'])->body();
         self::assertStringContainsString('>c02</a>', $stopped);
         self::assertStringNotContainsString('>c01</a>', $stopped);
-        self::assertStringContainsString('No container matches', $this->request('GET', '/containers', query: ['q' => 'zzz-none'])->body());
+        self::assertStringContainsString('No container matches', $this->request('GET', '/containers/all', query: ['q' => 'zzz-none'])->body());
     }
 
     public function testStatsGoToTheAgentForOneOwnedContainerOnly(): void

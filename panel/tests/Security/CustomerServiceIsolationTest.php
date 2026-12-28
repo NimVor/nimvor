@@ -39,8 +39,8 @@ final class CustomerServiceIsolationTest extends HttpTestCase
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->aliceSite = $sites->create(['domain' => 'alice.test', 'kind' => 'static'], (array) $users->find($this->alice));
-        $this->bobSite = $sites->create(['domain' => 'victim.test', 'kind' => 'static'], (array) $users->find($this->bob));
+        $this->aliceSite = $sites->create(['domain' => 'alice.tld', 'kind' => 'static'], (array) $users->find($this->alice));
+        $this->bobSite = $sites->create(['domain' => 'victim.tld', 'kind' => 'static'], (array) $users->find($this->bob));
         $this->alicePrefix = strtolower((string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->aliceSite])) . '_';
         $this->bobPrefix = strtolower((string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->bobSite])) . '_';
     }
@@ -104,7 +104,7 @@ final class CustomerServiceIsolationTest extends HttpTestCase
             $ok = static fn (mixed $result): array => ['status' => 200, 'body' => ['success' => true, 'result' => $result]];
             return match (true) {
                 str_contains($url, '/user/tokens/verify') => $ok(['status' => 'active']),
-                str_contains($url, '/zones?per_page=50') => $ok([['id' => str_repeat('a', 32), 'name' => 'victim.test', 'status' => 'active']]),
+                str_contains($url, '/zones?per_page=50') => $ok([['id' => str_repeat('a', 32), 'name' => 'victim.tld', 'status' => 'active']]),
                 default => $ok([]),
             };
         });
@@ -121,7 +121,7 @@ final class CustomerServiceIsolationTest extends HttpTestCase
         $this->login('alice');
         $page = $this->request('GET', '/sites/' . $this->aliceSite . '/cloudflare')->body();
         self::assertStringNotContainsString($secretToken, $page);
-        self::assertStringNotContainsString('victim.test', $page, "another tenant's zone must not appear");
+        self::assertStringNotContainsString('victim.tld', $page, "another tenant's zone must not appear");
         self::assertSame(0, (int) $this->db->scalar('SELECT COUNT(*) FROM cloudflare_sites WHERE website_id = ?', [$this->aliceSite]), 'Alice has no connection of her own');
 
         // Alice's own site is not connected, so an operation on it cannot

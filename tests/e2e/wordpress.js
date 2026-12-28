@@ -25,7 +25,7 @@ const DEV_ROOT = path.resolve(__dirname, '../../.dev/root');
   const flash = async () => ((await page.$('.alert-success, .alert-danger')) ? (await page.textContent('.alert-success, .alert-danger')).trim() : '');
   const submit = async (selector) => Promise.all([page.waitForNavigation(), page.click(selector)]);
   const stamp = Date.now().toString(36);
-  const domain = 'wp' + stamp + '.example.test';
+  const domain = 'wp' + stamp + '.example.tld';
   try {
     await page.goto(BASE + '/login');
     await page.fill('#username', 'admin'); await page.fill('#password', 'dev-password-change-me');

@@ -571,3 +571,24 @@ func TestOwnedAnchorSurvivesMetadataOfRotation(t *testing.T) {
 		t.Fatalf("after two rotations: %v", st)
 	}
 }
+
+func TestInstallForAWebsite(t *testing.T) {
+	f := setup(t, "debian")
+	f.must("localca.create", `{}`)
+	id := f.must("localca.issue", `{"names":["shop.test"]}`)["id"].(string)
+	res := f.must("localca.install", `{"id":"`+id+`","domain":"shop.test"}`)
+	for _, k := range []string{"cert_file", "key_file"} {
+		p, _ := res[k].(string)
+		if p == "" || !f.h.Env.Root.Exists(p) {
+			t.Fatalf("%s was not written: %v", k, res)
+		}
+	}
+	if _, ok := res["private_key"]; ok {
+		t.Error("the private key must not be returned")
+	}
+	for _, bad := range []string{`{"id":"` + id + `","domain":"other.test"}`, `{"id":"../x","domain":"shop.test"}`, `{"id":"` + id + `","domain":"../etc"}`} {
+		if _, err := f.call("localca.install", bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}

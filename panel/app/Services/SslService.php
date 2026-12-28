@@ -112,6 +112,9 @@ final class SslService
     /** @param array<string, mixed> $site */
     public function issue(array $site, string $email, bool $includeAliases, bool $staging): void
     {
+        if (!empty($site['is_local'])) {
+            throw new UserFacingException('A public certificate authority cannot certify a local domain.', 'Use a certificate from the local CA: website Settings, Local domain.');
+        }
         if (!$site['enabled']) {
             throw new UserFacingException('Enable the website first.', 'Let\'s Encrypt must reach it over HTTP to verify the domain.');
         }

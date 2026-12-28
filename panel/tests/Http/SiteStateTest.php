@@ -36,11 +36,11 @@ final class SiteStateTest extends HttpTestCase
         $this->seedUser('res', 'reseller');
         $other = $this->seedUser('other', 'customer');
         $this->db = $this->app->container->get(Connection::class);
-        foreach ([['shop.test', $cust], ['blog.test', $other]] as [$d, $o]) {
+        foreach ([['shop.tld', $cust], ['blog.tld', $other]] as [$d, $o]) {
             $this->db->run("INSERT INTO websites (server_id, domain, kind, root, document_root, system_user, owner_id, status, enabled, created_at, updated_at) VALUES (1, ?, 'static', ?, ?, ?, ?, 'active', 1, 'x', 'x')", [$d, '/home/u/' . $d, '/home/u/' . $d . '/public_html', 'u' . $o, $o]);
         }
-        $this->siteId = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.test'");
-        $this->otherSite = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'blog.test'");
+        $this->siteId = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'shop.tld'");
+        $this->otherSite = (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'blog.tld'");
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $this->agent->succeed('sites.delete', ['removed' => true]);
     }
@@ -99,7 +99,7 @@ final class SiteStateTest extends HttpTestCase
         self::assertStringContainsString('id="delete-website"', $advanced);
         $list = $this->request('GET', '/websites')->body();
         self::assertStringNotContainsString('/sites/' . $this->siteId . '/toggle', $list, 'no switch in the list either');
-        self::assertStringContainsString('shop.test', $list);
+        self::assertStringContainsString('shop.tld', $list);
     }
 
     public function testCustomersCannotToggleEvenByPostingTheEndpoint(): void
@@ -160,7 +160,7 @@ final class SiteStateTest extends HttpTestCase
         self::assertStringNotContainsString('name="confirm_domain"', $advanced);
         self::assertStringContainsString('cannot be deleted from here', $advanced);
 
-        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.test', 'remove_files' => '1', 'remove_user' => '1']);
+        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.tld', 'remove_files' => '1', 'remove_user' => '1']);
         self::assertStringContainsString('disabled by the administrator', (string) $this->flash('error'));
         self::assertTrue($this->exists($this->siteId), 'the website is still there');
         self::assertSame(0, $this->calls('sites.delete'), 'the agent was never asked');
@@ -187,13 +187,13 @@ final class SiteStateTest extends HttpTestCase
     public function testEnabledWebsitesCanStillBeDeletedByTheirCustomer(): void
     {
         $this->switchTo('cust');
-        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'wrong.test']);
+        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'wrong.tld']);
         self::assertTrue($this->exists($this->siteId), 'the typed confirmation still applies');
-        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.test']);
+        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.tld']);
         self::assertFalse($this->exists($this->siteId));
         self::assertSame(1, $this->calls('sites.delete'));
         // And never another customer's website.
-        $this->post('/sites/' . $this->otherSite . '/delete', ['confirm_domain' => 'blog.test']);
+        $this->post('/sites/' . $this->otherSite . '/delete', ['confirm_domain' => 'blog.tld']);
         self::assertTrue($this->exists($this->otherSite));
     }
 
@@ -210,16 +210,16 @@ final class SiteStateTest extends HttpTestCase
         foreach ([['shop_u', 'shop_db'], ['shared_u', 'shop_db'], ['shared_u', 'blog_db']] as [$u, $d]) {
             $db->run("INSERT INTO database_grants (database_id, user_id, privileges) VALUES ((SELECT id FROM databases WHERE name = ?), (SELECT id FROM database_users WHERE username = ?), 'ALL')", [$d, $u]);
         }
-        $db->run("INSERT INTO mail_domains (server_id, domain, website_id, owner_id, created_at) VALUES (1, 'shop.test', ?, ?, 'x')", [$this->siteId, $c]);
-        $dom = (int) $db->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.test'");
+        $db->run("INSERT INTO mail_domains (server_id, domain, website_id, owner_id, created_at) VALUES (1, 'shop.tld', ?, ?, 'x')", [$this->siteId, $c]);
+        $dom = (int) $db->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.tld'");
         $db->run("INSERT INTO mail_mailboxes (domain_id, local, created_at) VALUES (?, 'info', 'x')", [$dom]);
-        $db->run("INSERT INTO mail_aliases (domain_id, local, destinations, created_at) VALUES (?, 'sales', 'info@shop.test', 'x')", [$dom]);
+        $db->run("INSERT INTO mail_aliases (domain_id, local, destinations, created_at) VALUES (?, 'sales', 'info@shop.tld', 'x')", [$dom]);
         foreach (['db.drop', 'db.user_drop', 'mail.mailbox_delete', 'mail.alias_delete', 'mail.domain_remove'] as $a) {
             $this->agent->succeed($a, ['ok' => true]);
         }
 
         $this->switchTo('cust');
-        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.test']);
+        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.tld']);
 
         self::assertFalse($this->exists($this->siteId));
         self::assertSame(0, (int) $db->scalar("SELECT COUNT(*) FROM databases WHERE name = 'shop_db'"));
@@ -246,8 +246,8 @@ final class SiteStateTest extends HttpTestCase
         // Removed with its account kept: the next website reuses it, no second account is created.
         $this->post('/sites/' . $first['id'] . '/delete', ['confirm_domain' => 'nimvor.com']);
         self::assertSame(0, (int) $this->db->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'nimvor.com'"));
-        $this->post('/websites/new', ['domain' => 'second.example', 'kind' => 'static']);
-        $second = $this->db->fetch("SELECT system_user FROM websites WHERE domain = 'second.example'");
+        $this->post('/websites/new', ['domain' => 'second.tld', 'kind' => 'static']);
+        $second = $this->db->fetch("SELECT system_user FROM websites WHERE domain = 'second.tld'");
         self::assertNotNull($second, (string) $this->flash('error'));
         self::assertSame('cust', $second['system_user']);
         self::assertArrayNotHasKey('new_user', $this->lastCall('sites.apply'));
@@ -270,7 +270,7 @@ final class SiteStateTest extends HttpTestCase
     {
         $this->login('admin');
         $this->post('/sites/' . $this->siteId . '/toggle', ['return_to' => 'overview']);
-        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.test']);
+        $this->post('/sites/' . $this->siteId . '/delete', ['confirm_domain' => 'shop.tld']);
         self::assertFalse($this->exists($this->siteId));
         self::assertSame(1, $this->calls('sites.delete'));
     }

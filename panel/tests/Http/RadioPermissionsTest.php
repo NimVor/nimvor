@@ -29,8 +29,8 @@ final class RadioPermissionsTest extends HttpTestCase
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
         $this->db = $this->app->container->get(Connection::class);
-        $a = $sites->create(['domain' => 'mine.test', 'kind' => 'static'], (array) $users->find($cust));
-        $b = $sites->create(['domain' => 'theirs.test', 'kind' => 'static'], (array) $users->find($other));
+        $a = $sites->create(['domain' => 'mine.tld', 'kind' => 'static'], (array) $users->find($cust));
+        $b = $sites->create(['domain' => 'theirs.tld', 'kind' => 'static'], (array) $users->find($other));
         $this->myAccount = (string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$a]);
         $this->otherAccount = (string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$b]);
         $this->setStatus();
@@ -162,9 +162,9 @@ final class RadioPermissionsTest extends HttpTestCase
     {
         $this->plan([], ['radio_create']);
         $this->login('cust');
-        $this->create(['hostname' => 'Radio.Mine.test']);
-        self::assertSame('radio.mine.test', $this->lastCall('streams.create')['hostname']);
-        foreach (['theirs.test', 'radio.theirs.test', 'notmine.test', 'evil.com', 'http://mine.test', 'mine.test/x', 'a b.mine.test'] as $bad) {
+        $this->create(['hostname' => 'Radio.Mine.tld']);
+        self::assertSame('radio.mine.tld', $this->lastCall('streams.create')['hostname']);
+        foreach (['theirs.tld', 'radio.theirs.tld', 'notmine.tld', 'evil.com', 'http://mine.tld', 'mine.tld/x', 'a b.mine.tld'] as $bad) {
             $this->create(['hostname' => $bad]);
             self::assertArrayHasKey('hostname', (array) $this->flash('errors'), $bad);
         }
@@ -173,9 +173,9 @@ final class RadioPermissionsTest extends HttpTestCase
         $this->session = new \NimVor\Http\Session\ArraySession();
         $this->app = $this->makeApp();
         $this->login('admin');
-        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'A', 'hostname' => 'radio.elsewhere.example', 'port' => '8300']);
+        $this->post('/streaming/create', ['kind' => 'icecast', 'user' => $this->myAccount, 'name' => 'A', 'hostname' => 'radio.elsewhere.tld', 'port' => '8300']);
         $p = $this->lastCall('streams.create');
-        self::assertSame(['radio.elsewhere.example', 8300], [$p['hostname'], $p['port']]);
+        self::assertSame(['radio.elsewhere.tld', 8300], [$p['hostname'], $p['port']]);
     }
 
     public function testEachFeatureOfThePlanIsEnforcedOnTheServer(): void
@@ -231,14 +231,14 @@ final class RadioPermissionsTest extends HttpTestCase
 
     public function testTheStreamsOwnDomainIsUsedOnlyWhenItsDnsPointsAtTheServer(): void
     {
-        $this->setStatus(['hostname' => 'radio.mine.test']);
+        $this->setStatus(['hostname' => 'radio.mine.tld']);
         $this->login('cust');
         // The domain and the server both resolve to the same address: the domain is given out.
         $page = $this->request('GET', '/radio-services/' . self::MINE)->body();
-        self::assertStringContainsString('<code id="rd-host">radio.mine.test</code>', $page);
+        self::assertStringContainsString('<code id="rd-host">radio.mine.tld</code>', $page);
         self::assertStringContainsString('own domain', $page);
         self::assertStringContainsString('its DNS record points at this server', $page);
-        self::assertStringContainsString('radio.mine.test:8100', $page . 'radio.mine.test:8100');
+        self::assertStringContainsString('radio.mine.tld:8100', $page . 'radio.mine.tld:8100');
         // It resolves elsewhere: the server's host name is the fallback and the page says what is wrong.
         RadioService::$resolver = static fn (string $h): array => $h === 'srv.example.net' ? ['198.51.100.10'] : ['203.0.113.77'];
         $page = $this->request('GET', '/radio-services/' . self::MINE)->body();
@@ -258,15 +258,15 @@ final class RadioPermissionsTest extends HttpTestCase
 
     public function testAnAdministratorChangesHostNameAndPortAndTheFirewallFollows(): void
     {
-        $this->agent->succeed('streams.update', ['id' => self::MINE, 'port' => 8400, 'ports' => '8400', 'old_ports' => '8100', 'hostname' => 'radio.mine.test']);
+        $this->agent->succeed('streams.update', ['id' => self::MINE, 'port' => 8400, 'ports' => '8400', 'old_ports' => '8100', 'hostname' => 'radio.mine.tld']);
         $this->agent->succeed('firewall.status', ['installed' => true, 'rules' => [['spec' => 'allow 8100/tcp', 'action' => 'allow', 'port' => '8100', 'proto' => 'tcp', 'from' => '', 'comment' => 'Stream ' . self::MINE]]]);
         $this->login('admin');
-        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'hostname' => 'Radio.Mine.test', 'port' => '8400']);
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'hostname' => 'Radio.Mine.tld', 'port' => '8400']);
         $p = $this->lastCall('streams.update');
-        self::assertSame(['id' => self::MINE, 'hostname' => 'radio.mine.test', 'port' => 8400], $p);
+        self::assertSame(['id' => self::MINE, 'hostname' => 'radio.mine.tld', 'port' => 8400], $p);
         self::assertSame(['spec' => 'allow 8100/tcp'], $this->lastCall('firewall.rule_delete'));
         self::assertSame(['ports' => [['port' => '8400', 'proto' => 'tcp']], 'comment' => 'Stream ' . self::MINE], $this->lastCall('firewall.allow_ports'));
-        foreach (['not a host', 'http://x.example', 'x'] as $bad) {
+        foreach (['not a host', 'http://x.tld', 'x'] as $bad) {
             $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'hostname' => $bad]);
             self::assertArrayHasKey('hostname', (array) $this->flash('errors'), $bad);
         }
@@ -279,7 +279,7 @@ final class RadioPermissionsTest extends HttpTestCase
         $this->session = new \NimVor\Http\Session\ArraySession();
         $this->app = $this->makeApp();
         $this->login('cust');
-        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'hostname' => 'radio.mine.test', 'port' => '8500']);
+        $this->post('/streaming/' . self::MINE . '/update', ['back' => 'detail', 'hostname' => 'radio.mine.tld', 'port' => '8500']);
         self::assertSame(1, $this->calls('streams.update'));
     }
 
@@ -307,7 +307,7 @@ final class RadioPermissionsTest extends HttpTestCase
         // pass one either, whatever the plan or the account.
         $this->plan([], ['radio_create']);
         $this->login('cust');
-        $this->create(['hostname' => 'radio.mine.test']);
+        $this->create(['hostname' => 'radio.mine.tld']);
         self::assertArrayNotHasKey('bind', $this->lastCall('streams.create'));
         self::assertArrayNotHasKey('bind_address', $this->lastCall('streams.create'));
     }

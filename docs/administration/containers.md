@@ -78,6 +78,8 @@ CPU and memory **graphs over time** (the figures are live, and nothing is stored
 
 ## Images
 
+**Select image** on the create form (and **Browse…** on the Images page) opens a window with the downloaded images and a Docker Hub search. A tag typed there is added to the chosen name, and **Download** shows the job's progress without leaving the form.
+
 **Containers → Images** shows what the runtime has downloaded and which of your containers use each image.
 
 - **Download** an image by name and tag, or search the registry (Docker Hub by default) and download from the results. Anyone can publish an image: prefer official ones. Downloading changes nothing that is running; a container keeps the image it was created from.

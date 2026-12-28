@@ -25,7 +25,7 @@ final class PhpForCustomersTest extends HttpTestCase
         $this->seedUser('admin', 'admin');
         $cust = $this->seedUser('cust', 'customer');
         $users = $this->app->container->get(UserRepository::class);
-        $this->siteId = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3', 'max_children' => '7', 'harden' => '1'], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($cust));
+        $this->siteId = $this->app->container->get(WebsiteService::class)->create(['domain' => 'shop.tld', 'kind' => 'php', 'php_version' => '8.3', 'max_children' => '7', 'harden' => '1'], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($cust));
         $this->db = $this->app->container->get(Connection::class);
         $this->db->run('UPDATE websites SET owner_id = ? WHERE id = ?', [$cust, $this->siteId]);
     }
@@ -80,13 +80,13 @@ final class PhpForCustomersTest extends HttpTestCase
 
         $this->agent->succeed('php.ini_get', ['effective' => ['memory_limit' => '512M', 'upload_max_filesize' => '128M', 'max_execution_time' => '120']]);
         $this->agent->succeed('php.fpm_get', ['settings' => ['process_max' => 3]]);
-        $a = $php($sites->create(['domain' => 'ver.test', 'kind' => 'php', 'php_version' => '8.3'], $admin));
+        $a = $php($sites->create(['domain' => 'ver.tld', 'kind' => 'php', 'php_version' => '8.3'], $admin));
         self::assertSame([512, 128, 120, 3], [$a['memory_limit_mb'], $a['upload_max_mb'], $a['max_execution_seconds'], $a['max_children']]);
 
         // Unlimited or unreadable values keep the standard defaults; what is typed always wins.
         $this->agent->succeed('php.ini_get', ['effective' => ['memory_limit' => '-1', 'upload_max_filesize' => '2M', 'max_execution_time' => '0']]);
         $this->agent->succeed('php.fpm_get', ['settings' => []]);
-        $b = $php($sites->create(['domain' => 'unl.test', 'kind' => 'php', 'php_version' => '8.3', 'upload_max_mb' => '40'], $admin));
+        $b = $php($sites->create(['domain' => 'unl.tld', 'kind' => 'php', 'php_version' => '8.3', 'upload_max_mb' => '40'], $admin));
         self::assertSame([256, 40, 60, 5], [$b['memory_limit_mb'], $b['upload_max_mb'], $b['max_execution_seconds'], $b['max_children']]);
     }
 
@@ -95,19 +95,19 @@ final class PhpForCustomersTest extends HttpTestCase
         $sites = $this->app->container->get(WebsiteService::class);
         $admin = ['role_scope' => 'all', 'id' => 1];
         $harden = fn (int $id): bool => (bool) json_decode((string) $this->db->scalar('SELECT php_settings FROM websites WHERE id = ?', [$id]), true)['harden'];
-        self::assertFalse($harden($sites->create(['domain' => 'off.test', 'kind' => 'php', 'php_version' => '8.3'], $admin)));
+        self::assertFalse($harden($sites->create(['domain' => 'off.tld', 'kind' => 'php', 'php_version' => '8.3'], $admin)));
 
         $this->app->container->get(\NimVor\Services\SettingsService::class)->update(['php_harden_new_sites' => '1'], 1);
         $this->login('admin');
         // The new-website form no longer asks for it: a site made there takes
         // the default (checked below through create()).
         self::assertStringNotContainsString('name="php_profile"', $this->request('GET', '/websites/new')->body());
-        self::assertTrue($harden($sites->create(['domain' => 'on.test', 'kind' => 'php', 'php_version' => '8.3'], $admin)));
+        self::assertTrue($harden($sites->create(['domain' => 'on.tld', 'kind' => 'php', 'php_version' => '8.3'], $admin)));
         // An administrator can still create one without it.
-        self::assertFalse($harden($sites->create(['domain' => 'free.test', 'kind' => 'php', 'php_version' => '8.3', 'harden' => '0'], $admin)));
+        self::assertFalse($harden($sites->create(['domain' => 'free.tld', 'kind' => 'php', 'php_version' => '8.3', 'harden' => '0'], $admin)));
         // A hosting customer cannot opt out.
         $cust = (array) $this->app->container->get(UserRepository::class)->find((int) $this->db->scalar("SELECT id FROM users WHERE username = 'cust'"));
-        self::assertTrue($harden($sites->create(['domain' => 'cust.test', 'kind' => 'php', 'php_version' => '8.3', 'harden' => '0'], $cust)));
+        self::assertTrue($harden($sites->create(['domain' => 'cust.tld', 'kind' => 'php', 'php_version' => '8.3', 'harden' => '0'], $cust)));
     }
 
     public function testCustomersSetTheirWebsitesPhpDirectives(): void
@@ -126,7 +126,7 @@ final class PhpForCustomersTest extends HttpTestCase
 
         // Refused, and nothing is changed.
         $calls = $this->calls('sites.apply');
-        foreach ([['open_basedir' => '/'], ['allow_url_include' => 'On'], ['session.save_path' => '/home/nimvor/other.test/tmp'], ['error_log' => $root . '/../x'], ['date.timezone' => "UTC\nphp_admin_value[open_basedir]=/"], ['display_errors' => 'maybe']] as $bad) {
+        foreach ([['open_basedir' => '/'], ['allow_url_include' => 'On'], ['session.save_path' => '/home/nimvor/other.tld/tmp'], ['error_log' => $root . '/../x'], ['date.timezone' => "UTC\nphp_admin_value[open_basedir]=/"], ['display_errors' => 'maybe']] as $bad) {
             $this->post('/sites/' . $this->siteId . '/php', $base + ['ini' => $bad]);
         }
         self::assertSame($calls, $this->calls('sites.apply'));

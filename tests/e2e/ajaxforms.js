@@ -35,7 +35,7 @@ const OUT = process.env.E2E_OUT || '/tmp';
     await mark();
     await page.click('label.nim-type-card >> nth=0'); // the type card opens the form
     await page.click('label.nim-choice:has(input[name=owner_mode][value=none])'); // an administrator says who owns it
-    await page.fill('#f-domain', 'ajax' + stamp + '.example.test');
+    await page.fill('#f-domain', 'ajax' + stamp + '.example.tld');
     
     await page.click('[data-nim-wizard-next]'); await page.click('[data-nim-wizard-next]'); // settings, then review
     await swap(() => page.click('main form[action="/websites/new"] button[type=submit]'));

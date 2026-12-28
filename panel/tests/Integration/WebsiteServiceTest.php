@@ -76,14 +76,14 @@ final class WebsiteServiceTest extends DatabaseTestCase
 
     public function testPhpFpmSettingsReachTheAgent(): void
     {
-        $this->svc->create(['domain' => 'fpm.test', 'kind' => 'php', 'php_version' => '8.3', 'pm' => 'dynamic', 'max_children' => '20',
+        $this->svc->create(['domain' => 'fpm.tld', 'kind' => 'php', 'php_version' => '8.3', 'pm' => 'dynamic', 'max_children' => '20',
             'start_servers' => '4', 'min_spare_servers' => '2', 'max_spare_servers' => '6', 'max_requests' => '1000', 'request_timeout_seconds' => '120', 'slowlog_seconds' => '5'], $this->admin);
         $php = $this->lastSpec()['php'];
         foreach (['pm' => 'dynamic', 'max_children' => 20, 'start_servers' => 4, 'min_spare_servers' => 2, 'max_spare_servers' => 6, 'max_requests' => 1000, 'request_timeout_seconds' => 120, 'slowlog_seconds' => 5, 'idle_timeout_seconds' => 10] as $k => $v) {
             self::assertSame($v, $php[$k], $k);
         }
         // Without them: the defaults existing websites have.
-        $this->svc->create(['domain' => 'plain.test', 'kind' => 'php', 'php_version' => '8.3'], $this->admin);
+        $this->svc->create(['domain' => 'plain.tld', 'kind' => 'php', 'php_version' => '8.3'], $this->admin);
         $php = $this->lastSpec()['php'];
         self::assertSame(['ondemand', 0, 500, 0, 10], [$php['pm'], $php['start_servers'], $php['max_requests'], $php['request_timeout_seconds'], $php['slowlog_seconds']]);
     }
@@ -92,16 +92,16 @@ final class WebsiteServiceTest extends DatabaseTestCase
     {
         $cases = [
             [['domain' => 'not a domain'], 'domain'],
-            [['domain' => 'a.test', 'php_version' => '8.1'], 'php_version'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'aliases' => 'bad_alias!'], 'aliases'],
-            [['domain' => 'a.test', 'kind' => 'proxy', 'proxy_pass' => 'http://example.com'], 'proxy_pass'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'system_user' => 'root'], 'system_user'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'redirects' => '/x https://y/$1;'], 'redirects'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'document_root_sub' => '../etc'], 'document_root_sub'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'pm' => 'adaptive'], 'pm'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'pm' => 'dynamic', 'max_children' => '4', 'min_spare_servers' => '3', 'start_servers' => '2', 'max_spare_servers' => '4'], 'start_servers'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'request_timeout_seconds' => '-1'], 'request_timeout_seconds'],
-            [['domain' => 'a.test', 'php_version' => '8.3', 'max_requests' => '0'], 'max_requests'],
+            [['domain' => 'a.tld', 'php_version' => '8.1'], 'php_version'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'aliases' => 'bad_alias!'], 'aliases'],
+            [['domain' => 'a.tld', 'kind' => 'proxy', 'proxy_pass' => 'http://example.com'], 'proxy_pass'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'system_user' => 'root'], 'system_user'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'redirects' => '/x https://y/$1;'], 'redirects'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'document_root_sub' => '../etc'], 'document_root_sub'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'pm' => 'adaptive'], 'pm'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'pm' => 'dynamic', 'max_children' => '4', 'min_spare_servers' => '3', 'start_servers' => '2', 'max_spare_servers' => '4'], 'start_servers'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'request_timeout_seconds' => '-1'], 'request_timeout_seconds'],
+            [['domain' => 'a.tld', 'php_version' => '8.3', 'max_requests' => '0'], 'max_requests'],
         ];
         foreach ($cases as [$input, $field]) {
             try {
@@ -115,9 +115,9 @@ final class WebsiteServiceTest extends DatabaseTestCase
 
     public function testDomainsAreUniqueAcrossWebsites(): void
     {
-        $this->svc->create(['domain' => 'a.test', 'aliases' => 'www.a.test', 'kind' => 'static'], $this->admin);
+        $this->svc->create(['domain' => 'a.tld', 'aliases' => 'www.a.tld', 'kind' => 'static'], $this->admin);
         try {
-            $this->svc->create(['domain' => 'b.test', 'aliases' => 'www.a.test', 'kind' => 'static'], $this->admin);
+            $this->svc->create(['domain' => 'b.tld', 'aliases' => 'www.a.tld', 'kind' => 'static'], $this->admin);
             self::fail('duplicate alias accepted');
         } catch (ValidationException $e) {
             self::assertArrayHasKey('aliases', $e->errors());
@@ -126,24 +126,24 @@ final class WebsiteServiceTest extends DatabaseTestCase
 
     public function testFailedCreateLeavesNoRecord(): void
     {
-        $this->agent->fail('sites.apply', 409, 'conflict', 'a.test is already configured in /etc/nginx/sites-enabled/a (configuration not managed by NimVor, enabled).');
+        $this->agent->fail('sites.apply', 409, 'conflict', 'a.tld is already configured in /etc/nginx/sites-enabled/a (configuration not managed by NimVor, enabled).');
         try {
-            $this->svc->create(['domain' => 'a.test', 'kind' => 'static'], $this->admin);
+            $this->svc->create(['domain' => 'a.tld', 'kind' => 'static'], $this->admin);
             self::fail('expected agent error');
         } catch (AgentException $e) {
             self::assertStringContainsString('not managed by NimVor', $e->getMessage());
         }
-        self::assertNull($this->repo->findByDomain(1, 'a.test'));
-        self::assertNull($this->repo->domainOwner(1, 'a.test'));
+        self::assertNull($this->repo->findByDomain(1, 'a.tld'));
+        self::assertNull($this->repo->domainOwner(1, 'a.tld'));
     }
 
     public function testFailedUpdateRestoresPreviousState(): void
     {
-        $id = $this->svc->create(['domain' => 'a.test', 'kind' => 'php', 'php_version' => '8.3', 'memory_limit_mb' => 128], $this->admin);
+        $id = $this->svc->create(['domain' => 'a.tld', 'kind' => 'php', 'php_version' => '8.3', 'memory_limit_mb' => 128], $this->admin);
         $site = $this->repo->find(1, $id, null);
         $this->agent->fail('sites.apply', 409, 'failed', 'nginx -t rejected the new configuration.');
         try {
-            $this->svc->update($site, ['aliases' => 'www.a.test', 'memory_limit_mb' => 512, 'kind' => 'php', 'php_version' => '8.3']);
+            $this->svc->update($site, ['aliases' => 'www.a.tld', 'memory_limit_mb' => 512, 'kind' => 'php', 'php_version' => '8.3']);
             self::fail('expected failure');
         } catch (AgentException) {
         }
@@ -154,7 +154,7 @@ final class WebsiteServiceTest extends DatabaseTestCase
 
     public function testDisableAndDelete(): void
     {
-        $id = $this->svc->create(['domain' => 'a.test', 'kind' => 'static'], $this->admin);
+        $id = $this->svc->create(['domain' => 'a.tld', 'kind' => 'static'], $this->admin);
         $this->svc->setEnabled($this->repo->find(1, $id, null), false);
         self::assertFalse($this->lastSpec()['enabled']);
         self::assertSame('disabled', $this->repo->find(1, $id, null)['status']);
@@ -169,10 +169,10 @@ final class WebsiteServiceTest extends DatabaseTestCase
     {
         $alice = $this->users->find($this->createUser('alice', 'customer'));
         $bob = $this->users->find($this->createUser('bob', 'customer'));
-        $aliceSite = $this->svc->create(['domain' => 'alice.test', 'kind' => 'static', 'owner_id' => $bob['id']], $alice);
-        $this->svc->create(['domain' => 'bob.test', 'kind' => 'static'], $bob);
+        $aliceSite = $this->svc->create(['domain' => 'alice.tld', 'kind' => 'static', 'owner_id' => $bob['id']], $alice);
+        $this->svc->create(['domain' => 'bob.tld', 'kind' => 'static'], $bob);
 
-        self::assertSame(['alice.test'], array_column($this->repo->all(1, $alice), 'domain'), 'owner is forced to the creator');
+        self::assertSame(['alice.tld'], array_column($this->repo->all(1, $alice), 'domain'), 'owner is forced to the creator');
         self::assertNull($this->repo->find(1, $aliceSite, $bob));
         self::assertCount(2, $this->repo->all(1, $this->admin));
     }

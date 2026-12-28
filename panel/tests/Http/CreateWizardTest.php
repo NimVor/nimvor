@@ -46,8 +46,8 @@ final class CreateWizardTest extends HttpTestCase
 
     public function testTheSettingsPageIsNotAWizard(): void
     {
-        $this->post('/websites/new', ['domain' => 'wiz.test', 'kind' => 'static']);
-        $id = (int) $this->db()->scalar("SELECT id FROM websites WHERE domain = 'wiz.test'");
+        $this->post('/websites/new', ['domain' => 'wiz.tld', 'kind' => 'static']);
+        $id = (int) $this->db()->scalar("SELECT id FROM websites WHERE domain = 'wiz.tld'");
         $page = $this->request('GET', '/sites/' . $id . '/settings')->body();
         self::assertStringNotContainsString('data-nim-wizard', $page);
         self::assertStringNotContainsString('data-nim-step=', $page);
@@ -55,8 +55,8 @@ final class CreateWizardTest extends HttpTestCase
 
     public function testCanOpenTheAppInstallerAfterwards(): void
     {
-        $res = $this->post('/websites/new', ['domain' => 'blog.test', 'kind' => 'static', 'after_apps' => '1']);
-        $id = (int) $this->db()->scalar("SELECT id FROM websites WHERE domain = 'blog.test'");
+        $res = $this->post('/websites/new', ['domain' => 'blog.tld', 'kind' => 'static', 'after_apps' => '1']);
+        $id = (int) $this->db()->scalar("SELECT id FROM websites WHERE domain = 'blog.tld'");
         self::assertStringEndsWith('/sites/' . $id . '/apps', $res->header('Location') ?? '');
     }
 
@@ -101,10 +101,10 @@ final class CreateWizardTest extends HttpTestCase
         self::assertFalse($body['success']);
         self::assertArrayHasKey('domain', (array) $body['error']['errors'], 'the field is marked in the window');
 
-        $ok = $this->request('POST', '/websites/new', ['domain' => 'inwin.test', 'kind' => 'static', '_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], $json);
+        $ok = $this->request('POST', '/websites/new', ['domain' => 'inwin.tld', 'kind' => 'static', '_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], $json);
         self::assertSame(200, $ok->status(), $ok->body());
         $body = (array) json_decode($ok->body(), true);
-        $id = (int) $this->db()->scalar("SELECT id FROM websites WHERE domain = 'inwin.test'");
+        $id = (int) $this->db()->scalar("SELECT id FROM websites WHERE domain = 'inwin.tld'");
         self::assertTrue($body['success']);
         self::assertSame('/sites/' . $id, $body['redirect']);
     }
@@ -124,38 +124,38 @@ final class CreateWizardTest extends HttpTestCase
         }
         self::assertStringNotContainsString('name="owner_mode" value="existing" required checked', $page, 'no choice is made for them');
 
-        $r = $this->wizardPost(['domain' => 'noowner.test']);
+        $r = $this->wizardPost(['domain' => 'noowner.tld']);
         self::assertSame(422, $r['status']);
         self::assertArrayHasKey('owner_mode', $r['error']['errors']);
-        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'noowner.test'"), 'nothing is created without an owner choice');
+        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'noowner.tld'"), 'nothing is created without an owner choice');
     }
 
     public function testAnExistingCustomerOrNobodyCanOwnIt(): void
     {
         $custId = $this->seedUser('cust1', 'customer');
-        $bad = $this->wizardPost(['domain' => 'pick.test', 'owner_mode' => 'existing']);
+        $bad = $this->wizardPost(['domain' => 'pick.tld', 'owner_mode' => 'existing']);
         self::assertSame(422, $bad['status']);
         self::assertArrayHasKey('owner_id', $bad['error']['errors'], 'an existing customer must be chosen');
         $admin = (int) $this->db()->scalar("SELECT id FROM users WHERE username = 'admin'");
-        $notCustomer = $this->wizardPost(['domain' => 'pick.test', 'owner_mode' => 'existing', 'owner_id' => (string) $admin]);
+        $notCustomer = $this->wizardPost(['domain' => 'pick.tld', 'owner_mode' => 'existing', 'owner_id' => (string) $admin]);
         self::assertSame(422, $notCustomer['status'], 'an administrator is not a customer');
 
-        $ok = $this->wizardPost(['domain' => 'owned.test', 'owner_mode' => 'existing', 'owner_id' => (string) $custId]);
+        $ok = $this->wizardPost(['domain' => 'owned.tld', 'owner_mode' => 'existing', 'owner_id' => (string) $custId]);
         self::assertSame(200, $ok['status'], json_encode($ok));
-        self::assertSame($custId, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'owned.test'"));
+        self::assertSame($custId, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'owned.tld'"));
 
-        $none = $this->wizardPost(['domain' => 'admins.test', 'owner_mode' => 'none', 'owner_id' => (string) $custId]);
+        $none = $this->wizardPost(['domain' => 'admins.tld', 'owner_mode' => 'none', 'owner_id' => (string) $custId]);
         self::assertSame(200, $none['status'], json_encode($none));
-        self::assertNull($this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'admins.test'"), 'no customer means no owner, whatever else was sent');
+        self::assertNull($this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'admins.tld'"), 'no customer means no owner, whatever else was sent');
     }
 
     public function testANewCustomerAccountIsCreatedWithTheWebsite(): void
     {
-        $r = $this->wizardPost(['domain' => 'fresh-shop.test', 'owner_mode' => 'new', 'new_email' => 'owner@fresh-shop.test']);
+        $r = $this->wizardPost(['domain' => 'fresh-shop.tld', 'owner_mode' => 'new', 'new_email' => 'owner@fresh-shop.tld']);
         self::assertSame(200, $r['status'], json_encode($r));
         $uid = (int) $this->db()->scalar("SELECT id FROM users WHERE username = 'fresh-shop'");
         self::assertGreaterThan(0, $uid, 'the login is named after the domain');
-        self::assertSame($uid, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'fresh-shop.test'"));
+        self::assertSame($uid, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'fresh-shop.tld'"));
         self::assertSame('customer', (string) $this->db()->scalar('SELECT r.name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [$uid]));
         $secret = (array) $this->flash('secret');
         self::assertSame('fresh-shop', $secret['user'] ?? null);
@@ -164,16 +164,16 @@ final class CreateWizardTest extends HttpTestCase
 
     public function testARefusedNewCustomerLeavesNothingBehind(): void
     {
-        $r = $this->wizardPost(['domain' => 'nope.test', 'owner_mode' => 'new', 'new_email' => 'not-an-email']);
+        $r = $this->wizardPost(['domain' => 'nope.tld', 'owner_mode' => 'new', 'new_email' => 'not-an-email']);
         self::assertSame(422, $r['status']);
         self::assertArrayHasKey('new_email', $r['error']['errors']);
-        $r = $this->wizardPost(['domain' => 'nope.test', 'owner_mode' => 'new', 'new_email' => 'a@nope.test', 'new_username' => 'Bad Name!']);
+        $r = $this->wizardPost(['domain' => 'nope.tld', 'owner_mode' => 'new', 'new_email' => 'a@nope.tld', 'new_username' => 'Bad Name!']);
         self::assertArrayHasKey('new_username', $r['error']['errors']);
-        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM users WHERE email = 'a@nope.test'"));
-        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'nope.test'"));
+        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM users WHERE email = 'a@nope.tld'"));
+        self::assertSame(0, (int) $this->db()->scalar("SELECT COUNT(*) FROM websites WHERE domain = 'nope.tld'"));
         // A taken login name is refused too, and the customer that was about to be made is not kept.
         $this->seedUser('taken', 'customer');
-        $r = $this->wizardPost(['domain' => 'tk.test', 'owner_mode' => 'new', 'new_email' => 'b@tk.test', 'new_username' => 'taken']);
+        $r = $this->wizardPost(['domain' => 'tk.tld', 'owner_mode' => 'new', 'new_email' => 'b@tk.tld', 'new_username' => 'taken']);
         self::assertSame(422, $r['status']);
         self::assertArrayHasKey('new_username', $r['error']['errors']);
     }
@@ -188,9 +188,9 @@ final class CreateWizardTest extends HttpTestCase
         self::assertStringContainsString('(you)', $page, 'the signed-in user is the owner, shown and not asked');
         self::assertStringNotContainsString('name="owner_mode"', $page);
         self::assertStringNotContainsString('name="wizard"', $page);
-        $r = $this->request('POST', '/websites/new', ['domain' => 'mine.test', 'kind' => 'static', 'owner_id' => '1', 'owner_mode' => 'none', 'wizard' => '1', '_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], ['accept' => 'application/json', 'x-requested-with' => 'fetch']);
+        $r = $this->request('POST', '/websites/new', ['domain' => 'mine.tld', 'kind' => 'static', 'owner_id' => '1', 'owner_mode' => 'none', 'wizard' => '1', '_token' => $this->app->container->get(\NimVor\Security\Csrf::class)->token()], ['accept' => 'application/json', 'x-requested-with' => 'fetch']);
         self::assertSame(200, $r->status(), $r->body());
-        self::assertSame($cust, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'mine.test'"), 'whatever the form said, a customer owns what they create');
+        self::assertSame($cust, (int) $this->db()->scalar("SELECT owner_id FROM websites WHERE domain = 'mine.tld'"), 'whatever the form said, a customer owns what they create');
     }
 
     private function db(): \NimVor\Database\Connection

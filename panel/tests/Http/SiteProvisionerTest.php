@@ -28,7 +28,7 @@ final class SiteProvisionerTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'customer');
         $this->other = $this->seedUser('mallory', 'customer');
         $this->db = $this->app->container->get(Connection::class);
-        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test, ns2.host.test', 'dns_default_ipv4' => '203.0.113.10'], null);
+        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld, ns2.host.tld', 'dns_default_ipv4' => '203.0.113.10'], null);
         $this->agent->succeed('dns.status', ['installed' => true, 'configured' => true, 'running' => true, 'zones' => []]);
         $this->agent->succeed('dns.zone_apply', ['serial' => 2026092701, 'loaded' => true]);
         $this->agent->succeed('dns.zone_delete', ['deleted' => true]);
@@ -48,42 +48,42 @@ final class SiteProvisionerTest extends HttpTestCase
 
     public function testANewWebsiteGetsItsZoneWithMailRecords(): void
     {
-        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true], 'mailboxes' => []]);
-        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.test', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIB']);
-        $id = $this->site('shop.test', $this->cust);
-        $zone = $this->db->fetch("SELECT * FROM dns_zones WHERE name = 'shop.test'");
+        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true], 'mailboxes' => []]);
+        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.tld', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIB']);
+        $id = $this->site('shop.tld', $this->cust);
+        $zone = $this->db->fetch("SELECT * FROM dns_zones WHERE name = 'shop.tld'");
         self::assertSame([$id, $this->cust], [(int) $zone['website_id'], (int) $zone['owner_id']]);
-        $r = $this->records('shop.test');
-        foreach (['@ NS ns1.host.test.', '@ A 203.0.113.10', 'www CNAME @', '@ TXT v=spf1 +a +mx +ip4:203.0.113.10 ~all', '_dmarc TXT v=DMARC1; p=none;', '@ CAA issue letsencrypt.org', '@ MX mail.host.test.', 'nimvor202609._domainkey TXT v=DKIM1; k=rsa; p=MIIB'] as $want) {
+        $r = $this->records('shop.tld');
+        foreach (['@ NS ns1.host.tld.', '@ A 203.0.113.10', 'www CNAME @', '@ TXT v=spf1 +a +mx +ip4:203.0.113.10 ~all', '_dmarc TXT v=DMARC1; p=none;', '@ CAA issue letsencrypt.org', '@ MX mail.host.tld.', 'nimvor202609._domainkey TXT v=DKIM1; k=rsa; p=MIIB'] as $want) {
             self::assertContains($want, $r, $want);
         }
         self::assertSame(1, count(array_filter($r, static fn ($x) => str_contains($x, 'v=spf1'))), 'one SPF record');
         self::assertSame(1, count(array_filter($r, static fn ($x) => str_contains($x, 'v=DMARC1'))), 'one DMARC record');
-        self::assertSame($id, (int) $this->db->scalar("SELECT website_id FROM mail_domains WHERE domain = 'shop.test'"));
+        self::assertSame($id, (int) $this->db->scalar("SELECT website_id FROM mail_domains WHERE domain = 'shop.tld'"));
 
         // A website under that domain, same account: an A record in its zone.
-        $this->site('blog.shop.test', $this->cust);
-        self::assertContains('blog A 203.0.113.10', $this->records('shop.test'));
-        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'blog.shop.test'"));
+        $this->site('blog.shop.tld', $this->cust);
+        self::assertContains('blog A 203.0.113.10', $this->records('shop.tld'));
+        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'blog.shop.tld'"));
     }
 
     public function testNeverInsideAnotherAccountsDomain(): void
     {
-        $this->site('shop.test', $this->cust);
-        $before = $this->records('shop.test');
+        $this->site('shop.tld', $this->cust);
+        $before = $this->records('shop.tld');
         // Another customer cannot even create the website...
         $this->login('mallory');
-        $this->post('/websites/new', ['domain' => 'pay.shop.test', 'kind' => 'static']);
-        self::assertNull($this->db->scalar("SELECT id FROM websites WHERE domain = 'pay.shop.test'"));
+        $this->post('/websites/new', ['domain' => 'pay.shop.tld', 'kind' => 'static']);
+        self::assertNull($this->db->scalar("SELECT id FROM websites WHERE domain = 'pay.shop.tld'"));
         // ...nor a zone for it, and when an administrator creates the
         // website for them, no record and no zone are added.
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $id = $sites->create(['domain' => 'pay.shop.test', 'kind' => 'static', 'owner_id' => (string) $this->other], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($this->other));
+        $id = $sites->create(['domain' => 'pay.shop.tld', 'kind' => 'static', 'owner_id' => (string) $this->other], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($this->other));
         $this->db->run('UPDATE websites SET owner_id = ? WHERE id = ?', [$this->other, $id]);
         $this->post('/dns/zones', ['website_id' => (string) $id, 'template' => '1']);
-        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'pay.shop.test'"));
-        self::assertSame($before, $this->records('shop.test'));
+        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'pay.shop.tld'"));
+        self::assertSame($before, $this->records('shop.tld'));
     }
 
     public function testAccountOptions(): void
@@ -91,35 +91,35 @@ final class SiteProvisionerTest extends HttpTestCase
         $opts = $this->app->container->get(AccountOptions::class);
         // The registrar's name servers: no zone here.
         $opts->set($this->cust, ['dns_registrar_ns' => true]);
-        $this->site('reg.test', $this->cust);
-        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'reg.test'"));
+        $this->site('reg.tld', $this->cust);
+        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'reg.tld'"));
 
         // Without SPF there is no DMARC either.
         $opts->set($this->cust, ['dns_registrar_ns' => false, 'dns_spf' => false]);
-        $this->site('nospf.test', $this->cust);
-        $r = $this->records('nospf.test');
+        $this->site('nospf.tld', $this->cust);
+        $r = $this->records('nospf.tld');
         self::assertContains('@ A 203.0.113.10', $r);
         self::assertSame([], array_values(array_filter($r, static fn ($x) => str_contains($x, 'v=spf1') || str_contains($x, 'DMARC'))));
 
         // An existing zone is kept, unless the account asks to overwrite it.
-        $this->db->run("INSERT INTO dns_zones (server_id, name, website_id, owner_id, primary_ns, hostmaster, created_at, updated_at) VALUES (1, 'old.test', NULL, ?, 'ns1.host.test', 'h@x.test', 'x', 'x')", [$this->cust]);
+        $this->db->run("INSERT INTO dns_zones (server_id, name, website_id, owner_id, primary_ns, hostmaster, created_at, updated_at) VALUES (1, 'old.tld', NULL, ?, 'ns1.host.tld', 'h@x.tld', 'x', 'x')", [$this->cust]);
         $old = (int) $this->db->lastInsertId();
         $this->db->run("INSERT INTO dns_records (zone_id, name, type, ttl, value, priority, weight, port) VALUES (?, '@', 'A', 0, '198.51.100.1', 0, 0, 0)", [$old]);
-        $this->site('old.test', $this->cust);
-        self::assertSame(['@ A 198.51.100.1'], $this->records('old.test'));
-        $this->db->run("DELETE FROM websites WHERE domain = 'old.test'");
-        $this->db->run("DELETE FROM domains WHERE name = 'old.test'");
+        $this->site('old.tld', $this->cust);
+        self::assertSame(['@ A 198.51.100.1'], $this->records('old.tld'));
+        $this->db->run("DELETE FROM websites WHERE domain = 'old.tld'");
+        $this->db->run("DELETE FROM domains WHERE name = 'old.tld'");
         $opts->set($this->cust, ['dns_overwrite' => true]);
-        $this->site('old.test', $this->cust);
-        self::assertNotContains('@ A 198.51.100.1', $this->records('old.test'));
-        self::assertContains('@ A 203.0.113.10', $this->records('old.test'));
+        $this->site('old.tld', $this->cust);
+        self::assertNotContains('@ A 198.51.100.1', $this->records('old.tld'));
+        self::assertContains('@ A 203.0.113.10', $this->records('old.tld'));
     }
 
     public function testNothingWithoutADnsServer(): void
     {
         $this->agent->fail('dns.status', 503, 'unavailable', 'down');
-        $id = $this->site('quiet.test', $this->cust);
+        $id = $this->site('quiet.tld', $this->cust);
         self::assertGreaterThan(0, $id, 'the website is created');
-        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'quiet.test'"));
+        self::assertNull($this->db->scalar("SELECT id FROM dns_zones WHERE name = 'quiet.tld'"));
     }
 }

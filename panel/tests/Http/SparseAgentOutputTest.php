@@ -156,12 +156,12 @@ final class SparseAgentOutputTest extends HttpTestCase
     {
         $plan = ['mode' => 'lan', 'current' => ['kind' => 'all'], 'target' => ['kind' => 'lan'], 'listen' => ['8443'], 'changes' => ['Nginx refuses every client that is not on 192.168.1.0/24.'],
             'warnings' => ['Avahi is not installed.'], 'blockers' => [], 'urls' => ['https://192.168.1.10:8443'], 'needs_acknowledgement' => true, 'names' => ['localhost']];
-        $dnsPlan = ['name' => 'api.shop.test', 'address' => '127.0.0.1', 'wildcard' => false, 'method' => 'hosts', 'exists' => false, 'warnings' => ['Only this computer sees this name.'], 'blockers' => [], 'stack' => []];
+        $dnsPlan = ['name' => 'api.shop.tld', 'address' => '127.0.0.1', 'wildcard' => false, 'method' => 'hosts', 'exists' => false, 'warnings' => ['Only this computer sees this name.'], 'blockers' => [], 'stack' => []];
         $message = self::fixture(MailInboxTest::class, 'message');
         $inbox = self::fixture(MailInboxTest::class, 'inboxStatus');
         return [
             'network' => [['netmode.status' => self::fixture(NetworkModeTest::class, 'netStatus'), 'netmode.plan' => $plan], '/server/network', ['mode' => 'lan', 'interface' => 'eth0']],
-            'local domains' => [['localdns.status' => self::fixture(LocalDomainsTest::class, 'dnsStatus'), 'localdns.plan' => $dnsPlan], '/server/local-domains', ['name' => 'api.shop.test']],
+            'local domains' => [['localdns.status' => self::fixture(LocalDomainsTest::class, 'dnsStatus'), 'localdns.plan' => $dnsPlan], '/server/local-domains', ['name' => 'api.shop.tld']],
             'mail inbox list' => [['mailcatch.status' => $inbox, 'mailcatch.list' => ['messages' => [$message], 'total' => 1, 'bytes' => 2048]], '/server/mail-inbox', []],
             'mail message' => [['mailcatch.status' => $inbox, 'mailcatch.get' => $message], '/server/mail-inbox/' . self::ID, []],
             'sleep and recovery' => [['recovery.status' => self::fixture(RecoveryTest::class, 'recStatus')], '/server/recovery', []],
@@ -170,7 +170,7 @@ final class SparseAgentOutputTest extends HttpTestCase
             'container details' => [['container.inspect' => self::fixture(ContainersTest::class, 'live'), 'container.logs' => ['log' => "line\n"]], '/containers/1', []],
             'container images' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'image.list' => ['images' => [['id' => 'bf8527eb54c3', 'tags' => ['alpine:3.20'], 'size_mb' => 7.4, 'used_by' => ['web1']]]], 'image.search' => ['results' => [['name' => 'wordpress', 'description' => 'CMS', 'stars' => 3, 'official' => true]]]], '/containers/images', ['q' => 'wp']],
             'container wizard review' => [['container_runtime.detect' => ['runtimes' => [self::fixture(ContainerRuntimeTest::class, 'docker')]], 'container.plan' => ['ok' => true]], '/containers/create', []],
-            'compose applications' => [['compose.list' => ['applications' => [['name' => 'shop', 'running' => 1, 'total' => 1, 'services' => [['name' => 'web', 'state' => 'running']]]]]], '/containers/compose', []],
+            'compose applications' => [['compose.list' => ['applications' => [['name' => 'shop', 'running' => 1, 'total' => 1, 'services' => [['name' => 'web', 'state' => 'running']]]]]], '/containers', []],
             'compose application' => [['compose.status' => ['name' => 'shop', 'yaml' => "services: {}\n", 'services' => [['name' => 'web', 'state' => 'running']]], 'compose.logs' => ['log' => 'x']], '/containers/compose/1', []],
             'catalog' => [[], '/containers/templates', []],
             'catalog template' => [['container.free_ports' => ['ports' => [20000]]], '/containers/templates/redis', []],

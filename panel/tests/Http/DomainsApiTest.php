@@ -30,8 +30,8 @@ final class DomainsApiTest extends HttpTestCase
         $sites = $this->app->container->get(WebsiteService::class);
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $this->agent->succeed('discovery.php', ['versions' => [['version' => '8.3', 'fpm_binary' => '/usr/sbin/php-fpm8.3', 'fpm_service' => 'php8.3-fpm.service']]]);
-        $this->site = $sites->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3'], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'php', 'php_version' => '8.3'], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($this->admin));
+        $this->site = $sites->create(['domain' => 'shop.tld', 'kind' => 'php', 'php_version' => '8.3'], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'php', 'php_version' => '8.3'], ['role_scope' => 'all', 'id' => 1] + (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
         $this->db->run('UPDATE websites SET owner_id = ? WHERE id = ?', [$this->cust, $this->site]);
         $this->agent->succeed('sites.delete', ['warnings' => []]);
@@ -64,19 +64,19 @@ final class DomainsApiTest extends HttpTestCase
         $res = $this->api('POST', "$base/subdomains", $cust, ['subdomain' => 'Blog', 'dns' => true]);
         self::assertSame(201, $res->status(), $res->body());
         $sub = self::json($res)['data'];
-        self::assertSame(['blog.shop.test', 'php', true, false], [$sub['domain'], $sub['kind'], $sub['enabled'], $sub['dns_record_added']], 'no DNS zone for the website: nothing added');
-        self::assertStringEndsWith('/blog.shop.test/public_html', $sub['document_root']);
-        self::assertSame($sub['id'], (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'blog.shop.test'"));
-        self::assertSame((int) $this->site, (int) $this->db->scalar("SELECT parent_id FROM websites WHERE domain = 'blog.shop.test'"));
-        self::assertSame((string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->site]), (string) $this->db->scalar("SELECT system_user FROM websites WHERE domain = 'blog.shop.test'"), 'it runs as its parent\'s account');
+        self::assertSame(['blog.shop.tld', 'php', true, false], [$sub['domain'], $sub['kind'], $sub['enabled'], $sub['dns_record_added']], 'no DNS zone for the website: nothing added');
+        self::assertStringEndsWith('/blog.shop.tld/public_html', $sub['document_root']);
+        self::assertSame($sub['id'], (int) $this->db->scalar("SELECT id FROM websites WHERE domain = 'blog.shop.tld'"));
+        self::assertSame((int) $this->site, (int) $this->db->scalar("SELECT parent_id FROM websites WHERE domain = 'blog.shop.tld'"));
+        self::assertSame((string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->site]), (string) $this->db->scalar("SELECT system_user FROM websites WHERE domain = 'blog.shop.tld'"), 'it runs as its parent\'s account');
 
-        $res = $this->api('POST', "$base/addons", $cust, ['domain' => 'Harbor-Books.test', 'www' => true]);
+        $res = $this->api('POST', "$base/addons", $cust, ['domain' => 'Harbor-Books.tld', 'www' => true]);
         self::assertSame(201, $res->status(), $res->body());
         $add = self::json($res)['data'];
-        self::assertSame(['harbor-books.test', ['www.harbor-books.test']], [$add['domain'], $add['aliases']]);
+        self::assertSame(['harbor-books.tld', ['www.harbor-books.tld']], [$add['domain'], $add['aliases']]);
 
-        self::assertSame(['blog.shop.test'], array_column(self::json($this->api('GET', "$base/subdomains", $cust))['data'], 'domain'));
-        self::assertSame(['harbor-books.test'], array_column(self::json($this->api('GET', "$base/addons", $cust))['data'], 'domain'));
+        self::assertSame(['blog.shop.tld'], array_column(self::json($this->api('GET', "$base/subdomains", $cust))['data'], 'domain'));
+        self::assertSame(['harbor-books.tld'], array_column(self::json($this->api('GET', "$base/addons", $cust))['data'], 'domain'));
         // They are websites: the existing endpoints reach them.
         self::assertSame(200, $this->api('GET', '/api/v1/websites/' . $sub['id'], $cust)->status());
         self::assertSame(200, $this->api('DELETE', '/api/v1/websites/' . $sub['id'], $cust)->status());
@@ -93,7 +93,7 @@ final class DomainsApiTest extends HttpTestCase
             self::assertSame(422, $res->status(), json_encode($body));
             self::assertArrayHasKey($field, self::json($res)['error']['fields']);
         }
-        foreach ([[[], 'domain'], [['domain' => 'blog.shop.test'], 'domain'], [['domain' => 'shop.test'], 'domain'], [['domain' => 'not a domain'], 'domain'], [['domain' => 'other.test'], 'domain']] as [$body, $field]) {
+        foreach ([[[], 'domain'], [['domain' => 'blog.shop.tld'], 'domain'], [['domain' => 'shop.tld'], 'domain'], [['domain' => 'not a domain'], 'domain'], [['domain' => 'other.tld'], 'domain']] as [$body, $field]) {
             $res = $this->api('POST', "$base/addons", $cust, $body);
             self::assertSame(422, $res->status(), json_encode($body) . $res->body());
             self::assertArrayHasKey($field, self::json($res)['error']['fields']);
@@ -107,13 +107,13 @@ final class DomainsApiTest extends HttpTestCase
     {
         $cust = $this->token($this->cust);
         $base = '/api/v1/websites/' . $this->site . '/redirects';
-        $res = $this->api('POST', $base, $cust, ['from' => 'old-menu', 'to' => 'https://shop.test/menu', 'code' => 302]);
+        $res = $this->api('POST', $base, $cust, ['from' => 'old-menu', 'to' => 'https://shop.tld/menu', 'code' => 302]);
         self::assertSame(201, $res->status(), $res->body());
-        self::assertSame(['/old-menu', 'https://shop.test/menu', 302], array_values(self::json($res)['data']));
+        self::assertSame(['/old-menu', 'https://shop.tld/menu', 302], array_values(self::json($res)['data']));
         self::assertSame(['/old-menu'], array_column(self::json($this->api('GET', $base, $cust))['data'], 'from'));
 
         $applies = $this->calls('sites.apply');
-        foreach ([['from' => '/old-menu', 'to' => '/x'], ['from' => '', 'to' => '/x'], ['from' => '/a b', 'to' => '/x'], ['from' => '/a/../b', 'to' => '/x'], ['from' => '/p', 'to' => 'javascript:alert(1)'], ['from' => '/p', 'to' => ''], ['from' => '/p', 'to' => '/p'], ['from' => '/p', 'to' => '/x', 'code' => 307], ['from' => '/q', 'to' => 'https://shop.test/q']] as $bad) {
+        foreach ([['from' => '/old-menu', 'to' => '/x'], ['from' => '', 'to' => '/x'], ['from' => '/a b', 'to' => '/x'], ['from' => '/a/../b', 'to' => '/x'], ['from' => '/p', 'to' => 'javascript:alert(1)'], ['from' => '/p', 'to' => ''], ['from' => '/p', 'to' => '/p'], ['from' => '/p', 'to' => '/x', 'code' => 307], ['from' => '/q', 'to' => 'https://shop.tld/q']] as $bad) {
             self::assertSame(422, $this->api('POST', $base, $cust, $bad)->status(), json_encode($bad));
         }
         self::assertSame($applies, $this->calls('sites.apply'));
@@ -145,11 +145,11 @@ final class DomainsApiTest extends HttpTestCase
             self::assertSame(200, $this->api('GET', $base . $p, $ro)->status(), $p);
         }
         $applies = $this->calls('sites.apply');
-        foreach ([['POST', '/subdomains', ['subdomain' => 'x']], ['POST', '/addons', ['domain' => 'x.test']], ['POST', '/redirects', ['from' => '/a', 'to' => '/b']], ['DELETE', '/redirects', []]] as [$m, $p, $b]) {
+        foreach ([['POST', '/subdomains', ['subdomain' => 'x']], ['POST', '/addons', ['domain' => 'x.tld']], ['POST', '/redirects', ['from' => '/a', 'to' => '/b']], ['DELETE', '/redirects', []]] as [$m, $p, $b]) {
             self::assertSame(403, $this->api($m, $base . $p, $ro, $b)->status(), "$m $p");
         }
         $other = '/api/v1/websites/' . $this->adminSite;
-        foreach ([['GET', '/subdomains', []], ['POST', '/subdomains', ['subdomain' => 'x']], ['GET', '/addons', []], ['POST', '/addons', ['domain' => 'x.test']], ['GET', '/redirects', []], ['POST', '/redirects', ['from' => '/a', 'to' => '/b']], ['DELETE', '/redirects', []]] as [$m, $p, $b]) {
+        foreach ([['GET', '/subdomains', []], ['POST', '/subdomains', ['subdomain' => 'x']], ['GET', '/addons', []], ['POST', '/addons', ['domain' => 'x.tld']], ['GET', '/redirects', []], ['POST', '/redirects', ['from' => '/a', 'to' => '/b']], ['DELETE', '/redirects', []]] as [$m, $p, $b]) {
             self::assertSame(404, $this->api($m, $other . $p, $cust, $b)->status(), "$m $p");
         }
         self::assertSame($applies, $this->calls('sites.apply'));

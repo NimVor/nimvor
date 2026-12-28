@@ -23,8 +23,8 @@ final class SiteThumbnailTest extends HttpTestCase
         $cust = $this->seedUser('cust', 'customer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->siteId = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($cust));
-        $this->otherId = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($admin));
+        $this->siteId = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($cust));
+        $this->otherId = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($admin));
         $this->agent->succeed('discovery.inventory', ['websites' => ['nginx_version' => '1.24.0', 'catch_all_vhosts' => 0, 'warnings' => [], 'websites' => []]]);
         $this->agent->succeed('screenshot.status', ['installed' => true]);
         $this->agent->succeed('screenshot.capture', ['taken_at' => '2026-11-20T12:00:00Z', 'bytes' => 100]);
@@ -55,7 +55,7 @@ final class SiteThumbnailTest extends HttpTestCase
         $data = json_decode($res->body(), true);
         self::assertTrue($data['success']);
         self::assertStringStartsWith('/sites/' . $this->siteId . '/thumbnail?v=', $data['url']);
-        self::assertSame(['domain' => 'shop.test', 'user' => $this->lastCall('screenshot.capture')['user'], 'root' => $this->lastCall('screenshot.capture')['root']], $this->lastCall('screenshot.capture'));
+        self::assertSame(['domain' => 'shop.tld', 'user' => $this->lastCall('screenshot.capture')['user'], 'root' => $this->lastCall('screenshot.capture')['root']], $this->lastCall('screenshot.capture'));
 
         $after = $this->request('GET', '/websites', [], [], '', ['view' => 'grid'])->body();
         self::assertStringContainsString('nim-site-shot', $after);

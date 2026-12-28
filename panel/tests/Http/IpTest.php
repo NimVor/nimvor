@@ -23,10 +23,10 @@ final class IpTest extends HttpTestCase
         $cust = $this->seedUser('cust', 'customer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->siteId = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($cust));
-        $this->otherId = $sites->create(['domain' => 'blog.test', 'kind' => 'static'], (array) $users->find($admin));
+        $this->siteId = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($cust));
+        $this->otherId = $sites->create(['domain' => 'blog.tld', 'kind' => 'static'], (array) $users->find($admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test, ns2.host.test', 'dns_default_ipv4' => '203.0.113.10'], null);
+        $this->app->container->get(SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld, ns2.host.tld', 'dns_default_ipv4' => '203.0.113.10'], null);
         $this->agent->succeed('net.addresses', ['addresses' => [
             ['interface' => 'lo', 'address' => '127.0.0.1', 'family' => 4, 'prefix_len' => 8, 'scope' => 'host'],
             ['interface' => 'eth0', 'address' => '203.0.113.10', 'family' => 4, 'prefix_len' => 24, 'scope' => 'global'],
@@ -70,11 +70,11 @@ final class IpTest extends HttpTestCase
         $sites = $this->app->container->get(WebsiteService::class);
         $users = $this->app->container->get(UserRepository::class);
         $admin = (array) $users->find((int) $this->db->scalar("SELECT id FROM users WHERE username = 'admin'"));
-        $id = $sites->create(['domain' => 'fresh.test', 'kind' => 'static'], $admin);
+        $id = $sites->create(['domain' => 'fresh.tld', 'kind' => 'static'], $admin);
         $row = $this->db->fetch('SELECT ipv4, ipv6 FROM websites WHERE id = ?', [$id]);
         self::assertSame('203.0.113.10', $row['ipv4']);
         self::assertSame('2001:db8::1', $row['ipv6']);
-        $zone = (int) $this->db->scalar("SELECT id FROM dns_zones WHERE name = 'fresh.test'");
+        $zone = (int) $this->db->scalar("SELECT id FROM dns_zones WHERE name = 'fresh.tld'");
         self::assertGreaterThan(0, $zone, 'the zone was made');
         $recs = array_map(static fn (array $r): string => $r['name'] . ' ' . $r['type'] . ' ' . $r['value'], $this->db->fetchAll('SELECT name, type, value FROM dns_records WHERE zone_id = ?', [$zone]));
         self::assertContains('@ A 203.0.113.10', $recs);
@@ -89,9 +89,9 @@ final class IpTest extends HttpTestCase
         $sites = $this->app->container->get(WebsiteService::class);
         $users = $this->app->container->get(UserRepository::class);
         $admin = (array) $users->find((int) $this->db->scalar("SELECT id FROM users WHERE username = 'admin'"));
-        $sites->create(['domain' => 'safe.test', 'kind' => 'static'], $admin);
+        $sites->create(['domain' => 'safe.tld', 'kind' => 'static'], $admin);
         $call = $this->lastCall('modsec.site');
-        self::assertSame('safe.test', $call['domain'] ?? null);
+        self::assertSame('safe.tld', $call['domain'] ?? null);
         self::assertSame('on', $call['mode'] ?? null);
     }
 
@@ -126,7 +126,7 @@ final class IpTest extends HttpTestCase
     {
         $this->login('admin');
         $this->post('/dns/zones', ['website_id' => (string) $this->siteId, 'template' => '1']);
-        $zone = (int) $this->db->scalar("SELECT id FROM dns_zones WHERE name = 'shop.test'");
+        $zone = (int) $this->db->scalar("SELECT id FROM dns_zones WHERE name = 'shop.tld'");
         $this->post('/ips/rebuild', []);
         $this->post('/ips/' . $this->poolId('203.0.113.11'), ['kind' => 'dedicated']);
 
@@ -141,7 +141,7 @@ final class IpTest extends HttpTestCase
 
         // Dedicated: another website cannot take it.
         $this->post('/sites/' . $this->otherId . '/ip', ['ipv4' => '203.0.113.11']);
-        self::assertStringContainsString('dedicated to shop.test', (string) json_encode($this->flash('errors')));
+        self::assertStringContainsString('dedicated to shop.tld', (string) json_encode($this->flash('errors')));
 
         // The DNS server refuses → the website goes back to its address.
         $this->agent->fail('dns.zone_apply', 422, 'invalid_params', 'refused');
@@ -165,11 +165,11 @@ final class IpTest extends HttpTestCase
         $this->post('/ips/ranges/' . $rid . '/allocate', ['address' => '2001:db8:6::1']);
         self::assertNotEmpty($this->flash('errors'));
         $this->post('/ips/ranges/' . $rid . '/delete', []);
-        self::assertStringContainsString('shop.test', (string) $this->flash('error'));
+        self::assertStringContainsString('shop.tld', (string) $this->flash('error'));
 
         // Migration: preview, then move.
         $page = $this->request('GET', '/ips/migrate', query: ['source' => '2001:db8:5::11', 'dest' => '2001:db8:5::10'])->body();
-        self::assertStringContainsString('shop.test', $page);
+        self::assertStringContainsString('shop.tld', $page);
         $this->post('/ips/migrate', ['source' => '2001:db8:5::11', 'dest' => '2001:db8:5::10']);
         self::assertNotEmpty($this->flash('error'), 'needs confirmation');
         $this->post('/ips/migrate', ['source' => '2001:db8:5::11', 'dest' => '2001:db8:5::10', 'confirm' => '1']);

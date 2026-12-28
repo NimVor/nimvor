@@ -14,6 +14,8 @@ $canManage = $this->routeAllowed('containers.networks.create');
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Networks<?php $this->end('title'); ?>
+<?php $this->start(); ?><?= $this->partial('containers/_actions') ?><?php $this->end('actions'); ?>
+<?= $this->partial('containers/_tabs', ['tab' => 'containers.networks']) ?>
 
 <?php if ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?><?php return; endif; ?>
 <?php if ($runtime === null): ?>
@@ -34,7 +36,7 @@ $canManage = $this->routeAllowed('containers.networks.create');
 <?php endif; ?>
 
 <div class="nim-panel p-0"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>Network</th><th>Subnet</th><th>Containers</th><th></th></tr></thead><tbody>
+    <?php $keep = ['runtime' => (string) $runtime]; $th = fn (string $key, string $label): string => isset($table) ? $this->partial('containers/_th', ['t' => $table, 'route' => 'containers.networks', 'keep' => $keep, 'key' => $key, 'label' => $label]) : '<th>' . e($label) . '</th>'; ?><thead><tr><?= $th('name', 'Network') ?><th>Subnet</th><?= $th('used', 'Containers') ?><th></th></tr></thead><tbody>
     <?php foreach ($networks as $n): $n = (array) $n; $members = (array) ($n['containers'] ?? []); $name = (string) $n['name']; $mine = !empty($n['managed']); ?>
         <tr>
             <td class="font-monospace small"><?= e($name) ?>
@@ -52,3 +54,4 @@ $canManage = $this->routeAllowed('containers.networks.create');
             <?php endif; ?></td>
         </tr>
     <?php endforeach; ?></tbody></table></div></div>
+<?php if (isset($table)): ?><?= $this->partial('containers/_pager', ['t' => $table, 'route' => 'containers.networks', 'keep' => ['runtime' => (string) $runtime], 'noun' => 'networks']) ?><?php endif; ?>

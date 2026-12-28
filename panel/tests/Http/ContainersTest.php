@@ -74,7 +74,7 @@ final class ContainersTest extends HttpTestCase
     public function testEmptyListInvitesTheFirstContainer(): void
     {
         $this->login('admin');
-        $page = $this->request('GET', '/containers')->body();
+        $page = $this->request('GET', '/containers/all')->body();
         self::assertStringContainsString('No containers yet', $page);
         self::assertStringContainsString('Create the first container', $page);
     }
@@ -85,7 +85,7 @@ final class ContainersTest extends HttpTestCase
         $this->row('web1');
         $this->row('gone');
         $this->agent->succeed('container.list', ['containers' => [$this->live()]]);
-        $page = $this->request('GET', '/containers')->body();
+        $page = $this->request('GET', '/containers/all')->body();
         foreach (['web1', 'nginx:1.27', 'running', '127.0.0.1:8080', 'not found'] as $want) {
             self::assertStringContainsString($want, $page, $want);
         }
@@ -97,7 +97,7 @@ final class ContainersTest extends HttpTestCase
         $this->login('admin');
         $this->row('web1');
         $this->agent->fail('container.list', 409, 'failed', 'Docker is installed but is not answering. <b>Start</b> it.');
-        $page = $this->request('GET', '/containers')->body();
+        $page = $this->request('GET', '/containers/all')->body();
         self::assertStringContainsString('Docker is not answering', $page);
         self::assertStringContainsString('&lt;b&gt;Start&lt;/b&gt;', $page);
         // Rows are kept and not marked missing just because the runtime is down.
@@ -294,7 +294,7 @@ final class ContainersTest extends HttpTestCase
         $id = $this->row('web2', 'creating');
         $this->agent->succeed('container.list', ['containers' => []]);
         $this->agent->succeed('jobs.get', ['status' => 'failed', 'error' => 'The image could not be found or needs a login.']);
-        $this->request('GET', '/containers');
+        $this->request('GET', '/containers/all');
         self::assertSame('failed', $this->db()->scalar("SELECT status FROM containers WHERE name = 'web2'"));
         $this->agent->fail('container.inspect', 404, 'not_found', 'There is no container named web2.');
         $this->agent->fail('container.logs', 404, 'not_found', 'There is no container named web2.');
@@ -323,7 +323,7 @@ final class ContainersTest extends HttpTestCase
         $this->login('admin');
         $this->row('web1', 'creating');
         $this->agent->succeed('container.list', ['containers' => [$this->live()]]);
-        $this->request('GET', '/containers');
+        $this->request('GET', '/containers/all');
         self::assertSame('ready', $this->db()->scalar("SELECT status FROM containers WHERE name = 'web1'"));
     }
 

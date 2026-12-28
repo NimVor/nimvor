@@ -22,7 +22,8 @@
     <?php endforeach; ?></ul><?php endif; ?>
 
     <?php if ($canManage && $targets !== []): ?>
-    <form method="post" action="<?= e($this->url($action, $routeParams)) ?>" data-nim-busy class="row g-2">
+    <?php ob_start(); ?>
+<form method="post" action="<?= e($this->url($action, $routeParams)) ?>" data-nim-busy class="row g-2">
         <?= $this->csrfField() ?>
         <div class="col-12 small">
             <div class="form-check form-check-inline"><input class="form-check-input" type="radio" name="mode" id="pub-new" value="new" checked><label class="form-check-label" for="pub-new">New website</label></div>
@@ -36,5 +37,6 @@
             <div class="form-text">WebSocket connections are passed through. Changing an existing website's target is undone by NimVor if the web server refuses the new configuration.</div></div>
         <div class="col-12"><button class="btn btn-sm btn-outline-primary">Publish on this domain</button></div>
     </form>
+<?= $this->partial('containers/_modal', ['id' => 'm-add-domain', 'title' => 'Publish on a domain', 'button' => 'Add domain', 'icon' => 'plus-lg', 'style' => 'btn-outline-primary', 'body' => (string) ob_get_clean()]) ?>
     <?php elseif ($canManage): ?><p class="small nim-muted mb-0">It publishes no port, so there is nothing for a website to reach. Create it with a port (for example 8080:80).</p><?php endif; ?>
 </div>

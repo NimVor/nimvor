@@ -154,7 +154,7 @@ final class MyContainersTest extends HttpTestCase
         $users = $this->app->container->get(\NimVor\Repositories\UserRepository::class);
         foreach (['http://127.0.0.1:20000', 'https://localhost:20000/x', 'http://[::1]:20000'] as $target) {
             try {
-                $svc->create(['domain' => 'bob.example.test', 'kind' => 'proxy', 'proxy_pass' => $target], (array) $users->find($this->bob));
+                $svc->create(['domain' => 'bob.example.tld', 'kind' => 'proxy', 'proxy_pass' => $target], (array) $users->find($this->bob));
                 self::fail($target . ' was accepted');
             } catch (\NimVor\Support\ValidationException $e) {
                 self::assertStringContainsString('20000', (string) ($e->errors()['proxy_pass'] ?? ''), $target);
@@ -182,11 +182,11 @@ final class MyContainersTest extends HttpTestCase
         $this->agent->succeed('compose.status', ['yaml' => 'services: {}', 'env_names' => ['SITE_URL', 'DB_PASSWORD', 'WEB_PORT'], 'services' => []]);
         self::assertStringContainsString('name="domain"', $this->request('GET', "/my-containers/{$row['id']}")->body());
 
-        self::assertSame(303, $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'Blog.Example.test'])->status());
+        self::assertSame(303, $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'Blog.Example.tld'])->status());
         $site = (array) $this->db()->fetch('SELECT * FROM websites');
-        self::assertSame(['blog.example.test', 'proxy', 'http://127.0.0.1:20000', $this->ann], [$site['domain'] ?? null, $site['kind'] ?? null, $site['proxy_pass'] ?? null, (int) ($site['owner_id'] ?? 0)], (string) json_encode($this->flash('error')));
+        self::assertSame(['blog.example.tld', 'proxy', 'http://127.0.0.1:20000', $this->ann], [$site['domain'] ?? null, $site['kind'] ?? null, $site['proxy_pass'] ?? null, (int) ($site['owner_id'] ?? 0)], (string) json_encode($this->flash('error')));
         $sent = $this->lastCall('compose.deploy');
-        self::assertSame("SITE_URL=http://blog.example.test\nDB_PASSWORD=*****\nWEB_PORT=*****\n", $sent['env']);
+        self::assertSame("SITE_URL=http://blog.example.tld\nDB_PASSWORD=*****\nWEB_PORT=*****\n", $sent['env']);
         self::assertArrayNotHasKey('tenant', $sent);
         self::assertSame((string) $this->ann, $sent['owner']);
 
@@ -205,7 +205,7 @@ final class MyContainersTest extends HttpTestCase
         $link = (int) $this->db()->scalar('SELECT id FROM container_sites');
         $this->login('bob');
         self::assertSame(404, $this->post("/my-containers/{$row['id']}/unpublish/$link")->status());
-        self::assertSame(404, $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'x.example.test'])->status());
+        self::assertSame(404, $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'x.example.tld'])->status());
         self::assertSame(404, $this->request('GET', "/my-containers/{$row['id']}/storage")->status());
         $this->login('ann');
         $this->post("/my-containers/{$row['id']}/unpublish/$link");
@@ -218,9 +218,9 @@ final class MyContainersTest extends HttpTestCase
         $row = $this->running();
         $this->agent->succeed('website.apply', []);
         $this->db()->run('UPDATE plans SET max_container_domains = 1 WHERE id = ?', [$this->plan]);
-        $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'one.example.test']);
-        $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'two.example.test']);
-        self::assertSame(['one.example.test'], array_column($this->db()->fetchAll('SELECT domain FROM websites'), 'domain'));
+        $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'one.example.tld']);
+        $this->post("/my-containers/{$row['id']}/publish", ['domain' => 'two.example.tld']);
+        self::assertSame(['one.example.tld'], array_column($this->db()->fetchAll('SELECT domain FROM websites'), 'domain'));
         $this->post("/my-containers/{$row['id']}/unpublish/" . (int) $this->db()->scalar('SELECT id FROM container_sites'));
         $this->post("/my-containers/{$row['id']}/remove", ['confirm_name' => $row['name']]);
         $this->request('GET', '/my-containers');
@@ -291,7 +291,7 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame(403, $this->post('/containers/plans/enforcement', ['stop_over_storage' => '1'])->status());
         $this->login('admin');
         $this->post('/containers/plans/enforcement', ['stop_over_storage' => '1']);
-        self::assertStringContainsString('name="stop_over_storage" value="1" id="stop-over" checked', $this->request('GET', '/containers/plans')->body());
+        self::assertStringContainsString('name="stop_over_storage" value="1" id="stop-over" checked', $this->request('GET', '/containers/settings/storage')->body());
         $pass(120);
         self::assertSame(1, $this->calls('compose.stop'));
         self::assertSame(0, (int) $this->app_()['running']);
@@ -487,7 +487,7 @@ final class MyContainersTest extends HttpTestCase
         foreach ($routes as [, $method, $route]) {
             foreach (str_contains($route, '{verb}') ? ['start', 'stop', 'restart'] : ['1'] as $part) {
                 $path = str_replace(['{id}', '{link}', '{verb}'], [(string) $app['id'], '1', $part], $route);
-                $input = ['confirm_name' => $app['name'], 'confirm' => '1', 'file' => 'x', 'version' => '9', 'every' => 'daily', 'keep' => '3', 'domain' => 'bob.test'];
+                $input = ['confirm_name' => $app['name'], 'confirm' => '1', 'file' => 'x', 'version' => '9', 'every' => 'daily', 'keep' => '3', 'domain' => 'bob.tld'];
                 $res = $method === 'get' ? $this->request('GET', $path) : $this->post($path, $input);
                 self::assertSame(404, $res->status(), "$method $path");
             }

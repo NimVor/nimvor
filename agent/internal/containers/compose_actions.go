@@ -12,6 +12,8 @@ import (
 )
 
 type composeNameRequest struct {
+	// All asks compose.stats for every application, not only the tenant ones.
+	All     bool   `json:"all"`
 	Name    string `json:"name"`
 	Service string `json:"service"`
 	Tail    int    `json:"tail"`
@@ -248,7 +250,7 @@ func registerCompose(r *actions.Registry, env *host.Env) {
 				return nil, err
 			}
 		}
-		apps, err := ComposeStats(ctx, env, in.Name)
+		apps, err := ComposeStats(ctx, env, in.Name, in.All && in.Name == "" && in.TenantOwner == "")
 		if err != nil {
 			return nil, err
 		}

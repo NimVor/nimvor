@@ -2,7 +2,7 @@
 
 Every named action the NimVor agent offers today, from `agent/api/openapi.yaml`. This page is generated from that file, and the test suite fails if it is out of date, so an action listed here exists and an action missing here does not.
 
-There are **669 actions**: 263 read-only and 406 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
+There are **670 actions**: 263 read-only and 407 that change the server. A plugin calls one like this (see [the Agent API](agent-api.md) for the answer and the errors):
 
 ```php
 $ctx->agent()->call('system.info');                    // no input
@@ -410,6 +410,7 @@ $ctx->agent()->call('jobs.get', ['id' => $jobId]);        // input is an array
 | `localca.destroy` | write | Delete the local CA with every certificate it issued and its archive. It is first removed from the system trust store. confirm must be "delete". |
 | `localca.export` | read | The CA's public certificate (PEM) for installing in a browser or on another device, and its fingerprint. Never the private key. |
 | `localca.import` | write | Use an existing CA instead of generating one: its certificate and unencrypted private key (PEM). The pair is checked (a CA certificate, not expired, key matches). With replace, an existing local CA is archived and certificates are reissued under the imported one. |
+| `localca.install` | write | Put a certificate the local CA issued into the website certificate store under a domain it covers, so that website can use it. The private key is copied on this server and never returned. |
 | `localca.issue` | write | Issue a server certificate from the local CA for localhost, 127.0.0.1, ::1, private addresses and local names such as project.test (wildcards like *.project.test allowed). Returns the certificate details; the private key stays on the server. |
 | `localca.renew` | write | Issue a fresh certificate (new key and validity) for the same names under the same id; whatever uses the certificate files keeps working after its next reload. |
 | `localca.revoke` | write | Revoke a certificate: it is added to the CA's revocation list (localca.crl) and its private key is deleted so it can no longer be deployed. Browsers do not fetch a local CA's list, so to stop a copy of the key being used elsewhere, rotate the CA. |

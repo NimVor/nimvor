@@ -22,8 +22,8 @@ final class DatabaseUsersPerSiteTest extends HttpTestCase
         $this->seedUser('mallory', 'customer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->siteA = $sites->create(['domain' => 'a-shop.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($cust));
-        $this->siteB = $sites->create(['domain' => 'b-blog.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($cust));
+        $this->siteA = $sites->create(['domain' => 'a-shop.tld', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($cust));
+        $this->siteB = $sites->create(['domain' => 'b-blog.tld', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($cust));
         foreach (['db.create', 'db.user_create', 'db.grant', 'db.list', 'db.status'] as $a) {
             $this->agent->succeed($a, ['ok' => true, 'databases' => [], 'users' => []]);
         }

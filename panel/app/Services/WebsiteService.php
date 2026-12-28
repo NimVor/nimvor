@@ -185,6 +185,16 @@ final class WebsiteService
         return $out;
     }
 
+    /** @param list<string> $names names an account that is not the server administrator asks for */
+    private function assertNoLocalNames(array $names): void
+    {
+        foreach ($names as $name) {
+            if (LocalSiteService::isLocalName($name)) {
+                throw new ValidationException(['domain' => $name . ' is a local development name. Only an administrator can create local domains.']);
+            }
+        }
+    }
+
     /**
      * Hosting customers and resellers cannot add names under another
      * account's domain (x.their-domain.test): they would take its names.
@@ -267,6 +277,9 @@ final class WebsiteService
         // before it is mapped (nodejs/python map to the proxy agent kind).
         // A reseller adds a website for one of their own customers: it is created as that customer, so the customer's plan,
         // site types, limits and system account apply, exactly as if the customer had made it.
+        // Local development names are the server administrator's to create.
+        // 'local_names' marks an account row that an administrator is acting for (account creation and restore).
+        $byAdmin = Scope::isAll($actor) || !empty($actor['local_names']);
         if ($parent === null) {
             $actor = $this->ownerActor($input, $actor);
         }
@@ -277,6 +290,16 @@ final class WebsiteService
             throw new ValidationException(['kind' => 'Creating ' . $label . ' websites is not included in your hosting plan.']);
         }
         $data = $this->validate($input, null, Scope::isAll($actor));
+        $local = (string) ($input['domain_kind'] ?? '') === 'local';
+        if (!$byAdmin) {
+            if ($local) {
+                throw new ValidationException(['domain' => 'Only an administrator can create local domains.']);
+            }
+            $this->assertNoLocalNames($data['names']);
+        }
+        if ($local && !LocalSiteService::isLocalName((string) $data['names'][0])) {
+            throw new ValidationException(['domain' => 'A local domain ends in .' . implode(', .', LocalSiteService::SUFFIXES) . '.']);
+        }
         $serverId = $this->server->id();
         // A subdomain or addon domain belongs to its parent's owner.
         $ownerId = $parent !== null ? ($parent['owner_id'] === null ? null : (int) $parent['owner_id']) : $this->resolveOwner($input, $actor);
@@ -319,6 +342,9 @@ final class WebsiteService
 
         $this->assertPortsAreTheOwners($data['row'], $ownerId, $serverId);
         $row = $data['row'] + ['server_id' => $serverId, 'owner_id' => $ownerId, 'status' => 'pending', 'parent_id' => $parent === null ? null : (int) $parent['id']];
+        if ($local) {
+            $row['is_local'] = 1;
+        }
         $id = $this->sites->insert($row);
         $this->sites->replaceDomains($serverId, $id, $data['names']);
         $site = $this->sites->find($serverId, $id, null);
@@ -367,6 +393,7 @@ final class WebsiteService
         $data = $this->validate($input, $site, $actor === null || Scope::isAll($actor));
         if ($actor !== null && !Scope::isAll($actor)) {
             $this->assertNotUnderOthers($data['names'], $site['owner_id'] === null ? null : (int) $site['owner_id']);
+            $this->assertNoLocalNames(array_values(array_diff($data['names'], array_merge([(string) $site['domain']], (array) $site['aliases']))));
         }
         if ($actor !== null && (string) ($data['row']['proxy_pass'] ?? '') !== (string) ($site['proxy_pass'] ?? '') && (string) ($site['app_runtime'] ?? '') === '' && !$this->mayRetarget($actor)) {
             throw new ValidationException(['proxy_pass' => 'Where this website forwards to cannot be changed on your plan.']);

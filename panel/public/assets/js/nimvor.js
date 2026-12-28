@@ -531,6 +531,42 @@
     document.addEventListener('DOMContentLoaded', function () { ownerPanes(document); });
     document.addEventListener('nim:modal-loaded', function (e) { ownerPanes(e.detail); });
 
+    // Add website: a name under a local ending (.test, .lan …) asks before it is made a local domain.
+    function localName(box, value) {
+        var v = value.trim().toLowerCase().replace(/\.$/, '');
+        return (box.getAttribute('data-suffixes') || '').split(' ').some(function (s) { return v === s || v.slice(-s.length - 1) === '.' + s; });
+    }
+    function localState(form) {
+        var box = form && form.querySelector('[data-nim-local]');
+        var domain = form && form.querySelector('[name="domain"]');
+        if (!box || !domain) { return; }
+        var is = localName(box, domain.value), pick = box.querySelector('[name="domain_kind"]');
+        var denied = box.querySelector('[data-nim-local-denied]');
+        if (denied) { denied.hidden = !is; return; }
+        if (!is) { pick.value = ''; }
+        box.querySelector('[data-nim-local-ask]').hidden = !is || pick.value !== '';
+        box.querySelector('[data-nim-local-settings]').hidden = pick.value !== 'local';
+        form.querySelectorAll('[data-nim-review-local]').forEach(function (el) { el.hidden = pick.value !== 'local'; });
+    }
+    document.addEventListener('input', function (e) {
+        if (e.target.matches && e.target.matches('input[name="domain"]')) {
+            var pick = e.target.form && e.target.form.querySelector('[name="domain_kind"]');
+            if (pick) { pick.value = ''; }
+            localState(e.target.form);
+        }
+    });
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-nim-local-choice]');
+        if (!b) { return; }
+        var form = b.closest('form'), choice = b.getAttribute('data-nim-local-choice');
+        var pick = form.querySelector('[name="domain_kind"]'), domain = form.querySelector('[name="domain"]');
+        pick.value = choice === 'ask' ? '' : choice;
+        if (choice === '') { domain.value = ''; domain.focus(); }
+        localState(form);
+    });
+    document.addEventListener('DOMContentLoaded', function () { document.querySelectorAll('form[data-nim-wizard]').forEach(localState); });
+    document.addEventListener('nim:modal-loaded', function (e) { localState(e.detail.querySelector('form')); });
+
     // New-website wizard: the form's cards carry data-nim-step (1 type, 2 domain,
     // 3 settings, 4 review). Without this script every card is shown at once.
     function initWizard(form) {
@@ -592,6 +628,9 @@
             if (n === 2) {
                 var d = form.querySelector('[name="domain"]');
                 if (d && d.value.trim() === '') { d.classList.add('is-invalid'); d.focus(); return false; }
+                // A local name needs an answer first; an account that may not create one is stopped here (and by the server).
+                var waiting = form.querySelector('[data-nim-local-ask]:not([hidden]), [data-nim-local-denied]:not([hidden])');
+                if (waiting) { var b = waiting.querySelector('button'); if (b) { b.focus(); } return false; }
                 var oe = form.querySelector('[data-nim-owner-error]');
                 var modes = form.querySelectorAll('input[name="owner_mode"]');
                 if (modes.length) {
@@ -2358,6 +2397,9 @@
                     if (body && body.redirect) {
                         var to = new URL(body.redirect, window.location.href);
                         if (to.origin !== window.location.origin || to.pathname === '/login') { window.location.href = to.href; return; }
+                        // An action on a tabbed page comes back to the tab it was on.
+                        var tab = window.location.hash.length > 1 && document.getElementById(window.location.hash.slice(1));
+                        if (to.pathname === window.location.pathname && !to.hash && tab && tab.classList.contains('tab-pane')) { to.hash = window.location.hash; }
                         return loadInto(to.href, true);
                     }
                     restore(form);
@@ -2379,6 +2421,180 @@
             // answers again and show the page.
             if (form.hasAttribute('data-nim-reconnect')) { NimVor.reconnect(form.getAttribute('data-nim-reconnect')); return; }
             NimVor.toast('The panel could not be reached. Check the connection and try again.', 'danger');
+        });
+    });
+
+    // Tabs, filters, pagination and Refresh inside <data-nim-nav> swap the page in place; the address changes, so
+    // Back, reload and bookmarks keep the tab, search and page number.
+    function navTo(url) {
+        var shell = document.querySelector('.nim-content');
+        if (shell) { shell.setAttribute('aria-busy', 'true'); }
+        loadInto(url, true).catch(function () { window.location.href = url; });
+    }
+    document.addEventListener('click', function (e) {
+        if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) { return; }
+        var link = e.target.closest('[data-nim-nav] a[href], a[data-nim-nav-link], a.nim-stat[href], a[data-nim-refresh]');
+        if (!link || !window.history.pushState || link.target) { return; }
+        e.preventDefault();
+        navTo(link.hasAttribute('data-nim-refresh') ? window.location.href : link.href);
+    });
+    document.addEventListener('submit', function (e) {
+        var form = e.target;
+        if (!form.matches('[data-nim-nav-form]') || !window.history.pushState) { return; }
+        e.preventDefault();
+        var url = new URL(form.getAttribute('action') || window.location.href, window.location.href);
+        url.search = new URLSearchParams(new FormData(form)).toString();
+        navTo(url.href);
+    });
+
+    // Image picker: images on this server and on the registry, chosen without leaving the form.
+    function pickerRuntime(box) {
+        var field = document.getElementById(box.getAttribute('data-runtime-field') || '');
+        return field && field.value ? field.value : box.getAttribute('data-runtime');
+    }
+    function pickerRow(list, ref, note, buttons) {
+        var li = document.createElement('li'), text = document.createElement('div'), name = document.createElement('div'), sub = document.createElement('div');
+        li.className = 'list-group-item d-flex gap-2 align-items-center';
+        text.className = 'flex-grow-1 min-w-0';
+        name.className = 'font-monospace small text-truncate';
+        name.textContent = ref;
+        sub.className = 'small nim-muted text-truncate';
+        sub.textContent = note;
+        text.appendChild(name);
+        text.appendChild(sub);
+        li.appendChild(text);
+        buttons.forEach(function (b) {
+            var el = document.createElement('button');
+            el.type = 'button';
+            el.className = 'btn btn-sm ' + b[1];
+            el.textContent = b[0];
+            el.setAttribute(b[2], ref);
+            li.appendChild(el);
+        });
+        list.appendChild(li);
+    }
+    function pickerLoad(box) {
+        var state = box.querySelector('[data-picker-state]'), local = box.querySelector('[data-picker-local]'), found = box.querySelector('[data-picker-results]');
+        var term = box.querySelector('[data-picker-term]').value.trim();
+        state.textContent = 'Looking…';
+        fetch(box.getAttribute('data-lookup') + '?runtime=' + encodeURIComponent(pickerRuntime(box)) + '&q=' + encodeURIComponent(term), { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { if (r.status === 401) { window.location.reload(); } return r.json(); })
+            .then(function (d) {
+                local.textContent = '';
+                found.textContent = '';
+                if (!d.success) { state.textContent = d.error && d.error.message || 'The images could not be read.'; return; }
+                state.textContent = '';
+                d.local.forEach(function (i) { pickerRow(local, i.ref, i.size_mb + ' MB · downloaded', [['Use', 'btn-primary', 'data-picker-use']]); });
+                if (!d.local.length) { local.innerHTML = '<li class="list-group-item small nim-muted">No downloaded image matches.</li>'; }
+                d.results.forEach(function (i) { pickerRow(found, i.name, (i.official ? 'official · ' : '') + i.stars + ' stars · ' + i.description, [['Download', 'btn-outline-primary', 'data-picker-pull'], ['Use', 'btn-outline-secondary', 'data-picker-use']]); });
+                if (term && !d.results.length) { found.innerHTML = '<li class="list-group-item small nim-muted">The registry has nothing under that word.</li>'; }
+            })
+            .catch(function () { state.textContent = 'The images could not be read. Try again.'; });
+    }
+    function pickerPull(box, ref, button) {
+        var state = box.querySelector('[data-picker-state]'), tag = box.querySelector('[data-picker-tag]').value.trim();
+        if (tag && ref.lastIndexOf(':') <= ref.lastIndexOf('/')) { ref = ref + ':' + tag; }
+        var fd = new FormData();
+        fd.append('_token', NimVor.csrfToken());
+        fd.append('picker', '1');
+        fd.append('runtime', pickerRuntime(box));
+        fd.append('image', ref);
+        button.disabled = true;
+        state.textContent = 'Downloading ' + ref + '…';
+        var fail = function (message) { button.disabled = false; state.textContent = message || 'The download failed.'; };
+        fetch(box.getAttribute('data-pull'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-CSRF-Token': NimVor.csrfToken() } })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.success) { fail(d.error && d.error.message); return; }
+                (function poll() {
+                    fetch('/jobs/' + encodeURIComponent(d.job_id), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+                        .then(function (r) { return r.json(); })
+                        .then(function (j) {
+                            var status = j.job ? j.job.status : '';
+                            if (status === 'succeeded') { button.disabled = false; pickerLoad(box); NimVor.toast(ref + ' was downloaded.', 'success'); return; }
+                            if (!j.success || status === 'failed') { fail(j.job && j.job.error); return; }
+                            var lines = (j.log || '').trim().split('\n');
+                            state.textContent = 'Downloading ' + ref + '… ' + (lines[lines.length - 1] || '');
+                            setTimeout(poll, 2000);
+                        })
+                        .catch(function () { fail(); });
+                })();
+            })
+            .catch(function () { fail(); });
+    }
+    document.addEventListener('shown.bs.modal', function (e) {
+        var box = e.target.querySelector('[data-nim-image-picker]');
+        if (box) { pickerLoad(box); box.querySelector('[data-picker-term]').focus(); }
+    });
+    document.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && e.target.matches && e.target.matches('[data-picker-term]')) { e.preventDefault(); pickerLoad(e.target.closest('[data-nim-image-picker]')); }
+    });
+    document.addEventListener('click', function (e) {
+        var box = e.target.closest('[data-nim-image-picker]');
+        if (!box) { return; }
+        if (e.target.closest('[data-picker-search]')) { pickerLoad(box); return; }
+        var pull = e.target.closest('[data-picker-pull]');
+        if (pull) { pickerPull(box, pull.getAttribute('data-picker-pull'), pull); return; }
+        var use = e.target.closest('[data-picker-use]');
+        if (use) {
+            var ref = use.getAttribute('data-picker-use'), tag = box.querySelector('[data-picker-tag]').value.trim();
+            if (tag && ref.lastIndexOf(':') <= ref.lastIndexOf('/')) { ref = ref + ':' + tag; }
+            var input = document.getElementById(box.getAttribute('data-target'));
+            if (input) { input.value = ref; input.dispatchEvent(new Event('input', { bubbles: true })); }
+            bootstrap.Modal.getInstance(box.closest('.modal')).hide();
+        }
+    });
+
+    // A tab that is filled when first opened: <div class="tab-pane" data-nim-fragment="/path">. The HTML is the panel's own.
+    function loadFragment(box) {
+        if (box.dataset.nimLoaded) { return; }
+        box.dataset.nimLoaded = '1';
+        box.setAttribute('aria-busy', 'true');
+        fetch(box.getAttribute('data-nim-fragment'), { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(function (r) { return r.ok ? r.text() : Promise.reject(new Error()); })
+            .then(function (html) { box.innerHTML = html; })
+            .catch(function () { delete box.dataset.nimLoaded; box.textContent = 'This could not be loaded. Open the tab again to retry.'; })
+            .finally(function () { box.removeAttribute('aria-busy'); });
+    }
+    document.addEventListener('shown.bs.tab', function (e) {
+        var pane = document.querySelector(e.target.getAttribute('data-bs-target') || '#nim-none');
+        if (pane && pane.hasAttribute('data-nim-fragment')) { loadFragment(pane); }
+    });
+    document.addEventListener('DOMContentLoaded', function () {
+        document.querySelectorAll('.tab-pane.active[data-nim-fragment], [data-nim-fragment]:not(.tab-pane)').forEach(loadFragment);
+    });
+    // Buttons that open another tab of the page (e.g. "View logs").
+    document.addEventListener('click', function (e) {
+        var go = e.target.closest('[data-nim-goto-tab]');
+        if (!go || !window.bootstrap) { return; }
+        var tab = document.querySelector('[data-bs-target="#' + go.getAttribute('data-nim-goto-tab') + '"]');
+        if (tab) { bootstrap.Tab.getOrCreateInstance(tab).show(); }
+    });
+
+    // Containers dashboard: use per application and for the runtimes, filled in after the page is shown.
+    document.addEventListener('DOMContentLoaded', function () {
+        var root = document.querySelector('[data-nim-app-usage]');
+        if (!root) { return; }
+        var put = function (scope, sel, text) { var x = scope.querySelector(sel); if (x) { x.textContent = text; } };
+        NimVor.fetchJson(root.getAttribute('data-nim-app-usage')).then(function (d) {
+            ['cpu', 'memory', 'storage'].forEach(function (k) { put(root, '[data-usage="' + k + '"]', d[k]); });
+            root.querySelectorAll('[data-app]').forEach(function (card) {
+                var a = d.apps && d.apps[card.getAttribute('data-app')];
+                if (a) { put(card, '[data-usage-cpu]', a.cpu); put(card, '[data-usage-memory]', a.memory); }
+            });
+            var line = root.querySelector('[data-usage-runtimes]');
+            if (line) {
+                line.replaceChildren();
+                (d.runtimes.length ? d.runtimes : [{ name: 'No container runtime', version: '', reachable: false }]).forEach(function (r) {
+                    var b = document.createElement('span');
+                    b.className = 'badge me-2 ' + (r.reachable ? 'text-bg-success' : 'text-bg-danger');
+                    b.textContent = r.name + (r.version ? ' ' + r.version : '') + (r.reachable ? ' · running' : ' · not answering');
+                    line.appendChild(b);
+                });
+            }
+        }).catch(function () {
+            root.querySelectorAll('[data-usage]').forEach(function (x) { x.textContent = '—'; });
+            put(root, '[data-usage-runtimes]', 'The use could not be read.');
         });
     });
 
@@ -2976,6 +3192,9 @@
         var filter = box.querySelector('[data-nim-livelog-filter]');
         var count = box.querySelector('[data-nim-livelog-lines]');
         var service = box.querySelector('[data-nim-livelog-service]');
+        var level = box.querySelector('[data-nim-livelog-level]');
+        // Containers write free text, so the level is read from the words in the line.
+        var LEVELS = { error: /\b(error|fatal|panic|crit(ical)?|emerg|alert)\b/i, warning: /\b(error|fatal|panic|crit(ical)?|emerg|alert|warn(ing)?)\b/i };
         var link = box.querySelector('[data-nim-livelog-download]');
         var status = box.querySelector('[data-nim-livelog-status]');
         var base = box.getAttribute('data-url');
@@ -2998,11 +3217,12 @@
         }
         function draw(follow) {
             var needle = filter.value.toLowerCase();
-            var shown = needle ? lines.filter(function (l) { return l.toLowerCase().indexOf(needle) !== -1; }) : lines;
+            var wanted = level ? LEVELS[level.value] : null;
+            var shown = needle || wanted ? lines.filter(function (l) { return (!needle || l.toLowerCase().indexOf(needle) !== -1) && (!wanted || wanted.test(l)); }) : lines;
             var atEnd = out.scrollTop + out.clientHeight >= out.scrollHeight - 24;
             out.textContent = shown.join('\n');
             if (follow && atEnd) { out.scrollTop = out.scrollHeight; }
-            status.textContent = lines.length === 0 ? 'Nothing written yet.' : (needle ? shown.length + ' of ' + lines.length + ' lines match.' : '');
+            status.textContent = lines.length === 0 ? 'Nothing written yet.' : (needle || wanted ? shown.length + ' of ' + lines.length + ' lines match.' : '');
         }
         function reload() {
             NimVor.fetchJson(base + '?' + query()).then(function (res) {
@@ -3035,6 +3255,7 @@
             if (live.checked) { started = Date.now(); timer = window.setInterval(poll, 3000); poll(); }
         });
         filter.addEventListener('input', function () { draw(false); });
+        if (level) { level.addEventListener('change', function () { draw(false); }); }
         count.addEventListener('change', reload);
         if (service) { service.addEventListener('change', function () { setLink(); reload(); }); }
         out.scrollTop = out.scrollHeight;

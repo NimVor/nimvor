@@ -13,6 +13,9 @@ namespace NimVor\Services;
  */
 final class ContainerTemplateCatalog
 {
+    /** @var (\Closure(): array<string, array<string, mixed>>)|null */
+    private static ?\Closure $custom = null;
+
     public const CATEGORIES = ['web' => 'Websites and content', 'database' => 'Databases and caches', 'tools' => 'Admin tools', 'automation' => 'Automation and monitoring', 'media' => 'Files and media', 'messaging' => 'Messaging'];
 
     /** The image that is the application itself (the others are its helpers): approved versions are tags of it. */
@@ -116,6 +119,26 @@ final class ContainerTemplateCatalog
      * @return array<string, array<string, mixed>>
      */
     public static function all(): array
+    {
+        $custom = [];
+        if (self::$custom !== null) {
+            try {
+                $custom = (self::$custom)();
+            } catch (\Throwable) {
+                // Before the database is migrated there are only the built-in ones.
+            }
+        }
+        return self::builtIn() + $custom; // a built-in name always wins
+    }
+
+    /** Where the applications an administrator added are read from. @param (\Closure(): array<string, array<string, mixed>>)|null $source */
+    public static function useCustom(?\Closure $source): void
+    {
+        self::$custom = $source;
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public static function builtIn(): array
     {
         static $all = null;
         if ($all !== null) {

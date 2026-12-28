@@ -21,7 +21,7 @@ const BASE = process.env.E2E_BASE || 'http://127.0.0.1:8095';
     await page.goto(BASE + '/login');
     await page.fill('#username', 'admin'); await page.fill('#password', 'dev-password-change-me');
     await Promise.all([page.waitForNavigation(), page.click('button[type=submit]')]);
-    const domain = 'tabs' + Date.now().toString(36) + '.example.test';
+    const domain = 'tabs' + Date.now().toString(36) + '.example.tld';
     await page.goto(BASE + '/websites/new');
     await page.click('label.nim-type-card >> nth=0');
     await page.click('label.nim-choice:has(input[name=owner_mode][value=none])');

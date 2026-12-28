@@ -40,7 +40,7 @@ final class ResellerSitesTest extends HttpTestCase
 
     public function testAResellerCreatesAWebsiteAsOneOfTheirCustomers(): void
     {
-        $id = $this->app->container->get(WebsiteService::class)->create(['domain' => 'client.test', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->mine], $this->user($this->reseller));
+        $id = $this->app->container->get(WebsiteService::class)->create(['domain' => 'client.tld', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->mine], $this->user($this->reseller));
         $site = $this->app->container->get(WebsiteRepository::class)->find(1, $id, null);
         self::assertSame($this->mine, (int) $site['owner_id'], 'the customer owns it');
         self::assertNotSame('resell', $site['system_user'], 'the customer\'s own system account, not the reseller\'s');
@@ -51,7 +51,7 @@ final class ResellerSitesTest extends HttpTestCase
 
     public function testWithoutAnOwnerTheResellerOwnsTheWebsite(): void
     {
-        $id = $this->app->container->get(WebsiteService::class)->create(['domain' => 'mine.test', 'kind' => 'php', 'php_version' => '8.3'], $this->user($this->reseller));
+        $id = $this->app->container->get(WebsiteService::class)->create(['domain' => 'mine.tld', 'kind' => 'php', 'php_version' => '8.3'], $this->user($this->reseller));
         self::assertSame($this->reseller, (int) $this->app->container->get(WebsiteRepository::class)->find(1, $id, null)['owner_id']);
     }
 
@@ -68,7 +68,7 @@ final class ResellerSitesTest extends HttpTestCase
             }
         }
         // A customer's owner field is ignored: they own what they create.
-        $id = $svc->create(['domain' => 'y.test', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->other], $this->user($this->mine));
+        $id = $svc->create(['domain' => 'y.tld', 'kind' => 'php', 'php_version' => '8.3', 'owner_id' => (string) $this->other], $this->user($this->mine));
         self::assertSame($this->mine, (int) $this->app->container->get(WebsiteRepository::class)->find(1, $id, null)['owner_id']);
     }
 

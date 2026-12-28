@@ -26,7 +26,7 @@ final class SiteMongoTest extends HttpTestCase
         $this->db = $this->app->container->get(Connection::class);
         $this->agent->succeed('sites.apply', ['changed' => []]);
         $this->site = $this->app->container->get(WebsiteService::class)->create(
-            ['domain' => 'shop.test', 'kind' => 'static'],
+            ['domain' => 'shop.tld', 'kind' => 'static'],
             (array) $this->app->container->get(UserRepository::class)->find($this->cust),
         );
         $user = strtolower((string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$this->site]));

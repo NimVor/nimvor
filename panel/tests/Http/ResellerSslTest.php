@@ -28,26 +28,26 @@ final class ResellerSslTest extends HttpTestCase
         $this->db->run('UPDATE users SET parent_id = ? WHERE id = ?', [$this->reseller, $customer]);
         $svc = $this->app->container->get(WebsiteService::class);
         $users = $this->app->container->get(UserRepository::class);
-        $this->mine = $svc->create(['domain' => 'client.test', 'kind' => 'static'], (array) $users->find($customer));
-        $this->other = $svc->create(['domain' => 'secret.test', 'kind' => 'static'], (array) $users->find($stranger));
-        $svc->create(['domain' => 'staff.test', 'kind' => 'static'], $admin);
+        $this->mine = $svc->create(['domain' => 'client.tld', 'kind' => 'static'], (array) $users->find($customer));
+        $this->other = $svc->create(['domain' => 'secret.tld', 'kind' => 'static'], (array) $users->find($stranger));
+        $svc->create(['domain' => 'staff.tld', 'kind' => 'static'], $admin);
 
         $cert = static fn (string $n, array $names): array => ['file' => "/etc/letsencrypt/live/$n/fullchain.pem", 'common_name' => $n, 'dns_names' => $names, 'days_remaining' => 60, 'expired' => false, 'self_signed' => false];
         $this->agent->succeed('ssl.store', [
             'certificates' => [
-                ['source' => 'letsencrypt', 'name' => 'client.test', 'certificate' => $cert('client.test', ['client.test', 'www.client.test']), 'used_by' => [], 'deletable' => true],
-                ['source' => 'letsencrypt', 'name' => 'secret.test', 'certificate' => $cert('secret.test', ['secret.test']), 'used_by' => [], 'deletable' => true],
-                ['source' => 'letsencrypt', 'name' => 'mixed', 'certificate' => $cert('mixed', ['client.test', 'secret.test']), 'used_by' => [], 'deletable' => true],
+                ['source' => 'letsencrypt', 'name' => 'client.tld', 'certificate' => $cert('client.tld', ['client.tld', 'www.client.tld']), 'used_by' => [], 'deletable' => true],
+                ['source' => 'letsencrypt', 'name' => 'secret.tld', 'certificate' => $cert('secret.tld', ['secret.tld']), 'used_by' => [], 'deletable' => true],
+                ['source' => 'letsencrypt', 'name' => 'mixed', 'certificate' => $cert('mixed', ['client.tld', 'secret.tld']), 'used_by' => [], 'deletable' => true],
             ],
             'hosts' => [
-                ['name' => 'client.test', 'file' => 'a.conf', 'enabled' => true, 'https' => true, 'covered' => true, 'nimvor' => true, 'certificate' => $cert('client.test', ['client.test'])],
-                ['name' => 'secret.test', 'file' => 'b.conf', 'enabled' => true, 'https' => true, 'covered' => true, 'nimvor' => true, 'certificate' => $cert('secret.test', ['secret.test'])],
+                ['name' => 'client.tld', 'file' => 'a.conf', 'enabled' => true, 'https' => true, 'covered' => true, 'nimvor' => true, 'certificate' => $cert('client.tld', ['client.tld'])],
+                ['name' => 'secret.tld', 'file' => 'b.conf', 'enabled' => true, 'https' => true, 'covered' => true, 'nimvor' => true, 'certificate' => $cert('secret.tld', ['secret.tld'])],
             ],
         ]);
         $this->agent->succeed('ssl.renewal_status', ['certbot_installed' => true, 'timer_active' => true, 'method' => 'certbot.timer']);
         $this->agent->succeed('ssl.keys', ['keys' => [
-            ['id' => 'client.test-1', 'names' => ['client.test'], 'key_type' => 'ecdsa256', 'has_csr' => true, 'created' => '2026-01-01T00:00:00Z'],
-            ['id' => 'secret.test-1', 'names' => ['secret.test'], 'key_type' => 'ecdsa256', 'has_csr' => true, 'created' => '2026-01-01T00:00:00Z'],
+            ['id' => 'client.test-1', 'names' => ['client.tld'], 'key_type' => 'ecdsa256', 'has_csr' => true, 'created' => '2026-01-01T00:00:00Z'],
+            ['id' => 'secret.test-1', 'names' => ['secret.tld'], 'key_type' => 'ecdsa256', 'has_csr' => true, 'created' => '2026-01-01T00:00:00Z'],
         ], 'key_types' => ['ecdsa256']]);
         $this->login('resell');
     }
@@ -55,29 +55,29 @@ final class ResellerSslTest extends HttpTestCase
     public function testHostsAndCertificatesShowOnlyTheResellersCustomersWebsites(): void
     {
         $hosts = $this->request('GET', '/ssl/hosts')->body();
-        self::assertStringContainsString('client.test', $hosts);
-        self::assertStringNotContainsString('secret.test', $hosts);
+        self::assertStringContainsString('client.tld', $hosts);
+        self::assertStringNotContainsString('secret.tld', $hosts);
         $certs = $this->request('GET', '/ssl/certificates')->body();
-        self::assertStringContainsString('www.client.test', $certs);
-        self::assertStringNotContainsString('secret.test', $certs, 'neither the other certificate nor the mixed one');
+        self::assertStringContainsString('www.client.tld', $certs);
+        self::assertStringNotContainsString('secret.tld', $certs, 'neither the other certificate nor the mixed one');
         self::assertStringNotContainsString('TLS configuration', $hosts);
     }
 
     public function testDeletingACertificateIsLimitedToTheirOwn(): void
     {
         $this->agent->succeed('ssl.delete', ['deleted' => 'x']);
-        $this->post('/ssl/certificates/delete', ['source' => 'letsencrypt', 'name' => 'secret.test']);
+        $this->post('/ssl/certificates/delete', ['source' => 'letsencrypt', 'name' => 'secret.tld']);
         $this->post('/ssl/certificates/delete', ['source' => 'letsencrypt', 'name' => 'mixed']);
         self::assertSame(0, $this->calls('ssl.delete'));
-        $this->post('/ssl/certificates/delete', ['source' => 'letsencrypt', 'name' => 'client.test']);
+        $this->post('/ssl/certificates/delete', ['source' => 'letsencrypt', 'name' => 'client.tld']);
         self::assertSame(1, $this->calls('ssl.delete'));
     }
 
     public function testKeysAreScopedAndACsrOnlyForTheirNames(): void
     {
-        $this->agent->succeed('ssl.key', ['id' => 'secret.test-1', 'names' => ['secret.test'], 'csr' => 'CSR', 'key_type' => 'ecdsa256']);
+        $this->agent->succeed('ssl.key', ['id' => 'secret.test-1', 'names' => ['secret.tld'], 'csr' => 'CSR', 'key_type' => 'ecdsa256']);
         $body = $this->request('GET', '/ssl/keys', query: ['id' => 'secret.test-1'])->body();
-        self::assertStringNotContainsString('secret.test', $body);
+        self::assertStringNotContainsString('secret.tld', $body);
         self::assertStringContainsString('client.test-1', $body);
         self::assertNotSame(200, $this->request('GET', '/ssl/keys/csr', query: ['id' => 'secret.test-1'])->status());
 
@@ -86,9 +86,9 @@ final class ResellerSslTest extends HttpTestCase
         self::assertSame(0, $this->calls('ssl.key_delete'));
 
         $this->agent->succeed('ssl.csr_create', ['id' => 'x-1']);
-        $this->post('/ssl/keys', ['names' => 'secret.test', 'key_type' => 'ecdsa256']);
+        $this->post('/ssl/keys', ['names' => 'secret.tld', 'key_type' => 'ecdsa256']);
         self::assertSame(0, $this->calls('ssl.csr_create'));
-        $this->post('/ssl/keys', ['names' => 'client.test, www.client.test', 'key_type' => 'ecdsa256']);
+        $this->post('/ssl/keys', ['names' => 'client.tld, www.client.tld', 'key_type' => 'ecdsa256']);
         self::assertSame(1, $this->calls('ssl.csr_create'));
     }
 
@@ -97,8 +97,8 @@ final class ResellerSslTest extends HttpTestCase
         $this->db->run("UPDATE websites SET auto_ssl = ''");
         $this->post('/ssl/autossl/run');
         $queued = $this->db->fetchAll("SELECT domain FROM websites WHERE auto_ssl IN ('pending', 'renew') ORDER BY domain");
-        self::assertSame(['client.test'], array_column($queued, 'domain'), 'not the other customer\'s or the staff website');
-        self::assertStringNotContainsString('secret.test', $this->request('GET', '/ssl/autossl')->body());
+        self::assertSame(['client.tld'], array_column($queued, 'domain'), 'not the other customer\'s or the staff website');
+        self::assertStringNotContainsString('secret.tld', $this->request('GET', '/ssl/autossl')->body());
     }
 
     public function testServerWideTlsAndServiceCertificatesStayWithAdministrators(): void

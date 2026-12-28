@@ -20,7 +20,7 @@ const DEV = path.resolve(__dirname, '../../.dev');
   page.on('console', m => { if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) { errors.push('console: ' + m.text()); } });
   const step = (s) => console.log('STEP', s);
   const stamp = Date.now().toString(36);
-  const domain = 'sql' + stamp + '.example.test';
+  const domain = 'sql' + stamp + '.example.tld';
   try {
     await page.goto(BASE + '/login');
     await page.fill('#username', 'admin'); await page.fill('#password', 'dev-password-change-me');

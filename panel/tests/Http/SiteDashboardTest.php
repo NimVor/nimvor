@@ -27,8 +27,8 @@ final class SiteDashboardTest extends HttpTestCase
         $this->seedUser('viewer', 'viewer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->siteId = $sites->create(['domain' => 'shop.test', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($cust));
-        $this->otherId = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($admin));
+        $this->siteId = $sites->create(['domain' => 'shop.tld', 'kind' => 'php', 'php_version' => '8.3'], (array) $users->find($cust));
+        $this->otherId = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($admin));
         $this->agent->succeed('sites.inspect', ['config_exists' => true, 'disk_bytes' => 5 * 1048576, 'disk_complete' => true, 'config_preview' => 'server { listen 80; }']);
     }
 
@@ -101,8 +101,8 @@ final class SiteDashboardTest extends HttpTestCase
         self::assertStringNotContainsString('id="nim-sidebar"', $list);
         self::assertStringContainsString('nim-brandbar', $list);
         self::assertStringContainsString('data-nim-cards', $list);
-        self::assertStringContainsString('shop.test', $list);
-        self::assertStringNotContainsString('other.test', $list, "another account's website");
+        self::assertStringContainsString('shop.tld', $list);
+        self::assertStringNotContainsString('other.tld', $list, "another account's website");
         self::assertStringContainsString('Create site', $list);
 
         $page = $this->request('GET', '/sites/' . $this->siteId)->body();
@@ -146,14 +146,14 @@ final class SiteDashboardTest extends HttpTestCase
         $base = '/sites/' . $this->siteId;
         self::assertSame($base . '/advanced', $this->post($base . '/toggle')->header('Location'));
         self::assertSame($base, $this->post($base . '/toggle', ['return_to' => 'overview'])->header('Location'), 'the site page\'s own button');
-        self::assertSame($base . '/advanced', $this->post($base . '/toggle', ['return_to' => 'https://evil.test/'])->header('Location'));
-        self::assertSame($base . '/advanced', $this->post($base . '/delete', ['confirm_domain' => 'wrong.test'])->header('Location'));
+        self::assertSame($base . '/advanced', $this->post($base . '/toggle', ['return_to' => 'https://evil.tld/'])->header('Location'));
+        self::assertSame($base . '/advanced', $this->post($base . '/delete', ['confirm_domain' => 'wrong.tld'])->header('Location'));
         self::assertSame(1, (int) $this->app->container->get(Connection::class)->scalar('SELECT COUNT(*) FROM websites WHERE id = ?', [$this->siteId]));
     }
 
     public function testEmailAndDnsSetUpInsideTheWebsite(): void
     {
-        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true], 'mailboxes' => []]);
+        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true], 'mailboxes' => []]);
         $this->agent->succeed('dns.status', ['installed' => true, 'configured' => true, 'running' => true, 'zones' => []]);
         $this->login('admin');
         $base = '/sites/' . $this->siteId;
@@ -169,11 +169,11 @@ final class SiteDashboardTest extends HttpTestCase
 
         // Errors go back to the set-up page, but only to that exact page.
         self::assertSame($base . '/mail', $this->post('/mail/domains', ['website_id' => '99999', 'return_to' => $base . '/mail'])->header('Location'));
-        foreach (['https://evil.test/', '//evil.test/sites/1/mail', '/sites/1/mail/../../settings', $base . '/dns'] as $bad) {
+        foreach (['https://evil.tld/', '//evil.tld/sites/1/mail', '/sites/1/mail/../../settings', $base . '/dns'] as $bad) {
             self::assertSame('/mail', $this->post('/mail/domains', ['website_id' => '99999', 'return_to' => $bad])->header('Location'), $bad);
         }
         self::assertSame($base . '/dns', $this->post('/dns/zones', ['website_id' => '99999', 'return_to' => $base . '/dns'])->header('Location'));
-        self::assertSame('/dns', $this->post('/dns/zones', ['website_id' => '99999', 'return_to' => 'https://evil.test/'])->header('Location'));
+        self::assertSame('/dns', $this->post('/dns/zones', ['website_id' => '99999', 'return_to' => 'https://evil.tld/'])->header('Location'));
     }
 
     public function testWebsiteMenuForAdministratorsBreadcrumbForCustomers(): void
@@ -196,13 +196,13 @@ final class SiteDashboardTest extends HttpTestCase
 
     public function testMailDomainPageKeepsTheWebsiteAndShowsUsage(): void
     {
-        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.test', 'running' => ['postfix' => true],
-            'mailboxes' => [['address' => 'info@shop.test', 'quota_mb' => 1, 'bytes' => 1000000]]]);
-        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.test', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIB']);
+        $this->agent->succeed('mail.status', ['installed' => ['postfix' => true], 'configured' => true, 'hostname' => 'mail.host.tld', 'running' => ['postfix' => true],
+            'mailboxes' => [['address' => 'info@shop.tld', 'quota_mb' => 1, 'bytes' => 1000000]]]);
+        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.tld', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIB']);
         $this->agent->succeed('mail.mailbox_save', ['created' => true]);
         $this->login('cust');
         $this->post('/mail/domains', ['website_id' => (string) $this->siteId]);
-        $id = (int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.test'");
+        $id = (int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM mail_domains WHERE domain = 'shop.tld'");
         self::assertSame('/mail/domains/' . $id, $this->request('GET', '/sites/' . $this->siteId . '/mail')->header('Location'));
         $this->post('/mail/domains/' . $id . '/mailboxes', ['local' => 'info', 'password' => 'a-long-password-1', 'quota_mb' => '1']);
 

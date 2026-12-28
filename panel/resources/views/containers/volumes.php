@@ -14,6 +14,8 @@ $canManage = $this->routeAllowed('containers.volumes.create');
 ?>
 <?php $this->start(); ?>Containers<?php $this->end('subtitle'); ?>
 <?php $this->start(); ?>Volumes<?php $this->end('title'); ?>
+<?php $this->start(); ?><?= $this->partial('containers/_actions') ?><?php $this->end('actions'); ?>
+<?= $this->partial('containers/_tabs', ['tab' => 'containers.volumes']) ?>
 
 <?php if ($agentError !== null): ?><?= $this->partial('partials/agent_error', ['error' => $agentError]) ?><?php return; endif; ?>
 <?php if ($runtime === null): ?>
@@ -35,7 +37,7 @@ $canManage = $this->routeAllowed('containers.volumes.create');
 <?php if ($volumes === []): ?>
     <p class="small nim-muted p-3 mb-0">No volumes yet. They are created when a container asks for storage, or with the form above.</p>
 <?php else: ?>
-    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>Volume</th><th>Used by</th><th>Backups</th><th></th></tr></thead><tbody>
+    <div class="table-responsive"><table class="table table-sm align-middle mb-0"><?php $keep = ['runtime' => (string) $runtime]; $th = fn (string $key, string $label): string => isset($table) ? $this->partial('containers/_th', ['t' => $table, 'route' => 'containers.volumes', 'keep' => $keep, 'key' => $key, 'label' => $label]) : '<th>' . e($label) . '</th>'; ?><thead><tr><?= $th('name', 'Volume') ?><?= $th('used', 'Used by') ?><?= $th('backups', 'Backups') ?><th></th></tr></thead><tbody>
     <?php foreach ($volumes as $v): $v = (array) $v; $used = (array) ($v['used_by'] ?? []); $name = (string) $v['name']; ?>
         <tr>
             <td class="font-monospace small"><?= e($name) ?><div class="nim-muted"><?= e(substr(str_replace('T', ' ', (string) ($v['created'] ?? '')), 0, 16)) ?></div></td>
@@ -54,6 +56,7 @@ $canManage = $this->routeAllowed('containers.volumes.create');
 <?php endif; ?>
 </div>
 
+<?php if (isset($table)): ?><?= $this->partial('containers/_pager', ['t' => $table, 'route' => 'containers.volumes', 'keep' => ['runtime' => (string) $runtime], 'noun' => 'volumes']) ?><?php endif; ?>
 <div class="nim-panel p-3">
     <div class="fw-semibold mb-1"><i class="bi bi-archive me-1" aria-hidden="true"></i>Backups</div>
     <p class="small nim-muted">Kept on this server in a folder only root can read, so they use disk space here. Copy them elsewhere for a real safety net. Restoring unpacks the files into a new volume, or into an existing one if you confirm: files with the same name are overwritten, other files stay.</p>

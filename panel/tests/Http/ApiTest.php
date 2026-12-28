@@ -51,15 +51,15 @@ final class ApiTest extends HttpTestCase
         self::assertSame(200, $this->api('GET', '/api/v1/openapi.yaml', null)->status());
 
         // Read-only tokens cannot change anything.
-        $res = $this->api('POST', '/api/v1/websites', $read, ['domain' => 'x.test']);
+        $res = $this->api('POST', '/api/v1/websites', $read, ['domain' => 'x.tld']);
         self::assertSame(403, $res->status());
         self::assertSame('read_only_token', self::json($res)['error']['code']);
 
         // No CSRF token is needed (and a session cookie would not help).
-        $res = $this->api('POST', '/api/v1/websites', $write, ['domain' => 'shop.test', 'kind' => 'static', 'aliases' => ['www.shop.test']]);
+        $res = $this->api('POST', '/api/v1/websites', $write, ['domain' => 'shop.tld', 'kind' => 'static', 'aliases' => ['www.shop.tld']]);
         self::assertSame(201, $res->status(), $res->body());
         $site = self::json($res)['data'];
-        self::assertSame(['www.shop.test'], $site['aliases']);
+        self::assertSame(['www.shop.tld'], $site['aliases']);
         $res = $this->api('POST', '/api/v1/websites', $write, ['domain' => 'not a domain']);
         self::assertSame(422, $res->status());
         self::assertArrayHasKey('domain', self::json($res)['error']['fields']);
@@ -81,19 +81,19 @@ final class ApiTest extends HttpTestCase
         $viewer = $this->seedUser('view', 'viewer');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $sites->create(['domain' => 'admin-site.test', 'kind' => 'static'], (array) $users->find($admin));
-        $mine = $sites->create(['domain' => 'cust-site.test', 'kind' => 'static'], (array) $users->find($cust));
+        $sites->create(['domain' => 'admin-site.tld', 'kind' => 'static'], (array) $users->find($admin));
+        $mine = $sites->create(['domain' => 'cust-site.tld', 'kind' => 'static'], (array) $users->find($cust));
 
         $ct = $this->token($cust);
         $list = self::json($this->api('GET', '/api/v1/websites', $ct))['data'];
-        self::assertSame(['cust-site.test'], array_column($list, 'domain'));
-        $adminSite = (int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM websites WHERE domain = 'admin-site.test'");
+        self::assertSame(['cust-site.tld'], array_column($list, 'domain'));
+        $adminSite = (int) $this->app->container->get(Connection::class)->scalar("SELECT id FROM websites WHERE domain = 'admin-site.tld'");
         self::assertSame(404, $this->api('GET', '/api/v1/websites/' . $adminSite, $ct)->status());
         self::assertSame(404, $this->api('DELETE', '/api/v1/websites/' . $adminSite, $ct)->status());
         self::assertSame(403, $this->api('GET', '/api/v1/server', $ct)->status(), 'customers lack server.view');
 
         $vt = $this->token($viewer);
-        self::assertSame(403, $this->api('POST', '/api/v1/websites', $vt, ['domain' => 'v.test'])->status(), 'viewer lacks websites.manage');
+        self::assertSame(403, $this->api('POST', '/api/v1/websites', $vt, ['domain' => 'v.tld'])->status(), 'viewer lacks websites.manage');
 
         $this->agent->succeed('sites.delete', ['warnings' => []]);
         $res = $this->api('DELETE', '/api/v1/websites/' . $mine, $ct);

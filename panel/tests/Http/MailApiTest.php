@@ -28,17 +28,17 @@ final class MailApiTest extends HttpTestCase
         $this->cust = $this->seedUser('cust', 'reseller');
         $users = $this->app->container->get(UserRepository::class);
         $sites = $this->app->container->get(WebsiteService::class);
-        $this->custSite = $sites->create(['domain' => 'shop.test', 'kind' => 'static'], (array) $users->find($this->cust));
-        $this->adminSite = $sites->create(['domain' => 'other.test', 'kind' => 'static'], (array) $users->find($this->admin));
+        $this->custSite = $sites->create(['domain' => 'shop.tld', 'kind' => 'static'], (array) $users->find($this->cust));
+        $this->adminSite = $sites->create(['domain' => 'other.tld', 'kind' => 'static'], (array) $users->find($this->admin));
         $this->db = $this->app->container->get(Connection::class);
-        $this->agent->succeed('mail.status', ['configured' => true, 'hostname' => 'mail.host.test', 'domains' => [], 'mailboxes' => [], 'aliases' => []]);
-        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.test', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIBIjAN']);
+        $this->agent->succeed('mail.status', ['configured' => true, 'hostname' => 'mail.host.tld', 'domains' => [], 'mailboxes' => [], 'aliases' => []]);
+        $this->agent->succeed('mail.domain_add', ['domain' => 'shop.tld', 'dkim_selector' => 'nimvor202609', 'dkim_txt' => 'v=DKIM1; k=rsa; p=MIIBIjAN']);
         $this->agent->succeed('mail.mailbox_save', ['created' => true]);
         $this->agent->succeed('mail.mailbox_delete', ['deleted' => true]);
         $this->agent->succeed('mail.alias_save', ['ok' => true]);
         $this->agent->succeed('mail.alias_delete', ['deleted' => true]);
         $this->agent->succeed('mail.domain_remove', ['removed' => true]);
-        $this->agent->succeed('mail.auth_check', ['checks' => [['name' => 'MX', 'status' => 'ok', 'message' => 'mail.host.test']]]);
+        $this->agent->succeed('mail.auth_check', ['checks' => [['name' => 'MX', 'status' => 'ok', 'message' => 'mail.host.tld']]]);
     }
 
     /** @param array<string, mixed> $json @param array<string, string> $query */
@@ -72,19 +72,19 @@ final class MailApiTest extends HttpTestCase
         $res = $this->api('POST', '/api/v1/mail/domains', $cust, ['website_id' => $this->custSite]);
         self::assertSame(201, $res->status(), $res->body());
         $d = self::json($res)['data'];
-        self::assertSame(['shop.test', $this->custSite, $this->cust, 'nimvor202609'], [$d['domain'], $d['website_id'], $d['owner_id'], $d['dkim_selector']]);
+        self::assertSame(['shop.tld', $this->custSite, $this->cust, 'nimvor202609'], [$d['domain'], $d['website_id'], $d['owner_id'], $d['dkim_selector']]);
         $records = array_map(static fn (array $x): string => $x['name'] . ' ' . $x['type'], $d['dns_records']);
         foreach (['@ MX', '@ TXT', 'nimvor202609._domainkey TXT', '_dmarc TXT'] as $want) {
             self::assertContains($want, $records, $want);
         }
         self::assertStringNotContainsString('PRIVATE KEY', $res->body());
-        self::assertSame(['shop.test'], array_column(self::json($this->api('GET', '/api/v1/mail/domains', $cust))['data'], 'domain'));
+        self::assertSame(['shop.tld'], array_column(self::json($this->api('GET', '/api/v1/mail/domains', $cust))['data'], 'domain'));
         self::assertSame($d['id'], self::json($this->api('GET', '/api/v1/mail/domains/' . $d['id'], $cust))['data']['id']);
 
         // The same domain twice; another account's website; a domain that is not their website's.
         self::assertSame(422, $this->api('POST', '/api/v1/mail/domains', $cust, ['website_id' => $this->custSite])->status());
         self::assertArrayHasKey('website_id', self::json($this->api('POST', '/api/v1/mail/domains', $cust, ['website_id' => $this->adminSite]))['error']['fields']);
-        self::assertArrayHasKey('website_id', self::json($this->api('POST', '/api/v1/mail/domains', $cust, ['domain' => 'elsewhere.test']))['error']['fields']);
+        self::assertArrayHasKey('website_id', self::json($this->api('POST', '/api/v1/mail/domains', $cust, ['domain' => 'elsewhere.tld']))['error']['fields']);
         self::assertSame(1, $this->calls('mail.domain_add'), 'the mail server was only asked once');
     }
 
@@ -95,7 +95,7 @@ final class MailApiTest extends HttpTestCase
         $res = $this->api('POST', "/api/v1/mail/domains/$did/mailboxes", $cust, ['local' => 'info', 'generate_password' => true, 'quota_mb' => 500]);
         self::assertSame(201, $res->status(), $res->body());
         $data = self::json($res)['data'];
-        self::assertSame(['info', 'info@shop.test', 500], [$data['mailbox']['local'], $data['mailbox']['address'], $data['mailbox']['quota_mb']]);
+        self::assertSame(['info', 'info@shop.tld', 500], [$data['mailbox']['local'], $data['mailbox']['address'], $data['mailbox']['quota_mb']]);
         self::assertGreaterThanOrEqual(15, strlen((string) $data['password']));
         $mid = $data['mailbox']['id'];
         self::assertStringNotContainsString('password', (string) json_encode(self::json($this->api('GET', "/api/v1/mail/domains/$did/mailboxes", $cust))['data']), 'listing never shows passwords');
@@ -123,11 +123,11 @@ final class MailApiTest extends HttpTestCase
         self::assertSame(404, $this->api('PATCH', "/api/v1/mail/domains/$did/mailboxes/99999", $cust, ['quota_mb' => 1])->status());
 
         // Deleting needs the address.
-        $res = $this->api('DELETE', "/api/v1/mail/domains/$did/mailboxes/$mid", $cust, [], ['confirm' => 'wrong@shop.test']);
+        $res = $this->api('DELETE', "/api/v1/mail/domains/$did/mailboxes/$mid", $cust, [], ['confirm' => 'wrong@shop.tld']);
         self::assertSame(422, $res->status());
         self::assertSame(0, $this->calls('mail.mailbox_delete'));
-        $res = $this->api('DELETE', "/api/v1/mail/domains/$did/mailboxes/$mid", $cust, [], ['confirm' => 'info@shop.test']);
-        self::assertSame([200, 'info@shop.test'], [$res->status(), self::json($res)['data']['address']]);
+        $res = $this->api('DELETE', "/api/v1/mail/domains/$did/mailboxes/$mid", $cust, [], ['confirm' => 'info@shop.tld']);
+        self::assertSame([200, 'info@shop.tld'], [$res->status(), self::json($res)['data']['address']]);
         self::assertSame(1, $this->calls('mail.mailbox_delete'));
     }
 
@@ -135,30 +135,30 @@ final class MailApiTest extends HttpTestCase
     {
         $cust = $this->token($this->cust);
         $did = $this->domain($cust);
-        $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => 'sales', 'destinations' => ['info@shop.test', 'Owner@Gmail.test']]);
+        $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => 'sales', 'destinations' => ['info@shop.tld', 'Owner@Gmail.tld']]);
         self::assertSame(201, $res->status(), $res->body());
         $a = self::json($res)['data'];
-        self::assertSame(['sales@shop.test', false, ['info@shop.test', 'owner@gmail.test']], [$a['source'], $a['catch_all'], $a['destinations']]);
-        $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => '*', 'destinations' => ['info@shop.test']]);
+        self::assertSame(['sales@shop.tld', false, ['info@shop.tld', 'owner@gmail.tld']], [$a['source'], $a['catch_all'], $a['destinations']]);
+        $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => '*', 'destinations' => ['info@shop.tld']]);
         self::assertSame(201, $res->status(), $res->body());
         self::assertTrue(self::json($res)['data']['catch_all']);
         self::assertCount(2, self::json($this->api('GET', "/api/v1/mail/domains/$did/aliases", $cust))['data']);
         // Replacing an alias changes its destinations.
-        $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => 'sales', 'destinations' => ['only@shop.test']]);
-        self::assertSame(['only@shop.test'], self::json($res)['data']['destinations']);
+        $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => 'sales', 'destinations' => ['only@shop.tld']]);
+        self::assertSame(['only@shop.tld'], self::json($res)['data']['destinations']);
         self::assertCount(2, self::json($this->api('GET', "/api/v1/mail/domains/$did/aliases", $cust))['data']);
 
-        foreach ([[['local' => 'x', 'destinations' => []], 'destinations'], [['local' => 'x', 'destinations' => ['not-an-address']], 'destinations'], [['local' => 'Bad Name', 'destinations' => ['a@b.test']], 'alias_local']] as [$body, $field]) {
+        foreach ([[['local' => 'x', 'destinations' => []], 'destinations'], [['local' => 'x', 'destinations' => ['not-an-address']], 'destinations'], [['local' => 'Bad Name', 'destinations' => ['a@b.tld']], 'alias_local']] as [$body, $field]) {
             $res = $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, $body);
             self::assertSame(422, $res->status(), json_encode($body));
             self::assertArrayHasKey($field, self::json($res)['error']['fields']);
         }
         // An address that is a mailbox cannot also be an alias.
         $this->api('POST', "/api/v1/mail/domains/$did/mailboxes", $cust, ['local' => 'info', 'generate_password' => true]);
-        self::assertSame(422, $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => 'info', 'destinations' => ['a@b.test']])->status());
+        self::assertSame(422, $this->api('POST', "/api/v1/mail/domains/$did/aliases", $cust, ['local' => 'info', 'destinations' => ['a@b.tld']])->status());
 
         $res = $this->api('DELETE', "/api/v1/mail/domains/$did/aliases/{$a['id']}", $cust);
-        self::assertSame([200, 'sales@shop.test'], [$res->status(), self::json($res)['data']['source']]);
+        self::assertSame([200, 'sales@shop.tld'], [$res->status(), self::json($res)['data']['source']]);
         self::assertSame(404, $this->api('DELETE', "/api/v1/mail/domains/$did/aliases/{$a['id']}", $cust)->status());
     }
 
@@ -189,7 +189,7 @@ final class MailApiTest extends HttpTestCase
         $res = $this->api('POST', "/api/v1/mail/domains/$did/dns", $cust);
         self::assertSame([409, 'rejected'], [$res->status(), self::json($res)['error']['code']]);
 
-        $this->app->container->get(\NimVor\Services\SettingsService::class)->update(['dns_nameservers' => 'ns1.host.test, ns2.host.test.', 'dns_default_ipv4' => '203.0.113.10'], null);
+        $this->app->container->get(\NimVor\Services\SettingsService::class)->update(['dns_nameservers' => 'ns1.host.tld, ns2.host.tld.', 'dns_default_ipv4' => '203.0.113.10'], null);
         $this->agent->succeed('dns.zone_apply', ['serial' => 2026090101, 'loaded' => true]);
         $this->agent->succeed('dns.status', ['installed' => true, 'configured' => true, 'running' => true, 'zones' => []]);
         self::assertSame(201, $this->api('POST', '/api/v1/dns/zones', $cust, ['website_id' => $this->custSite])->status());
@@ -202,10 +202,10 @@ final class MailApiTest extends HttpTestCase
         self::assertSame(200, $res->status(), $res->body());
         self::assertSame('MX', self::json($res)['data']['checks'][0]['name']);
 
-        $res = $this->api('DELETE', "/api/v1/mail/domains/$did", $cust, [], ['confirm' => 'nope.test']);
+        $res = $this->api('DELETE', "/api/v1/mail/domains/$did", $cust, [], ['confirm' => 'nope.tld']);
         self::assertSame(422, $res->status());
         self::assertSame(0, $this->calls('mail.domain_remove'));
-        $res = $this->api('DELETE', "/api/v1/mail/domains/$did", $cust, [], ['confirm' => 'shop.test']);
+        $res = $this->api('DELETE', "/api/v1/mail/domains/$did", $cust, [], ['confirm' => 'shop.tld']);
         self::assertSame(200, $res->status(), $res->body());
         self::assertNull($this->db->scalar('SELECT id FROM mail_domains WHERE id = ?', [$did]));
         self::assertSame(1, $this->calls('mail.domain_remove'));

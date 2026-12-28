@@ -17,7 +17,7 @@ foreach (SiteMenu::all($this, $site) as $i) {
     }
 }
 ?>
-<?php $this->start(); ?><?= e($site['domain']) ?><?php $this->end('title'); ?>
+<?php $this->start(); ?><?= e($site['domain']) ?><?= !empty($site['is_local']) ? ' <span class="badge text-bg-info">Local</span>' : '' ?><?php $this->end('title'); ?>
 <?php $this->start(); ?>
 <span class="nim-site-status">
     <?php if (!empty($site['account_suspended'])): ?><span class="nim-state is-error">Account suspended</span>

@@ -15,3 +15,7 @@ default administrator is replaced with the one chosen at deployment before the w
 **Not in the catalog:** Forgejo and Mealie (their images could not be downloaded and verified in the build
 environment), Home Assistant (needs the host's network, which tenant applications are not given), MinIO (no verifiable
 pinned image).
+
+## Managing the catalog
+
+**Containers → Settings → Catalog** lists the templates with search, filters and sorting. **Offer** and **Withdraw** change whether accounts may deploy one. **Settings** has tabs for wording, approved versions and resources, and shows the template's images, volumes, ports, health checks and settings. The templates are part of NimVor: they cannot be added, duplicated or deleted from the panel.

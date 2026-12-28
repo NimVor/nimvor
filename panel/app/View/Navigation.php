@@ -99,22 +99,9 @@ final class Navigation
                 ]],
             ],
             'Containers' => [
-                ['Containers', 'box-seam', 'containers', P::CONTAINERS_VIEW, '/containers', 'Docker and Podman: the containers you run, and the runtime under them', [
-                    ['Containers', 'containers', P::CONTAINERS_VIEW],
-                    ['Create container', 'containers.create', P::CONTAINERS_MANAGE],
-                    ['Catalog', 'containers.templates', P::CONTAINERS_VIEW],
-                    ['Applications', 'containers.compose', P::CONTAINERS_VIEW],
-                    ['Accounts', 'containers.accounts', P::CONTAINERS_VIEW],
-                    ['Account backups', 'containers.backups', P::CONTAINERS_VIEW],
-                    ['Backup destinations', 'containers.destinations', P::CONTAINERS_MANAGE],
-                    ['Recovery', 'containers.recovery', P::CONTAINERS_MANAGE],
-                    ['Catalog settings', 'containers.catalog', P::CONTAINERS_MANAGE],
-                    ['Plan allocations', 'containers.plans', P::CONTAINERS_MANAGE],
-                    ['Images', 'containers.images', P::CONTAINERS_VIEW],
-                    ['Volumes', 'containers.volumes', P::CONTAINERS_VIEW],
-                    ['Networks', 'containers.networks', P::CONTAINERS_VIEW],
-                    ['History', 'containers.history', P::CONTAINERS_VIEW],
-                    ['Runtime', 'containers.runtime', P::SERVER_VIEW],
+                ['Containers', 'box-seam', 'containers', P::CONTAINERS_VIEW, '/containers', 'Docker and Podman: your applications, containers and the runtime under them', [
+                    ['Dashboard', 'containers', P::CONTAINERS_VIEW],
+                    ['Settings', 'containers.settings', P::CONTAINERS_MANAGE],
                 ]],
             ],
             'Security' => [
@@ -128,7 +115,6 @@ final class Navigation
                 ['Network access', 'wifi', 'server.network', P::SERVER_VIEW, '/server/network', 'How the panel is reached: this computer only, the local network or every address'],
                 ['Sleep and recovery', 'moon-stars', 'server.recovery', P::SERVER_VIEW, '/server/recovery', 'Wake-ups from sleep, services that failed, and automatic recovery (off by default)'],
                 ['Mail inbox', 'envelope-paper', 'server.mailinbox', P::SERVER_VIEW, '/server/mail-inbox', 'Mail your websites and applications send while you develop: kept here, never delivered'],
-                ['Local domains', 'signpost-2', 'server.localdomains', P::SERVER_VIEW, '/server/local-domains', 'Names such as project.test that open this computer, with a certificate from the local CA'],
                 ['Secure Kernel', 'motherboard', 'server.kernel', P::SERVER_VIEW, '/server/kernel', 'Running kernel, restart needed or not, and live kernel patching'],
                 ['Setup wizard', 'magic', 'setup', P::SERVER_MANAGE, '/setup', 'Server profile, what is done and what is left'],
                 ['Components', 'puzzle', 'components', P::SERVER_VIEW, '/components', 'Web, PHP, email, DNS, FTP, caches, security: what each needs'],
@@ -239,6 +225,7 @@ final class Navigation
     public static function searchOnly(): array
     {
         return [
+            ['Local domains', 'signpost-2', 'server.localdomains', P::SERVER_VIEW, 'Websites', 'Names such as project.test that open this computer', 'test localhost lan dns hosts'],
             ['Redis key browser', 'lightning', 'redis.browser', P::REDIS_MANAGE, 'Redis', 'Browse and edit the keys of the Redis server', 'keys cache'],
             ['MongoDB browser', 'database', 'mongo.browser', P::MONGO_VIEW, 'MongoDB', 'Browse the collections and documents', 'collections documents'],
             ['Database browser', 'database', 'databases.browser.server', P::DATABASES_MANAGE, 'Databases', 'Browse tables and run queries on the database server', 'sql tables adminer phpmyadmin'],
@@ -259,6 +246,15 @@ final class Navigation
             ['New migration', 'box-arrow-in-right', 'migrations.new', P::SERVER_MANAGE, 'Migrations', 'Move websites here from another server', 'import transfer cpanel'],
             ['New role', 'person-lock', 'roles.create', P::ROLES_MANAGE, 'Roles', 'A role with its own permissions', 'permissions'],
             ['Certificate signing request', 'file-earmark-lock', 'ssl.keys.csr', P::SSL_VIEW, 'SSL/TLS', 'Make a CSR for a certificate you buy', 'csr key'],
+            ['Container images', 'layers', 'containers.images', P::CONTAINERS_VIEW, 'Containers', 'Images on this server: search, download, remove', 'docker podman pull'],
+            ['Container volumes', 'device-hdd', 'containers.volumes', P::CONTAINERS_VIEW, 'Containers', 'Where containers keep their data', 'docker storage'],
+            ['Container networks', 'diagram-3', 'containers.networks', P::CONTAINERS_VIEW, 'Containers', 'Networks between containers', 'docker ports'],
+            ['Container activity', 'clock-history', 'containers.history', P::CONTAINERS_VIEW, 'Containers', 'What was done to containers and applications', 'history'],
+            ['Container runtime', 'cpu', 'containers.runtime', P::SERVER_VIEW, 'Containers', 'Install and control Docker or Podman', 'docker podman install'],
+            ['Application catalog', 'grid', 'containers.catalog', P::CONTAINERS_MANAGE, 'Containers', 'Which applications accounts may deploy', 'templates'],
+            ['Container backup destinations', 'cloud-upload', 'containers.destinations', P::CONTAINERS_MANAGE, 'Containers', 'Where application backups are copied', 'offsite s3 sftp'],
+            ['Container recovery', 'life-preserver', 'containers.recovery', P::CONTAINERS_MANAGE, 'Containers', 'Bring applications back from their off-server copies', 'disaster restore'],
+            ['Create container', 'plus-square', 'containers.create', P::CONTAINERS_MANAGE, 'Containers', 'Run a single container from an image', 'docker run'],
             ['Appearance', 'brush', 'appearance', P::DASHBOARD_VIEW, 'My profile', 'Your own theme and layout', 'dark light theme'],
         ];
     }

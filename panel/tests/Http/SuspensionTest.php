@@ -60,7 +60,7 @@ final class SuspensionTest extends HttpTestCase
 
     public function testSuspendingACustomerTurnsEverythingOffAndBackOn(): void
     {
-        $site = $this->site($this->cust, 'shop.test');
+        $site = $this->site($this->cust, 'shop.tld');
         $token = $this->legacyToken($this->cust, 'read');
         $this->agent->requests = [];
         $this->login('admin');
@@ -71,15 +71,15 @@ final class SuspensionTest extends HttpTestCase
         self::assertSame('Unpaid invoice', $user['suspend_reason']);
 
         $apply = $this->lastCall('sites.apply');
-        self::assertSame(['shop.test', false], [$apply['domain'], $apply['enabled']]);
+        self::assertSame(['shop.tld', false], [$apply['domain'], $apply['enabled']]);
         self::assertSame(1, (int) $this->db->scalar('SELECT enabled FROM websites WHERE id = ?', [$site]), 'the website\'s own setting is kept');
         self::assertSame('suspended', $this->db->scalar('SELECT status FROM websites WHERE id = ?', [$site]));
         self::assertFalse($this->lastCall('cron.apply')['jobs'][0]['enabled']);
         self::assertSame(1, (int) $this->db->scalar('SELECT enabled FROM cron_jobs'), 'the job\'s own setting is kept');
         $system = (string) $this->db->scalar('SELECT system_user FROM websites WHERE id = ?', [$site]);
         self::assertSame(['user' => $system, 'suspended' => true], $this->lastCall('account.suspend'));
-        self::assertSame(['domain' => 'shop.test', 'suspended' => true], $this->lastCall('mail.suspend'));
-        self::assertSame(['user' => 'shop_test', 'host' => 'localhost', 'locked' => true], $this->lastCall('db.user_lock'));
+        self::assertSame(['domain' => 'shop.tld', 'suspended' => true], $this->lastCall('mail.suspend'));
+        self::assertSame(['user' => 'shop_tld', 'host' => 'localhost', 'locked' => true], $this->lastCall('db.user_lock'));
         $audit = $this->db->fetch("SELECT result, details FROM audit_logs WHERE action = 'account.suspend'");
         self::assertSame('success', $audit['result']);
 
@@ -104,7 +104,7 @@ final class SuspensionTest extends HttpTestCase
 
     public function testSuspendingAResellerSuspendsItsCustomers(): void
     {
-        $this->site($this->sub, 'sub.test');
+        $this->site($this->sub, 'sub.tld');
         $this->login('admin');
         $this->post('/users/' . $this->reseller . '/suspend', ['reason' => '']);
         self::assertFalse($this->lastCall('sites.apply')['enabled'], 'the customer\'s website is off');
@@ -123,7 +123,7 @@ final class SuspensionTest extends HttpTestCase
 
     public function testAResellerSuspendsOnlyTheirOwnCustomersAndOnlyAdministratorsLiftAnAdminsSuspension(): void
     {
-        $this->site($this->sub, 'sub.test');
+        $this->site($this->sub, 'sub.tld');
         $this->login('resell');
         // Their own customer: allowed, and the reseller can resume it.
         $this->post('/users/' . $this->sub . '/suspend', ['reason' => 'unpaid']);
@@ -168,12 +168,12 @@ final class SuspensionTest extends HttpTestCase
 
     public function testAFailedServiceIsReportedAndCanBeRetried(): void
     {
-        $this->site($this->cust, 'shop.test');
+        $this->site($this->cust, 'shop.tld');
         $this->agent->fail('mail.suspend', 500, 'failed', 'doveconf failed');
         $this->login('admin');
         $this->post('/users/' . $this->cust . '/suspend', ['reason' => '']);
         $error = (string) $this->flash('error');
-        self::assertStringContainsString('email for shop.test: doveconf failed', $error);
+        self::assertStringContainsString('email for shop.tld: doveconf failed', $error);
         self::assertNotNull($this->db->scalar('SELECT suspended_at FROM users WHERE id = ?', [$this->cust]), 'sign-in is blocked anyway');
         self::assertSame('failure', $this->db->scalar("SELECT result FROM audit_logs WHERE action = 'account.suspend'"));
         $this->agent->succeed('mail.suspend', ['ok' => true]);
@@ -184,7 +184,7 @@ final class SuspensionTest extends HttpTestCase
 
     public function testAWebsiteRunByAnAccountNimVorDidNotCreateIsSkippedForSshAndFtp(): void
     {
-        $this->site($this->cust, 'shop.test');
+        $this->site($this->cust, 'shop.tld');
         $this->agent->fail('account.suspend', 400, 'invalid_params', 'www-data is not a website account');
         $this->login('admin');
         $this->post('/users/' . $this->cust . '/suspend', ['reason' => '']);

@@ -41,9 +41,15 @@ final class WebsitesController extends Controller
         if ($q !== '') {
             $managed = array_values(array_filter($managed, static fn (array $s): bool => str_contains(mb_strtolower($s['domain'] . ' ' . implode(' ', $s['aliases'])), $q)));
         }
+        // All, public or local websites.
+        $hasLocal = array_filter($managed, static fn (array $s): bool => !empty($s['is_local'])) !== [];
+        $kind = (string) $request->query('kind', '');
+        if ($kind === 'local' || $kind === 'public') {
+            $managed = array_values(array_filter($managed, static fn (array $s): bool => !empty($s['is_local']) === ($kind === 'local')));
+        }
         // Cards (the customers' default) or the table.
         $layout = $request->query('view', '') === 'list' || ($request->query('view', '') !== 'grid' && !$this->view->simpleLayout()) ? 'list' : 'grid';
-        $list = ['backups' => $this->backupCounts(array_column($managed, 'id')), 'ssl' => [], 'nginxVersion' => null, 'planUsage' => null, 'onboarding' => $this->view->simpleLayout() && $this->onboarding !== null ? $this->onboarding->checklist($user) : null];
+        $list = ['kind' => $kind, 'hasLocal' => $hasLocal, 'backups' => $this->backupCounts(array_column($managed, 'id')), 'ssl' => [], 'nginxVersion' => null, 'planUsage' => null, 'onboarding' => $this->view->simpleLayout() && $this->onboarding !== null ? $this->onboarding->checklist($user) : null];
         // The pictures of the websites' home pages (cards) and, for administrators, whether the browser they need is installed.
         $list['shots'] = $this->shots?->takenAt(array_map('intval', array_column($managed, 'id'))) ?? [];
         $list['shotBrowser'] = $this->shots !== null && $this->view->can(\NimVor\Security\Permissions::SERVER_MANAGE) ? $this->shots->installed() : true;

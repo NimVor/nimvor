@@ -75,9 +75,9 @@ final class BackupsAdminTest extends HttpTestCase
         self::assertSame('web1', $s['prefix']);
 
         // The server of an SFTP storage is not changed (its key was confirmed).
-        $sftp = $this->storage('Box', ['type' => 'sftp', 'host' => 'box.example.test', 'port' => 22, 'username' => 'u', 'password' => 'secret', 'private_key' => '', 'host_key' => 'ssh-ed25519 AAAA', 'prefix' => '']);
-        $this->post('/backups/storages/' . $sftp, ['name' => 'Box', 'host' => 'evil.example.test', 'port' => '22', 'username' => 'u']);
-        self::assertSame('box.example.test', $svc->storageConfig($sftp)['host']);
+        $sftp = $this->storage('Box', ['type' => 'sftp', 'host' => 'box.example.tld', 'port' => 22, 'username' => 'u', 'password' => 'secret', 'private_key' => '', 'host_key' => 'ssh-ed25519 AAAA', 'prefix' => '']);
+        $this->post('/backups/storages/' . $sftp, ['name' => 'Box', 'host' => 'evil.example.tld', 'port' => '22', 'username' => 'u']);
+        self::assertSame('box.example.tld', $svc->storageConfig($sftp)['host']);
         // Changing the user name keeps the stored password and pinned key.
         $this->post('/backups/storages/' . $sftp, ['name' => 'Box', 'port' => '22', 'username' => 'backup']);
         $cfg = $svc->storageConfig($sftp);
@@ -131,7 +131,7 @@ final class BackupsAdminTest extends HttpTestCase
         $this->login('admin');
         $carol = $this->seedUser('carol', 'customer');
         $carolUser = (array) $this->app->container->get(UserRepository::class)->find($carol);
-        $siteId = $this->app->container->get(WebsiteService::class)->create(['domain' => 'carol.test', 'kind' => 'static', 'system_user' => 'carol', 'new_system_user' => true], $carolUser);
+        $siteId = $this->app->container->get(WebsiteService::class)->create(['domain' => 'carol.tld', 'kind' => 'static', 'system_user' => 'carol', 'new_system_user' => true], $carolUser);
         $this->db->run("INSERT INTO databases (server_id, website_id, owner_id, name, created_at) VALUES (1, ?, ?, 'carol_shop', '2026-01-01')", [$siteId, $carol]);
 
         // Back up the account.
@@ -140,7 +140,7 @@ final class BackupsAdminTest extends HttpTestCase
         $call = $this->lastCall('backup.account');
         self::assertSame('carol', $call['username']);
         self::assertSame('carol', $call['meta']['user']['username']);
-        self::assertSame('carol.test', $call['meta']['websites'][0]['domain']);
+        self::assertSame('carol.tld', $call['meta']['websites'][0]['domain']);
         self::assertSame(['carol_shop'], $call['sites'][0]['databases']);
         self::assertSame('carol', $call['sites'][0]['user']);
         $meta = $call['meta'];
@@ -151,7 +151,7 @@ final class BackupsAdminTest extends HttpTestCase
         $this->db->run("DELETE FROM users WHERE username = 'carol'");
 
         $path = '/var/backups/nimvor/accounts/carol/carol-20260901T030000Z-a1b2c3.nimvor-account';
-        $manifest = ['version' => 1, 'id' => '20260901T030000Z-a1b2c3', 'username' => 'carol', 'key_id' => 'abcd', 'created_at' => '2026-09-01T03:00:00Z', 'meta' => $meta, 'sites' => [['domain' => 'carol.test', 'id' => '20260901T030000Z-d4e5f6']]];
+        $manifest = ['version' => 1, 'id' => '20260901T030000Z-a1b2c3', 'username' => 'carol', 'key_id' => 'abcd', 'created_at' => '2026-09-01T03:00:00Z', 'meta' => $meta, 'sites' => [['domain' => 'carol.tld', 'id' => '20260901T030000Z-d4e5f6']]];
         $this->agent->succeed('backup.account_inspect', ['manifest' => $manifest]);
         $page = $this->request('GET', '/backups/accounts/restore', [], [], '', ['path' => $path])->body();
         self::assertStringContainsString('will be created', $page);
@@ -171,7 +171,7 @@ final class BackupsAdminTest extends HttpTestCase
         // Recreate: account, website, database, then the website backup is restored.
         $this->agent->succeed('db.create', ['created' => 'carol_shop']);
         $this->agent->succeed('backup.list', []);
-        $this->agent->succeed('backup.inspect', ['id' => '20260901T030000Z-d4e5f6', 'kind' => 'site', 'domain' => 'carol.test', 'encrypted' => true, 'local' => true, 'size' => 10,
+        $this->agent->succeed('backup.inspect', ['id' => '20260901T030000Z-d4e5f6', 'kind' => 'site', 'domain' => 'carol.tld', 'encrypted' => true, 'local' => true, 'size' => 10,
             'files' => [['name' => 'files.tar.gz.enc', 'kind' => 'files', 'size' => 5, 'sha256' => 'x'], ['name' => 'db-carol_shop.sql.gz.enc', 'kind' => 'database', 'database' => 'carol_shop', 'size' => 5, 'sha256' => 'y']]]);
         $this->agent->succeed('backup.restore', ['job_id' => 'cccccccccccccccc']);
         $this->post('/backups/accounts/restores/' . $rid . '/recreate');
@@ -179,7 +179,7 @@ final class BackupsAdminTest extends HttpTestCase
         $user = $this->db->fetch("SELECT u.id, r.name AS role FROM users u JOIN roles r ON r.id = u.role_id WHERE username = 'carol'");
         self::assertNotNull($user, 'the account was recreated');
         self::assertSame('customer', $user['role']);
-        self::assertSame((int) $user['id'], (int) $this->db->scalar("SELECT owner_id FROM websites WHERE domain = 'carol.test'"));
+        self::assertSame((int) $user['id'], (int) $this->db->scalar("SELECT owner_id FROM websites WHERE domain = 'carol.tld'"));
         self::assertSame(1, (int) $this->db->scalar("SELECT COUNT(*) FROM databases WHERE name = 'carol_shop'"));
         $restore = $this->lastCall('backup.restore');
         self::assertSame('20260901T030000Z-d4e5f6', $restore['id']);

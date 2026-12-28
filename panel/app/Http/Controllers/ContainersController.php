@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Support\TableView;
 use NimVor\Agent\AgentClient;
 use NimVor\Agent\AgentException;
 use NimVor\Hosting\Scope;
@@ -38,6 +39,9 @@ final class ContainersController extends Controller
         private readonly JobTracker $jobs,
         private readonly \NimVor\Services\ContainerSiteService $sites,
         private readonly \NimVor\Repositories\SettingRepository $settings,
+        private readonly \NimVor\Repositories\ComposeAppRepository $apps,
+        private readonly \NimVor\Services\ContainerUsageService $usage,
+        private readonly \NimVor\Services\ContainerCustomerService $customers,
     ) {
         parent::__construct($view, $session);
     }
@@ -72,7 +76,172 @@ final class ContainersController extends Controller
         return (array) json_decode((string) json_encode($this->agent->call($action, $params, $timeout)), true);
     }
 
+    private const APP_STATES = ['running', 'stopped', 'unhealthy', 'failed', 'deploying', 'suspended'];
+
+    /**
+     * What the runtime says about every Compose application, by name.
+     *
+     * @return array{0: array<string, array<string, mixed>>, 1: string|null}
+     */
+    private function composeLive(bool $any): array
+    {
+        if (!$any) {
+            return [[], null];
+        }
+        try {
+            $live = [];
+            foreach ((array) ($this->agentArray('compose.list', [], 90)['applications'] ?? []) as $a) {
+                $live[(string) ($a['name'] ?? '')] = (array) $a;
+            }
+            return [$live, null];
+        } catch (AgentException $e) {
+            return [[], $e->getMessage()];
+        }
+    }
+
+    /**
+     * One word for how an application is doing.
+     *
+     * @param array<string, mixed> $app
+     * @param array<string, mixed>|null $live
+     */
+    private static function appState(array $app, ?array $live): string
+    {
+        if ((int) $app['suspended'] === 1) {
+            return 'suspended';
+        }
+        if ($app['status'] !== 'ready') {
+            return (string) $app['status'];
+        }
+        foreach ((array) ($live['services'] ?? []) as $s) {
+            if ((((array) $s)['health'] ?? '') === 'unhealthy') {
+                return 'unhealthy';
+            }
+        }
+        $total = (int) ($live['total'] ?? 0);
+        if ($total > 0 && (int) ($live['running'] ?? 0) === $total) {
+            return 'running';
+        }
+        return (int) ($app['running'] ?? 1) === 1 && $live !== null && (int) ($live['running'] ?? 0) > 0 ? 'unhealthy' : 'stopped';
+    }
+
+    /** The dashboard: Compose applications, each shown as one thing, with the counts over them and the single containers. */
     public function index(Request $request): Response
+    {
+        $owner = $this->ownerFilter($request);
+        // A finished deployment must not go on showing as one.
+        $apps = array_values(array_filter(array_map(fn (array $a): ?array => $this->customers->refreshed($a), $this->apps->visible($this->server->id(), $owner))));
+        [$live, $composeError] = $this->composeLive($apps !== []);
+        $domains = [];
+        foreach ($apps as &$app) {
+            $app['live'] = $live[$app['name']] ?? null;
+            $app['state'] = self::appState($app, $app['live']);
+            $domains[(int) $app['id']] = array_column($this->sites->links('compose', (int) $app['id']), 'domain');
+        }
+        unset($app);
+        $single = $this->containers->visible($this->server->id(), $owner);
+        $count = ['applications' => count($apps), 'containers' => 0, 'running' => 0, 'stopped' => 0, 'unhealthy' => 0, 'single' => count($single)];
+        foreach ($apps as $app) {
+            foreach ((array) ($app['live']['services'] ?? []) as $s) {
+                $s = (array) $s;
+                $count['containers']++;
+                $count[($s['state'] ?? '') === 'running' ? 'running' : 'stopped']++;
+                $count['unhealthy'] += ($s['health'] ?? '') === 'unhealthy' ? 1 : 0;
+            }
+        }
+        $errors = [];
+        foreach (array_unique(array_column($single, 'runtime')) as $rt) {
+            $names = array_column(array_filter($single, static fn (array $r): bool => $r['runtime'] === $rt), 'name');
+            try {
+                foreach ((array) ($this->agentArray('container.list', ['engine' => $rt])['containers'] ?? []) as $c) {
+                    $c = (array) $c;
+                    if (!in_array((string) ($c['name'] ?? ''), $names, true)) {
+                        continue;
+                    }
+                    $count['containers']++;
+                    $count[!empty($c['running']) ? 'running' : 'stopped']++;
+                    $count['unhealthy'] += ($c['health'] ?? '') === 'unhealthy' ? 1 : 0;
+                }
+            } catch (AgentException $e) {
+                $errors[$rt] = $e->getMessage();
+            }
+        }
+        $q = mb_substr(trim((string) $request->query('q', '')), 0, 100);
+        $state = (string) $request->query('state', '');
+        $state = in_array($state, self::APP_STATES, true) ? $state : '';
+        $matches = array_values(array_filter($apps, static fn (array $a): bool => ($state === '' || $a['state'] === $state)
+            && ($q === '' || mb_stripos($a['name'] . ' ' . $a['template'] . ' ' . ($a['owner_name'] ?? '') . ' ' . implode(' ', $domains[(int) $a['id']]), $q) !== false)));
+        $table = TableView::of($matches, $request, [
+            'name' => static fn (array $a): string => (string) $a['name'],
+            'state' => static fn (array $a): string => (string) $a['state'],
+            'owner' => static fn (array $a): string => (string) ($a['owner_name'] ?? ''),
+            'storage' => static fn (array $a): float => (float) ($a['storage_mb'] ?? 0),
+            'created' => static fn (array $a): string => (string) ($a['created_at'] ?? ''),
+        ], 12);
+        return $this->render('containers/dashboard', [
+            'apps' => $table->rows, 'table' => $table, 'domains' => $domains, 'count' => $count,
+            'matched' => $table->total, 'q' => $q, 'state' => $state, 'states' => self::APP_STATES,
+            'errors' => $errors, 'composeError' => $composeError, 'showUsage' => $owner === null,
+        ]);
+    }
+
+    /** Use of the applications and the runtimes, for the dashboard to fill in after it has been shown. */
+    public function usageData(Request $request): Response
+    {
+        if ($this->ownerFilter($request) !== null) {
+            return Response::json(['success' => false, 'error' => ['message' => 'Only server administrators see this.']], 403);
+        }
+        $out = ['success' => true, 'runtimes' => [], 'cpu' => 0.0, 'memory' => 0, 'storage' => 0, 'apps' => []];
+        foreach (self::RUNTIMES as $rt) {
+            try {
+                $o = $this->agentArray('container.overview', ['engine' => $rt]);
+            } catch (AgentException) {
+                continue;
+            }
+            $status = (array) ($o['runtime'] ?? []);
+            if (empty($status['installed'])) {
+                continue;
+            }
+            $out['runtimes'][] = ['name' => ucfirst($rt), 'version' => (string) ($status['version'] ?? ''), 'reachable' => !empty($status['reachable'])];
+            $out['cpu'] += (float) ($o['cpu_percent'] ?? 0);
+            $out['memory'] += (int) ($o['mem_bytes'] ?? 0);
+            foreach ((array) ($o['disk'] ?? []) as $d) {
+                $out['storage'] += (int) (((array) $d)['size_bytes'] ?? 0);
+            }
+        }
+        $rows = [];
+        foreach ($this->apps->visible($this->server->id(), null) as $a) {
+            $rows[(string) $a['name']] = $a;
+        }
+        if ($rows !== []) {
+            try {
+                foreach ((array) ($this->agentArray('compose.stats', ['all' => true], 90)['apps'] ?? []) as $a) {
+                    $a = (array) $a;
+                    $name = (string) ($a['name'] ?? '');
+                    if (!isset($rows[$name])) {
+                        continue;
+                    }
+                    $cpu = 0.0;
+                    $mem = 0;
+                    foreach ((array) ($a['services'] ?? []) as $s) {
+                        $s = (array) $s;
+                        $cpu += (float) ($s['cpu_percent'] ?? 0);
+                        $mem += (int) ($s['mem_bytes'] ?? 0);
+                    }
+                    $out['apps'][$name] = ['cpu' => number_format($cpu, 1) . ' %', 'memory' => format_bytes($mem)];
+                }
+            } catch (AgentException) {
+                // Docker does not answer or an older agent: the cells stay empty.
+            }
+        }
+        $out['cpu'] = number_format($out['cpu'], 1) . ' %';
+        $out['memory'] = format_bytes($out['memory']);
+        $out['storage'] = format_bytes($out['storage']);
+        return Response::json($out);
+    }
+
+    /** Every container: the single ones and those that belong to an application. */
+    public function all(Request $request): Response
     {
         $rows = $this->containers->visible($this->server->id(), $this->ownerFilter($request));
         $live = [];
@@ -96,6 +265,20 @@ final class ContainersController extends Controller
         // Search and filter on the page itself: the list is short and the state comes from the runtime.
         $q = trim((string) $request->query('q', ''));
         $state = (string) $request->query('state', '');
+        $apps = $this->apps->visible($this->server->id(), $this->ownerFilter($request));
+        [$appLive, $composeError] = $this->composeLive($apps !== []);
+        foreach ($apps as $app) {
+            foreach ((array) ($appLive[$app['name']]['services'] ?? []) as $s) {
+                $s = (array) $s;
+                $running = ($s['state'] ?? '') === 'running';
+                $rows[] = [
+                    'id' => 0, 'app_id' => (int) $app['id'], 'app' => (string) $app['name'], 'name' => $app['name'] . '-' . ($s['name'] ?? '') . '-1',
+                    'service' => (string) ($s['name'] ?? ''), 'image' => (string) ($s['image'] ?? ''), 'runtime' => 'docker', 'status' => 'ready',
+                    'owner_name' => (string) ($app['owner_name'] ?? ''),
+                    'live' => ['state' => (string) ($s['state'] ?? ''), 'running' => $running, 'paused' => ($s['state'] ?? '') === 'paused', 'health' => (string) ($s['health'] ?? ''), 'ports' => [], 'port_lines' => (array) ($s['ports'] ?? [])],
+                ];
+            }
+        }
         $total = count($rows);
         if ($q !== '') {
             $rows = array_values(array_filter($rows, static fn (array $r): bool => stripos((string) $r['name'], $q) !== false || stripos((string) (($r['live']['image'] ?? null) ?: $r['image']), $q) !== false));
@@ -112,12 +295,14 @@ final class ContainersController extends Controller
                 };
             }));
         }
-        $perPage = 25;
-        $matched = count($rows);
-        $pages = max(1, (int) ceil($matched / $perPage));
-        $page = max(1, min($pages, (int) $request->query('page', '1')));
-        $rows = array_slice($rows, ($page - 1) * $perPage, $perPage);
-        return $this->render('containers/index', ['rows' => $rows, 'errors' => $errors, 'q' => $q, 'state' => $state, 'page' => $page, 'pages' => $pages, 'matched' => $matched, 'total' => $total, 'showOverview' => $this->ownerFilter($request) === null]);
+        $table = TableView::of($rows, $request, [
+            'name' => static fn (array $r): string => (string) $r['name'],
+            'app' => static fn (array $r): string => (string) ($r['app'] ?? ''),
+            'image' => static fn (array $r): string => (string) (($r['live']['image'] ?? null) ?: $r['image']),
+            'state' => static fn (array $r): string => (string) ($r['live']['state'] ?? $r['status']),
+            'owner' => static fn (array $r): string => (string) ($r['owner_name'] ?? ''),
+        ]);
+        return $this->render('containers/index', ['rows' => $table->rows, 'table' => $table, 'errors' => $errors + ($composeError !== null ? ['docker' => $composeError] : []), 'q' => $q, 'state' => $state, 'matched' => $table->total, 'total' => $total, 'showOverview' => $this->ownerFilter($request) === null]);
     }
 
     /**
@@ -189,7 +374,12 @@ final class ContainersController extends Controller
 
     public function create(Request $request): Response
     {
-        return $this->wizard(1, ['mode' => 'basic', 'runtime' => (string) ($this->settings->all()['containers_default_runtime'] ?? '')]);
+        $all = $this->settings->all();
+        return $this->wizard(1, [
+            'mode' => 'basic', 'runtime' => (string) ($all['containers_default_runtime'] ?? ''),
+            'restart' => (string) ($all['containers_default_restart'] ?? ''), 'start' => (string) ($all['containers_default_start'] ?? ''),
+            'network' => (string) ($all['containers_default_network'] ?? ''),
+        ]);
     }
 
     private static function nextStep(int $step, string $mode): int
