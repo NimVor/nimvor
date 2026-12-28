@@ -192,8 +192,10 @@ final class ContainerDashboardTest extends HttpTestCase
         $this->db()->run('UPDATE compose_apps SET containers = 2 WHERE id = ?', [$id]);
         $this->agent->succeed('compose.status', $this->live('wiki') + ['yaml' => 'services: {}']);
         $page = $this->request('GET', "/containers/compose/$id")->body();
-        self::assertStringContainsString('No backup has been made yet', $page);
+        self::assertStringContainsString('Automatic backups: off', $page);
         self::assertStringNotContainsString('1970-01-01', $page);
+        $this->agent->succeed('compose.backups', ['backups' => []]);
+        self::assertStringContainsString('No backup yet', $this->request('GET', "/containers/backups/$id/panel", query: ['brief' => '1'])->body());
     }
 
     public function testTablesAreSortedAndPagedOnTheServer(): void
