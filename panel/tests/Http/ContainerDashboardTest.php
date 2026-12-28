@@ -252,4 +252,28 @@ final class ContainerDashboardTest extends HttpTestCase
         $this->post('/containers/settings/networking', ['network' => 'a b']);
         self::assertStringContainsString('not a network name', (string) $this->flash('error'));
     }
+
+    public function testAnAdministratorAddsCopiesAndDeletesCatalogApplications(): void
+    {
+        $yaml = "services:\n  web:\n    image: nginx:1.27\n    environment:\n      A: \${SITE_NAME:-mine}\n      B: \${DB_PASSWORD}\n    ports:\n      - \"127.0.0.1:\${WEB_PORT}:80\"\n";
+        $this->agent->succeed('compose.validate', ['errors' => ['Service web: privileged is refused.']]);
+        $form = ['new' => '1', 'slug' => 'mine', 'title' => 'Mine', 'category' => 'web', 'compose' => $yaml];
+        self::assertStringContainsString('privileged is refused', $this->post('/containers/custom-templates', $form)->body());
+        self::assertSame('0', (string) $this->db()->scalar('SELECT COUNT(*) FROM container_templates'));
+        $this->agent->succeed('compose.validate', ['errors' => []]);
+        self::assertSame('/containers/catalog/mine', $this->post('/containers/custom-templates', $form)->header('Location'));
+        self::assertStringContainsString("DB_PASSWORD=", (string) $this->lastCall('compose.validate')['env']);
+        self::assertSame(['SITE_NAME' => 'text', 'DB_PASSWORD' => 'password', 'WEB_PORT' => 'port'], array_column(\NimVor\Services\ContainerTemplateCatalog::find('mine')['fields'], 'type', 'key'));
+        self::assertSame(200, $this->request('GET', '/containers/catalog/mine')->status());
+        self::assertStringContainsString('Mine', $this->request('GET', '/containers/templates/mine')->body());
+        self::assertStringContainsString('wordpress-copy', $this->request('GET', '/containers/custom-templates/new', query: ['from' => 'wordpress'])->body());
+        self::assertStringContainsString('already exists', $this->post('/containers/custom-templates', ['slug' => 'wordpress'] + $form)->body());
+        $this->post('/containers/custom-templates/wordpress/delete');
+        self::assertNotNull(\NimVor\Services\ContainerTemplateCatalog::find('wordpress'));
+        $this->post('/containers/custom-templates/mine/delete');
+        self::assertNull(\NimVor\Services\ContainerTemplateCatalog::find('mine'));
+        $this->post('/logout');
+        $this->login('cust');
+        self::assertContains($this->request('GET', '/containers/custom-templates/new')->status(), [302, 403]);
+    }
 }

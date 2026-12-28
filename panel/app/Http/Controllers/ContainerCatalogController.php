@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace NimVor\Http\Controllers;
 
+use NimVor\Agent\AgentException;
+use NimVor\Support\UserFacingException;
 use NimVor\Services\AppUpdateService;
 use NimVor\Services\AuditLogger;
 use NimVor\Hosting\Scope;
@@ -22,7 +24,7 @@ final class ContainerCatalogController extends Controller
     private const STATUSES = ['offered', 'hidden', 'deprecated', 'never'];
     private const PER_PAGE = 12;
 
-    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases, private readonly \NimVor\Repositories\SettingRepository $settingsRepo)
+    public function __construct(View $view, SessionInterface $session, private readonly ContainerCatalogPolicy $policy, private readonly ContainerQuota $quota, private readonly AuditLogger $audit, private readonly AppUpdateService $releases, private readonly \NimVor\Repositories\SettingRepository $settingsRepo, private readonly \NimVor\Services\ContainerCustomTemplates $templates)
     {
         parent::__construct($view, $session);
     }
@@ -131,6 +133,68 @@ final class ContainerCatalogController extends Controller
             return $this->render('containers/catalog_edit', ['t' => $t, 'p' => $input + ['slug' => $slug], 'errors' => $e->errors(), 'newer' => null], 422);
         }
         return $this->redirectWithSuccess('/containers/catalog', $t['title'] . ' was saved.');
+    }
+
+    /** The form for a new application, or for a copy of another one. */
+    public function templateNew(Request $request): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $from = Catalog::find((string) $request->query('from', ''));
+        $values = $from === null
+            ? ['slug' => '', 'title' => '', 'description' => '', 'category' => 'web', 'compose' => "services:\n  web:\n    image: nginx:1.27\n    restart: unless-stopped\n    ports:\n      - \"127.0.0.1:\${WEB_PORT}:80\"\n    volumes:\n      - web-data:/usr/share/nginx/html\nvolumes:\n  web-data: {}\n"]
+            : ['slug' => substr($from['slug'] . '-copy', 0, 30), 'title' => substr($from['title'] . ' (copy)', 0, 60), 'description' => (string) $from['description'], 'category' => (string) $from['category'], 'compose' => (string) $from['compose']];
+        return $this->templateForm($values, true);
+    }
+
+    public function templateEdit(Request $request, string $slug): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $row = $this->templates->get($slug);
+        return $row === null ? $this->notFound() : $this->templateForm($row, false);
+    }
+
+    public function templateSave(Request $request): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        $new = $request->string('new') === '1';
+        $input = [];
+        foreach (['slug', 'title', 'description', 'category'] as $k) {
+            $input[$k] = $request->string($k);
+        }
+        $input['compose'] = (string) $request->input('compose', '');
+        try {
+            $slug = $this->templates->save($input, $new, $this->userId($request));
+        } catch (ValidationException $e) {
+            return $this->templateForm($input, $new, $e->errors(), 422);
+        } catch (UserFacingException | AgentException $e) {
+            return $this->templateForm($input, $new, ['compose' => $e->getMessage()], 422);
+        }
+        return $this->redirectWithSuccess('/containers/catalog/' . $slug, $new ? 'Added. It is not offered to accounts until you say so.' : 'Saved. Applications already deployed are not changed.');
+    }
+
+    public function templateDelete(Request $request, string $slug): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        try {
+            $this->templates->delete($slug, $this->userId($request));
+        } catch (UserFacingException $e) {
+            return $this->redirectWithFailure('/containers/catalog', $e);
+        }
+        return $this->redirectWithSuccess('/containers/catalog', 'Deleted.');
+    }
+
+    /** @param array<string, mixed> $values @param array<string, string> $errors */
+    private function templateForm(array $values, bool $new, array $errors = [], int $status = 200): Response
+    {
+        return $this->render('containers/custom_template', ['values' => $values, 'new' => $new, 'errors' => $errors, 'fields' => \NimVor\Services\ContainerCustomTemplates::fields((string) ($values['compose'] ?? ''))], $status);
     }
 
     private const SECTIONS = ['general', 'defaults', 'networking', 'storage'];

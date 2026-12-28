@@ -17,6 +17,7 @@ use NimVor\Services\ContainerTemplateCatalog as Catalog;
 <?= $this->partial('containers/_settings_tabs', ['tab' => 'containers.catalog']) ?>
 
 <p class="small nim-muted">Which applications hosting accounts may deploy. Administrators can deploy any of them. A plan also has to allocate containers: see <a href="<?= e($this->url('plans')) ?>">Hosting plans</a>.</p>
+<div class="d-flex justify-content-end mb-2"><a class="btn btn-sm btn-primary" href="<?= e($this->url('containers.custom.new')) ?>"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add application</a></div>
 <?php $link = fn (int $n): string => $this->url('containers.catalog') . '?' . http_build_query(array_filter($filters) + ['page' => $n]);
 $states = ['offered' => ['Offered', 'success'], 'hidden' => ['Not offered', 'secondary'], 'deprecated' => ['Deprecated', 'warning'], 'never' => ['Never offered', 'secondary']]; ?>
 <form method="get" action="<?= e($this->url('containers.catalog')) ?>" class="row g-2 mb-3" data-nim-nav-form>
@@ -36,6 +37,7 @@ $states = ['offered' => ['Offered', 'success'], 'hidden' => ['Not offered', 'sec
         <div class="d-flex align-items-start gap-2 mb-2">
             <?php if (!empty($t['logo'])): ?><img src="<?= e('/assets/img/' . $t['logo']) ?>" alt="" width="32" height="32"><?php else: ?><i class="bi bi-<?= e((string) $t['icon']) ?> fs-3" aria-hidden="true"></i><?php endif; ?>
             <div class="flex-grow-1"><div class="fw-semibold"><?= e((string) $t['title']) ?></div><div class="small nim-muted"><?= e(Catalog::CATEGORIES[$t['category']] ?? '') ?></div></div>
+            <?php if (!empty($t['custom'])): ?><span class="badge text-bg-info">Added</span><?php endif; ?>
             <span class="badge text-bg-<?= e($colour) ?>"<?= $t['state'] === 'never' ? ' title="' . e(Catalog::NOT_FOR_ACCOUNTS[$slug]) . '"' : '' ?>><?= e($label) ?></span>
         </div>
         <p class="small mb-2"><?= e((string) $t['description']) ?></p>
@@ -50,6 +52,14 @@ $states = ['offered' => ['Offered', 'success'], 'hidden' => ['Not offered', 'sec
             <?php if ($t['state'] !== 'never'): $on = (int) ($p['customer_enabled'] ?? 0) === 1; ?>
             <form method="post" action="<?= e($this->url('containers.catalog.offer', ['slug' => $slug])) ?>" data-nim-busy><?= $this->csrfField() ?><input type="hidden" name="offer" value="<?= $on ? '0' : '1' ?>"><button class="btn btn-sm btn-outline-<?= $on ? 'warning' : 'success' ?>"><?= $on ? 'Withdraw' : 'Offer' ?></button></form>
             <?php endif; ?>
+            <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<?= e('More for ' . $t['title']) ?>">More</button>
+                <ul class="dropdown-menu">
+                    <li><a class="dropdown-item" href="<?= e($this->url('containers.custom.new') . '?from=' . rawurlencode($slug)) ?>">Duplicate</a></li>
+                    <?php if (!empty($t['custom'])): ?>
+                    <li><a class="dropdown-item" href="<?= e($this->url('containers.custom.edit', ['slug' => $slug])) ?>">Edit the application</a></li>
+                    <li><form method="post" action="<?= e($this->url('containers.custom.delete', ['slug' => $slug])) ?>" data-nim-busy data-nim-confirm="Delete <?= e((string) $t['title']) ?> from the catalog?"><?= $this->csrfField() ?><button class="dropdown-item text-danger">Delete</button></form></li>
+                    <?php endif; ?>
+                </ul></div>
         </div>
     </div></div>
 <?php endforeach; ?>

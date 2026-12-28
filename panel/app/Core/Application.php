@@ -252,6 +252,7 @@ final class Application
             self::registerListeners($events, $c);
             return $events;
         });
+        \NimVor\Services\ContainerTemplateCatalog::useCustom(static fn (): array => $c->get(\NimVor\Services\ContainerCustomTemplates::class)->all());
         $c->set(ErrorHandler::class, static fn (Container $c) => new ErrorHandler(
             $c->get(Logger::class),
             $c->get(View::class),

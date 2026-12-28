@@ -630,6 +630,10 @@ return static function (Router $r): void {
     $r->get('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'edit'], ['name' => 'containers.catalog.edit', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'save'], ['name' => 'containers.catalog.save', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/catalog/{slug}/offer', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'offer'], ['name' => 'containers.catalog.offer', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/custom-templates/new', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'templateNew'], ['name' => 'containers.custom.new', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/custom-templates', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'templateSave'], ['name' => 'containers.custom.save', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/custom-templates/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'templateEdit'], ['name' => 'containers.custom.edit', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/custom-templates/{slug}/delete', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'templateDelete'], ['name' => 'containers.custom.delete', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/settings', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'settings'], ['name' => 'containers.settings', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/settings/{section}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'settings'], ['name' => 'containers.settings.section', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/settings/{section}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'saveDefaults'], ['name' => 'containers.settings.save', 'permission' => P::CONTAINERS_MANAGE]);

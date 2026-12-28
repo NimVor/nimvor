@@ -63,7 +63,8 @@ $pane = static fn (string $key): string => 'tab-pane fade' . ($key === $first ? 
         </div></div>
         <div class="<?= $pane('versions') ?>" id="cat-versions"><div class="row g-3">
             <?php if ($never === null): ?><div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="c-upd" name="allow_updates" value="1"<?= $v('allow_updates') === '1' ? ' checked' : '' ?>><label class="form-check-label" for="c-upd">Accounts may update it to an approved version themselves</label></div></div><?php endif; ?>
-            <div class="col-md-6"><label class="form-label small" for="c-versions">Approved versions of <span class="font-monospace"><?= e(Catalog::MAIN_IMAGE[$slug] ?? '') ?></span></label>
+            <?php if (!isset(Catalog::MAIN_IMAGE[$slug])): ?><div class="col-12"><p class="small nim-muted mb-0">An added application runs the image versions written in its compose file. Change the file to change them.</p></div><?php endif; ?>
+            <div class="col-md-6<?= isset(Catalog::MAIN_IMAGE[$slug]) ? '' : ' d-none' ?>"><label class="form-label small" for="c-versions">Approved versions of <span class="font-monospace"><?= e(Catalog::MAIN_IMAGE[$slug] ?? '') ?></span></label>
                 <textarea class="form-control form-control-sm font-monospace<?= isset($errors['versions']) ? ' is-invalid' : '' ?>" id="c-versions" name="versions" rows="4"><?= e($v('versions')) ?></textarea>
                 <?php if (isset($errors['versions'])): ?><div class="invalid-feedback d-block"><?= e($errors['versions']) ?></div><?php endif; ?>
                 <div class="form-text">One image tag per line, newest first. Empty uses <?= e(Catalog::defaultVersion($slug)) ?>, the version the template ships with. Check a new version yourself before approving it.</div></div>
