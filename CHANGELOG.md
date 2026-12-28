@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.55.0] - 2026-12-28
+
+A simpler containers area: two pages instead of fifteen, one dashboard per application, local domains as part of Add website, container limits in the hosting plan, and your own catalog applications. Updating adds two database migrations and does not install or change a container runtime. Customers and resellers can no longer add names under `.test`, `.localhost`, `.internal`, `.lan`, `.example` or `.home.arpa`; names they already have keep working.
+
 ### Changed
 
 - **The containers area is two pages instead of fifteen.** *Dashboard* has tabs for applications, containers, images, volumes, networks and activity; *Settings* has general, runtime, catalog, backup destinations, account backups and recovery. Tabs, filters and page numbers stay in the address, so Back and reload keep them.
