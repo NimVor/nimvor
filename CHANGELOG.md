@@ -13,7 +13,10 @@ All notable changes to NimVor are documented here. The format follows
 - **Local domains are part of Add website.** An administrator who types a name ending in `.test`, `.localhost`, `.internal`, `.lan`, `.example` or `.home.arpa` is asked whether it is a local domain; the answer is never assumed. Local websites are listed with the others (filter *All / Public / Local*, badge *Local*) and managed from the website's Settings, including HTTPS with the local CA (new agent action `localca.install`; the key never leaves the server). The *Local domains* sidebar entry is gone; the page stays, reached from Websites.
 - **Only administrators can create local domains.** Customers and resellers are refused names under those endings, and public certificates are not requested for local websites.
 - **Container allocations are set in the hosting plan.** New plan and Edit plan have a *Container hosting* tab; the separate *Plan allocations* page is gone and its address opens *Plans*.
-- **A customer's account page lists their applications** with their use against the plan, suspend and resume.
+- **A customer's account page lists their applications** with their use against the plan and backup space. An administrator can deploy for the customer, change an application's limits, suspend and resume there.
+- **Container tables are sorted and paged** on the server, with a choice of rows per page. Applications have a *More* menu; adding a domain, backups, environment variables and limits open in windows; logs can be narrowed to errors.
+- **Container settings have Defaults, Networking and Storage tabs:** restart policy and start for a new container, its default network, and what happens to an account over its storage.
+- **Administrators can add their own catalog applications** (a Compose file that passes NimVor's check), duplicate any application, and edit or delete the ones they added. Built-in ones cannot be changed.
 - **Compose applications are shown as applications**, with status, containers, owner, domain, CPU, memory, storage and start, stop and restart. The list of single containers also lists the containers of applications.
 - **My Containers shows the same application cards as the administrator**, with use against the plan, start, stop and restart, and Storage and Backups are tabs of an application.
 - **Images are chosen in a window**, from the create-container form or the Images page: downloaded images, a Docker Hub search, a tag, and download with the job's own progress.
@@ -23,6 +26,7 @@ All notable changes to NimVor are documented here. The format follows
 ### Fixed
 
 - The Containers page said "No containers yet" while a Compose application was running.
+- A finished deployment could go on showing as *Deploying* in application lists until the application was opened.
 
 ## [2.54.0] - 2026-12-27
 
