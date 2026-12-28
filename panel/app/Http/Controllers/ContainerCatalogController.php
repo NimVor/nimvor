@@ -133,13 +133,53 @@ final class ContainerCatalogController extends Controller
         return $this->redirectWithSuccess('/containers/catalog', $t['title'] . ' was saved.');
     }
 
-    /** Container settings, General: what applies to every runtime and account. */
-    public function settings(Request $request): Response
+    private const SECTIONS = ['general', 'defaults', 'networking', 'storage'];
+    private const RESTARTS = ['unless-stopped' => 'Unless stopped', 'always' => 'Always', 'on-failure' => 'On failure', 'no' => 'Never'];
+
+    /** Container settings: what applies to every runtime and account, one tab per subject. */
+    public function settings(Request $request, string $section = 'general'): Response
     {
         if (($no = $this->denied($request)) !== null) {
             return $no;
         }
-        return $this->render('containers/settings', ['defaultRuntime' => (string) ($this->settingsRepo->all()['containers_default_runtime'] ?? 'docker'), 'stopOverStorage' => $this->quota->stopsOverStorage()]);
+        if (!in_array($section, self::SECTIONS, true)) {
+            return $this->render('errors/error', ['title' => 'Not found', 'message' => 'There are no such settings.'], 404);
+        }
+        $all = $this->settingsRepo->all();
+        return $this->render('containers/settings', [
+            'section' => $section, 'restarts' => self::RESTARTS,
+            'defaultRuntime' => (string) ($all['containers_default_runtime'] ?? 'docker'),
+            'restart' => (string) ($all['containers_default_restart'] ?? 'unless-stopped'),
+            'start' => (string) ($all['containers_default_start'] ?? '1'),
+            'network' => (string) ($all['containers_default_network'] ?? ''),
+            'stopOverStorage' => $this->quota->stopsOverStorage(),
+        ]);
+    }
+
+    /** What the create form starts with. */
+    public function saveDefaults(Request $request, string $section): Response
+    {
+        if (($no = $this->denied($request)) !== null) {
+            return $no;
+        }
+        if ($section === 'defaults') {
+            $values = ['containers_default_restart' => $request->string('restart'), 'containers_default_start' => $request->string('start') === '0' ? '0' : '1'];
+            if (!isset(self::RESTARTS[$values['containers_default_restart']])) {
+                return $this->redirectWithError('/containers/settings/defaults', 'Choose a restart policy from the list.');
+            }
+        } elseif ($section === 'networking') {
+            $values = ['containers_default_network' => trim($request->string('network'))];
+            if ($values['containers_default_network'] !== '' && preg_match('/^[A-Za-z0-9][A-Za-z0-9_.\-]{0,62}$/D', $values['containers_default_network']) !== 1) {
+                return $this->redirectWithError('/containers/settings/networking', 'That is not a network name.');
+            }
+        } else {
+            return $this->render('errors/error', ['title' => 'Not found', 'message' => 'There are no such settings.'], 404);
+        }
+        foreach ($values as $key => $value) {
+            $this->settingsRepo->set($key, $value, $this->userId($request));
+        }
+        $this->audit->record('compose.settings', 'compose', $section, AuditLogger::SUCCESS, $values);
+        return $this->redirectWithSuccess('/containers/settings/' . $section, 'Saved.');
     }
 
     /** Plan allocations are part of the plan itself: the old address goes to Hosting plans. */
@@ -156,7 +196,7 @@ final class ContainerCatalogController extends Controller
         $stop = $request->string('stop_over_storage') === '1';
         $this->quota->setStopOverStorage($stop);
         $this->audit->record('compose.enforcement', 'compose', 'storage', AuditLogger::SUCCESS, ['stop_over_storage' => $stop]);
-        return $this->redirectWithSuccess('/containers/settings', 'Saved.');
+        return $this->redirectWithSuccess('/containers/settings/storage', 'Saved.');
     }
 
     public function savePlan(Request $request, string $id): Response

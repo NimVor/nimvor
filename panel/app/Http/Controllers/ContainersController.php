@@ -372,7 +372,12 @@ final class ContainersController extends Controller
 
     public function create(Request $request): Response
     {
-        return $this->wizard(1, ['mode' => 'basic', 'runtime' => (string) ($this->settings->all()['containers_default_runtime'] ?? '')]);
+        $all = $this->settings->all();
+        return $this->wizard(1, [
+            'mode' => 'basic', 'runtime' => (string) ($all['containers_default_runtime'] ?? ''),
+            'restart' => (string) ($all['containers_default_restart'] ?? ''), 'start' => (string) ($all['containers_default_start'] ?? ''),
+            'network' => (string) ($all['containers_default_network'] ?? ''),
+        ]);
     }
 
     private static function nextStep(int $step, string $mode): int

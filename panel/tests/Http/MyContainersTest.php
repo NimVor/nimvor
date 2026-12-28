@@ -291,7 +291,7 @@ final class MyContainersTest extends HttpTestCase
         self::assertSame(403, $this->post('/containers/plans/enforcement', ['stop_over_storage' => '1'])->status());
         $this->login('admin');
         $this->post('/containers/plans/enforcement', ['stop_over_storage' => '1']);
-        self::assertStringContainsString('name="stop_over_storage" value="1" id="stop-over" checked', $this->request('GET', '/containers/settings')->body());
+        self::assertStringContainsString('name="stop_over_storage" value="1" id="stop-over" checked', $this->request('GET', '/containers/settings/storage')->body());
         $pass(120);
         self::assertSame(1, $this->calls('compose.stop'));
         self::assertSame(0, (int) $this->app_()['running']);

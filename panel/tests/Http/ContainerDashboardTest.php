@@ -236,4 +236,20 @@ final class ContainerDashboardTest extends HttpTestCase
         $this->login('cust');
         self::assertContains($this->request('GET', "/containers/accounts/$cust/deploy/wordpress")->status(), [302, 403]);
     }
+
+    public function testContainerDefaultsAreSavedAndUsedByTheCreateForm(): void
+    {
+        $this->agent->succeed('container_runtime.detect', ['runtimes' => [['engine' => 'docker', 'name' => 'Docker', 'reachable' => true]]]);
+        foreach (['', '/defaults', '/networking', '/storage'] as $section) {
+            self::assertSame(200, $this->request('GET', '/containers/settings' . $section)->status(), $section);
+        }
+        $this->post('/containers/settings/defaults', ['restart' => 'always', 'start' => '0']);
+        $this->post('/containers/settings/networking', ['network' => 'backend']);
+        $form = $this->request('GET', '/containers/create')->body();
+        self::assertMatchesRegularExpression('/value="always" selected/', $form);
+        self::assertMatchesRegularExpression('/value="0" selected/', $form);
+        self::assertStringContainsString('value="backend"', $form);
+        $this->post('/containers/settings/networking', ['network' => 'a b']);
+        self::assertStringContainsString('not a network name', (string) $this->flash('error'));
+    }
 }

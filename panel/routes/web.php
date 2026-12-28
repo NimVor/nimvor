@@ -631,6 +631,8 @@ return static function (Router $r): void {
     $r->post('/containers/catalog/{slug}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'save'], ['name' => 'containers.catalog.save', 'permission' => P::CONTAINERS_MANAGE]);
     $r->post('/containers/catalog/{slug}/offer', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'offer'], ['name' => 'containers.catalog.offer', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/settings', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'settings'], ['name' => 'containers.settings', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->get('/containers/settings/{section}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'settings'], ['name' => 'containers.settings.section', 'permission' => P::CONTAINERS_MANAGE]);
+    $r->post('/containers/settings/{section}', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'saveDefaults'], ['name' => 'containers.settings.save', 'permission' => P::CONTAINERS_MANAGE]);
     $r->get('/containers/compose/{id}/storage', [\NimVor\Http\Controllers\ComposeController::class, 'storage'], ['name' => 'containers.compose.storage', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/backups/{id}/panel', [\NimVor\Http\Controllers\ContainerBackupsController::class, 'fragment'], ['name' => 'containers.backups.panel', 'permission' => P::CONTAINERS_VIEW]);
     $r->get('/containers/plans', [\NimVor\Http\Controllers\ContainerCatalogController::class, 'plans'], ['name' => 'containers.plans', 'permission' => P::CONTAINERS_MANAGE]);
