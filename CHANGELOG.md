@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.55.2] - 2026-12-29
+
+A packaging fix so the release can be published. The panel and agent are unchanged from 2.55.1.
+
 ### Fixed
 
 - Release archives could not be built, so no release was published on GitHub after 2.15.4: the billing modules' test files are now left out of the archives.
