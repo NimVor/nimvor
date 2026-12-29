@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The panel's `composer.lock` matches `composer.json` again, so building a release no longer warns that it is out of date. No package versions change.
+
 ## [2.55.2] - 2026-12-29
 
 A packaging fix so the release can be published. The panel and agent are unchanged from 2.55.1.
