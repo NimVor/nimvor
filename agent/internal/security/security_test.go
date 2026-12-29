@@ -527,3 +527,25 @@ func stubSSHProbe(t *testing.T) {
 	verifyWait = 50 * time.Millisecond
 	t.Cleanup(func() { SSHProbe, ownAddresses, verifyWait = oldProbe, oldAddrs, oldWait })
 }
+
+// Debian 12 writes SSH logins to the journal only: the sshd jail must read it there, the file-based jails must not, and a jail
+// that does not start is reported instead of leaving the server unprotected.
+func TestFail2banJournalAndMissingJail(t *testing.T) {
+	body, err := Fail2banSettings{Jails: []string{"sshd", "recidive"}, BanMinutes: 60, FindMinutes: 10, MaxRetry: 5, Journal: true, SSHPorts: []int{22}}.Render()
+	if err != nil || !strings.Contains(body, "[sshd]\nenabled = true\nport = 22\nbackend = systemd\n") || strings.Count(body, "backend") != 1 {
+		t.Fatalf("%v\n%s", err, body)
+	}
+	body, _ = Fail2banSettings{Jails: []string{"recidive"}, BanMinutes: 60, FindMinutes: 10, MaxRetry: 5, Journal: true}.Render()
+	if !strings.HasSuffix(body, "\n[sshd]\nbackend = systemd\n") {
+		t.Fatalf("the distribution's sshd jail has no log: %s", body)
+	}
+
+	h, s := setup(t, "")
+	fail2banWait = time.Millisecond
+	t.Cleanup(func() { fail2banWait = 500 * time.Millisecond })
+	h.Fail["fail2ban-client status recidive"] = "does not exist"
+	err = s.ConfigureFail2ban(context.Background(), Fail2banSettings{Jails: []string{"recidive"}, BanMinutes: 60, FindMinutes: 10, MaxRetry: 5})
+	if err == nil || !strings.Contains(err.Error(), "settings were restored") {
+		t.Fatalf("a jail that does not run must be an error: %v", err)
+	}
+}

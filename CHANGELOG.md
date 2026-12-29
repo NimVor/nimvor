@@ -6,6 +6,17 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.55.1] - 2026-12-29
+
+Fail2ban works on Debian 12 again, and removing a container application is easy to find.
+
+### Fixed
+
+- Fail2ban settings could not be applied on Debian 12, which writes SSH logins only to the systemd journal. The SSH jail now reads them there, and the Fail2ban component installs `python3-systemd`, which this needs.
+- On AlmaLinux, Rocky Linux and RHEL the repeat-offender and Nginx jails were pointed at the journal and never saw their log files.
+- Applying the Fail2ban settings now reports a jail that did not start.
+- Removing a container application was hard to find. *Remove* is now in the application's header, in the *More* menu of its card and in the list of containers.
+
 ## [2.55.0] - 2026-12-28
 
 A simpler containers area: two pages instead of fifteen, one dashboard per application, local domains as part of Add website, container limits in the hosting plan, and your own catalog applications. Updating adds two database migrations and does not install or change a container runtime. Customers and resellers can no longer add names under `.test`, `.localhost`, `.internal`, `.lan`, `.example` or `.home.arpa`; names they already have keep working.

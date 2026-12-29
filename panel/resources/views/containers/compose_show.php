@@ -82,6 +82,7 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
             <?php if ($tenant && $serverAdmin): ?><button type="button" class="btn btn-sm btn-outline-secondary" data-nim-goto-tab="backups"><i class="bi bi-archive" aria-hidden="true"></i> Backups</button><?php endif; ?>
             <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">More</button>
                 <ul class="dropdown-menu dropdown-menu-end"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains & SSL', 'resources' => 'Resources', 'environment' => 'Environment', 'configuration' => 'Configuration', 'activity' => 'Activity'] as $goto => $label): ?><li><button type="button" class="dropdown-item" data-nim-goto-tab="<?= e($goto) ?>"><?= e($label) ?></button></li><?php endforeach; ?></ul></div>
+            <?php if ($canManage): ?><button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#remove-app"><i class="bi bi-trash" aria-hidden="true"></i> Remove</button><?php endif; ?>
             <?php if ($serverAdmin && $tenant && $this->routeAllowed('containers.accounts.suspend')): $verb = $suspended ? 'resume' : 'suspend'; ?>
                 <form method="post" action="<?= e($this->url('containers.accounts.' . $verb, ['id' => $id])) ?>" data-nim-busy<?= $suspended ? '' : ' data-nim-confirm="Stop ' . e($name) . ' and keep its owner from starting it?"' ?>><?= $this->csrfField() ?><input type="hidden" name="back" value="app"><button class="btn btn-sm btn-outline-warning"><?= $suspended ? 'Resume' : 'Suspend' ?></button></form>
             <?php endif; ?>
@@ -182,13 +183,6 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
         <div class="form-text mb-2">A line <code>NAME=*****</code> keeps the stored value; type a new value to change it; delete the line to remove the variable. Values are never shown.</div>
         <div class="d-flex gap-2"><button class="btn btn-outline-secondary btn-sm" formaction="<?= e($this->url('containers.compose.checkexisting', ['id' => $id])) ?>">Check the file</button><button class="btn btn-primary btn-sm">Deploy</button></div>
     </form>
-    <div class="nim-panel p-3 mb-3 border-danger-subtle">
-        <div class="fw-semibold mb-1 text-danger">Remove</div>
-        <p class="small nim-muted mb-2">Removes the containers, the networks and the files of this application. Its volumes (its data) are <strong>kept</strong> unless you choose to delete them too.</p>
-        <form method="post" action="<?= e($this->url('containers.compose.remove', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Remove the application <?= e($name) ?>?"><?= $this->csrfField() ?>
-            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="rm-vol" name="volumes" value="1"><label class="form-check-label small text-danger" for="rm-vol">Also delete its volumes and all their data (type the name below)</label></div>
-            <div class="d-flex gap-2"><input class="form-control form-control-sm w-auto" name="confirm_name" placeholder="type the name" aria-label="Type the application name to delete its data" autocomplete="off" size="14"><button class="btn btn-sm btn-outline-danger">Remove application</button></div></form>
-    </div>
     <?php else: ?><p class="small nim-muted">You may look at this application, not change it.</p><?php endif; ?>
     <?php if ($serverAdmin && $tenant && $owners !== [] && $this->routeAllowed('containers.accounts.transfer')): ?>
     <form method="post" action="<?= e($this->url('containers.accounts.transfer', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Give <?= e($name) ?> to another account?" class="nim-panel p-3 mb-3"><?= $this->csrfField() ?><input type="hidden" name="back" value="app">
@@ -267,3 +261,12 @@ $control = function (string $verb, string $label, string $icon, string $cls, str
 </div>
 </div>
 </div>
+
+<?php if ($canManage): ?>
+<?= $this->modalStart('remove-app', 'Remove ' . $name, false, 'modal-md') ?>
+        <p class="small nim-muted mb-2">Removes the containers, the networks and the files of this application. Its volumes (its data) are <strong>kept</strong> unless you choose to delete them too.</p>
+        <form method="post" action="<?= e($this->url('containers.compose.remove', ['id' => $id])) ?>" data-nim-busy><?= $this->csrfField() ?>
+            <div class="form-check mb-2"><input class="form-check-input" type="checkbox" id="rm-vol" name="volumes" value="1"><label class="form-check-label small text-danger" for="rm-vol">Also delete its volumes and all their data (type the name below)</label></div>
+            <div class="d-flex gap-2"><input class="form-control form-control-sm w-auto" name="confirm_name" placeholder="type the name" aria-label="Type the application name to delete its data" autocomplete="off" size="14"><button class="btn btn-sm btn-outline-danger">Remove application</button></div></form>
+<?= $this->modalEnd() ?>
+<?php endif; ?>

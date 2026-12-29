@@ -149,7 +149,7 @@ var defs = []def{
 			}
 			return []string{"ufw.service"}
 		}},
-	{id: "fail2ban", name: "Fail2ban", desc: "Blocks addresses that keep failing to sign in.", packages: []string{"fail2ban"}, units: fixed("fail2ban.service")},
+	{id: "fail2ban", name: "Fail2ban", desc: "Blocks addresses that keep failing to sign in.", packages: []string{"fail2ban", "python3-systemd"}, units: fixed("fail2ban.service")},
 	{id: "clamav", name: "Malware scanner", desc: "ClamAV and its signature updates.", packages: []string{"clamav", "clamav-freshclam"},
 		units: func(*host.Env, map[string]bool) []string { return avmgr.FreshclamUnits[:1] }},
 	{id: "certbot", name: "Let's Encrypt", desc: "Free certificates for websites (AutoSSL).", packages: []string{"certbot"}},

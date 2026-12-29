@@ -12,6 +12,7 @@
  * @var string|null $open address of the application
  * @var array<string, string> $actions verb => form address, only those allowed now
  * @var string $back where the control forms return to
+ * @var bool|null $removable offers Remove, which opens the window on the application's page
  */
 $badge = ['running' => 'success', 'stopped' => 'secondary', 'unhealthy' => 'danger', 'failed' => 'danger', 'deploying' => 'info', 'removing' => 'info', 'suspended' => 'warning'];
 $buttons = ['start' => ['play-fill', 'Start', ''], 'restart' => ['arrow-repeat', 'Restart', ''], 'stop' => ['stop-fill', 'Stop', 'Stop all services of ' . $name . '?']];
@@ -34,6 +35,6 @@ $buttons = ['start' => ['play-fill', 'Start', ''], 'restart' => ['arrow-repeat',
             <form method="post" action="<?= e($url) ?>" data-nim-busy<?= $confirm !== '' ? ' data-nim-confirm="' . e($confirm) . '"' : '' ?>><?= $this->csrfField() ?><input type="hidden" name="back" value="<?= e($back) ?>"><button class="btn btn-sm btn-outline-secondary" title="<?= e($label) ?>" aria-label="<?= e($label . ' ' . $name) ?>"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i></button></form>
         <?php endforeach; ?>
         <div class="dropdown"><button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<?= e('More for ' . $name) ?>">More</button>
-            <ul class="dropdown-menu"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains', 'resources' => 'Resources', 'backups' => 'Backups'] as $hash => $label): if ($hash === 'backups' && !($backups ?? true)) { continue; } ?><li><a class="dropdown-item" href="<?= e($href . '#' . $hash) ?>"><?= e($label) ?></a></li><?php endforeach; ?></ul></div>
+            <ul class="dropdown-menu"><?php foreach (['logs' => 'Logs', 'domains' => 'Domains', 'resources' => 'Resources', 'backups' => 'Backups'] as $hash => $label): if ($hash === 'backups' && !($backups ?? true)) { continue; } ?><li><a class="dropdown-item" href="<?= e($href . '#' . $hash) ?>"><?= e($label) ?></a></li><?php endforeach; ?><?php if ($removable ?? false): ?><li><hr class="dropdown-divider"></li><li><a class="dropdown-item text-danger" href="<?= e($href . '#remove-app') ?>">Remove…</a></li><?php endif; ?></ul></div>
     </div>
 </article>

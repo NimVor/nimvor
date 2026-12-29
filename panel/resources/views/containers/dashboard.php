@@ -81,7 +81,7 @@ $cards = [
         } ?>
     <?= $this->partial('containers/_app_card', ['name' => (string) $a['name'], 'href' => $this->url('containers.compose.show', ['id' => $id]),
         'kind' => ((string) $a['template'] !== '' ? ucfirst((string) $a['template']) : 'Compose application') . ((string) $a['version'] !== '' ? ' ' . $a['version'] : '') . ' · Docker',
-        'state' => (string) $a['state'], 'facts' => $facts, 'error' => (string) $a['error'], 'open' => $names === [] ? null : 'https://' . $names[0] . '/', 'actions' => $actions, 'back' => 'dashboard', 'backups' => $showUsage && (int) $a['containers'] > 0]) ?>
+        'state' => (string) $a['state'], 'facts' => $facts, 'error' => (string) $a['error'], 'open' => $names === [] ? null : 'https://' . $names[0] . '/', 'actions' => $actions, 'back' => 'dashboard', 'removable' => $canManage, 'backups' => $showUsage && (int) $a['containers'] > 0]) ?>
     <?php endforeach; ?>
 </div>
 <?php endif; ?>
