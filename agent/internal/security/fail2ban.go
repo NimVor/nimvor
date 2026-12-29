@@ -97,6 +97,9 @@ type Fail2banSettings struct {
 	// Journal reads SSH logins from the systemd journal (RHEL, Debian without rsyslog: no auth log file). Only the sshd jail:
 	// the others watch files (Nginx's logs, fail2ban's own) and would find nothing in the journal.
 	Journal bool `json:"-"`
+	// NFTables bans with nft. fail2ban calls iptables unless the distribution says otherwise, and Debian 12 does not have
+	// it: an address would be listed as banned and still get in.
+	NFTables bool `json:"-"`
 	// SSHPorts are the ports the sshd jail watches and bans on (the SSH server's
 	// real ports). Without one the jail keeps fail2ban's own default, port 22.
 	SSHPorts []int `json:"-"`
@@ -122,6 +125,9 @@ func (s Fail2banSettings) Render() (string, error) {
 	var b strings.Builder
 	b.WriteString("# Managed by NimVor (Security → Fail2ban). Do not edit: changes are overwritten.\n")
 	fmt.Fprintf(&b, "[DEFAULT]\nbantime = %dm\nfindtime = %dm\nmaxretry = %d\nignoreip = %s\n", s.BanMinutes, s.FindMinutes, s.MaxRetry, strings.Join(ignore, " "))
+	if s.NFTables {
+		b.WriteString("banaction = nftables[type=multiport]\nbanaction_allports = nftables[type=allports]\n")
+	}
 	for _, j := range jails {
 		if _, ok := Jails[j]; !ok {
 			return "", fmt.Errorf("unknown jail %q", j)
@@ -153,6 +159,7 @@ func (s *Service) ConfigureFail2ban(ctx context.Context, in Fail2banSettings) er
 	auth := env.Platform.Paths().SystemLogs["auth"]
 	in.Journal = env.Platform.PackageManager() == "dnf" || !env.Root.Exists(auth)
 	in.SSHPorts = SSHPorts(ctx, env)
+	in.NFTables = env.Platform.PackageManager() == "apt" && !env.Runner.Available("iptables") && env.Runner.Available("nft")
 	body, err := in.Render()
 	if err != nil {
 		return actions.InvalidParams(err.Error())

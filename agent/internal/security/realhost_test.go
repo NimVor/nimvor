@@ -122,6 +122,25 @@ func TestRealHostSecurity(t *testing.T) {
 	if got := len(Fail2ban(ctx, env).Jails); got != len(all) {
 		t.Fatalf("%d of %d jails run", got, len(all))
 	}
+	// A ban reaches the host's firewall: fail2ban lists an address as banned even when its ban command failed.
+	const banned = "203.0.113.77"
+	if out, err := exec.Command("fail2ban-client", "set", "sshd", "banip", banned).CombinedOutput(); err != nil {
+		t.Fatalf("banip: %v %s", err, out)
+	}
+	found := false
+	for i := 0; i < 20 && !found; i++ {
+		time.Sleep(500 * time.Millisecond)
+		for _, c := range [][]string{{"nft", "list", "ruleset"}, {"iptables", "-S"}, {"firewall-cmd", "--list-rich-rules"}, {"ipset", "list"}} {
+			if out, err := exec.Command(c[0], c[1:]...).Output(); err == nil && strings.Contains(string(out), banned) {
+				found = true
+			}
+		}
+	}
+	if !found {
+		log, _ := exec.Command("tail", "-n", "20", "/var/log/fail2ban.log").CombinedOutput()
+		t.Fatalf("the banned address is in no firewall rule:\n%s", log)
+	}
+	_ = exec.Command("fail2ban-client", "set", "sshd", "unbanip", banned).Run()
 	if err := s.ConfigureFail2ban(ctx, Fail2banSettings{Jails: []string{"nonexistent"}, BanMinutes: 30, FindMinutes: 10, MaxRetry: 4}); err == nil {
 		t.Fatal("unknown jail accepted")
 	}
