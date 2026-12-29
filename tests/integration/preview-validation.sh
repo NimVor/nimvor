@@ -27,6 +27,8 @@ no_failed_units() {
     local u failed
     failed=$(systemctl --failed --no-legend --plain | awk '{print $1}')
     for u in $failed; do echo "== $u"; journalctl -u "$u" --no-pager -n 12 -o cat; done
+    # Debian 13 also runs freshclam once at boot, which can hold the daemon's log.
+    [[ $failed == *freshclam* ]] && journalctl -u clamav-freshclam-once.service --no-pager -n 12 -o short-precise
     [[ -z $failed ]]
 }
 # What the server says when something fails.
@@ -94,6 +96,10 @@ vault_marker() { [[ $(docker exec "$(vault_container)" cat /data/nimvor-marker) 
 podman_up() { curl --noproxy '*' -fsS -m 10 http://127.0.0.1:20801/; }
 
 active() { systemctl is-active --quiet "$1"; }
+# The panel installs a container runtime as a job: it is ready when the job has ended.
+runtime_installed() {
+    journalctl -u nimvor-agent -o cat --no-pager | grep -q "\"target\":\"container_runtime:$1\",\"status\":\"succeeded\"" && "$1" info
+}
 
 cmd_data() {
     local site dbname domain_id
@@ -125,7 +131,7 @@ cmd_data() {
     check email "create a mailbox; deliver over SMTP and read over IMAP" mail_roundtrip first-message
 
     post /containers /containers/runtime/install engine=docker >/dev/null
-    check containers "install Docker with Compose from the panel" waitfor 900 docker compose version
+    check containers "install Docker with Compose from the panel" waitfor 900 runtime_installed docker
     local to
     to=$(post /containers/templates/vaultwarden /containers/templates/vaultwarden name=vault f_WEB_PORT=20800 f_DOMAIN=http://localhost f_SIGNUPS_ALLOWED=true f_ADMIN_TOKEN=previewAdminToken4521)
     get "${to#"$P"}" >/dev/null # the panel's message, printed if the deployment fails
@@ -139,7 +145,7 @@ cmd_data() {
     find /var/lib/nimvor-containers/backups -type f -name '*.tar*' -printf '%f\n' | head -1 > "$STATE/appfile"
 
     post /containers /containers/runtime/install engine=podman >/dev/null
-    check containers "install Podman from the panel" waitfor 900 podman info
+    check containers "install Podman from the panel" waitfor 900 runtime_installed podman
     post /containers/create /containers/create runtime=podman name=web image=docker.io/library/nginx:1.27-alpine ports=20801:80 restart=always >/dev/null
     check containers "run a single container with Podman" waitfor 600 podman_up
 
