@@ -111,6 +111,17 @@ func TestRealHostSecurity(t *testing.T) {
 	if err := s.ConfigureFail2ban(ctx, Fail2banSettings{BanMinutes: 30, FindMinutes: 10, MaxRetry: 4}); err != nil {
 		t.Fatal(err)
 	}
+	// Every jail NimVor offers really runs (a missing log or journal module only shows here).
+	all := []string{}
+	for j := range Jails {
+		all = append(all, j)
+	}
+	if err := s.ConfigureFail2ban(ctx, Fail2banSettings{Jails: all, BanMinutes: 30, FindMinutes: 10, MaxRetry: 4}); err != nil {
+		t.Fatal(err)
+	}
+	if got := len(Fail2ban(ctx, env).Jails); got != len(all) {
+		t.Fatalf("%d of %d jails run", got, len(all))
+	}
 	if err := s.ConfigureFail2ban(ctx, Fail2banSettings{Jails: []string{"nonexistent"}, BanMinutes: 30, FindMinutes: 10, MaxRetry: 4}); err == nil {
 		t.Fatal("unknown jail accepted")
 	}

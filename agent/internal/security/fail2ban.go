@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -93,7 +94,8 @@ type Fail2banSettings struct {
 	FindMinutes   int      `json:"find_minutes"`
 	MaxRetry      int      `json:"max_retry"`
 	IgnoreAddress []string `json:"ignore"`
-	// Journal reads logs from the systemd journal (RHEL: no auth log file).
+	// Journal reads SSH logins from the systemd journal (RHEL, Debian without rsyslog: no auth log file). Only the sshd jail:
+	// the others watch files (Nginx's logs, fail2ban's own) and would find nothing in the journal.
 	Journal bool `json:"-"`
 	// SSHPorts are the ports the sshd jail watches and bans on (the SSH server's
 	// real ports). Without one the jail keeps fail2ban's own default, port 22.
@@ -120,9 +122,6 @@ func (s Fail2banSettings) Render() (string, error) {
 	var b strings.Builder
 	b.WriteString("# Managed by NimVor (Security → Fail2ban). Do not edit: changes are overwritten.\n")
 	fmt.Fprintf(&b, "[DEFAULT]\nbantime = %dm\nfindtime = %dm\nmaxretry = %d\nignoreip = %s\n", s.BanMinutes, s.FindMinutes, s.MaxRetry, strings.Join(ignore, " "))
-	if s.Journal {
-		b.WriteString("backend = systemd\n")
-	}
 	for _, j := range jails {
 		if _, ok := Jails[j]; !ok {
 			return "", fmt.Errorf("unknown jail %q", j)
@@ -131,9 +130,16 @@ func (s Fail2banSettings) Render() (string, error) {
 		if j == "sshd" && len(s.SSHPorts) > 0 {
 			fmt.Fprintf(&b, "port = %s\n", joinPorts(s.SSHPorts))
 		}
+		if j == "sshd" && s.Journal {
+			b.WriteString("backend = systemd\n")
+		}
 		if j == "recidive" {
 			b.WriteString("bantime = 1w\nfindtime = 1d\n")
 		}
+	}
+	// The distribution may enable the sshd jail itself (Debian does), and fail2ban then needs its log to start at all.
+	if s.Journal && !slices.Contains(jails, "sshd") {
+		b.WriteString("\n[sshd]\nbackend = systemd\n")
 	}
 	return b.String(), nil
 }
@@ -144,7 +150,8 @@ func (s *Service) ConfigureFail2ban(ctx context.Context, in Fail2banSettings) er
 	if !env.Runner.Available("fail2ban-client") {
 		return actions.Failed("fail2ban is not installed.", "Install it under Server → Packages.")
 	}
-	in.Journal = env.Platform.PackageManager() == "dnf"
+	auth := env.Platform.Paths().SystemLogs["auth"]
+	in.Journal = env.Platform.PackageManager() == "dnf" || !env.Root.Exists(auth)
 	in.SSHPorts = SSHPorts(ctx, env)
 	body, err := in.Render()
 	if err != nil {
@@ -163,10 +170,17 @@ func (s *Service) ConfigureFail2ban(ctx context.Context, in Fail2banSettings) er
 		return host.FailWithValidation("The fail2ban settings were not applied", err)
 	}
 	running := env.UnitActive(ctx, fail2banUnit)
-	if len(a.Changed) == 0 && running {
+	if len(a.Changed) == 0 && running && missingJail(ctx, env, in.Jails) == "" {
 		return nil
 	}
-	if err := applyFail2ban(ctx, env, running); err != nil {
+	err = applyFail2ban(ctx, env, running)
+	if err == nil {
+		// The configuration test passes even when a jail cannot start (no python3-systemd), so ask for each one.
+		if j := missingJail(ctx, env, in.Jails); j != "" {
+			err = fmt.Errorf("the %s protection did not start (see /var/log/fail2ban.log); \"No module named 'systemd'\" there means the python3-systemd package is missing", j)
+		}
+	}
+	if err != nil {
 		_ = a.Rollback()
 		_ = applyFail2ban(ctx, env, env.UnitActive(ctx, fail2banUnit))
 		return actions.Failed("fail2ban could not load the settings; the previous settings were restored.", err.Error())
@@ -203,6 +217,22 @@ func applyFail2ban(ctx context.Context, env *host.Env, running bool) error {
 	}
 	log, _ := env.Runner.Run(ctx, "journalctl", "--no-pager", "-o", "cat", "-n", "15", "-u", fail2banUnit)
 	return fmt.Errorf("fail2ban did not start:\n%s", host.Output(log))
+}
+
+// missingJail returns the first of the jails that fail2ban does not run, after giving a fresh start time to set them up.
+func missingJail(ctx context.Context, env *host.Env, jails []string) string {
+	for _, j := range jails {
+		for i := 0; ; i++ {
+			if _, err := env.Runner.Run(ctx, "fail2ban-client", "status", j); err == nil {
+				break
+			}
+			if i == 19 || ctx.Err() != nil {
+				return j
+			}
+			time.Sleep(fail2banWait)
+		}
+	}
+	return ""
 }
 
 // fail2banWait is the pause between checks that fail2ban answers.
