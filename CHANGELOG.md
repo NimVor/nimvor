@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.55.1] - 2026-12-29
+
+Fail2ban works on Debian 12 again, and removing a container application is easy to find.
+
 ### Fixed
 
 - Fail2ban settings could not be applied on Debian 12, which writes SSH logins only to the systemd journal. The SSH jail now reads them there, and the Fail2ban component installs `python3-systemd`, which this needs.
