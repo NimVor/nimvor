@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Release archives could not be built, so no release was published on GitHub after 2.15.4: the billing modules' test files are now left out of the archives.
+
 ## [2.55.1] - 2026-12-29
 
 Fail2ban works on Debian 12 again, and removing a container application is easy to find.
