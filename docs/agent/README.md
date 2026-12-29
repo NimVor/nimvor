@@ -102,7 +102,7 @@ website's deploy hook.
 ## OS support
 
 `platform` implements the Debian family (Ubuntu 22.04/24.04 supported,
-26.04 preview, Debian best-effort) and the RHEL family (AlmaLinux, Rocky
+26.04 preview, Debian 13 preview, other Debian releases best-effort) and the RHEL family (AlmaLinux, Rocky
 Linux and RHEL 9 supported, 10 preview); `system.info` reports `supported`
 and `preview`. The platform also maps package names (`pkgs` installs with apt or
 dnf), and names PHP versions the Remi way on RHEL (`php83-php-fpm`, pools in

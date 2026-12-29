@@ -6,9 +6,8 @@
 #   Debian 12 ships PHP 8.2: PHP 8.3 comes from packages.sury.org (the Debian
 #             counterpart of the ondrej/php PPA).
 #   Debian 13 ships PHP 8.4: the distribution's own PHP.
-# Debian is not a supported NimVor platform yet: this script exists to find out
-# what a Debian installation lacks. It has not been run on a real VM before
-# CI first runs it; expect to adjust package names.
+# Debian 13 is a preview NimVor system; Debian 12 is not supported and is run to
+# find out what it lacks.
 
 set -Eeuo pipefail
 export DEBIAN_FRONTEND=noninteractive

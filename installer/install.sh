@@ -122,7 +122,8 @@ PHPMYADMIN=1
 # is tested the same way, but not yet recommended for production.
 SUPPORTED_UBUNTU=("22.04" "24.04")
 PREVIEW_UBUNTU=("26.04")
-SUPPORTED_LIST="Ubuntu 22.04/24.04, AlmaLinux/Rocky Linux/RHEL 9; preview: Ubuntu 26.04, AlmaLinux/Rocky Linux/RHEL 10"
+PREVIEW_DEBIAN=("13")
+SUPPORTED_LIST="Ubuntu 22.04/24.04, AlmaLinux/Rocky Linux/RHEL 9; preview: Ubuntu 26.04, Debian 13, AlmaLinux/Rocky Linux/RHEL 10"
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 ok()   { printf '\033[1;32m  ✓\033[0m %s\n' "$*"; }
@@ -242,6 +243,8 @@ MAJOR=${VERSION_ID%%.*}
 if [[ ${ID:-} == ubuntu ]]; then
     for v in "${SUPPORTED_UBUNTU[@]}"; do [[ ${VERSION_ID:-} == "$v" ]] && supported=1; done
     for v in "${PREVIEW_UBUNTU[@]}"; do [[ ${VERSION_ID:-} == "$v" ]] && preview=1; done
+elif [[ ${ID:-} == debian ]]; then
+    for v in "${PREVIEW_DEBIAN[@]}"; do [[ ${VERSION_ID:-} == "$v" ]] && preview=1; done
 elif [[ ${ID:-} =~ ^(almalinux|rocky|rhel)$ ]]; then
     PKG=dnf
     [[ $MAJOR == 9 ]] && supported=1
@@ -1406,4 +1409,8 @@ EOF
 fi
 if [[ -n ${CREATED_PASS:-} ]]; then
     printf 'Administrator: %s\nPassword:      %s\n\nStore this password now; it is not saved anywhere and will not be shown again.\n' "$ADMIN_USER" "$CREATED_PASS"
+fi
+# Said again at the end: the warning at the start has scrolled away by now.
+if [[ ${ID:-} == debian && $preview -eq 1 ]]; then
+    warn "${PRETTY_NAME} is a preview system for NimVor: not yet recommended for production servers"
 fi

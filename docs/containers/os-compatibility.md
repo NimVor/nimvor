@@ -5,7 +5,8 @@ Hosting accounts' applications:
 | System | x86_64 | ARM64 |
 |---|---|---|
 | Ubuntu 22.04, 24.04, 26.04 | supported (tested on CI virtual machines) | not tested |
-| Debian 12 and 13 | supported with Docker from Docker's repository, installed under *Containers → Runtime* (tested on CI virtual machines) | not tested |
+| Debian 13 (**preview** system) | with Docker from Docker's repository, installed under *Containers → Runtime* (tested on CI virtual machines) | not tested |
+| Debian 12 (**not a supported** system) | technically works with Docker from Docker's repository; no support | not tested |
 | AlmaLinux / Rocky 9 and 10 | supported the same way (tested on CI virtual machines) | not tested |
 | RHEL 9 and 10 | built the same way; **not tested** | not tested |
 

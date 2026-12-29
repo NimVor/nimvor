@@ -18,7 +18,7 @@ pass() { echo "  ok  $*"; }
 
 UNSUPPORTED=
 . /etc/os-release 2>/dev/null || true
-[[ ${ID:-} == debian ]] && UNSUPPORTED=--force-unsupported # Debian is only tried, never supported
+[[ ${ID:-} == debian && ${VERSION_ID:-} == 12 ]] && UNSUPPORTED=--force-unsupported # Debian 12 is only tried, never supported
 "$ROOT/installer/install.sh" $UNSUPPORTED --reinstall --yes "--public-https=${HTTPS_PORT}" >"$J/install.log" 2>&1 || { cat "$J/install.log"; fail "install.sh --reinstall --public-https"; }
 grep -q "panel answers over HTTPS on port ${HTTPS_PORT}" "$J/install.log" || { cat "$J/install.log"; fail "the installer's HTTPS health check"; }
 pass "install.sh --reinstall --public-https=${HTTPS_PORT}"

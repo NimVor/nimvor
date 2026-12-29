@@ -19,6 +19,17 @@ final class DashboardWidgetsTest extends HttpTestCase
         $this->login('admin');
     }
 
+    public function testDebian13ShowsAPreviewWarningAndOtherSystemsDoNot(): void
+    {
+        $warning = 'is a preview system for NimVor';
+        self::assertStringNotContainsString($warning, $this->request('GET', '/')->body());
+        $this->agent->succeed('system.info', ['system' => ['hostname' => 'srv1'], 'os' => ['id' => 'debian', 'pretty_name' => 'Debian GNU/Linux 13 (trixie)', 'supported' => true, 'preview' => true]]);
+        self::assertStringContainsString('Debian GNU/Linux 13 (trixie) ' . $warning, $this->request('GET', '/')->body());
+        // Other preview systems keep the badge they had, without this banner.
+        $this->agent->succeed('system.info', ['system' => ['hostname' => 'srv1'], 'os' => ['id' => 'ubuntu', 'pretty_name' => 'Ubuntu 26.04 LTS', 'supported' => true, 'preview' => true]]);
+        self::assertStringNotContainsString($warning, $this->request('GET', '/')->body());
+    }
+
     public function testTheDiskWidgetShowsFilesystemsAndAHintToScan(): void
     {
         $page = $this->request('GET', '/')->body();

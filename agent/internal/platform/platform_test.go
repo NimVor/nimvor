@@ -18,6 +18,10 @@ func TestParseOSRelease(t *testing.T) {
 		{"ID=ubuntu\nVERSION_ID=\"26.04\"\n", "debian", true, true},
 		{"ID=ubuntu\nVERSION_ID=\"20.04\"\n", "debian", false, false},
 		{"ID=debian\nVERSION_ID=\"12\"\n", "debian", false, false},
+		{"ID=debian\nVERSION_ID=\"13\"\n", "debian", true, true},
+		{"ID=debian\nVERSION_ID=\"14\"\n", "debian", false, false},
+		// A derivative is not Debian.
+		{"ID=raspbian\nID_LIKE=debian\nVERSION_ID=\"13\"\n", "debian", false, false},
 		{"ID=\"almalinux\"\nID_LIKE=\"rhel centos fedora\"\nVERSION_ID=\"9.4\"\n", "rhel", true, false},
 		{"ID=\"rhel\"\nVERSION_ID=\"9.6\"\n", "rhel", true, false},
 		{"ID=\"almalinux\"\nVERSION_ID=\"10.0\"\n", "rhel", true, true},

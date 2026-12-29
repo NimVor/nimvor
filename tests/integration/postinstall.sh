@@ -241,10 +241,10 @@ pass "website deleted; nginx -t passes"
 # and --reinstall; --reinstall completes it and keeps the token, the key,
 # the database and write mode.
 INSTALLER=$(cd "$(dirname "$0")/../.." && pwd)/installer/install.sh
-# Debian is not a supported system: the installer refuses it before it looks at the existing installation.
+# Debian 12 is not a supported system: the installer refuses it before it looks at the existing installation.
 UNSUPPORTED=
 . /etc/os-release 2>/dev/null || true
-[[ ${ID:-} == debian ]] && UNSUPPORTED=--force-unsupported
+[[ ${ID:-} == debian && ${VERSION_ID:-} == 12 ]] && UNSUPPORTED=--force-unsupported
 out=$("$INSTALLER" $UNSUPPORTED --yes 2>&1) && fail "a second install.sh succeeded"
 grep -q "upgrade.sh" <<<"$out" || fail "second install did not point to upgrade.sh: $out"
 TOKEN=$(sha256sum < /etc/nimvor/agent.token)

@@ -31,6 +31,10 @@ foreach ([
     }
 }
 ?>
+<?php // Debian is a preview system: administrators are told on the dashboard, not only in the server widget. ?>
+<?php if (($os['id'] ?? '') === 'debian' && !empty($os['preview']) && $this->can($P::SERVER_MANAGE)): ?>
+    <div class="alert alert-warning" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i><strong><?= e($os['pretty_name'] ?? 'Debian 13') ?> is a preview system for NimVor.</strong> It installs and is tested, but is not yet recommended for production servers.</div>
+<?php endif; ?>
 <section class="nim-hero" aria-label="Welcome">
     <div class="d-flex flex-wrap align-items-start gap-3">
         <div class="me-auto">

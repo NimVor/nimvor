@@ -221,6 +221,8 @@ type Managed struct {
 var (
 	supportedUbuntu = map[string]bool{"22.04": true, "24.04": true, "26.04": true}
 	previewUbuntu   = map[string]bool{"26.04": true}
+	// Debian 13 is a preview; no other Debian release is supported.
+	previewDebian = map[string]bool{"13": true}
 )
 
 // supportedRHEL lists the RHEL-compatible distributions and major
@@ -298,8 +300,10 @@ func ParseOSRelease(data []byte) OSInfo {
 	}
 	info.Family = family(info)
 	major, _, _ := strings.Cut(info.VersionID, ".")
-	info.Supported = (info.ID == "ubuntu" && supportedUbuntu[info.VersionID]) || (supportedRHEL[info.ID] && supportedRHELMajor[major])
-	info.Preview = info.Supported && ((info.ID == "ubuntu" && previewUbuntu[info.VersionID]) || (supportedRHEL[info.ID] && previewRHELMajor[major]))
+	info.Supported = (info.ID == "ubuntu" && supportedUbuntu[info.VersionID]) || (info.ID == "debian" && previewDebian[info.VersionID]) ||
+		(supportedRHEL[info.ID] && supportedRHELMajor[major])
+	info.Preview = info.Supported && ((info.ID == "ubuntu" && previewUbuntu[info.VersionID]) || (info.ID == "debian" && previewDebian[info.VersionID]) ||
+		(supportedRHEL[info.ID] && previewRHELMajor[major]))
 	return info
 }
 

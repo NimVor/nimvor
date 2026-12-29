@@ -11,7 +11,8 @@ Single containers work with Docker and Podman. **Compose applications, including
 | System | Applications |
 |---|---|
 | Ubuntu 22.04, 24.04, 26.04 | yes |
-| Debian 12 and 13 | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
+| Debian 13 (preview system) | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
+| Debian 12 (not a supported system) | technically yes, the same way; no support |
 | AlmaLinux and Rocky 9 and 10 | yes, after installing Docker under *Containers → Runtime* (Docker's repository) |
 
 Where applications cannot run, *My Containers* says so and nothing is deployed. 

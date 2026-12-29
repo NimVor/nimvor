@@ -4,7 +4,7 @@
 #   tests/vm.sh boot alma 9|10          AlmaLinux (SELinux stays enforcing)
 #   tests/vm.sh boot rocky 9|10         Rocky Linux (SELinux stays enforcing)
 #   tests/vm.sh boot ubuntu 22.04|24.04|26.04 Ubuntu LTS
-#   tests/vm.sh boot debian 12|13       Debian (NimVor does not support it yet: the installer needs --force-unsupported)
+#   tests/vm.sh boot debian 12|13       Debian (13 is a preview; 12 needs --force-unsupported)
 #   tests/vm.sh ssh CMD...              run a command in the VM (as root)
 #   tests/vm.sh put SRC DST             copy a file or directory into the VM
 # The images are the distributions' own cloud images, as on a real server.

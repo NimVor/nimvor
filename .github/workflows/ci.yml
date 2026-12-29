@@ -231,10 +231,10 @@ jobs:
           - { os: ubuntu, version: '22.04', setup: tests/ubuntu/setup.sh }
           - { os: ubuntu, version: '24.04', setup: tests/ubuntu/setup.sh }
           - { os: ubuntu, version: '26.04', setup: tests/ubuntu/setup.sh }
-          # Debian is not a supported NimVor platform yet: the installer refuses it without --force-unsupported.
-          # These runs show what works and what does not.
+          # Debian 13 is a preview system. Debian 12 is not supported: the installer refuses it without
+          # --force-unsupported, and its run shows what works and what does not.
           - { os: debian, version: '12', setup: tests/debian/setup.sh, force: '--force-unsupported' }
-          - { os: debian, version: '13', setup: tests/debian/setup.sh, force: '--force-unsupported' }
+          - { os: debian, version: '13', setup: tests/debian/setup.sh }
     env:
       VM_WORK: ${{ github.workspace }}/.vm
     steps:
@@ -299,6 +299,75 @@ jobs:
         run: |
           for u in postfix nimvor-opendkim named dovecot nimvor-agent rspamd; do tests/vm.sh ssh "echo '--- $u'; journalctl --no-pager -o cat -n 40 -u $u | grep -iv 'connect from\|disconnect from' || true"; done
           tests/vm.sh ssh 'echo "--- rspamd listening"; rpm -q rspamd 2>/dev/null || dpkg -s rspamd 2>/dev/null | grep ^Version; ss -ltnp | grep -i rspamd || echo "nothing"; ls /etc/rspamd/local.d /etc/rspamd/override.d 2>&1 | head -30; rspamadm configdump -j worker 2>&1 | head -60 || true'
+
+  # A preview system, the way an administrator would use it: the previous release installed with the full
+  # profile on a clean cloud image, real data, an update to this code, a reboot, and a restore.
+  preview-validation:
+    name: preview-validation (debian 13)
+    if: ${{ inputs.vms || contains(github.event.head_commit.message, '[full ci]') }}
+    runs-on: ubuntu-24.04
+    needs: [agent, panel]
+    timeout-minutes: 90
+    env:
+      VM_WORK: ${{ github.workspace }}/.vm
+      OLD_RELEASE: v2.55.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite, curl, mbstring, sodium
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends qemu-system-x86 qemu-utils cloud-image-utils
+      - name: Boot Debian 13
+        run: tests/vm.sh boot debian 13
+      - name: Package the previous release and this code
+        run: |
+          pack() { # pack DIR ARCHIVE
+              (cd "$1/panel" && composer install --no-dev --no-interaction --no-progress --optimize-autoloader)
+              mkdir -p "$1/dist" && (cd "$1/agent" && CGO_ENABLED=0 go build -trimpath -o ../dist/nimvor-agent ./cmd/nimvor-agent)
+              tar -C "$1" --exclude=.git --exclude=.vm -czf "$2" .
+          }
+          git worktree add --detach /tmp/old "$OLD_RELEASE"
+          pack /tmp/old /tmp/old.tgz
+          pack . /tmp/new.tgz
+      - name: Install ${{ env.OLD_RELEASE }} with the full profile
+        run: |
+          tests/vm.sh put /tmp/old.tgz /root/old.tgz
+          tests/vm.sh put /tmp/new.tgz /root/new.tgz
+          tests/vm.sh ssh 'mkdir -p /root/old /root/new && tar -xzf /root/old.tgz -C /root/old && tar -xzf /root/new.tgz -C /root/new'
+          tests/vm.sh ssh 'cd /root/old && NIMVOR_TESTING=1 installer/install.sh --force-unsupported --install-deps --yes --enable-writes --profile=full --hostname=preview.nimvor.test --admin-user=admin --admin-email=admin@nimvor.test 2>&1 | tee /root/install.log'
+      - name: Create data through the panel
+        run: tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh data'
+      - name: Update to this code
+        if: always()
+        run: |
+          tests/vm.sh ssh 'cd /root/new && if NIMVOR_TESTING=1 installer/upgrade.sh --yes >/root/upgrade.log 2>&1; then r=PASS; else r=FAIL; tail -40 /root/upgrade.log; fi; printf "%s\tupdate\t%s\n" "$r" "installer/upgrade.sh from the previous release" >> /root/preview-report.tsv'
+          tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh check after-update'
+      - name: Reboot and check again
+        if: always()
+        run: |
+          tests/vm.sh ssh 'systemctl reboot' || true
+          sleep 45
+          for _ in $(seq 1 60); do tests/vm.sh ssh true 2>/dev/null && break; sleep 5; done
+          sleep 60
+          tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh check after-reboot'
+      - name: Restore the backups
+        if: always()
+        run: tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh restore'
+      - name: Report
+        if: always()
+        run: |
+          tests/vm.sh ssh 'cat /root/preview-report.tsv; echo; echo "--- installer warnings"; grep -i "preview\|not supported\|warn\|fail" /root/install.log | head -60; echo "--- services"; systemctl --failed --no-legend; journalctl -p err -b --no-pager | tail -40' || true
+          tests/vm.sh ssh 'grep -q . /root/preview-report.tsv && ! grep -q "^FAIL" /root/preview-report.tsv'
 
   # Browser tests (Playwright/Chromium) against a write-mode dev instance.
   e2e:

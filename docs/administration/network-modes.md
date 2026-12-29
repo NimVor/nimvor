@@ -91,5 +91,6 @@ If Avahi (mDNS) is missing, the page says so; NimVor never installs it.
   (`go test -tags realhost ./internal/netmode`), and in the project's CI on
   Ubuntu 22.04, 24.04 and 26.04, AlmaLinux 9 and 10 and Rocky Linux 9 and 10
   virtual machines (the firewall rule is checked where the machine has an active
-  UFW or firewalld). Debian is not a
-  supported system. aarch64 is untested.
+  UFW or firewalld). Debian 13 is a
+  preview system and Debian 12 is not supported; this feature is not separately
+  verified on either. aarch64 is untested.

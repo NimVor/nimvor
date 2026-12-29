@@ -50,12 +50,27 @@ sudo ./installer/install.sh --install-profile=lan-server
   | Level | Systems |
   |---|---|
   | **Supported** (tested, recommended for production) | Ubuntu 22.04 and 24.04 LTS, AlmaLinux 9, Rocky Linux 9, RHEL 9 |
-  | **Preview** (installs and is tested, not yet recommended for production) | Ubuntu 26.04 LTS, AlmaLinux 10, Rocky Linux 10, RHEL 10 |
+  | **Preview** (installs and is tested, not yet recommended for production) | Ubuntu 26.04 LTS, Debian 13, AlmaLinux 10, Rocky Linux 10, RHEL 10 |
+  | **Not supported** (refused unless `--force-unsupported`, best effort) | Debian 12 and older, and every other system |
 
   RHEL is tested through AlmaLinux and Rocky Linux, which are built from
   the same sources. On a preview system the installer warns and the panel
-  shows a "preview" badge; everything works the same. Other systems are
-  refused (`--force-unsupported` to try anyway, best effort).
+  shows a "preview" badge; on Debian 13 the dashboard also shows a warning
+  to administrators. Debian derivatives are not covered by the Debian 13
+  preview. Other systems are refused (`--force-unsupported` to try anyway).
+
+  | System | Level | Docker (single containers and applications) | Podman (single containers, images, networks, volumes) |
+  |---|---|---|---|
+  | Ubuntu 22.04, 24.04 | Supported | From Ubuntu's repositories | From Ubuntu's repositories |
+  | Ubuntu 26.04 | Preview | From Ubuntu's repositories | From Ubuntu's repositories |
+  | Debian 13 | Preview | From Docker's repository (Debian's Compose is too old for applications) | From Debian's repositories |
+  | AlmaLinux, Rocky Linux 9 | Supported | From Docker's repository | From the system's repositories |
+  | AlmaLinux, Rocky Linux 10 | Preview | From Docker's repository | From the system's repositories |
+  | RHEL 9, 10 | Supported / Preview | Built the same way as AlmaLinux; not tested | Not tested |
+  | Debian 12 | Not supported | | |
+
+  Podman cannot run Compose applications, the application catalog or
+  hosting accounts' applications on any system.
 - On AlmaLinux, Rocky Linux and RHEL, installing dependencies enables EPEL and Remi
   (PHP versions for websites, and PHP 8.3 for the panel on 9), and installs
   `policycoreutils-python-utils` for SELinux labels. SELinux stays enforcing:
