@@ -23,6 +23,12 @@ CLI=(runuser -u nimvor -- env NIMVOR_CONFIG=/etc/nimvor/panel.php php /opt/nimvo
 mkdir -p "$STATE"
 
 record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$REPORT"; echo "$1  [$2] $3"; }
+no_failed_units() {
+    local u failed
+    failed=$(systemctl --failed --no-legend --plain | awk '{print $1}')
+    for u in $failed; do echo "== $u"; journalctl -u "$u" --no-pager -n 12 -o cat; done
+    [[ -z $failed ]]
+}
 # What the server says when something fails.
 diagnose() {
     case $1 in
@@ -36,7 +42,7 @@ diagnose() {
 # check AREA "description" command...
 check() {
     local area=$1 what=$2; shift 2
-    if "$@" >"$J/check.log" 2>&1; then record PASS "$area" "$what"; else record FAIL "$area" "$what"; tail -5 "$J/check.log"; diagnose "$area"; fi
+    if "$@" >"$J/check.log" 2>&1; then record PASS "$area" "$what"; else record FAIL "$area" "$what"; tail -40 "$J/check.log"; diagnose "$area"; fi
 }
 waitfor() { local t=$1; shift; for _ in $(seq 1 "$t"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done; "$@"; }
 
@@ -121,7 +127,7 @@ cmd_data() {
     post /containers /containers/runtime/install engine=docker >/dev/null
     check containers "install Docker with Compose from the panel" waitfor 900 docker compose version
     local to
-    to=$(post /containers/templates/vaultwarden /containers/templates/vaultwarden name=vault f_WEB_PORT=20800 f_DOMAIN=http://localhost f_SIGNUPS_ALLOWED=true f_ADMIN_TOKEN=preview-admin-token-4521)
+    to=$(post /containers/templates/vaultwarden /containers/templates/vaultwarden name=vault f_WEB_PORT=20800 f_DOMAIN=http://localhost f_SIGNUPS_ALLOWED=true f_ADMIN_TOKEN=previewAdminToken4521)
     get "${to#"$P"}" >/dev/null # the panel's message, printed if the deployment fails
     check containers "deploy a catalog application (Vaultwarden, Compose)" waitfor 600 vault_up
     check containers "write into the application's volume" sh -c "docker exec '$(vault_container)' sh -c 'echo before-backup > /data/nimvor-marker'"
@@ -160,7 +166,7 @@ cmd_check() {
     check "$label" "Vaultwarden (Docker Compose) is serving" waitfor 180 vault_up
     check "$label" "its volume data is there" vault_marker
     check "$label" "Podman container is serving" waitfor 120 podman_up
-    check "$label" "no failed systemd units" sh -c "systemctl --failed --no-legend | tee /dev/stderr | grep -c . | grep -qx 0"
+    check "$label" "no failed systemd units" no_failed_units
 }
 
 cmd_restore() {
