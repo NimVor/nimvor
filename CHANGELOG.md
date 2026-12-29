@@ -10,6 +10,10 @@ All notable changes to NimVor are documented here. The format follows
 
 - Debian 13 is a preview system: it installs without `--force-unsupported`, the installer says it is a preview, and administrators see a warning on the dashboard. It is not yet recommended for production. Debian 12 stays unsupported.
 
+### Fixed
+
+- Installing a profile (or the Fail2ban component) on a server without `python3-systemd` failed with "not an installable component", and Redis, Memcached, the firewall, Fail2ban, ClamAV and Certbot were not installed either.
+
 ## [2.55.3] - 2026-12-29
 
 Fail2ban now blocks banned addresses on Debian servers without `iptables`. On such a server, apply the Fail2ban settings again after updating.

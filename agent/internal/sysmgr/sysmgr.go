@@ -53,6 +53,7 @@ var Components = map[string]string{
 	"clamav-freshclam":    "ClamAV signature updates",
 	"ufw":                 "Firewall",
 	"fail2ban":            "Brute-force protection",
+	"python3-systemd":     "Journal support for Brute-force protection",
 	"git":                 "Git (deployments)",
 	"composer":            "PHP dependency manager",
 	"nodejs":              "Node.js runtime",

@@ -23,10 +23,20 @@ CLI=(runuser -u nimvor -- env NIMVOR_CONFIG=/etc/nimvor/panel.php php /opt/nimvo
 mkdir -p "$STATE"
 
 record() { printf '%s\t%s\t%s\n' "$1" "$2" "$3" >> "$REPORT"; echo "$1  [$2] $3"; }
+# What the server says when something fails.
+diagnose() {
+    case $1 in
+    containers|backup)
+        grep -o 'class="alert[^>]*>.\{0,300\}' "$J/page" | head -3
+        docker ps -a 2>&1 | head; journalctl -u nimvor-agent --no-pager -n 30 -o cat 2>&1 | grep -iv '"level":"DEBUG"' | tail -20 ;;
+    email) ss -ltnp | grep -E ':(25|587|993) '; journalctl -u dovecot -u postfix@- --no-pager -n 15 -o cat ;;
+    *) ;;
+    esac
+}
 # check AREA "description" command...
 check() {
     local area=$1 what=$2; shift 2
-    if "$@" >"$J/check.log" 2>&1; then record PASS "$area" "$what"; else record FAIL "$area" "$what"; tail -5 "$J/check.log"; fi
+    if "$@" >"$J/check.log" 2>&1; then record PASS "$area" "$what"; else record FAIL "$area" "$what"; tail -5 "$J/check.log"; diagnose "$area"; fi
 }
 waitfor() { local t=$1; shift; for _ in $(seq 1 "$t"); do "$@" >/dev/null 2>&1 && return 0; sleep 1; done; "$@"; }
 
@@ -65,7 +75,7 @@ mail_has() {
     python3 - "$MAILDOMAIN" "$MAILPASS" "$1" <<'PY'
 import imaplib, ssl, sys
 ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-m = imaplib.IMAP4('127.0.0.1', 143, timeout=30); m.starttls(ssl_context=ctx)
+m = imaplib.IMAP4_SSL('127.0.0.1', 993, ssl_context=ctx, timeout=30)
 m.login('info@' + sys.argv[1], sys.argv[2]); m.select('INBOX')
 ok, data = m.search(None, 'SUBJECT', '"%s"' % sys.argv[3])
 sys.exit(0 if data[0] else 1)
@@ -110,7 +120,9 @@ cmd_data() {
 
     post /containers /containers/runtime/install engine=docker >/dev/null
     check containers "install Docker with Compose from the panel" waitfor 900 docker compose version
-    post /containers/templates/vaultwarden /containers/templates/vaultwarden name=vault f_WEB_PORT=20800 f_DOMAIN=http://localhost f_SIGNUPS_ALLOWED=true f_ADMIN_TOKEN=preview-admin-token-4521 >/dev/null
+    local to
+    to=$(post /containers/templates/vaultwarden /containers/templates/vaultwarden name=vault f_WEB_PORT=20800 f_DOMAIN=http://localhost f_SIGNUPS_ALLOWED=true f_ADMIN_TOKEN=preview-admin-token-4521)
+    get "${to#"$P"}" >/dev/null # the panel's message, printed if the deployment fails
     check containers "deploy a catalog application (Vaultwarden, Compose)" waitfor 600 vault_up
     check containers "write into the application's volume" sh -c "docker exec '$(vault_container)' sh -c 'echo before-backup > /data/nimvor-marker'"
     local app
@@ -135,7 +147,7 @@ cmd_check() {
     check "$label" "agent answers the panel" "${CLI[@]}" agent:check
     check "$label" "sign in" signin
     check "$label" "dashboard shows the Debian preview warning" sh -c "curl --noproxy '*' -sS -b '$J/c' $P/ | grep -q 'is a preview system for NimVor'"
-    for s in nginx mariadb php8.4-fpm redis-server memcached postfix dovecot named pure-ftpd fail2ban nimvor-agent nimvor-panel; do
+    for s in nginx mariadb php8.4-fpm redis-server memcached postfix dovecot named nimvor-ftpd fail2ban nimvor-agent nimvor-panel; do
         check "$label" "service $s is running" waitfor 60 active "$s"
     done
     check "$label" "firewall is on" sh -c "ufw status | grep -q '^Status: active'"

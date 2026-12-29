@@ -303,11 +303,16 @@ jobs:
   # A preview system, the way an administrator would use it: the previous release installed with the full
   # profile on a clean cloud image, real data, an update to this code, a reboot, and a restore.
   preview-validation:
-    name: preview-validation (debian 13)
+    name: preview-validation (debian 13, ${{ matrix.mode }})
     if: ${{ inputs.vms || contains(github.event.head_commit.message, '[full ci]') }}
     runs-on: ubuntu-24.04
     needs: [agent, panel]
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        # fresh: this code on a clean image; update: the previous release first, then this code.
+        mode: [fresh, update]
     env:
       VM_WORK: ${{ github.workspace }}/.vm
       OLD_RELEASE: v2.55.3
@@ -339,19 +344,25 @@ jobs:
           git worktree add --detach /tmp/old "$OLD_RELEASE"
           pack /tmp/old /tmp/old.tgz
           pack . /tmp/new.tgz
-      - name: Install ${{ env.OLD_RELEASE }} with the full profile
+      - name: Install with the full profile
+        env:
+          SOURCE: ${{ matrix.mode == 'fresh' && 'new' || 'old' }}
         run: |
           tests/vm.sh put /tmp/old.tgz /root/old.tgz
           tests/vm.sh put /tmp/new.tgz /root/new.tgz
           tests/vm.sh ssh 'mkdir -p /root/old /root/new && tar -xzf /root/old.tgz -C /root/old && tar -xzf /root/new.tgz -C /root/new'
-          tests/vm.sh ssh 'cd /root/old && NIMVOR_TESTING=1 installer/install.sh --force-unsupported --install-deps --yes --enable-writes --profile=full --hostname=preview.nimvor.test --admin-user=admin --admin-email=admin@nimvor.test 2>&1 | tee /root/install.log'
+          # The previous release cannot install its components without this package already there.
+          if [ "$SOURCE" = old ]; then tests/vm.sh ssh 'apt-get update -q && apt-get install -y -q python3-systemd'; fi
+          tests/vm.sh ssh "cd /root/$SOURCE && NIMVOR_TESTING=1 installer/install.sh ${{ matrix.mode == 'update' && '--force-unsupported' || '' }} --install-deps --yes --enable-writes --profile=full --hostname=preview.nimvor.test --admin-user=admin --admin-email=admin@nimvor.test 2>&1 | tee /root/install.log"
       - name: Create data through the panel
         run: tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh data'
-      - name: Update to this code
+      - name: Update to this code, then check
         if: always()
         run: |
-          tests/vm.sh ssh 'cd /root/new && if NIMVOR_TESTING=1 installer/upgrade.sh --yes >/root/upgrade.log 2>&1; then r=PASS; else r=FAIL; tail -40 /root/upgrade.log; fi; printf "%s\tupdate\t%s\n" "$r" "installer/upgrade.sh from the previous release" >> /root/preview-report.tsv'
-          tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh check after-update'
+          if [ '${{ matrix.mode }}' = update ]; then
+            tests/vm.sh ssh 'cd /root/new && if NIMVOR_TESTING=1 installer/upgrade.sh --yes >/root/upgrade.log 2>&1; then r=PASS; else r=FAIL; tail -40 /root/upgrade.log; fi; printf "%s\tupdate\t%s\n" "$r" "installer/upgrade.sh from the previous release" >> /root/preview-report.tsv'
+          fi
+          tests/vm.sh ssh '/root/new/tests/integration/preview-validation.sh check before-reboot'
       - name: Reboot and check again
         if: always()
         run: |
