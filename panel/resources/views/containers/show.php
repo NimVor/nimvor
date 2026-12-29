@@ -117,7 +117,7 @@ $status = (string) $row['status'];
 <?php endif; ?>
 
 <?php if ($canManage): ?>
-<div class="nim-panel p-3 mb-3 border-danger-subtle">
+<div class="nim-panel p-3 mb-3 border-danger-subtle" id="remove-container">
     <div class="fw-semibold mb-1 text-danger"><i class="bi bi-trash me-1" aria-hidden="true"></i>Remove</div>
     <p class="small nim-muted mb-2">Removes the container. Its volumes and data folders are <strong>kept</strong>, so the data can be used again; they are deleted separately.</p>
     <form method="post" action="<?= e($this->url('containers.remove', ['id' => $id])) ?>" data-nim-busy data-nim-confirm="Remove the container <?= e((string) $row['name']) ?>? Its storage is kept."><?= $this->csrfField() ?>

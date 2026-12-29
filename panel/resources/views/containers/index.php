@@ -47,7 +47,7 @@ $badge = ['ready' => 'success', 'creating' => 'info', 'failed' => 'danger', 'mis
 <?php else: ?>
 <div class="nim-panel p-0"><div class="table-responsive"><table class="table table-sm align-middle mb-0">
     <thead><tr><?php $keep = ['q' => $q, 'state' => $state]; $th = fn (string $key, string $label): string => $this->partial('containers/_th', ['t' => $table, 'route' => 'containers.all', 'keep' => $keep, 'key' => $key, 'label' => $label]); ?>
-        <?= $th('name', 'Name') ?><?= $th('app', 'Application') ?><?= $th('image', 'Image') ?><?= $th('state', 'State') ?><th>Ports</th><th>Runtime</th><?= $th('owner', 'Owner') ?></tr></thead><tbody>
+        <?= $th('name', 'Name') ?><?= $th('app', 'Application') ?><?= $th('image', 'Image') ?><?= $th('state', 'State') ?><th>Ports</th><th>Runtime</th><?= $th('owner', 'Owner') ?><?php if ($canManage): ?><th><span class="visually-hidden">Actions</span></th><?php endif; ?></tr></thead><tbody>
     <?php foreach ($rows as $r): $live = (array) ($r['live'] ?? []); $status = (string) $r['status']; ?>
         <tr>
             <td><a href="<?= e(isset($r['app_id']) ? $this->url('containers.compose.show', ['id' => (string) $r['app_id']]) : $this->url('containers.show', ['id' => (string) $r['id']])) ?>" class="fw-semibold"><?= e((string) $r['name']) ?></a></td>
@@ -64,6 +64,7 @@ $badge = ['ready' => 'success', 'creating' => 'info', 'failed' => 'danger', 'mis
             <td class="small font-monospace"><?php foreach ((array) ($live['ports'] ?? []) as $p): $p = (array) $p; ?><div><?= e((string) ($p['host_ip'] ?? '')) ?>:<?= (int) ($p['host_port'] ?? 0) ?> → <?= (int) ($p['container_port'] ?? 0) ?></div><?php endforeach; ?><?php foreach ((array) ($live['port_lines'] ?? []) as $line): ?><div><?= e((string) $line) ?></div><?php endforeach; ?></td>
             <td class="small"><?= e(ucfirst((string) $r['runtime'])) ?></td>
             <td class="small"><?= e((string) ($r['owner_name'] ?? '')) ?></td>
+            <?php if ($canManage): ?><td class="text-end"><a class="btn btn-sm btn-outline-danger" href="<?= e(isset($r['app_id']) ? $this->url('containers.compose.show', ['id' => (string) $r['app_id']]) . '#remove-app' : $this->url('containers.show', ['id' => (string) $r['id']]) . '#remove-container') ?>" aria-label="<?= e('Remove ' . (isset($r['app_id']) ? 'the application of ' : '') . $r['name']) ?>"><?= isset($r['app_id']) ? 'Remove app…' : 'Remove…' ?></a></td><?php endif; ?>
         </tr>
     <?php endforeach; ?></tbody></table></div></div>
 <?php endif; ?>

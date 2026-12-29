@@ -11,6 +11,7 @@ All notable changes to NimVor are documented here. The format follows
 - Fail2ban settings could not be applied on Debian 12, which writes SSH logins only to the systemd journal. The SSH jail now reads them there, and the Fail2ban component installs `python3-systemd`, which this needs.
 - On AlmaLinux, Rocky Linux and RHEL the repeat-offender and Nginx jails were pointed at the journal and never saw their log files.
 - Applying the Fail2ban settings now reports a jail that did not start.
+- Removing a container application was hard to find. *Remove* is now in the application's header, in the *More* menu of its card and in the list of containers.
 
 ## [2.55.0] - 2026-12-28
 

@@ -146,7 +146,7 @@ final class ComposeTest extends HttpTestCase
         $this->agent->succeed('compose.status', $this->info());
         $this->agent->succeed('compose.logs', ['log' => "web-1 | <script>x</script> up\n"]);
         $page = $this->request('GET', "/containers/compose/$id")->body();
-        foreach (['web', 'nginx:1.27', '127.0.0.1:8080 → 80/tcp', 'DB_PASSWORD=*****', 'Update images', 'Remove application', 'Edit and deploy'] as $w) {
+        foreach (['web', 'nginx:1.27', '127.0.0.1:8080 → 80/tcp', 'DB_PASSWORD=*****', 'Update images', 'Remove application', 'data-bs-target="#remove-app"', 'id="remove-app"', 'Edit and deploy'] as $w) {
             self::assertStringContainsString($w, $page, $w);
         }
         self::assertStringContainsString('&lt;script&gt;x&lt;/script&gt;', $page);
