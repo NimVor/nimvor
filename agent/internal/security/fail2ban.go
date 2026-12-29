@@ -183,7 +183,11 @@ func (s *Service) ConfigureFail2ban(ctx context.Context, in Fail2banSettings) er
 	if err != nil {
 		_ = a.Rollback()
 		_ = applyFail2ban(ctx, env, env.UnitActive(ctx, fail2banUnit))
-		return actions.Failed("fail2ban could not load the settings; the previous settings were restored.", err.Error())
+		why := "fail2ban could not load the settings; the previous settings were restored."
+		if in.Journal && env.Platform.PackageManager() == "apt" && !env.Root.Exists("/usr/lib/python3/dist-packages/systemd") {
+			why += " The python3-systemd package is missing: install it with the Fail2ban component, or with sudo apt-get install python3-systemd."
+		}
+		return actions.Failed(why, err.Error())
 	}
 	return nil
 }
