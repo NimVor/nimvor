@@ -549,3 +549,32 @@ func TestFail2banJournalAndMissingJail(t *testing.T) {
 		t.Fatalf("a jail that does not run must be an error: %v", err)
 	}
 }
+
+// Debian 12 has nft and no iptables: fail2ban's default ban command does nothing there.
+func TestFail2banBansWithNftablesWithoutIptables(t *testing.T) {
+	const line = "banaction = nftables[type=multiport]\nbanaction_allports = nftables[type=allports]\n"
+	h, s := setup(t, "")
+	fail2banWait = time.Millisecond
+	t.Cleanup(func() { fail2banWait = 500 * time.Millisecond })
+	h.Runner.Outputs["nft -v"] = ""
+	h.Runner.Unavailable = map[string]bool{"iptables": true}
+	configure := func() string {
+		t.Helper()
+		if err := s.ConfigureFail2ban(context.Background(), Fail2banSettings{BanMinutes: 60, FindMinutes: 10, MaxRetry: 5}); err != nil {
+			t.Fatal(err)
+		}
+		b, err := h.Env.Root.ReadFile(h.Env.M.Fail2banJail)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	if body := configure(); !strings.Contains(body, line) {
+		t.Fatalf("no nftables ban action:\n%s", body)
+	}
+	h.Runner.Unavailable = nil
+	h.Runner.Outputs["iptables -V"] = ""
+	if body := configure(); strings.Contains(body, "banaction") {
+		t.Fatalf("iptables is there, the distribution's ban action stays:\n%s", body)
+	}
+}

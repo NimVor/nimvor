@@ -6,9 +6,14 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.55.3] - 2026-12-29
+
+Fail2ban now blocks banned addresses on Debian servers without `iptables`. On such a server, apply the Fail2ban settings again after updating.
+
 ### Fixed
 
 - The panel's `composer.lock` matches `composer.json` again, so building a release no longer warns that it is out of date. No package versions change.
+- Fail2ban listed addresses as banned without blocking them on Debian and Ubuntu servers that have no `iptables` (a standard Debian 12). NimVor now bans with `nftables` there. On such a server, apply the Fail2ban settings again after updating.
 
 ## [2.55.2] - 2026-12-29
 
