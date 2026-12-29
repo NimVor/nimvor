@@ -29,6 +29,7 @@ rm -rf "$WORK/src/.github"
 # Tests, fixtures (which contain sample credentials) and development files
 # are not part of a release.
 rm -rf "$WORK/src/tests" "$WORK/src/agent/tests" "$WORK/src/panel/tests" "$WORK/src/panel/phpunit.xml.dist" "$WORK/src/scripts/dev.sh"
+rm -rf "$WORK/src/integrations/common" "$WORK"/src/integrations/*/tests # the billing modules' tests and their fake panel
 find "$WORK/src" -name '*_test.go' -delete
 (cd "$WORK/src/panel" && composer install --no-dev --no-interaction --no-progress --optimize-autoloader -q)
 
