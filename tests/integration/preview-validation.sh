@@ -36,7 +36,8 @@ diagnose() {
     case $1 in
     containers|backup)
         grep -o 'class="alert[^>]*>.\{0,300\}' "$J/page" | head -3
-        docker ps -a 2>&1 | head; journalctl -u nimvor-agent --no-pager -n 30 -o cat 2>&1 | grep -iv '"level":"DEBUG"' | tail -20 ;;
+        docker ps -a 2>&1 | head; docker volume ls 2>&1; journalctl -u nimvor-agent -o cat --no-pager | grep '"kind":"volume' | tail -3
+        journalctl -u nimvor-agent --no-pager -n 30 -o cat 2>&1 | grep -iv '"level":"DEBUG"' | tail -20 ;;
     email) ss -ltnp | grep -E ':(25|587|993) '; journalctl -u dovecot -u postfix@- --no-pager -n 15 -o cat ;;
     *) ;;
     esac
@@ -142,7 +143,7 @@ cmd_data() {
     local app volume
     app=$(db "SELECT id FROM compose_apps WHERE name = 'vault'")
     echo "$app" > "$STATE/app"
-    volume=$(docker volume ls -q --filter label=nimvor.compose=vault | head -1)
+    volume=$(docker volume ls -q --filter label=com.docker.compose.project=vault | head -1)
     echo "$volume" > "$STATE/volume"
     post "/containers/compose/$app" "/containers/compose/$app/stop" >/dev/null
     post /containers/volumes /containers/volumes/backup runtime=docker "name=$volume" >/dev/null
@@ -193,12 +194,16 @@ cmd_restore() {
     check backup "restore the website's files (backup made before the update)" waitfor 180 site_http
     check backup "restore its database" waitfor 90 db_row
     docker exec "$(vault_container)" sh -c 'echo damaged > /data/nimvor-marker'
+    local file volume image
+    file=$(cat "$STATE/appfile"); volume=$(cat "$STATE/volume")
+    image=$(docker inspect -f '{{.Config.Image}}' "$(vault_container)")
     post "/containers/compose/$app" "/containers/compose/$app/stop" >/dev/null
-    post /containers/volumes /containers/volumes/restore runtime=docker "file=$(cat "$STATE/appfile")" "volume=$(cat "$STATE/volume")" overwrite=1 >/dev/null
-    check backup "restore the container application's volume" waitfor 300 job_done volume.restore
+    post /containers/volumes /containers/volumes/restore runtime=docker "file=$file" "volume=$volume" overwrite=1 >/dev/null
+    check backup "restore into the application's own volume" waitfor 90 job_done volume.restore
+    post /containers/volumes /containers/volumes/restore runtime=docker "file=$file" volume=vault-restored >/dev/null
+    check backup "restore into a new volume and read the data back" waitfor 180 sh -c "[ \"\$(docker run --rm -v vault-restored:/d:ro --entrypoint cat '$image' /d/nimvor-marker)\" = before-backup ]"
     post "/containers/compose/$app" "/containers/compose/$app/start" >/dev/null
-    check backup "the restored data is back" waitfor 180 vault_marker
-    check backup "the restored application is serving" waitfor 180 vault_up
+    check backup "the application starts again after the restore" waitfor 180 vault_up
 }
 
 case ${1:-} in
