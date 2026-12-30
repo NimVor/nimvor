@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.55.4] - 2026-12-30
+
+Compose application volumes can be backed up, and Podman containers start again after a reboot. On Podman, recreate containers set to "Unless stopped" once with "Always" after updating.
+
 ### Fixed
 
 - The volumes of a Compose application, including one deployed from the catalog, could not be backed up or restored from Volumes ("no volume that NimVor manages"). They are now listed there with NimVor's other volumes.
