@@ -99,6 +99,7 @@ podman_up() { curl --noproxy '*' -fsS -m 10 http://127.0.0.1:20801/; }
 active() { systemctl is-active --quiet "$1"; }
 # Long work runs as a job in the agent, which logs how each one ended.
 job_done() { journalctl -u nimvor-agent -o cat --no-pager | grep -q "\"msg\":\"job finished\".*\"kind\":\"$1\".*\"status\":\"succeeded\""; }
+restored() { journalctl -u nimvor-agent -o cat --no-pager | grep -q "\"target\":\"volume:$1\",\"status\":\"succeeded\""; }
 runtime_installed() {
     journalctl -u nimvor-agent -o cat --no-pager | grep -q "\"target\":\"container_runtime:$1\",\"status\":\"succeeded\"" && "$1" info
 }
@@ -180,6 +181,8 @@ cmd_check() {
     check "$label" "Vaultwarden (Docker Compose) is serving" waitfor 180 vault_up
     check "$label" "its volume data is there" vault_marker
     check "$label" "Podman container is serving" waitfor 120 podman_up
+    # Debian's timer runs it twice an hour, so run it now rather than leave the next check to chance.
+    check "$label" "Debian's Roundcube cleanup does not fail" systemctl start roundcube-gc.service
     check "$label" "no failed systemd units" no_failed_units
 }
 
@@ -201,6 +204,8 @@ cmd_restore() {
     post /containers/volumes /containers/volumes/restore runtime=docker "file=$file" "volume=$volume" overwrite=1 >/dev/null
     check backup "restore into the application's own volume" waitfor 90 job_done volume.restore
     post /containers/volumes /containers/volumes/restore runtime=docker "file=$file" volume=vault-restored >/dev/null
+    # Wait for the job: "docker run -v" on a volume that does not exist yet would create it under the restore.
+    waitfor 120 restored vault-restored || true
     check backup "restore into a new volume and read the data back" waitfor 180 sh -c "[ \"\$(docker run --rm -v vault-restored:/d:ro --entrypoint cat '$image' /d/nimvor-marker)\" = before-backup ]"
     post "/containers/compose/$app" "/containers/compose/$app/start" >/dev/null
     check backup "the application starts again after the restore" waitfor 180 vault_up

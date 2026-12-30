@@ -57,6 +57,7 @@ fi
 # Drop-ins (write mode, remote access) must go too: a later read-only
 # install would otherwise inherit the lifted sandbox.
 rm -rf /etc/systemd/system/nimvor-agent.service.d
+rm -f /etc/systemd/system/roundcube-gc.service.d/nimvor.conf /etc/systemd/system/clamav-freshclam.service.d/nimvor.conf # Debian
 systemctl daemon-reload
 # The panel's HTTPS front end (install.sh --public-https). Its firewall rule
 # is left for you to remove (ufw delete allow PORT/tcp, or firewall-cmd).

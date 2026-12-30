@@ -376,6 +376,11 @@ install -m 0644 "$SRC_DIR/installer/systemd/nimvor-tenant-ports.service" "$UNIT_
 sed "s/127.0.0.1:8090/127.0.0.1:${port:-8090}/" "$SRC_DIR/installer/systemd/nimvor-panel.service" > "$UNIT_DIR/nimvor-panel.service"
 install -m 0644 "$SRC_DIR/installer/systemd/nimvor-scheduler.service" "$UNIT_DIR/nimvor-scheduler.service"
 install -m 0644 "$SRC_DIR/installer/systemd/nimvor-scheduler.timer" "$UNIT_DIR/nimvor-scheduler.timer"
+if (. /etc/os-release && [[ ${ID:-} == debian ]]); then
+    # shellcheck source=lib/debian.sh
+    source "$SRC_DIR/installer/lib/debian.sh"
+    nv_debian_unit_overrides "$UNIT_DIR"
+fi
 if command -v semodule >/dev/null && command -v getenforce >/dev/null && [[ $(getenforce) != Disabled && -f $SRC_DIR/installer/selinux/nimvor_postfix_sockets.cil ]]; then
     # systemd's greylisting and mail limit sockets in Postfix's private folder.
     semodule -i "$SRC_DIR/installer/selinux/nimvor_postfix_sockets.cil" || warn "could not install NimVor's SELinux policy module"

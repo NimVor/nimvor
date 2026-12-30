@@ -224,6 +224,8 @@ fi
 source "$SRC_DIR/installer/lib/desktop.sh"
 # shellcheck source=lib/profiles.sh
 source "$SRC_DIR/installer/lib/profiles.sh"
+# shellcheck source=lib/debian.sh
+source "$SRC_DIR/installer/lib/debian.sh"
 if [[ $LIST_PROFILES -eq 1 ]]; then
     echo "Installation profiles (--install-profile=NAME):"
     nv_profile_list
@@ -1063,6 +1065,7 @@ NOTE
     run install -d -m 0700 -o root -g root /var/lib/nimvor-agent /var/backups/nimvor
     run install -d -m 0755 -o root -g root /home/nimvor /var/www/nimvor-acme
 fi
+if [[ ${ID:-} == debian ]]; then run nv_debian_unit_overrides /etc/systemd/system; fi
 run systemctl daemon-reload
 if [[ $PKG == dnf && $SELINUX_MODE != none && $SELINUX_MODE != Disabled ]] && command -v semodule >/dev/null; then
     # Let systemd create the sockets of NimVor's greylisting and mail limits

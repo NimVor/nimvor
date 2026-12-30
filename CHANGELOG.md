@@ -12,6 +12,7 @@ All notable changes to NimVor are documented here. The format follows
 
 ### Fixed
 
+- On Debian, two of the system's own services no longer fail on a NimVor server: the Roundcube cleanup timer (NimVor's webmail has its own configuration) and, after a reboot, the ClamAV signature updater.
 - Installing a profile (or the Fail2ban component) on a server without `python3-systemd` failed with "not an installable component", and Redis, Memcached, the firewall, Fail2ban, ClamAV and Certbot were not installed either.
 
 ## [2.55.4] - 2026-12-30

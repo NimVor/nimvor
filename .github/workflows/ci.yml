@@ -323,7 +323,7 @@ jobs:
         mode: [fresh, update]
     env:
       VM_WORK: ${{ github.workspace }}/.vm
-      OLD_RELEASE: v2.55.3
+      OLD_RELEASE: v2.55.4
     steps:
       - uses: actions/checkout@v4
         with:
