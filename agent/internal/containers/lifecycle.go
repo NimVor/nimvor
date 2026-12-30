@@ -267,7 +267,7 @@ func (r *CreateRequest) args(envFile string) []string {
 		}
 	}
 	add("--network", r.Network)
-	add("--restart", r.Restart)
+	add("--restart", r.restartPolicy())
 	add("--cpus", r.CPUs)
 	add("--memory", r.Memory)
 	add("--workdir", r.WorkDir)
@@ -326,6 +326,28 @@ func friendly(what, out string, err error) error {
 	return actions.Failed(what, shorten(out, err))
 }
 
+// restartPolicy is the policy the runtime is given. Podman treats "unless-stopped" as "always", but its boot unit only
+// starts containers that say "always", so that is what Podman gets.
+func (r CreateRequest) restartPolicy() string {
+	if r.Engine == Podman && r.Restart == "unless-stopped" {
+		return "always"
+	}
+	return r.Restart
+}
+
+const podmanRestartUnit = "podman-restart.service"
+
+// restartAtBoot turns on Podman's boot unit for a container that should come back after a reboot: Podman has no
+// daemon to do it, and the unit is off by default. A failure is reported in the log, not as a failed container.
+func restartAtBoot(ctx context.Context, env *host.Env, e Engine, r CreateRequest, log io.Writer) {
+	if e.ID != Podman || r.restartPolicy() != "always" {
+		return
+	}
+	if out, err := env.Runner.Run(ctx, "systemctl", "enable", "--", podmanRestartUnit); err != nil {
+		fmt.Fprintf(log, "Warning: this container will not start by itself after a reboot, because %s could not be turned on: %s\n", podmanRestartUnit, shorten(host.Output(out), err))
+	}
+}
+
 // Create builds and starts (if asked) one container. Image downloads can take minutes, so it runs as a job.
 func Create(ctx context.Context, env *host.Env, e Engine, r CreateRequest, log io.Writer) (any, error) {
 	if err := ready(ctx, env, e); err != nil {
@@ -375,6 +397,7 @@ func Create(ctx context.Context, env *host.Env, e Engine, r CreateRequest, log i
 	if err != nil {
 		return nil, friendly("The container could not be created.", host.Output(out), err)
 	}
+	restartAtBoot(ctx, env, e, r, log)
 	if r.Start {
 		fmt.Fprintf(log, "Starting %s\n", r.Name)
 		if out, err := env.Runner.Run(ctx, e.ID, "start", "--", r.Name); err != nil {

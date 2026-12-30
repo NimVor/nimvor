@@ -268,7 +268,7 @@ func RestoreVolume(ctx context.Context, env *host.Env, e Engine, r RestoreReques
 	}
 	created := false
 	if len(existing) > 0 {
-		if !existing[0].managed() {
+		if !existing[0].ours(env) {
 			return nil, actions.Conflict("The volume " + r.Volume + " exists but was not created by NimVor.")
 		}
 		if !r.Overwrite {

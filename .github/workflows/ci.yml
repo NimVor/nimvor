@@ -286,6 +286,14 @@ jobs:
           tests/vm.sh ssh 'curl -fsS http://127.0.0.1:8090/healthz && runuser -u nimvor -- env NIMVOR_CONFIG=/etc/nimvor/panel.php php /opt/nimvor/panel/bin/nimvor agent:check'
           tests/vm.sh ssh 'cd /root/nimvor && tests/integration/postinstall.sh'
           tests/vm.sh ssh 'cd /root/nimvor && tests/integration/public-https.sh'
+      - name: Podman containers come back after a reboot
+        if: always()
+        run: |
+          tests/vm.sh ssh 'cd /root/nimvor && tests/integration/podman-reboot.sh create'
+          tests/vm.sh ssh 'systemctl reboot' || true
+          sleep 45
+          for _ in $(seq 1 60); do tests/vm.sh ssh true 2>/dev/null && break; sleep 5; done
+          tests/vm.sh ssh 'cd /root/nimvor && tests/integration/podman-reboot.sh check'
       - name: Installation profiles (fresh install per profile, reinstall, upgrade, uninstall)
         if: always()
         run: |

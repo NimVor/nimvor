@@ -321,7 +321,8 @@ func volumeShape(a []string) bool {
 		}
 		return len(a) == 5 && a[1] == "--label" && a[2] == ManagedLabel && a[3] == "--" && ctrVolume.MatchString(a[4])
 	case "ls":
-		return strings.Join(a, " ") == "ls --filter label="+ManagedLabel+" --format {{.Name}}"
+		line := strings.Join(a, " ")
+		return line == "ls --filter label="+ManagedLabel+" --format {{.Name}}" || line == "ls --filter label=com.docker.compose.project --format {{.Name}}"
 	case "inspect":
 		return len(a) >= 5 && a[1] == "--format" && a[2] == "{{json .}}" && a[3] == "--" && volumeNames(a[4:], 100)
 	case "rm":

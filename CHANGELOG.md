@@ -12,8 +12,16 @@ All notable changes to NimVor are documented here. The format follows
 
 ### Fixed
 
-- Containers documentation no longer says that the volumes of an administrator's Compose application can be backed up from Volumes; NimVor refuses them.
 - Installing a profile (or the Fail2ban component) on a server without `python3-systemd` failed with "not an installable component", and Redis, Memcached, the firewall, Fail2ban, ClamAV and Certbot were not installed either.
+
+## [2.55.4] - 2026-12-30
+
+Compose application volumes can be backed up, and Podman containers start again after a reboot. On Podman, recreate containers set to "Unless stopped" once with "Always" after updating.
+
+### Fixed
+
+- The volumes of a Compose application, including one deployed from the catalog, could not be backed up or restored from Volumes ("no volume that NimVor manages"). They are now listed there with NimVor's other volumes.
+- Podman containers did not start again after a reboot. NimVor now turns on `podman-restart.service` and saves "Unless stopped" as "Always" for Podman, so a container you had stopped also starts after a reboot. Containers made earlier with "Unless stopped" need to be recreated once with "Always".
 
 ## [2.55.3] - 2026-12-29
 

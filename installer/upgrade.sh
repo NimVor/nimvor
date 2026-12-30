@@ -395,6 +395,17 @@ start_services || rollback_and_die "services did not start"
 log "Health checks"
 health || rollback_and_die "health checks failed"
 trap - ERR
+# Containers NimVor made with Podman before it turned on Podman's boot unit stayed down after a reboot.
+if command -v podman >/dev/null; then
+    ids=$(podman ps -aq --filter label=nimvor.managed=true 2>/dev/null || true)
+    # shellcheck disable=SC2086
+    if [[ -n $ids ]] && podman inspect --format '{{.HostConfig.RestartPolicy.Name}}' $ids 2>/dev/null | grep -qxE 'always|unless-stopped'; then
+        systemctl enable podman-restart.service >/dev/null 2>&1 || warn "could not turn on podman-restart.service: Podman containers will not start by themselves after a reboot"
+        if podman inspect --format '{{.HostConfig.RestartPolicy.Name}}' $ids 2>/dev/null | grep -qx 'unless-stopped'; then
+            warn "some Podman containers use \"unless-stopped\", which does not start them after a reboot: recreate them from Containers"
+        fi
+    fi
+fi
 ok "NimVor $NEW is running"
 # Cron schedules in the new agent's form (each job sandboxed).
 panel_cli cron:sync || warn "some cron schedules were not written again (see above)"

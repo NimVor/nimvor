@@ -390,6 +390,7 @@ func Recreate(ctx context.Context, env *host.Env, e Engine, name string, ch Chan
 	if out, err := run(args...); err != nil {
 		return rollback(friendly("The new container could not be created.", host.Output(out), err))
 	}
+	restartAtBoot(ctx, env, e, req, log)
 	for _, n := range extraNets {
 		run("network", "connect", "--", n, name)
 	}

@@ -16,7 +16,8 @@ import (
 )
 
 type volNetStore struct {
-	vols    map[string]bool // name -> managed
+	vols    map[string]bool   // name -> managed
+	compose map[string]string // name -> Compose project label
 	nets    map[string]*netState
 	cpFail  bool
 	cpStdin []byte
@@ -32,6 +33,7 @@ type netState struct {
 func (s *volNetStore) wrap(f *fx, d *fakeDaemon, st *imageStore) {
 	base := f.h.Respond
 	s.vols = map[string]bool{}
+	s.compose = map[string]string{}
 	s.nets = map[string]*netState{"bridge": {containers: map[string]string{}}, "host": {containers: map[string]string{}}, "none": {containers: map[string]string{}}}
 	f.h.Respond = func(id string, args []string) (string, error, bool) {
 		if id != "docker" {
@@ -42,8 +44,9 @@ func (s *volNetStore) wrap(f *fx, d *fakeDaemon, st *imageStore) {
 			switch args[1] {
 			case "ls":
 				var out []string
+				byProject := strings.Contains(strings.Join(args, " "), "label=com.docker.compose.project ")
 				for n, m := range s.vols {
-					if m {
+					if (!byProject && m) || (byProject && s.compose[n] != "") {
 						out = append(out, n)
 					}
 				}
@@ -55,6 +58,9 @@ func (s *volNetStore) wrap(f *fx, d *fakeDaemon, st *imageStore) {
 						labels := map[string]string{}
 						if m {
 							labels["nimvor.managed"] = "true"
+						}
+						if project := s.compose[n]; project != "" {
+							labels["com.docker.compose.project"] = project
 						}
 						b, _ := json.Marshal(map[string]any{"Name": n, "Driver": "local", "Mountpoint": "/var/lib/docker/volumes/" + n + "/_data", "CreatedAt": "2026-09-01T12:00:00Z", "Labels": labels})
 						out = append(out, string(b))
@@ -558,3 +564,44 @@ func TestVolumeAndNetworkActionsAreBehindTheWriteGate(t *testing.T) {
 }
 
 var _ = bytes.NewReader
+
+func TestTheVolumesOfNimVorsComposeApplicationsCanBeBackedUpAndRestored(t *testing.T) {
+	f, _, s, v := volnetFx(t)
+	s.add("bf8527eb54c3", "alpine:3.20")
+	dir := filepath.Join(f.h.Base, "var/lib/nimvor-containers/compose/vault")
+	os.MkdirAll(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte("services: {}"), 0o600)
+	for name, project := range map[string]string{"vault_data": "vault", "other_data": "other", "lookalike": "vault"} {
+		v.vols[name], v.compose[name] = false, project
+	}
+	f.writeVolumeFile("vault_data", "note", "kept")
+
+	m, err := f.call("volume.list", map[string]any{"engine": "docker"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := m["volumes"].([]any); len(list) != 1 || list[0].(map[string]any)["name"] != "vault_data" {
+		t.Fatalf("list: %v", list)
+	}
+	// A project NimVor does not keep, and a name that is not the project's, stay foreign.
+	for _, name := range []string{"other_data", "lookalike"} {
+		if _, err := f.call("volume.backup", map[string]any{"engine": "docker", "name": name}); err == nil {
+			t.Errorf("backed up %s", name)
+		}
+	}
+	finish := func(action string, in map[string]any) {
+		t.Helper()
+		m, err := f.call(action, in)
+		if err != nil {
+			t.Fatalf("%s: %v", action, err)
+		}
+		f.h.Env.Jobs.Drain()
+		if j, _ := f.h.Env.Jobs.Get(m["job_id"].(string)); j.Status != "succeeded" {
+			t.Fatalf("%s: %s", action, j.Error)
+		}
+	}
+	finish("volume.backup", map[string]any{"engine": "docker", "name": "vault_data"})
+	b, _ := f.call("volume.backups", nil)
+	file := b["backups"].([]any)[0].(map[string]any)["file"].(string)
+	finish("volume.restore", map[string]any{"engine": "docker", "file": file, "volume": "vault_data", "overwrite": true})
+}

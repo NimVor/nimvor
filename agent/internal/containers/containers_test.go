@@ -354,7 +354,11 @@ func TestEnableAndStartDoNotNeedConfirmationAndUseTheRuntimesUnits(t *testing.T)
 		if _, err := f.call("container_runtime."+verb, map[string]any{"engine": "podman"}); err != nil {
 			t.Fatal(verb, err)
 		}
-		if got := f.calls("systemctl " + verb); len(got) != 1 || got[0] != "systemctl "+verb+" -- podman.socket" {
+		want := "systemctl " + verb + " -- podman.socket"
+		if verb == "enable" {
+			want += "|systemctl enable -- podman-restart.service"
+		}
+		if got := strings.Join(f.calls("systemctl "+verb), "|"); got != want {
 			t.Fatalf("%s: %v", verb, got)
 		}
 	}
@@ -537,5 +541,31 @@ func TestOnVersion10IptablesIsInstalledWithDockerWhenItIsMissing(t *testing.T) {
 		if len(missingForDockerNetworking(f.h.Env)) != 0 {
 			t.Errorf("%s: iptables is there", version)
 		}
+	}
+}
+
+func TestPodmanContainersThatShouldRestartTurnOnTheBootUnit(t *testing.T) {
+	for policy, want := range map[string]string{"always": "always", "unless-stopped": "always", "no": "no", "on-failure": "on-failure"} {
+		f := setup(t, false, true)
+		if _, err := Create(context.Background(), f.h.Env, Engine{ID: Podman}, CreateRequest{Engine: Podman, Name: "web", Image: "nginx", Restart: policy}, io.Discard); err != nil {
+			t.Logf("%s: %v", policy, err) // the fake runtime has nothing to show for the new container
+		}
+		if c := f.calls("podman create"); len(c) != 1 || !strings.Contains(c[0], "--restart "+want+" ") {
+			t.Errorf("%s: created with %v", policy, c)
+		}
+		if got := len(f.calls("systemctl enable -- podman-restart.service")); got != map[bool]int{true: 1}[want == "always"] {
+			t.Errorf("%s: boot unit turned on %d times", policy, got)
+		}
+	}
+}
+
+func TestDockerKeepsItsRestartPolicy(t *testing.T) {
+	f := setup(t, true, false)
+	_, _ = Create(context.Background(), f.h.Env, Engine{ID: Docker}, CreateRequest{Engine: Docker, Name: "web", Image: "nginx", Restart: "unless-stopped"}, io.Discard)
+	if c := f.calls("docker create"); len(c) != 1 || !strings.Contains(c[0], "--restart unless-stopped ") {
+		t.Fatalf("created with %v", c)
+	}
+	if c := f.calls("systemctl enable"); len(c) != 0 {
+		t.Fatalf("unit enabled for Docker: %v", c)
 	}
 }
