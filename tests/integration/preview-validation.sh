@@ -96,7 +96,8 @@ vault_marker() { [[ $(docker exec "$(vault_container)" cat /data/nimvor-marker) 
 podman_up() { curl --noproxy '*' -fsS -m 10 http://127.0.0.1:20801/; }
 
 active() { systemctl is-active --quiet "$1"; }
-# The panel installs a container runtime as a job: it is ready when the job has ended.
+# Long work runs as a job in the agent, which logs how each one ended.
+job_done() { journalctl -u nimvor-agent -o cat --no-pager | grep -q "\"msg\":\"job finished\".*\"kind\":\"$1\".*\"status\":\"succeeded\""; }
 runtime_installed() {
     journalctl -u nimvor-agent -o cat --no-pager | grep -q "\"target\":\"container_runtime:$1\",\"status\":\"succeeded\"" && "$1" info
 }
@@ -137,12 +138,18 @@ cmd_data() {
     get "${to#"$P"}" >/dev/null # the panel's message, printed if the deployment fails
     check containers "deploy a catalog application (Vaultwarden, Compose)" waitfor 600 vault_up
     check containers "write into the application's volume" sh -c "docker exec '$(vault_container)' sh -c 'echo before-backup > /data/nimvor-marker'"
-    local app
+    # An administrator's application is backed up volume by volume (Containers → Volumes).
+    local app volume
     app=$(db "SELECT id FROM compose_apps WHERE name = 'vault'")
     echo "$app" > "$STATE/app"
-    post "/containers/backups/$app" "/containers/backups/$app" >/dev/null
-    check backup "back up the container application" waitfor 300 sh -c "find /var/lib/nimvor-containers/backups -type f -name '*.tar*' | grep -q ."
-    find /var/lib/nimvor-containers/backups -type f -name '*.tar*' -printf '%f\n' | head -1 > "$STATE/appfile"
+    volume=$(docker volume ls -q --filter label=nimvor.compose=vault | head -1)
+    echo "$volume" > "$STATE/volume"
+    post "/containers/compose/$app" "/containers/compose/$app/stop" >/dev/null
+    post /containers/volumes /containers/volumes/backup runtime=docker "name=$volume" >/dev/null
+    check backup "back up the container application's volume" waitfor 300 job_done volume.backup
+    find /var/lib/nimvor-containers/backups -type f -name '*.tar.gz' -printf '%f\n' | head -1 > "$STATE/appfile"
+    post "/containers/compose/$app" "/containers/compose/$app/start" >/dev/null
+    check containers "stop and start the application from the panel" waitfor 180 vault_up
 
     post /containers /containers/runtime/install engine=podman >/dev/null
     check containers "install Podman from the panel" waitfor 900 runtime_installed podman
@@ -186,8 +193,11 @@ cmd_restore() {
     check backup "restore the website's files (backup made before the update)" waitfor 180 site_http
     check backup "restore its database" waitfor 90 db_row
     docker exec "$(vault_container)" sh -c 'echo damaged > /data/nimvor-marker'
-    post "/containers/backups/$app" "/containers/backups/$app/restore" "file=$(cat "$STATE/appfile")" confirm=1 >/dev/null
-    check backup "restore the container application's volume" waitfor 300 vault_marker
+    post "/containers/compose/$app" "/containers/compose/$app/stop" >/dev/null
+    post /containers/volumes /containers/volumes/restore runtime=docker "file=$(cat "$STATE/appfile")" "volume=$(cat "$STATE/volume")" overwrite=1 >/dev/null
+    check backup "restore the container application's volume" waitfor 300 job_done volume.restore
+    post "/containers/compose/$app" "/containers/compose/$app/start" >/dev/null
+    check backup "the restored data is back" waitfor 180 vault_marker
     check backup "the restored application is serving" waitfor 180 vault_up
 }
 
