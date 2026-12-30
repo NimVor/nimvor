@@ -116,7 +116,7 @@ Backing up and restoring read the runtime's own volume folder, so they need a ro
 
 **Managing.** Start, stop, restart, **Update images** (downloads newer images of the same tags and recreates only what changed), the services with their state and published ports, and the log. **Remove** deletes the containers, networks and files but keeps the volumes; deleting the volumes (the data) too needs a separate tick and the application's name typed.
 
-Back up an application's data with Volumes → Back up (its volumes are named `<application>_<volume>`). Compose applications are separate from the containers made with the wizard: they are listed under Applications, not under Containers.
+**An administrator's Compose application cannot be backed up from NimVor yet**, including one deployed from the catalog: Volumes → Back up refuses its volumes (named `<application>_<volume>`) because Compose created them without NimVor's label. Back up that data yourself. Customer applications have their own Backups page (below). Compose applications are separate from the containers made with the wizard: they are listed under Applications, not under Containers.
 
 ## Catalog (one-click applications)
 
