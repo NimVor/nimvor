@@ -42,6 +42,23 @@ type volumeJSON struct {
 
 func (j volumeJSON) managed() bool { return j.Labels["nimvor.managed"] == "true" }
 
+// ours is a volume NimVor lists, backs up, restores into and removes: one with its label, or one Compose made for an
+// application NimVor keeps (Compose labels those with the project only). Mounting a volume by name, in a new container
+// or as "external" in a file, still takes NimVor's own label.
+func (j volumeJSON) ours(env *host.Env) bool {
+	if j.managed() {
+		return true
+	}
+	project := j.Labels[composeProjectLabel]
+	if !projectRe.MatchString(project) || !strings.HasPrefix(j.Name, project+"_") {
+		return false
+	}
+	_, ok := readProjectFile(env, project, "compose.yaml")
+	return ok
+}
+
+const composeProjectLabel = "com.docker.compose.project"
+
 func readVolumes(ctx context.Context, env *host.Env, e Engine, names []string) ([]volumeJSON, error) {
 	var out []volumeJSON
 	for len(names) > 0 {
@@ -82,7 +99,7 @@ func volumeUse(ctx context.Context, env *host.Env, e Engine) map[string][]string
 	return use
 }
 
-// ListVolumes returns the volumes NimVor created, by name.
+// ListVolumes returns NimVor's volumes (see ours), by name.
 func ListVolumes(ctx context.Context, env *host.Env, e Engine) ([]Volume, error) {
 	if err := ready(ctx, env, e); err != nil {
 		return nil, err
@@ -91,9 +108,13 @@ func ListVolumes(ctx context.Context, env *host.Env, e Engine) ([]Volume, error)
 	if err != nil {
 		return nil, friendly("Could not list the volumes.", host.Output(out), err)
 	}
+	compose, err := env.Runner.Run(ctx, e.ID, "volume", "ls", "--filter", "label="+composeProjectLabel, "--format", "{{.Name}}")
+	if err != nil {
+		return nil, friendly("Could not list the volumes.", host.Output(compose), err)
+	}
 	var names []string
-	for _, n := range lines(out) {
-		if volumeRe.MatchString(n) {
+	for _, n := range append(lines(out), lines(compose)...) {
+		if volumeRe.MatchString(n) && !contains(names, n) {
 			names = append(names, n)
 		}
 	}
@@ -105,7 +126,7 @@ func ListVolumes(ctx context.Context, env *host.Env, e Engine) ([]Volume, error)
 	counts := backupCounts(env)
 	list := []Volume{}
 	for _, v := range raw {
-		if !v.managed() {
+		if !v.ours(env) {
 			continue
 		}
 		u := use[v.Name]
@@ -195,12 +216,27 @@ func managedVolume(ctx context.Context, env *host.Env, e Engine, name string) (v
 	return list[0], nil
 }
 
+// ownVolume is managedVolume widened to the volumes of NimVor's Compose applications (see ours).
+func ownVolume(ctx context.Context, env *host.Env, e Engine, name string) (volumeJSON, error) {
+	if !volumeRe.MatchString(name) {
+		return volumeJSON{}, invalid("The volume name may use letters, digits, dots, dashes and underscores.")
+	}
+	list, err := readVolumes(ctx, env, e, []string{name})
+	if err != nil {
+		return volumeJSON{}, err
+	}
+	if len(list) == 0 || !list[0].ours(env) {
+		return volumeJSON{}, actions.NotFound("There is no volume " + name + " that NimVor manages.")
+	}
+	return list[0], nil
+}
+
 // InspectVolume reads one volume with its size (counted by walking its folder, at most 20 seconds).
 func InspectVolume(ctx context.Context, env *host.Env, e Engine, name string) (Volume, error) {
 	if err := ready(ctx, env, e); err != nil {
 		return Volume{}, err
 	}
-	v, err := managedVolume(ctx, env, e, name)
+	v, err := ownVolume(ctx, env, e, name)
 	if err != nil {
 		return Volume{}, err
 	}

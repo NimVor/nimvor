@@ -14,6 +14,7 @@ func TestContainerCommandsAreLimitedToTheListedShapes(t *testing.T) {
 		"ps -a --format {{.State}}",
 		"images --format {{.ID}}",
 		"volume ls --format {{.Name}}",
+		"volume ls --filter label=com.docker.compose.project --format {{.Name}}",
 		"network ls --format {{.Name}}",
 	}
 	for _, id := range []string{"docker", "podman"} {

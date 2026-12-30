@@ -6,6 +6,11 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The volumes of a Compose application, including one deployed from the catalog, could not be backed up or restored from Volumes ("no volume that NimVor manages"). They are now listed there with NimVor's other volumes.
+- Podman containers did not start again after a reboot. NimVor now turns on `podman-restart.service` and saves "Unless stopped" as "Always" for Podman, so a container you had stopped also starts after a reboot. Containers made earlier with "Unless stopped" need to be recreated once with "Always".
+
 ## [2.55.3] - 2026-12-29
 
 Fail2ban now blocks banned addresses on Debian servers without `iptables`. On such a server, apply the Fail2ban settings again after updating.

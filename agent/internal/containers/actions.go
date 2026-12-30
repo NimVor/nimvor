@@ -145,6 +145,12 @@ func control(ctx context.Context, env *host.Env, r engineRequest, verb string) (
 	if err := systemctlUnits(ctx, env, verb, e); err != nil {
 		return nil, actions.Failed("Could not "+verb+" "+e.Name+".", err.Error())
 	}
+	// Podman's boot unit is what brings containers back after a reboot: it follows the runtime's own setting.
+	if e.ID == Podman && (verb == "enable" || verb == "disable") {
+		if out, err := env.Runner.Run(ctx, "systemctl", verb, "--", podmanRestartUnit); err != nil {
+			return nil, actions.Failed("Could not "+verb+" "+podmanRestartUnit+".", host.Output(out))
+		}
+	}
 	return Detect(ctx, env, e.ID), nil
 }
 

@@ -253,6 +253,41 @@ func checkRuntime(t *testing.T, engine string, env *host.Env, r *actions.Registr
 		if !strings.Contains(string(st), `"state":"running"`) {
 			t.Fatalf("compose status: %s", st)
 		}
+		// The application's volume, which Compose made, is backed up and restored in place.
+		const data = app + "_data"
+		note := func(script string) string {
+			t.Helper()
+			out, err := exec.Command("docker", "exec", app+"-web-1", "sh", "-c", script).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%s: %v %s", script, err, out)
+			}
+			return strings.TrimSpace(string(out))
+		}
+		note("echo kept > /data/note")
+		if vols, _ := json.Marshal(call("volume.list", map[string]any{"engine": engine})); !strings.Contains(string(vols), data) {
+			t.Fatalf("the application's volume is not listed: %s", vols)
+		}
+		finished(call("volume.backup", map[string]any{"engine": engine, "name": data}))
+		note("echo changed > /data/note")
+		backups, _ := call("volume.backups", map[string]any{})["backups"].([]any)
+		saved := ""
+		for _, b := range backups {
+			if m, _ := b.(map[string]any); m["volume"] == data {
+				saved, _ = m["file"].(string)
+			}
+		}
+		t.Cleanup(func() {
+			raw, _ := json.Marshal(map[string]any{"file": saved})
+			if a, err := r.Lookup("volume.backup_remove"); err == nil {
+				_, _ = a.Handler(ctx, raw)
+			}
+		})
+		finished(call("compose.stop", map[string]any{"name": app}))
+		finished(call("volume.restore", map[string]any{"engine": engine, "file": saved, "volume": data, "overwrite": true, "image": image}))
+		finished(call("compose.start", map[string]any{"name": app}))
+		if got := note("cat /data/note"); got != "kept" {
+			t.Fatalf("restored into the application's volume: %q", got)
+		}
 		finished(call("compose.remove", map[string]any{"name": app, "volumes": true}))
 
 		// A tenant application: limited, its port closed to every account but root and the web server.

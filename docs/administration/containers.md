@@ -45,6 +45,8 @@ The image is downloaded if needed, which can take minutes, so creation runs as a
 
 ## Changing a container: recreate
 
+**After a reboot.** Docker starts containers again according to their restart policy. Podman has no daemon to do that, so NimVor turns on its `podman-restart.service` for a container set to *Always* or *Unless stopped*, and saves *Unless stopped* as *Always*, the only policy that service starts. A container you had stopped therefore starts again after a reboot; choose *Never* if it must not. Containers made with *Unless stopped* before this change need **Change and recreate** once with *Always*.
+
 **Change and recreate** on a container's page replaces it by a new one with the same storage and environment and the changes you ask for: a newer image (optionally downloading the tag again first), other ports, restart policy, limits or network. It runs as a job:
 
 1. the new image is downloaded first (if it fails, nothing was changed);
@@ -90,7 +92,7 @@ Images are shared by the whole server, so this page is for people with whole-ser
 
 ## Volumes
 
-**Containers → Volumes** lists the volumes NimVor created (including the ones it creates for a container's storage, which carry NimVor's label) and which containers use each.
+**Containers → Volumes** lists the volumes NimVor created (including the ones it creates for a container's storage, which carry NimVor's label), the volumes of its Compose applications (named `<application>_<volume>`), and which containers use each. Once an application is removed, the volumes it left behind are no longer listed.
 
 - **Create** an empty volume. Volumes that exist but were not created by NimVor are not shown and are never mounted into NimVor's containers.
 - **Delete** a volume and its data: only when no container uses it, and only after you type its name. Backups of it are kept.
