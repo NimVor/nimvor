@@ -13,7 +13,6 @@ All notable changes to NimVor are documented here. The format follows
 ### Fixed
 
 - Containers documentation no longer says that the volumes of an administrator's Compose application can be backed up from Volumes; NimVor refuses them.
-
 - Installing a profile (or the Fail2ban component) on a server without `python3-systemd` failed with "not an installable component", and Redis, Memcached, the firewall, Fail2ban, ClamAV and Certbot were not installed either.
 
 ## [2.55.3] - 2026-12-29
