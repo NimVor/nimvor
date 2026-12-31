@@ -6,6 +6,10 @@ All notable changes to NimVor are documented here. The format follows
 
 ## [Unreleased]
 
+## [2.56.0] - 2026-12-31
+
+Debian 13 is supported as a preview. It is not yet recommended for production, and Debian 12 stays unsupported.
+
 ### Added
 
 - Debian 13 is a preview system: it installs without `--force-unsupported`, the installer says it is a preview, and administrators see a warning on the dashboard. It is not yet recommended for production. Debian 12 stays unsupported.
